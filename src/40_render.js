@@ -1,0 +1,650 @@
+// =====================================================================
+//  渲染：渲染器、程序纹理、水体着色（吸收/雾/手电体积散射/日光/焦散）、后期
+// =====================================================================
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.NoToneMapping;
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.shadowMap.enabled = Q().shadow > 0;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.info.autoReset = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0, 0, 0);
+const camera = new THREE.PerspectiveCamera(SETTINGS.fov, 16 / 9, 0.05, 160);
+camera.rotation.order = 'YXZ';
+scene.add(camera);
+
+// ---------- 程序纹理 ----------
+function makeTileNoise(seed) {
+  const rnd = mulberry32(seed);
+  const G = new Float32Array(256 * 256);
+  for (let i = 0; i < G.length; i++) G[i] = rnd();
+  return (x, y, P) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+    const x0 = ((xi % P) + P) % P, y0 = ((yi % P) + P) % P, x1 = (x0 + 1) % P, y1 = (y0 + 1) % P;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = G[x0 + y0 * 256], b = G[x1 + y0 * 256], c = G[x0 + y1 * 256], d = G[x1 + y1 * 256];
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+}
+function genTextures() {
+  const S = 512;
+  const n1 = makeTileNoise(11), n2 = makeTileNoise(23), n3 = makeTileNoise(37);
+  const fbm = (n, u, v, P0, oct) => { let s = 0, a = 0.5, P = P0, t = 0; for (let o = 0; o < oct; o++) { s += a * n(u * P, v * P, P); t += a; a *= 0.5; P *= 2; } return s / t; };
+  const rockH = new Float32Array(S * S), rockC = new Uint8Array(S * S * 4);
+  const siltH = new Float32Array(S * S), siltC = new Uint8Array(S * S * 4);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const u = x / S, v = y / S, i = x + y * S;
+    const h = fbm(n1, u, v, 4, 6);
+    const pitN = n2(u * 64, v * 64, 64) * 0.7 + n2(u * 128, v * 128, 128) * 0.3;
+    const pit = smooth(0.66, 0.8, pitN);
+    const rid = 1 - Math.abs(2 * fbm(n3, u, v, 5, 4) - 1);
+    const vein = smooth(0.92, 0.985, rid);
+    const grain = n2(u * 256, v * 256, 256) - 0.5;
+    const lum = clamp(0.78 + 0.5 * (h - 0.5) - 0.28 * pit + 0.22 * vein + grain * 0.07, 0, 1);
+    rockH[i] = h * 0.9 - pit * 0.35 + vein * 0.06 + grain * 0.05;
+    rockC[i * 4] = clamp(lum * 1.02, 0, 1) * 255; rockC[i * 4 + 1] = lum * 255; rockC[i * 4 + 2] = clamp(lum * 0.95, 0, 1) * 255; rockC[i * 4 + 3] = 255;
+    const s = fbm(n2, u, v, 8, 5);
+    const rip = Math.sin((v * 10 + fbm(n1, u, v, 4, 3) * 3) * Math.PI * 2) * 0.5 + 0.5;
+    const fine = n3(u * 256, v * 256, 256) - 0.5;
+    const sl = clamp(0.86 + 0.16 * (s - 0.5) + 0.04 * rip + fine * 0.05, 0, 1);
+    siltH[i] = s * 0.5 + rip * 0.12 + fine * 0.04;
+    siltC[i * 4] = sl * 255; siltC[i * 4 + 1] = sl * 0.97 * 255; siltC[i * 4 + 2] = sl * 0.92 * 255; siltC[i * 4 + 3] = 255;
+  }
+  const toNormal = (H, strength) => {
+    const out = new Uint8Array(S * S * 4);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const l = H[((x - 1 + S) % S) + y * S], r = H[((x + 1) % S) + y * S], d = H[x + ((y - 1 + S) % S) * S], u = H[x + ((y + 1) % S) * S];
+      let nx = (l - r) * strength, ny = (d - u) * strength, nz = 1;
+      const len = Math.hypot(nx, ny, nz); nx /= len; ny /= len; nz /= len;
+      const i = (x + y * S) * 4;
+      out[i] = (nx * 0.5 + 0.5) * 255; out[i + 1] = (ny * 0.5 + 0.5) * 255; out[i + 2] = (nz * 0.5 + 0.5) * 255; out[i + 3] = 255;
+    }
+    return out;
+  };
+  const mk = (data) => {
+    const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+    t.generateMipmaps = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.needsUpdate = true;
+    return t;
+  };
+  return { rock: mk(rockC), rockN: mk(toNormal(rockH, 9)), silt: mk(siltC), siltN: mk(toNormal(siltH, 5)) };
+}
+
+// ---------- 共享 uniform ----------
+const U = {
+  uTime: { value: 0 },
+  uCen: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uLPos: { value: new THREE.Vector3() },
+  uLDir: { value: new THREE.Vector3(0, 0, -1) },
+  uLCone: { value: new THREE.Vector2(0.97, 0.995) },
+  uLCol: { value: new THREE.Vector3() },
+  uScat: { value: 0.03 },
+  uFogDen: { value: 0.028 },
+  uSiltScat: { value: 0 },   // 淤泥带来的额外散射（带泥色）
+  uTurb: { value: 0 },       // 淤泥的消光系数：灯光和视线都穿不透
+  uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
+  uDayCol: { value: new THREE.Vector3(0.55, 1.25, 1.35) },
+  uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
+  uHalo: { value: HALO_Y },
+  uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
+};
+
+const WATER_GLSL = /* glsl */`
+uniform float uTime;
+uniform vec4 uCen[6];
+uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
+uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol;
+uniform float uSiltScat; uniform float uTurb;
+const vec3 CD_SILT_TINT = vec3(0.95, 0.70, 0.45);
+uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
+const vec3 CD_SUN = vec3(0.3523, 0.8858, 0.3020);
+float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(cdH2(i), cdH2(i + vec2(1.0, 0.0)), f.x), mix(cdH2(i + vec2(0.0, 1.0)), cdH2(i + vec2(1.0, 1.0)), f.x), f.y); }
+// 水面以上的天空（地面上看）
+vec3 cdSky(vec3 d){
+  float e = clamp(d.y, 0.0, 1.0);
+  vec3 c = mix(vec3(0.72, 0.8, 0.88), vec3(0.22, 0.42, 0.8), smoothstep(0.0, 0.5, e));
+  vec2 cp = d.xz / max(d.y, 0.06) * 0.35 + vec2(uTime * 0.004, 0.0);
+  float cl = cdVN(cp) * 0.55 + cdVN(cp * 2.3) * 0.3 + cdVN(cp * 5.1) * 0.15;
+  c = mix(c, vec3(1.0, 1.0, 0.97) * 1.1, smoothstep(0.5, 0.78, cl) * 0.8 * smoothstep(0.02, 0.25, e));
+  float sd = max(dot(d, CD_SUN), 0.0);
+  c += vec3(1.0, 0.95, 0.85) * (pow(sd, 900.0) * 40.0 + pow(sd, 10.0) * 0.4);
+  return c;
+}
+// 最近的天坑井口：返回 (中心 xz, 井口半径)
+vec3 cdNearCen(vec3 p){
+  float best = 1e9; vec3 r = vec3(0.0, 0.0, 1.0);
+  for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float h = length(p.xz - c.xy) - c.w; if (h < best) { best = h; r = vec3(c.xy, c.w); } }
+  return r;
+}
+// 从 p 沿方向 dir 看出去能否穿过井口看到天空（井内一侧向阳、一侧背阴）
+float cdOpen(vec3 p, vec3 dir){
+  if (p.y > 7.0) return 1.0;
+  vec3 c = cdNearCen(p);
+  float t = (7.5 - p.y) / max(dir.y, 0.05);
+  return smoothstep(c.z + 0.8, c.z - 1.6, length(p.xz + dir.xz * t - c.xy));
+}
+float cdSkyOpen(vec3 p){
+  if (p.y > 7.0) return 1.0;
+  vec3 c = cdNearCen(p);
+  return clamp(c.z / (c.z + (7.5 - p.y) * 1.4), 0.15, 1.0);
+}
+float cdDay(vec3 p){
+  if (p.y > 0.0) return 1.0;
+  float d = 0.0;
+  for (int i = 0; i < 6; i++) {
+    vec4 c = uCen[i];
+    if (c.z <= 0.0) continue;
+    float h = length(p.xz - c.xy);
+    float o = max(h - c.z, 0.0);
+    d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028));
+  }
+  return d;
+}
+vec3 cdDayDir(vec3 p){
+  float best = 1e9; vec2 cc = vec2(0.0);
+  for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float h = length(p.xz - c.xy) - c.z; if (h < best) { best = h; cc = c.xy; } }
+  return normalize(vec3(cc.x - p.x, max(6.0, -p.y) * 1.5 + 4.0, cc.y - p.z));
+}
+float cdIGN(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// 光线与圆锥（手电光束）的解析交区间
+vec2 cdCone(vec3 O, vec3 rd, vec3 v, float c2, float tMax){
+  float dv = dot(rd, v), Ov = dot(O, v), Od = dot(O, rd), OO = dot(O, O);
+  float A = dv * dv - c2, B = Ov * dv - c2 * Od, C = Ov * Ov - c2 * OO;
+  float lo = -1e4, hi = 1e4;
+  float disc = B * B - A * C;
+  if (abs(A) < 1e-5) {
+    if (abs(B) < 1e-6) return vec2(0.0, -1.0);
+    float t = -C / (2.0 * B);
+    if (B > 0.0) lo = t; else hi = t;
+  } else if (disc < 0.0) {
+    if (A < 0.0) return vec2(0.0, -1.0);
+  } else {
+    float sq = sqrt(disc);
+    float r1 = (-B - sq) / A, r2 = (-B + sq) / A;
+    float ra = min(r1, r2), rb = max(r1, r2);
+    if (A < 0.0) { lo = ra; hi = rb; }
+    else if (dv > 0.0) lo = rb; else hi = ra;
+  }
+  if (abs(dv) > 1e-5) { float tz = -Ov / dv; if (dv > 0.0) lo = max(lo, tz); else hi = min(hi, tz); }
+  else if (Ov < 0.0) return vec2(0.0, -1.0);
+  return vec2(max(lo, 0.0), min(hi, tMax));
+}
+// 圆锥区间内 1/r² 的解析积分（分段吸收取中点）
+vec3 cdConeI(vec3 O, vec3 rd, float c, float tMax, float b0, float H){
+  vec2 iv = cdCone(O, rd, uLDir, c * c, tMax);
+  if (iv.y <= iv.x) return vec3(0.0);
+  const int NP = CD_SCAT_N / 2 + 1;
+  vec3 s = vec3(0.0); float F0 = atan((iv.x - b0) / H);
+  for (int j = 1; j <= NP; j++) {
+    float u = float(j) / float(NP);
+    float t1 = mix(iv.x, iv.y, u * u);
+    float F1 = atan((t1 - b0) / H);
+    float tm = mix(iv.x, iv.y, (float(j) - 0.5) * (float(j) - 0.5) / float(NP * NP));
+    float ld = length(O + rd * tm);
+    s += exp(-uAbsorb * (tm + ld) - uTurb * (tm + ld)) * (F1 - F0);
+    F0 = F1;
+  }
+  return s;
+}
+vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
+  vec3 acc = vec3(0.0);
+  if (uLCol.r + uLCol.g + uLCol.b > 0.0) {
+    // 解析积分：三层同心圆锥近似半影 —— 无噪点、无分层
+    vec3 lp = uLPos - ro; float b0 = dot(lp, rd);
+    float H = sqrt(max(dot(lp, lp) - b0 * b0, 0.0) + 0.12);
+    vec3 O = ro - uLPos;
+    for (int k = 0; k < 3; k++) acc += cdConeI(O, rd, mix(uLCone.x, uLCone.y, (float(k) + 0.5) / 3.0), tMax, b0, H);
+    acc *= uLCol * (vec3(uScat) + uSiltScat * CD_SILT_TINT) / (3.0 * H);
+    if (uSiltScat > 0.0) {
+      // 浓泥里的多次散射：光柱周围晕开一圈（越往外越暗），光锥以外仍然是黑的
+      float a0 = acos(clamp(uLCone.x, -1.0, 1.0));
+      vec3 h1 = cdConeI(O, rd, cos(min(a0 + 0.2, 1.4)), tMax, b0, H);
+      vec3 h2 = cdConeI(O, rd, cos(min(a0 + 0.48, 1.4)), tMax, b0, H);
+      acc += uLCol * uSiltScat * CD_SILT_TINT * vec3(0.8, 0.92, 0.96) * (0.3 * h1 + 0.08 * h2) / H;
+    }
+  }
+  for (int i = 0; i < 4; i++) {
+    vec4 g = uGlow[i]; if (g.w <= 0.0) continue;
+    vec3 lp = g.xyz - ro; float b = dot(lp, rd); float h = sqrt(max(dot(lp, lp) - b * b, 0.04));
+    float I = (atan((tMax - b) / h) + atan(b / h)) / h;
+    acc += uGlowCol * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
+  }
+  return acc;
+}
+vec3 cdWater(vec3 col, vec3 wp){
+  vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
+  if (ro.y > 0.0) {
+    // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
+    float aird = dist;
+    if (wp.y < 0.0) {
+      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
+      col *= exp(-uAbsorb * wd) * 0.7;
+      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
+    }
+    return mix(col, vec3(0.62, 0.7, 0.78), 1.0 - exp(-aird * 0.0025));
+  }
+  col *= exp(-uAbsorb * dist);
+  float day = mix(cdDay(ro), cdDay(wp), 0.65);
+  vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
+  float f = 1.0 - exp(-dist * uFogDen);
+  col = mix(col, fogC, f);
+  col += cdScatter(ro, rd, min(dist, 55.0));
+  return col;
+}
+float cdCaustic(vec2 p, float t){
+  vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
+  vec2 i = q; float c = 1.0; float inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float tt = t * 0.5 * (1.0 - (3.5 / float(n + 1)));
+    i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(q.x / (sin(i.x + tt) / inten), q.y / (cos(i.y + tt) / inten)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(max(c, 1e-4), 1.4);
+  return clamp(pow(abs(c), 8.0), 0.0, 20.0);
+}
+`;
+
+const DEFINES = () => ({ CD_SCAT_N: Q().scatterN });
+
+// 给 MeshStandardMaterial 打补丁：水体雾/散射、日光、可选三平面岩石纹理
+function patchMaterial(mat, opts = {}) {
+  mat.defines = Object.assign(mat.defines || {}, DEFINES());
+  if (opts.tri) mat.defines.CD_TRI = '';
+  if (opts.caustic !== false) mat.defines.CD_CAUSTIC = '';
+  if (opts.hand) mat.defines.CD_HAND = '';
+  if (opts.silt != null) mat.defines.CD_SILT_AMT = opts.silt.toFixed(2);
+  else mat.defines.CD_SILT_AMT = '1.0';
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, U);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCdW; varying vec3 vCdN;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vec4 cdWp = vec4(transformed, 1.0);
+        vec3 cdNo = objectNormal;
+        #ifdef USE_INSTANCING
+          cdWp = instanceMatrix * cdWp; cdNo = mat3(instanceMatrix) * cdNo;
+        #endif
+        cdWp = modelMatrix * cdWp;
+        vCdW = cdWp.xyz; vCdN = normalize(mat3(modelMatrix) * cdNo);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vCdW; varying vec3 vCdN;\nuniform sampler2D uRock; uniform sampler2D uRockN; uniform sampler2D uSilt; uniform sampler2D uSiltN;\n' + WATER_GLSL +
+        '\nvec3 cdTriW(vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }\n')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 cdP1 = vCdW * 0.23; float cdSiltF = 0.0;
+        #ifdef CD_TRI
+        {
+          vec3 n = normalize(vCdN); vec3 w = cdTriW(n); vec3 P2 = vCdW * 0.061;
+          vec3 rk = texture2D(uRock, cdP1.zy).rgb * w.x + texture2D(uRock, cdP1.xz).rgb * w.y + texture2D(uRock, cdP1.xy).rgb * w.z;
+          vec3 rk2 = texture2D(uRock, P2.zy).rgb * w.x + texture2D(uRock, P2.xz).rgb * w.y + texture2D(uRock, P2.xy).rgb * w.z;
+          vec3 rock = rk * rk2 * 1.55;
+          cdSiltF = smoothstep(0.5, 0.86, n.y) * CD_SILT_AMT * step(vCdW.y, 0.3);
+          vec3 sl = texture2D(uSilt, vCdW.xz * 0.17).rgb;
+          vec3 siltCol = vec3(0.86, 0.78, 0.63) * sl * 0.78;
+          diffuseColor.rgb *= mix(rock, siltCol, cdSiltF);
+        }
+        #endif`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        #ifdef CD_TRI
+        {
+          vec3 n = normalize(vCdN); vec3 w = cdTriW(n);
+          vec3 tx = texture2D(uRockN, cdP1.zy).xyz * 2.0 - 1.0;
+          vec3 ty = texture2D(uRockN, cdP1.xz).xyz * 2.0 - 1.0;
+          vec3 tz = texture2D(uRockN, cdP1.xy).xyz * 2.0 - 1.0;
+          ty = mix(ty, texture2D(uSiltN, vCdW.xz * 0.17).xyz * 2.0 - 1.0, cdSiltF);
+          tx = vec3(tx.xy + n.zy, n.x); ty = vec3(ty.xy + n.xz, n.y); tz = vec3(tz.xy + n.xy, n.z);
+          vec3 wn = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+        }
+        #endif`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #ifdef CD_HAND
+        {
+          // 手和推进器离光源极近，真实灯光会过曝成一团白：改为水中回散射微光 + 金属质感高光 + 附近荧光棒补光
+          reflectedLight.directDiffuse = vec3(0.0); reflectedLight.directSpecular = vec3(0.0);
+          vec3 wnH = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          vec3 NH = normalize(normal);
+          vec3 VH = normalize(vViewPosition);
+          float lamFwd = 0.32 + 0.68 * max(dot(wnH, uLDir), 0.0);
+          float lamTop = 0.58 + 0.42 * clamp(NH.y * 0.5 + 0.5, 0.0, 1.0);
+          float siltBoost = 1.0 + uSiltScat * 60.0;
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * uLCol * 0.052 * lamFwd * lamTop * siltBoost;
+          vec3 LH = normalize(vec3(0.18, 0.72, 0.67));
+          vec3 HH = normalize(LH + VH);
+          float smoothF = clamp(1.0 - roughnessFactor, 0.0, 1.0);
+          float specPow = mix(12.0, 72.0, smoothF);
+          float ndh = max(dot(NH, HH), 0.0);
+          float fres = pow(1.0 - max(dot(NH, VH), 0.0), 3.0);
+          vec3 specTint = mix(vec3(0.75, 0.88, 0.94), diffuseColor.rgb, metalnessFactor);
+          float specAmt = smoothF * smoothF * (0.004 + 0.028 * metalnessFactor) + metalnessFactor * 0.008;
+          float fresAmt = smoothF * smoothF * (0.004 + 0.010 * metalnessFactor);
+          reflectedLight.indirectSpecular += specTint * uLCol * (pow(ndh, specPow) * specAmt + fres * fresAmt) * siltBoost;
+          for (int i = 0; i < 4; i++) {
+            vec4 gg = uGlow[i];
+            if (gg.w > 0.0) {
+              vec3 gv = gg.xyz - vCdW;
+              float gd2 = dot(gv, gv) + 0.35;
+              float gAtt = gg.w / gd2 * (0.35 + 0.65 * max(dot(wnH, normalize(gv)), 0.0));
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * uGlowCol * gAtt * 0.32;
+            }
+          }
+        }
+        #endif
+        {
+          float day = cdDay(vCdW);
+          if (vCdW.y > 0.0) {
+            // 水面以上：阳光（井壁会挡住一部分）+ 天光
+            vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+            float lamS = max(dot(wn2, CD_SUN), 0.0) * cdOpen(vCdW, CD_SUN);
+            vec3 amb = mix(vec3(0.13, 0.12, 0.09), vec3(0.3, 0.38, 0.5), wn2.y * 0.5 + 0.5) * cdSkyOpen(vCdW);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(1.55, 1.45, 1.25) * lamS + amb * 1.05);
+          } else if (day > 0.002) {
+            vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+            float lam = 0.3 + 0.7 * max(dot(wn2, cdDayDir(vCdW)), 0.0);
+            float caus = 0.0;
+            #ifdef CD_CAUSTIC
+              caus = cdCaustic(vCdW.xz, uTime) * smoothstep(0.1, 0.9, wn2.y) * exp(min(vCdW.y, 0.0) * 0.05) * smoothstep(0.15, 0.6, day);
+            #endif
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayCol * day * (lam + caus * 2.4) * 0.85;
+          }
+        }`)
+      .replace('#include <fog_fragment>', '#ifdef CD_HAND\n gl_FragColor.rgb *= exp(-uAbsorb * length(vCdW - cameraPosition));\n#else\n gl_FragColor.rgb = cdWater(gl_FragColor.rgb, vCdW);\n#endif');
+  };
+  return mat;
+}
+
+// 自定义 ShaderMaterial 也能复用水体函数
+function waterShader(params) {
+  return new THREE.ShaderMaterial(Object.assign({
+    defines: DEFINES(),
+  }, params, {
+    uniforms: Object.assign({}, U, params.uniforms || {}),
+    fragmentShader: WATER_GLSL + params.fragmentShader,
+  }));
+}
+
+const ALL_PATCHED = [];
+function refreshQualityDefines() {
+  for (const m of ALL_PATCHED) { m.defines.CD_SCAT_N = Q().scatterN; m.needsUpdate = true; }
+}
+
+// ---------- 灯光 ----------
+const flashlight = new THREE.SpotLight(0xfff4e6, 0, 60, 0.16, 0.55, 1.7);
+flashlight.castShadow = Q().shadow > 0;
+flashlight.shadow.mapSize.set(Q().shadow || 512, Q().shadow || 512);
+flashlight.shadow.camera.near = 0.25; flashlight.shadow.camera.far = 42;
+flashlight.shadow.bias = -0.0004; flashlight.shadow.normalBias = 0.05;
+scene.add(flashlight); scene.add(flashlight.target);
+const spill = new THREE.PointLight(0xfff0dd, 0, 8, 2);
+scene.add(spill);
+// 反弹光：主光斑照亮周围岩壁
+const bounce = new THREE.PointLight(0xffeedd, 0, 18, 2);
+scene.add(bounce);
+// 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕）
+const corona = new THREE.SpotLight(0xfff0e0, 0, 45, 0.75, 0.9, 1.7);
+scene.add(corona); scene.add(corona.target);
+const glowLights = [];
+for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0x66ff55, 0, 10, 2); scene.add(l); glowLights.push(l); }
+
+// 主角右手与主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
+
+// ---------- 后期 ----------
+class Post {
+  constructor() {
+    this.scene = new THREE.Scene();
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
+    this.quad = new THREE.Mesh(g);
+    this.quad.frustumCulled = false;
+    this.scene.add(this.quad);
+    const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+    this.mBright = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uThr: { value: 1.1 } },
+      fragmentShader: 'uniform sampler2D tIn; uniform float uThr; varying vec2 vUv; void main(){ vec3 c = texture2D(tIn, vUv).rgb; c = vec3(c.r > 0.0 && c.r < 1e4 ? c.r : 0.0, c.g > 0.0 && c.g < 1e4 ? c.g : 0.0, c.b > 0.0 && c.b < 1e4 ? c.b : 0.0); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(min(c * k, vec3(40.0)), 1.0); }' });
+    this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } },
+      fragmentShader: `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
+        void main(){ vec3 s = texture2D(tIn, vUv).rgb * 0.227027;
+          s += (texture2D(tIn, vUv + uDir * 1.3846).rgb + texture2D(tIn, vUv - uDir * 1.3846).rgb) * 0.3162162;
+          s += (texture2D(tIn, vUv + uDir * 3.2308).rgb + texture2D(tIn, vUv - uDir * 3.2308).rgb) * 0.0702703;
+          gl_FragColor = vec4(s, 1.0); }` });
+    this.mComp = new THREE.ShaderMaterial({
+      vertexShader: vs,
+      uniforms: {
+        tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uSiltK: { value: 0 },
+        uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
+        uTunnel: { value: 0 }, uHaloD: { value: 0 },
+        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
+        uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
+      },
+      fragmentShader: /* glsl */`
+        uniform sampler2D tScene, tB1, tB2, tEye;
+        uniform float uSiltK;
+        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
+        uniform vec2 uRes;
+        varying vec2 vUv;
+        vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float n2(vec2 p){
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        void main(){
+          vec2 uv = vUv;
+          vec2 c = uv - 0.5;
+          float t = uTime;
+          float r2 = dot(c, c);
+          float rLen = sqrt(r2);
+          // 氮醉/碳醉渐进视野扭曲：呼吸感缩放 + 液体旋涡波纹（越深越强烈）
+          float breathZoom = sin(t * 1.15) * (uNarc * 0.018 + uCo2 * 0.014) + sin(t * 2.7) * uCo2 * 0.008;
+          uv = 0.5 + c * (1.0 - breathZoom * smoothstep(0.05, 0.55, rLen));
+          if (uNarc > 0.25 || uHalluc > 0.1) {
+            float swAng = (uNarc * 0.055 + uHalluc * 0.075) * sin(t * 0.72 + rLen * 5.0) * smoothstep(0.08, 0.65, rLen);
+            float cs = cos(swAng), sn = sin(swAng);
+            vec2 cr = uv - 0.5;
+            uv = 0.5 + vec2(cr.x * cs - cr.y * sn, cr.x * sn + cr.y * cs);
+          }
+          // 压力性眩晕：眼球震颤 —— 画面慢慢滑向一侧再猛地弹回（锯齿形），外加整体轻微打转
+          if (uVert > 0.01) {
+            float saw = fract(t * (1.7 + uVert * 1.3));
+            float jerk = (smoothstep(0.0, 0.86, saw) - smoothstep(0.86, 1.0, saw)) - 0.5;
+            uv.x += uSpin * jerk * uVert * 0.022;
+            float va = uSpin * uVert * 0.035 * sin(t * 0.8);
+            vec2 vr = uv - 0.5;
+            uv = 0.5 + vec2(vr.x * cos(va) - vr.y * sin(va), vr.x * sin(va) + vr.y * cos(va));
+          }
+          vec2 wob = vec2(sin(uv.y * 16.0 + t * 1.3), cos(uv.x * 13.0 + t * 1.1)) * 0.0009;
+          float nPow = uNarc * (1.0 + 0.45 * uNarc);
+          wob += vec2(sin(uv.y * 5.2 + t * 0.75 + cos(uv.x * 3.1 - t * 0.4)), cos(uv.x * 4.4 - t * 0.62 + sin(uv.y * 3.5 + t * 0.5))) * (nPow * 0.0095 + uCo2 * 0.0055);
+          wob += vec2(sin(uv.y * 70.0 + t * 3.0 + sin(uv.x * 23.0 + t * 1.7) * 2.0), cos(uv.x * 60.0 - t * 2.4 + sin(uv.y * 19.0) * 2.0)) * uHaloD * 0.011;
+          uv = clamp(uv + wob, 0.002, 0.998);
+          float ca = 0.0018 + r2 * (0.011 + uNarc * 0.018 + uCo2 * 0.012) + uNarc * 0.0065 + uHaloD * 0.004;
+          vec3 col;
+          col.r = texture2D(tScene, clamp(uv + c * ca, 0.001, 0.999)).r;
+          col.g = texture2D(tScene, uv).g;
+          col.b = texture2D(tScene, clamp(uv - c * ca, 0.001, 0.999)).b;
+          // 氮醉 / 碳醉复视重影（越深重影分离越远）
+          float dbl = clamp((uNarc - 0.38) * 0.65 + uCo2 * 0.45 + uHalluc * 0.35 + uVert * 0.55, 0.0, 1.0);
+          if (dbl > 0.02) {
+            vec2 gOff = vec2(cos(t * 0.85), sin(t * 0.67)) * (0.006 + dbl * 0.024);
+            gOff = mix(gOff, vec2(uSpin * (0.008 + uVert * 0.02), 0.0), clamp(uVert * 1.5, 0.0, 1.0));   // 眩晕时重影横向分开
+            vec2 gOff2 = vec2(-gOff.y, gOff.x) * 0.65;
+            vec3 g1 = texture2D(tScene, clamp(uv + gOff, 0.001, 0.999)).rgb;
+            vec3 g2 = texture2D(tScene, clamp(uv - gOff2, 0.001, 0.999)).rgb;
+            col = mix(col, (col * 0.55 + g1 * 0.28 + g2 * 0.17), dbl * 0.58);
+          }
+          // 8 向柔和散焦模糊（氮醉/碳醉边缘模糊 + 极深全屏失焦）
+          float effBlur = uBlur + smoothstep(0.12, 0.65, rLen) * (uNarc * 0.42 + uCo2 * 0.55);
+          if (effBlur > 0.015) {
+            float br = min(effBlur, 1.8) * 0.0095;
+            vec3 acc = col * 0.24;
+            acc += texture2D(tScene, clamp(uv + vec2(br, 0.0), 0.001, 0.999)).rgb * 0.10;
+            acc += texture2D(tScene, clamp(uv - vec2(br, 0.0), 0.001, 0.999)).rgb * 0.10;
+            acc += texture2D(tScene, clamp(uv + vec2(0.0, br * uAspect), 0.001, 0.999)).rgb * 0.10;
+            acc += texture2D(tScene, clamp(uv - vec2(0.0, br * uAspect), 0.001, 0.999)).rgb * 0.10;
+            vec2 diag = vec2(br * 0.72, br * 0.72 * uAspect);
+            acc += texture2D(tScene, clamp(uv + diag, 0.001, 0.999)).rgb * 0.09;
+            acc += texture2D(tScene, clamp(uv - diag, 0.001, 0.999)).rgb * 0.09;
+            acc += texture2D(tScene, clamp(uv + vec2(diag.x, -diag.y), 0.001, 0.999)).rgb * 0.09;
+            acc += texture2D(tScene, clamp(uv + vec2(-diag.x, diag.y), 0.001, 0.999)).rgb * 0.09;
+            col = acc;
+          }
+          col = vec3(
+            col.r >= 0.0 && col.r < 1e4 ? col.r : 0.0,
+            col.g >= 0.0 && col.g < 1e4 ? col.g : 0.0,
+            col.b >= 0.0 && col.b < 1e4 ? col.b : 0.0
+          );
+          col += (texture2D(tB1, uv).rgb * 0.55 + texture2D(tB2, uv).rgb * 0.75) * (uBloom + uHalluc * 0.45);
+          // uExposure：按光束落点距离估计的曝光；tEye：按实际画面亮度适应的曝光（淤泥被照亮时它会压住，不再一片惨白）
+          vec4 ec = texture2D(tEye, vec2(0.5));
+          float eyeE = exp2((ec.r + ec.g / 255.0) * 10.0 - 6.0);
+          // 眼睛适应只负责"压暗"防止过曝；画面大半是黑的（泥里只有光柱亮）时不能反过来把整屏提亮
+          col *= min(uExposure, eyeE);
+          col = aces(col);
+          col = mix(col * 12.92, 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
+          float lum = dot(col, vec3(0.299, 0.587, 0.114));
+          col = mix(col, vec3(lum), uDesat);
+          col += vec3(-0.006, 0.004, 0.009) * (1.0 - lum);
+          // 深度幻觉：边缘幽影与虚幻微光（在余光里缓慢蠕动，直视时消失）
+          if (uHalluc > 0.04) {
+            float periph = smoothstep(0.18, 0.62, rLen);
+            float w1 = n2(vUv * 4.5 + vec2(t * 0.22, -t * 0.18));
+            float w2 = n2(vUv * 9.0 - vec2(t * 0.35, t * 0.27) + w1 * 1.4);
+            float wisp = smoothstep(0.58, 0.86, w2) * periph * uHalluc;
+            vec3 hTint = mix(vec3(0.14, 0.38, 0.55), vec3(0.45, 0.18, 0.58), 0.5 + 0.5 * sin(t * 0.6 + w1 * 4.0));
+            col += hTint * wisp * 0.26;
+            // 余光阴影闪烁（仿佛有黑影掠过面镜边缘）
+            float shadowWave = smoothstep(0.66, 0.92, n2(vec2(vUv.x * 3.0 + sin(t * 0.55), vUv.y * 2.2 + t * 0.18)));
+            col *= 1.0 - shadowWave * periph * uHalluc * 0.55;
+            // 轻微迷幻色相漂移
+            float hShift = 0.5 + 0.5 * sin(t * 0.42);
+            col = mix(col, col * mix(vec3(0.92, 1.04, 1.14), vec3(1.12, 0.92, 1.12), hShift), uHalluc * 0.32);
+          }
+          // 面镜边框与鼻囊
+          vec2 cc = c * vec2(uAspect, 1.0);
+          vec2 hb = vec2(0.5 * uAspect, 0.5);
+          vec2 dd = abs(cc) - (hb - vec2(0.26));
+          float rr = length(max(dd, 0.0)) / 0.26;
+          float frame = smoothstep(0.62, 1.12, rr);
+          float nose = smoothstep(0.2, 0.02, length((vUv - vec2(0.5, -0.05)) * vec2(uAspect * 1.15, 1.5)));
+          col *= 1.0 - frame * 0.92;
+          col *= 1.0 - nose * 0.85;
+          col *= 1.0 - 0.25 * smoothstep(0.35, 0.95, length(cc) / (0.5 * uAspect));
+          // 隧道视野 / 视野收窄（缺氧/氮醉/碳醉/恐慌，随程度加深向中心收缩并伴随微弱搏动）
+          float tr = length(cc);
+          float tPulse = sin(t * (4.6 + uCo2 * 4.5)) * (0.018 * uCo2 + 0.012 * clamp(uTunnel - 0.3, 0.0, 1.0));
+          float r0 = max(0.08, 0.88 - uTunnel * 0.68 + tPulse);
+          float tunMask = smoothstep(r0, r0 + max(0.16, 0.34 - uTunnel * 0.14), tr) * clamp(uTunnel * 1.45, 0.0, 1.0);
+          col *= 1.0 - tunMask * 0.96;
+          // 碳醉（高碳酸血症）搏动性胀痛暗红晕影（随心率节律跳动）
+          if (uCo2 > 0.12) {
+            float beat = pow(0.5 + 0.5 * sin(t * (5.2 + uCo2 * 5.0)), 3.0);
+            float ring = smoothstep(0.22, 0.88, tr) * uCo2;
+            col = mix(col, col * vec3(1.15, 0.42, 0.38) + vec3(0.24, 0.02, 0.03), ring * (0.28 + 0.42 * beat));
+          }
+          col += vec3(0.5, 0.0, 0.0) * uDamage * smoothstep(0.2, 0.8, tr);
+          col = mix(col, col * vec3(1.2, 0.25, 0.2), uRedOut);
+          col += (hash(vUv * uRes + fract(t * 7.13) * 91.7) - 0.5) * uGrain;
+          col *= 1.0 - uFade;
+          gl_FragColor = vec4(max(col, 0.0), 1.0);
+        }`,
+    });
+    // 眼睛适应（纯 GPU，无读回）：测画面中央 60% 区域的对数平均亮度（曝光前的场景线性值），
+    // 得到“按亮度应有的曝光”，再按瞳孔收缩/放大的速度平滑，存进 1×1 小图（ping-pong），合成时直接取用
+    this.mAdapt = new THREE.ShaderMaterial({ vertexShader: vs,
+      uniforms: { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uOn: { value: 0 }, uReset: { value: 1 }, uKey: { value: 0.095 } },
+      fragmentShader: `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
+        float decE(vec4 c){ return exp2((c.r + c.g / 255.0) * 10.0 - 6.0); }
+        void main(){
+          float s = 0.0;
+          for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++) {
+            vec2 uv = 0.2 + 0.6 * (vec2(float(i), float(j)) + 0.5) / 8.0;
+            float lum = dot(texture2D(tIn, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+            s += log2(max(lum > 0.0 && lum < 1e4 ? lum : 0.0, 1.0 / 16384.0));
+          }
+          float m = clamp(uKey / exp2(s / 64.0), 0.05, 3.6);
+          float prev = decE(texture2D(tPrev, vec2(0.5)));
+          // 变暗（瞳孔收缩）快、变亮慢；严重过曝时更快
+          float rate = m < prev ? 2.2 + 5.0 * smoothstep(1.2, 2.5, prev / m) : 0.9;
+          float e = uOn < 0.5 ? 16.0 : (uReset > 0.5 ? m : mix(m, prev, exp(-rate * uDt)));
+          float v = clamp((log2(e) + 6.0) / 10.0, 0.0, 1.0) * 255.0;
+          gl_FragColor = vec4(floor(v) / 255.0, fract(v), 0.0, 1.0);
+        }` });
+    const eOpt = { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    this.eyeRT = [new THREE.WebGLRenderTarget(1, 1, eOpt), new THREE.WebGLRenderTarget(1, 1, eOpt)];
+    this.eyeI = 0;
+    this.rt = {};
+  }
+  setSize(w, h) {
+    for (const k in this.rt) this.rt[k].dispose();
+    // 部分手机 GPU 不能渲染到半浮点纹理：退回 8 位（高光会被截断，但能正常运行）
+    if (this.hdr == null) this.hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+    const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
+    const opt = { type, depthBuffer: false, stencilBuffer: false };
+    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples: Q().msaa, depthBuffer: true, stencilBuffer: false });
+    this.rt.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), opt);
+    this.rt.q1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), opt);
+    this.rt.q2 = this.rt.q1.clone();
+    this.rt.e1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), opt);
+    this.rt.e2 = this.rt.e1.clone();
+    this.w = w; this.h = h;
+    this.mComp.uniforms.uRes.value.set(w, h);
+    this.mComp.uniforms.uAspect.value = w / h;
+  }
+  pass(mat, target) {
+    this.quad.material = mat;
+    renderer.setRenderTarget(target);
+    renderer.render(this.scene, this.cam);
+  }
+  render(sc, cam) {
+    renderer.setRenderTarget(this.rt.scene);
+    // 先渲染水下世界（Layer 0），再清空深度后渲染第一人称双手/推进器（Layer 1），彻底杜绝贴底或贴墙穿模
+    renderer.autoClear = false;
+    cam.layers.set(0);
+    renderer.clear(true, true, false);
+    renderer.render(sc, cam);
+    const prevBg = sc.background;
+    sc.background = null;
+    cam.layers.set(1);
+    renderer.clearDepth();
+    renderer.render(sc, cam);
+    sc.background = prevBg;
+    cam.layers.set(0);
+    renderer.autoClear = true;
+    const a = this.mAdapt.uniforms;
+    a.tIn.value = this.rt.scene.texture; a.tPrev.value = this.eyeRT[this.eyeI].texture;
+    this.eyeI ^= 1; this.pass(this.mAdapt, this.eyeRT[this.eyeI]); a.uReset.value = 0;
+    this.mBright.uniforms.tIn.value = this.rt.scene.texture; this.pass(this.mBright, this.rt.half);
+    const b = this.mBlur.uniforms;
+    b.tIn.value = this.rt.half.texture; b.uDir.value.set(1 / this.rt.q1.width, 0); this.pass(this.mBlur, this.rt.q1);
+    b.tIn.value = this.rt.q1.texture; b.uDir.value.set(0, 1 / this.rt.q1.height); this.pass(this.mBlur, this.rt.q2);
+    b.tIn.value = this.rt.q2.texture; b.uDir.value.set(1 / this.rt.e1.width, 0); this.pass(this.mBlur, this.rt.e1);
+    b.tIn.value = this.rt.e1.texture; b.uDir.value.set(0, 1 / this.rt.e1.height); this.pass(this.mBlur, this.rt.e2);
+    const c = this.mComp.uniforms;
+    c.tScene.value = this.rt.scene.texture; c.tB1.value = this.rt.q2.texture; c.tB2.value = this.rt.e2.texture; c.tEye.value = this.eyeRT[this.eyeI].texture;
+    this.pass(this.mComp, null);
+  }
+}
+const post = new Post();
+function resize() {
+  // 手机：按设备像素比适度提高分辨率，但限制总像素数以保证帧率
+  let s = Q().scale;
+  if (IS_TOUCH) s *= Math.min(window.devicePixelRatio || 1, 2) * 0.7;
+  let w = Math.floor(innerWidth * s), h = Math.floor(innerHeight * s);
+  const maxPx = IS_TOUCH ? 1.0e6 : 4.2e6;
+  if (w * h > maxPx) { const k = Math.sqrt(maxPx / (w * h)); w = Math.floor(w * k); h = Math.floor(h * k); }
+  w = Math.max(320, w); h = Math.max(200, h);
+  renderer.setSize(w, h, false);
+  canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  post.setSize(w, h);
+}
+addEventListener('resize', resize);

@@ -1,0 +1,626 @@
+// =====================================================================
+//  潜水员：移动/碰撞/浮力，生理系统（气体、减压 ZH-L16C+GF、氮醉、氧中毒、压力/心率），
+//  灯具、线轴、荧光棒
+// =====================================================================
+const TS = 6;                 // 生理时间压缩：现实 1 秒 = 潜水 6 秒
+const TANK_L = 24;            // 双瓶 2×12 L
+const START_BAR = 230;
+const STAGE_L = 11, STAGE_BAR = 207;   // 侧挂瓶（铝 80）
+const STAGE_MAX = 5;                   // 身上最多挂几个侧挂瓶
+// ---------- 三种气体：余量（bar）和深度适配度（适用深度区间）是两个独立属性 ----------
+// 氮醉按“等效氮分压”算（氦的麻醉性约为氮的 0.23）；碳醉按气体密度算（氦很轻，深处呼吸阻力小得多）。
+// 比适用深度深：氮醉、碳醉加重；比适用深度浅：低氧气体会让人缺氧。
+const GASES = {
+  air:  { id: 'air',  name: '普通空气', short: '空气', tag: '空', mix: 'Air',      fO2: 0.21, fHe: 0,    min: 0,   max: 30,  color: '#d6dfe2' },
+  tx:   { id: 'tx',   name: '标准三混', short: '三混', tag: '混', mix: 'TX 12/60', fO2: 0.12, fHe: 0.60, min: 30,  max: 100, color: '#ffd54a' },
+  deep: { id: 'deep', name: '深潜三混', short: '深混', tag: '深', mix: 'TX 8/80',  fO2: 0.08, fHe: 0.80, min: 100, max: 999, color: '#ff8a4c' },
+};
+for (const g of Object.values(GASES)) {
+  g.fN2 = 1 - g.fO2 - g.fHe;
+  g.narcF = (g.fN2 + 0.23 * g.fHe) / 0.79;                  // 相对空气的麻醉性
+  g.densF = (g.fO2 * 32 + g.fN2 * 28 + g.fHe * 4) / 28.96;   // 相对空气的密度
+  g.fI = 1 - g.fO2;                                          // 惰性气体总分数（减压计算）
+  g.range = g.max >= 999 ? g.min + ' m 以深' : g.min + '–' + g.max + ' m';
+}
+const TANK_ITEM_GAS = { stage: 'air', stageTx: 'tx', stageDeep: 'deep' };
+const GAS_TANK_ITEM = { air: 'stage', tx: 'stageTx', deep: 'stageDeep' };
+const isTankItem = (type) => !!TANK_ITEM_GAS[type];
+const gasSuits = (gasId, depth) => { const g = GASES[gasId] || GASES.air; return depth >= g.min - 0.5 && depth <= g.max + 0.5; };
+const REEL_UNIT = 50;         // 每卷线轴 50 m
+const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
+const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
+// ---------- 背包：6×2 格子系统（侧挂气瓶竖放占 1×2 两格，推进器 2×2，其余装备 1×1） ----------
+const PACK_W = 6, PACK_H = 2, PACK_CAP = PACK_W * PACK_H;
+const PACK_ITEMS = {
+  stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  desc: `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>X</kbd> 换气；拖到引导绳或按 <kbd>K</kbd> 存放` },
+  stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
+  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。百米以下专用；比 ${GASES.deep.min} m 浅会缺氧` },
+  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
+  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
+  reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，拖动使用或按 <kbd>R</kbd> 布线` },
+  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，拖出或按 <kbd>G</kbd> 丢下标记位置' },
+};
+const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, bat: 1, reel: 3, glow: 2, dpv: 0 };
+const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
+const packUsed = (lo) => Object.keys(PACK_ITEMS).reduce((s, k) => s + (lo[k] || 0) * PACK_ITEMS[k].cost, 0);
+const PackGrid = {
+  nextId: 1,
+  canPlace(items, x, y, w, h, ignoreId = null) {
+    if (x < 0 || y < 0 || x + w > PACK_W || y + h > PACK_H) return false;
+    for (const it of items) {
+      if (it.id === ignoreId) continue;
+      if (x < it.x + it.w && x + w > it.x && y < it.y + it.h && y + h > it.y) return false;
+    }
+    return true;
+  },
+  findSlot(items, w, h) {
+    for (let y = 0; y <= PACK_H - h; y++) {
+      for (let x = 0; x <= PACK_W - w; x++) {
+        if (this.canPlace(items, x, y, w, h)) return { x, y };
+      }
+    }
+    return null;
+  },
+  compact(items) {
+    const ordered = items.slice().sort((a, b) => (b.w * b.h) - (a.w * a.h));
+    const placed = [];
+    for (const it of ordered) {
+      const slot = this.findSlot(placed, it.w, it.h);
+      if (!slot) return false;
+      placed.push({ ...it, x: slot.x, y: slot.y });
+    }
+    for (const p of placed) {
+      const orig = items.find(it => it.id === p.id);
+      if (orig) { orig.x = p.x; orig.y = p.y; }
+    }
+    return true;
+  },
+  makeItem(type, x, y) {
+    const def = PACK_ITEMS[type];
+    return { id: this.nextId++, type, x, y, w: def.w, h: def.h };
+  },
+  fromLoadout(loadout, savedLayout) {
+    const lo = Object.assign({}, DEFAULT_LOADOUT, loadout || {});
+    if (Array.isArray(savedLayout)) {
+      const test = [];
+      const counts = {};
+      for (const k of Object.keys(PACK_ITEMS)) counts[k] = 0;
+      let ok = true;
+      for (const s of savedLayout) {
+        const def = s && PACK_ITEMS[s.type];
+        if (!def || !Number.isInteger(s.x) || !Number.isInteger(s.y) || !this.canPlace(test, s.x, s.y, def.w, def.h)) { ok = false; break; }
+        test.push(this.makeItem(s.type, s.x, s.y));
+        counts[s.type]++;
+      }
+      if (ok && Object.keys(PACK_ITEMS).every(k => counts[k] === (lo[k] || 0))) return test;
+    }
+    const items = [];
+    for (const type of Object.keys(PACK_ITEMS)) {
+      const n = lo[type] || 0, def = PACK_ITEMS[type];
+      for (let i = 0; i < n; i++) {
+        const slot = this.findSlot(items, def.w, def.h);
+        if (slot) items.push(this.makeItem(type, slot.x, slot.y));
+      }
+    }
+    return items;
+  },
+  toLayout(items) {
+    return items.map(it => ({ type: it.type, x: it.x, y: it.y }));
+  },
+  toLoadout(items) {
+    const lo = {};
+    for (const k of Object.keys(PACK_ITEMS)) lo[k] = 0;
+    for (const it of items) if (lo[it.type] != null) lo[it.type]++;
+    return lo;
+  },
+};
+const PLAYER_R = 0.42;
+const GF_LO = 0.4, GF_HI = 0.85;
+const ZHL16C = [[4, 1.2599, 0.505], [8, 1.0, 0.6514], [12.5, 0.8618, 0.7222], [18.5, 0.7562, 0.7825], [27, 0.62, 0.8126], [38.3, 0.5043, 0.8434],
+  [54.3, 0.441, 0.8693], [77, 0.4, 0.891], [109, 0.375, 0.9092], [146, 0.35, 0.9222], [187, 0.3295, 0.9319], [239, 0.3065, 0.9403],
+  [305, 0.2835, 0.9477], [390, 0.261, 0.9544], [498, 0.248, 0.9602], [635, 0.2327, 0.9653]];
+const LN2 = Math.log(2);
+const ambP = (depth) => 1.013 + Math.max(0, depth) / 10;
+const palv = (P, fI = 0.79) => (P - 0.0627) * fI;
+
+const Deco = {
+  // fI：吸入气体里的惰性气体（氮 + 氦）分数，按氮的组织半饱和时间近似
+  step(T, depth, dtMin, fI = 0.79) {
+    const pa = palv(ambP(depth), fI);
+    for (let i = 0; i < 16; i++) T[i] += (pa - T[i]) * (1 - Math.exp(-LN2 / ZHL16C[i][0] * dtMin));
+  },
+  ceilGF(T, gf) {
+    let mx = 0;
+    for (let i = 0; i < 16; i++) { const [, a, b] = ZHL16C[i]; const p = (T[i] - a * gf) / (gf / b + 1 - gf); if (p > mx) mx = p; }
+    return Math.max(0, (mx - 1.013) * 10);
+  },
+  ceiling(T, anchor) {
+    const c0 = this.ceilGF(T, GF_LO);
+    if (c0 <= 0.01) return { c: 0, anchor };
+    anchor = Math.max(anchor, Math.ceil(c0 / 3) * 3);
+    const gfAt = (d) => GF_HI + (GF_LO - GF_HI) * clamp(d / anchor, 0, 1);
+    let c = this.ceilGF(T, GF_HI);
+    for (let k = 0; k < 4; k++) c = this.ceilGF(T, gfAt(c));
+    return { c, anchor };
+  },
+  ndl(T, depth, fI = 0.79) {
+    const pa = palv(ambP(depth), fI);
+    let best = 999;
+    for (let i = 0; i < 16; i++) {
+      const [h, a, b] = ZHL16C[i];
+      const M = 1.013 * (GF_HI / b + 1 - GF_HI) + a * GF_HI;
+      if (pa <= M) continue;
+      if (T[i] >= M) return 0;
+      best = Math.min(best, -h / LN2 * Math.log((M - pa) / (T[i] - pa)));
+    }
+    return best;
+  },
+  // 模拟上升：返回 首站深度、首站时间、总上升时间
+  plan(T0, depth, anchor, fI = 0.79) {
+    const T = Float64Array.from(T0);
+    let d = depth, time = 0, firstStop = 0, firstTime = 0, a = anchor;
+    for (let guard = 0; guard < 400; guard++) {
+      const r = this.ceiling(T, a); a = r.anchor;
+      const stop = Math.ceil(r.c / 3) * 3;
+      if (d <= 0.01) break;
+      if (stop >= d - 0.01 && stop > 0) {
+        if (!firstStop) firstStop = stop;
+        if (stop === firstStop) firstTime += 1;
+        this.step(T, d, 1, fI); time += 1;
+        continue;
+      }
+      const target = Math.max(stop, 0);
+      const nd = Math.max(target, d - 9);
+      this.step(T, (d + nd) / 2, (d - nd) / 9, fI);
+      time += (d - nd) / 9; d = nd;
+      if (d > 0 && d <= 3.01 && r.c <= 0.01) { d = 0; time += 0.4; }
+    }
+    return { firstStop, firstTime, tts: time };
+  },
+};
+const cnsLimit = (po2) => {
+  if (po2 <= 0.6) return Infinity;
+  const tab = [[0.6, 720], [0.7, 570], [0.8, 450], [0.9, 360], [1.0, 300], [1.1, 240], [1.2, 210], [1.3, 180], [1.4, 150], [1.5, 120], [1.6, 45]];
+  if (po2 >= 1.6) return 45 * Math.exp(-(po2 - 1.6) * 1.45);   // 1.6 以上按指数外推（兼顾百米+极深区可玩性与致命紧迫感）：100m 约 16 分钟，130m 约 6.4 分钟
+  for (let i = 0; i < tab.length - 1; i++) if (po2 < tab[i + 1][0]) return lerp(tab[i][1], tab[i + 1][1], (po2 - tab[i][0]) / 0.1);
+  return 45;
+};
+
+class Diver {
+  constructor() {
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.yaw = 0; this.pitch = 0; this.vy = 0; this.vp = 0; this.roll = 0;
+    this.T = new Float64Array(16).fill(palv(1.013));
+    this.cns = 0;
+    this.resetDive(true);
+  }
+  resetDive(full, loadout, savedGrid) {
+    const lo = Object.assign({}, DEFAULT_LOADOUT, loadout || {});
+    this.loadout = lo;
+    this.tanks = [{ name: '背瓶', short: '背', L: TANK_L, bar: START_BAR, back: true, gas: 'air' }];
+    this.inv = PackGrid.fromLoadout(lo, savedGrid);
+    for (const it of this.inv) {
+      if (isTankItem(it.type)) { const t = { name: '', short: '', L: STAGE_L, bar: STAGE_BAR, gas: TANK_ITEM_GAS[it.type] }; this.tanks.push(t); it.tankRef = t; }
+      else if (it.type === 'glow') it.sticks = 2;
+    }
+    this.renumber();
+    this.overflowStages = [];
+    this.hasDpv = (lo.dpv || 0) > 0;
+    this.dpvOn = this.hasDpv;
+    this.dpvHeld = false;
+    this.dpvAutoStowed = false;
+    this.dpvAutoStowNotified = false;
+    this.dpvThrust = 0;
+    this.dpvBat = 100;
+    this.dpvLightOn = true;
+    this.dpvDim = 1;
+    this.dpvBatWarned = false;
+    this.active = 0;
+    this.spareBat = lo.bat;
+    this.bcd = 0.6;
+    this.stress = 0.05; this.exert = 0; this.heart = 70;
+    this.breathT = 0; this.breathPhase = 'in'; this.breathDur = 4.5;
+    this.hold = 0; this.outOfGas = false;
+    this.diveTime = 0; this.realTime = 0; this.maxDepth = 0; this.dist = 0;
+    this.dcs = 0; this.anchor = 0; this.ceil = 0; this.ndl = 999; this.plan = { firstStop: 0, firstTime: 0, tts: 0 };
+    this.violation = 0; this.ascRate = 0; this.lastDepth = 0;
+    this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1, failed: false, flicker: 0, failAt: -1, dim: 1 };
+    this.reel = { left: lo.reel * REEL_UNIT, laying: false, line: null };
+    this.glows = lo.glow * 2;
+    this.batWarned = false;
+    this.onLine = false; this.lineInfo = null;
+    this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
+    this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
+    this.ear = 0; this.vertigo = 0; this.spinDir = 1;   // 持续快速上升：中耳/鼻窦压力失衡（耳鸣、耳闷）→ 压力性眩晕；本身不致命
+    this.calm = false;
+    this.lostTimer = 0;
+    this.siltKick = 0;
+    this.dead = null;
+    this.planTimer = 0;
+    if (full) { this.T.fill(palv(1.013)); this.cns = 0; }
+  }
+  get depth() { return Math.max(0, -this.pos.y); }
+  // gas / bar 指当前正在吸的那个气瓶
+  get gas() { const t = this.tanks[this.active]; return t.L * t.bar; }
+  set gas(v) { const t = this.tanks[this.active]; t.bar = v / t.L; }
+  get bar() { return Math.max(0, this.tanks[this.active].bar); }
+  get bestBar() { return Math.max(...this.tanks.map(t => t.bar)); }
+  get stages() { return this.tanks.length - 1; }
+  get gasDef() { return GASES[this.tanks[this.active].gas] || GASES.air; }
+  // 侧挂瓶按气体分别编号：空气瓶1、三混瓶1、深混瓶1……
+  renumber() {
+    const cnt = {};
+    for (const t of this.tanks) {
+      if (t.back) continue;
+      const g = GASES[t.gas] || GASES.air;
+      cnt[g.id] = (cnt[g.id] || 0) + 1;
+      t.name = g.short + '瓶' + cnt[g.id]; t.short = g.tag + cnt[g.id];
+    }
+  }
+  // 适合当前深度、还有气的气瓶里余量最多的那个；没有返回 -1
+  bestTankFor(depth, exclude = -1) {
+    let bi = -1;
+    for (let i = 0; i < this.tanks.length; i++) {
+      const t = this.tanks[i];
+      if (i === exclude || t.bar <= 3 || !gasSuits(t.gas, depth)) continue;
+      if (bi < 0 || t.bar * t.L > this.tanks[bi].bar * this.tanks[bi].L) bi = i;
+    }
+    return bi;
+  }
+  get activeLightKind() {
+    if (this.light.mode === 'backup') return 'backup';
+    if (this.dpvHeld) return (this.dpvLightOn && this.dpvBat > 0) ? 'dpv' : 'off';
+    return this.light.mode;
+  }
+  // 换到下一个还有气的气瓶；返回新气瓶，没有可换的返回 null
+  switchTank() {
+    const n = this.tanks.length;
+    for (let k = 1; k < n; k++) {
+      const i = (this.active + k) % n;
+      if (this.tanks[i].bar > 3) { this.active = i; if (this.outOfGas) { this.outOfGas = false; this.hold = 0; } return this.tanks[i]; }
+    }
+    return null;
+  }
+  switchToTank(idx) {
+    if (idx < 0 || idx >= this.tanks.length || this.tanks[idx].bar <= 3) return null;
+    this.active = idx;
+    if (this.outOfGas) { this.outOfGas = false; this.hold = 0; }
+    return this.tanks[idx];
+  }
+  syncReelInv() {
+    const need = this.reel.left <= 0.05 ? 0 : Math.ceil(this.reel.left / REEL_UNIT);
+    const reels = this.inv.filter(it => it.type === 'reel');
+    while (reels.length > need) {
+      const rm = reels.pop();
+      const idx = this.inv.indexOf(rm);
+      if (idx >= 0) this.inv.splice(idx, 1);
+    }
+  }
+  forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
+
+  // 水面休息（换气瓶、充电，并按水面间隔排出氮气）
+  surfaceInterval(minutes) {
+    for (let m = 0; m < minutes; m += 5) Deco.step(this.T, 0, 5);
+    this.cns *= Math.pow(0.5, minutes / 90);
+  }
+
+  update(dt, inp, env) {
+    const depth = this.depth, P = ambP(depth);
+    const dtMin = dt * TS / 60;
+    this.realTime += dt; this.diveTime += dt * TS;
+
+    // ---- 当前气体与深度是否匹配 ----
+    const gas = this.gasDef;
+    this.gasOver = Math.max(0, depth - gas.max);     // 比适用深度深多少
+    this.gasUnder = Math.max(0, gas.min - depth);    // 比适用深度浅多少
+    const overK = smooth(0, 20, this.gasOver);
+    // ---- 视角（氮醉与碳醉协同引起延迟、漂移与方向感迷失，越深越明显；三混气体里的氦大大减轻氮醉） ----
+    const pN2 = P * 0.79 * gas.narcF;
+    const baseNarc = smooth(2.9, 7.2, pN2) * 0.85 + smooth(6.5, 12.2, pN2) * 0.80;
+    this.narc = clamp(baseNarc * (1 + 0.48 * this.co2) * (1 + 0.35 * overK) + 0.1 * overK, 0, 1.85);
+    const lag = Math.max(2.3, 22 - this.narc * 11.5);
+    this.vy = damp(this.vy, this.yaw, lag, dt);
+    this.vp = damp(this.vp, this.pitch, lag, dt);
+    const t = this.realTime;
+    const sway = this.narc * 0.042 + this.co2 * 0.025;
+    if (this.narc > 0.78) {
+      const drift = smooth(0.78, 1.65, this.narc);
+      this.yaw += Math.sin(t * 0.47 + Math.cos(t * 0.19) * 2.1) * drift * 0.095 * dt;
+      this.pitch = clamp(this.pitch + Math.cos(t * 0.39 + Math.sin(t * 0.23) * 1.7) * drift * 0.065 * dt, -1.5, 1.5);
+    }
+    // 压力性眩晕：天旋地转，视线不停往一侧转，要一直往回扳
+    if (this.vertigo > 0.02) {
+      const v = this.vertigo;
+      this.yaw += this.spinDir * v * (0.26 + 0.12 * Math.sin(t * 0.9)) * dt;
+      this.pitch = clamp(this.pitch + Math.sin(t * 0.61 + 1.3) * v * 0.07 * dt, -1.5, 1.5);
+    }
+
+    // ---- 推进 ----
+    const fwd = this.forward(new THREE.Vector3());
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const thrust = new THREE.Vector3();
+    thrust.addScaledVector(fwd, inp.f).addScaledVector(right, inp.s);
+    thrust.y += inp.u * 0.85;
+    // 眩晕时分不清方向：想往前游，身体却往一边偏
+    if (this.vertigo > 0.05) {
+      const a = (Math.sin(t * 0.83) * 0.45 + this.spinDir * 0.2) * this.vertigo;
+      const ca = Math.cos(a), sa = Math.sin(a), tx = thrust.x;
+      thrust.x = tx * ca - thrust.z * sa; thrust.z = tx * sa + thrust.z * ca;
+    }
+    let tl = thrust.length();
+    if (tl > 1) thrust.multiplyScalar(1 / tl);
+    // 仅在真正的狭窄洞道/岩缝（两侧受限，而非开阔洞厅贴底/贴单侧壁）中迟滞自动收起推进器，避免反复切换或高速顶进卡死
+    const sqAmt = inp.squeeze || 0;
+    const openNow = env.openness != null ? env.openness : WF.field(this.pos.x, this.pos.y, this.pos.z);
+    let corridorClear = openNow;
+    if (openNow < 1.15) {
+      const cg = [0, 0, 0];
+      WF.grad(this.pos.x, this.pos.y, this.pos.z, cg, 0.2);
+      const d1 = WF.field(this.pos.x + cg[0] * 0.55, this.pos.y + cg[1] * 0.55, this.pos.z + cg[2] * 0.55);
+      const d2 = WF.field(this.pos.x + cg[0] * 1.1, this.pos.y + cg[1] * 1.1, this.pos.z + cg[2] * 1.1);
+      corridorClear = Math.max(openNow, d1, d2);
+    }
+    let dpvJustAutoStowed = false;
+    if (this.hasDpv && this.dpvOn && !this.onLine) {
+      if (!this.dpvAutoStowed && (sqAmt > 0.22 || corridorClear < 0.72)) {
+        this.dpvAutoStowed = true;
+        if (!this.dpvAutoStowNotified) { this.dpvAutoStowNotified = true; dpvJustAutoStowed = true; }
+      } else if (this.dpvAutoStowed && sqAmt < 0.10 && corridorClear > 0.98) {
+        this.dpvAutoStowed = false;
+      }
+    } else {
+      this.dpvAutoStowed = false;
+    }
+    const dpvHeld = this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
+    this.dpvHeld = dpvHeld;
+    const dpvPropelling = dpvHeld && inp.boost && this.dpvBat > 0 && !this.outOfGas;
+    if (dpvPropelling && tl <= 0.1) { thrust.copy(fwd); tl = 1; }
+    const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
+    const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
+    let acc = (dpvPropelling ? 5.4 * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    acc *= (1 - (dpvPropelling ? 0.04 : 0.06) * this.stages) * (1 - 0.45 * sqAmt);   // 侧挂瓶增加阻力；窄洞里只能一点点往前挪
+    acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
+    acc *= 1 - 0.25 * this.vertigo;   // 眩晕恶心，使不上劲
+    // 握绳：只能沿绳移动，并被拉向绳子
+    if (this.onLine && this.lineInfo) {
+      const s = this.lineInfo.seg;
+      const tan = new THREE.Vector3().subVectors(s.b, s.a).normalize();
+      const fd = fwd.dot(tan);
+      const along = Math.abs(fd) > 0.2 ? Math.sign(fd) * inp.f : thrust.dot(tan);
+      thrust.copy(tan).multiplyScalar(along);
+      const target = this.lineInfo.point.clone(); target.y += 0.42;
+      const pull = target.sub(this.pos);
+      this.vel.addScaledVector(pull, Math.min(1, dt * 5));
+      const perp = this.vel.clone().sub(tan.clone().multiplyScalar(this.vel.dot(tan)));
+      this.vel.addScaledVector(perp, -Math.min(1, dt * 3));
+      acc *= 0.85;
+    }
+    this.vel.addScaledVector(thrust, acc * dt);
+    // ---- 浮力（随水压变化） ----
+    let lift = 0;
+    if (SETTINGS.buoyancy === 'real') {
+      if (inp.inflate) { const add = 1.6 * dt; this.bcd += add * P; this.gas -= add * P; }
+      if (inp.deflate) this.bcd = Math.max(0, this.bcd - 2.2 * dt * P);
+      lift = (this.bcd + 4.2) / P - 4.6;
+      this.vel.y += clamp(lift, -9, 9) * 0.05 * dt;
+    }
+    this.lift = lift;
+    // 阻力
+    this.vel.multiplyScalar(Math.exp(-(1.8 + 1.6 * (inp.squeeze || 0)) * dt));
+    const prevPos = this.pos.clone();
+    this.pos.addScaledVector(this.vel, dt);
+    // ---- 碰撞（窄洞自适应收紧半径 + 单调回溯松弛，彻底杜绝两壁之间来回弹跳卡死与画面抖动） ----
+    let impact = 0, touch = false;
+    const g = [0, 0, 0];
+    const tightFactor = Math.max(smooth(0.1, 0.65, sqAmt), smooth(0.75, 0.42, corridorClear));
+    const effR = lerp(PLAYER_R, 0.28, tightFactor);
+    for (let k = 0; k < 5; k++) {
+      const d = WF.field(this.pos.x, this.pos.y, this.pos.z);
+      if (d >= effR) break;
+      WF.grad(this.pos.x, this.pos.y, this.pos.z, g, d < 0.55 ? 0.10 : 0.22);
+      let step = (effR - d) * 0.72;
+      let moved = false;
+      for (let b = 0; b < 4; b++) {
+        const nx = this.pos.x + g[0] * step, ny = this.pos.y + g[1] * step, nz = this.pos.z + g[2] * step;
+        if (WF.field(nx, ny, nz) > d + 1e-4) {
+          this.pos.set(nx, ny, nz);
+          moved = true;
+          break;
+        }
+        step *= 0.5;
+      }
+      const vn = this.vel.x * g[0] + this.vel.y * g[1] + this.vel.z * g[2];
+      if (vn < 0) { this.vel.x -= g[0] * vn; this.vel.y -= g[1] * vn; this.vel.z -= g[2] * vn; impact = Math.max(impact, -vn); }
+      touch = true;
+      this.touchN = new THREE.Vector3(g[0], g[1], g[2]);
+      if (!moved) break;
+    }
+    const beforeC = this.pos.clone();
+    const dBeforeC = WF.field(beforeC.x, beforeC.y, beforeC.z);
+    const ch = Colliders.resolve(this.pos, effR * 0.75);
+    if (ch) {
+      const dAfterC = WF.field(this.pos.x, this.pos.y, this.pos.z);
+      if (dAfterC < Math.min(effR * 0.75, dBeforeC - 0.015)) {
+        this.pos.lerpVectors(beforeC, this.pos, 0.35);
+      }
+      const vn = this.vel.dot(ch);
+      if (vn < 0) { this.vel.addScaledVector(ch, -vn); impact = Math.max(impact, -vn); }
+      touch = true; this.touchN = ch;
+    }
+    if (this.pos.y > -0.3) { this.pos.y = -0.3; if (this.vel.y > 0) this.vel.y = 0; }
+    this.touching = touch ? Math.min(1, this.vel.length()) : 0;
+    this.impact = impact;
+    this.dist += this.pos.distanceTo(prevPos);
+
+    // ---- 用力程度 ----
+    const sp = this.vel.length();
+    const targetExert = dpvPropelling
+      ? clamp((inp.inflate ? 0.05 : 0) + 0.04, 0, 0.08)
+      : clamp(tl * (boost ? 1 : 0.45) + sp * 0.12 + (inp.inflate ? 0.05 : 0), 0, 1);
+    this.exert = damp(this.exert, targetExert, 1.2, dt);
+    this.speed = sp;
+    this.kicking = tl > 0.1 && !dpvPropelling;
+    this.boosting = boost;
+    this.dpvThrust = dpvPropelling ? 1 : 0;
+
+    // ---- 深度与上升速度 ----
+    const nd = this.depth;
+    this.ascRate = damp(this.ascRate, (this.lastDepth - nd) / dt * 60 / TS, 2.5, dt);
+    this.lastDepth = nd;
+    this.maxDepth = Math.max(this.maxDepth, nd);
+
+    // ---- 快速上升：耳压失衡 → 眩晕 ----
+    // 超过约 11 m/分 开始累积（偶尔冲一下没事，持续快速上升才会出问题）；越浅相对压力变化越大，越难受
+    const ascEx = clamp(this.ascRate - 11, 0, 30);
+    if (ascEx > 0) this.ear = Math.min(1, this.ear + ascEx * 0.0075 * (0.5 + smooth(40, 5, nd)) * dt);
+    else {
+      // 停下来、往下沉一两米或按住 V 稳呼吸，耳压慢慢平衡
+      const rec = (this.ascRate < -2 ? 0.1 : this.ascRate < 4 ? 0.065 : 0.03) + (inp.calm ? 0.05 : 0);
+      this.ear = Math.max(0, this.ear - rec * dt);
+    }
+    const vT = smooth(0.4, 0.9, this.ear);
+    if (vT > 0.05 && this.vertigo < 0.02) this.spinDir = Math.random() < 0.5 ? -1 : 1;   // 哪只耳朵先出问题，就往哪边转
+    this.vertigo = damp(this.vertigo, vT, vT > this.vertigo ? 1.6 : 0.45, dt);
+
+    // ---- 减压 ----
+    Deco.step(this.T, nd, dtMin, gas.fI);
+    const cr = Deco.ceiling(this.T, this.anchor);
+    this.anchor = cr.anchor; this.ceil = cr.c;
+    this.planTimer -= dt;
+    if (this.planTimer <= 0) {
+      this.planTimer = 0.5;
+      this.ndl = Deco.ndl(this.T, nd, gas.fI);
+      this.plan = Deco.plan(this.T, nd, this.anchor, gas.fI);
+    }
+    this.violation = Math.max(0, this.ceil - nd);
+    if (this.violation > 0.4) this.dcs += this.violation * 0.9 * dt;
+    if (this.ascRate > 12 && (this.ceil > 0 || nd > 6)) this.dcs += (this.ascRate - 12) * 0.035 * dt;
+    if (this.violation <= 0 && this.ascRate < 12) this.dcs = Math.max(0, this.dcs - (nd > this.ceil + 3 ? 0.35 : 0.1) * dt);
+
+    // ---- 氧中毒 / 碳醉（高碳酸血症） / 幻觉强度 ----
+    this.po2 = gas.fO2 * P;
+    const lim = cnsLimit(this.po2);
+    if (isFinite(lim)) this.cns += 100 / lim * dtMin;
+    else this.cns = Math.max(0, this.cns - dtMin * 100 / 720);
+
+    // 深水气体密度急剧增大 → 呼吸阻力与 CO2 滞留（碳醉），用力游动/恐慌会迅速加重；停下来按住 V 稳呼吸或上浮可缓解
+    // 三混气体密度低，呼吸阻力小；用空气潜到超出适用深度时 CO2 滞留明显加快
+    const gasDens = smooth(3.0, 14.0, P * gas.densF);
+    const abyssCo2 = smooth(92, 145, nd) * 0.020 * gas.densF;
+    const co2In = (gasDens * (0.011 + 0.072 * this.exert + 0.045 * this.stress + (boost ? 0.048 : 0) + sqAmt * 0.032) + abyssCo2) * (1 + 0.7 * overK);
+    const co2Out = (0.030 + (this.calm ? 0.082 : 0) + (this.exert < 0.14 ? 0.022 : 0)) * (1 - 0.56 * gasDens);
+    this.co2 = clamp(this.co2 + (co2In - co2Out) * dt, 0, 1);
+    if (this.co2 > 0.92) this.co2Hold += dt;
+    else this.co2Hold = Math.max(0, this.co2Hold - dt * 2.5);
+    const targetHalluc = clamp(smooth(0.42, 1.48, this.narc) * 0.90 + smooth(0.35, 0.95, this.co2) * 0.42, 0, 1);
+    this.halluc = damp(this.halluc, targetHalluc, 0.85, dt);
+
+    // ---- 压力（心理） ----
+    let ds = -0.028;
+    if (env.dark) ds += 0.12;
+    ds += 0.035 * smooth(0.3, 1.2, env.silt);   // 泥云让人心慌，但不是一瞬间就慌到顶
+    if (env.lost) ds += 0.012;
+    if (this.tanks[0].bar < START_BAR * 2 / 3 * 0.75) ds += 0.006;
+    if (this.bestBar < 60) ds += 0.03;
+    if (env.squeeze > 0.1) ds += 0.045 * env.squeeze;
+    else if (env.tight) ds += 0.035;
+    if (env.stuck) ds += 0.16;
+    if (this.violation > 0.4) ds += 0.04;
+    ds += 0.012 * this.ear + 0.05 * this.vertigo;   // 耳痛、天旋地转让人发慌（心率、耗气随之上升）
+    if (this.po2 > 1.4) ds += 0.02;
+    if (this.co2 > 0.35) ds += smooth(0.35, 1.0, this.co2) * 0.055;   // 碳醉带来强烈窒息焦虑（气饿感）
+    const ak = this.activeLightKind;
+    if (ak !== 'primary' && ak !== 'dpv' && env.inCave) ds += 0.01;
+    if (impact > 0.4) ds += impact * 0.6;
+    if (this.outOfGas) ds += 0.2;
+    this.calm = inp.calm && sp < 0.35 && !this.outOfGas;
+    if (this.calm) ds -= 0.11;
+    this.stress = clamp(this.stress + ds * dt, 0, 1);
+    this.heart = damp(this.heart, 62 + 95 * this.stress + 30 * this.exert + 36 * this.co2, 0.8, dt);
+
+    // ---- 呼吸与耗气 ----
+    const SAC = 12 + 22 * this.exert + 16 * this.stress + 4 * this.narc + 14 * this.co2 - (this.calm ? 3 : 0);
+    const events = { inhale: false, exhale: false, dpvAutoStow: dpvJustAutoStowed };
+    if (!this.outOfGas) {
+      this.gas -= SAC / 60 * P * TS * dt;
+      if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }
+    } else {
+      this.hold += dt;
+      if (env.atSurface) { this.outOfGas = false; this.hold = 0; }
+    }
+    this.sac = SAC;
+    const bpm = 11 + 10 * this.exert + 17 * this.stress + 11 * this.co2 - (this.calm ? 3 : 0);
+    this.breathT += dt;
+    if (this.breathPhase === 'in' && this.breathT > this.breathDur * 0.42) { this.breathPhase = 'out'; this.breathT = 0; events.exhale = !this.outOfGas || this.hold < 3; }
+    else if (this.breathPhase === 'out' && this.breathT > this.breathDur * 0.58) {
+      this.breathPhase = 'in'; this.breathT = 0; this.breathDur = 60 / bpm; events.inhale = true;
+    }
+    // 在太浅的地方吸低氧的三混气体：缺氧慢慢加重（没有气饿感），换回合适的气体后较快恢复
+    const leanT = this.gasUnder > 0 ? smooth(0, gas.min >= 90 ? 55 : 25, this.gasUnder) : 0;
+    this.lean = damp(this.lean, this.outOfGas ? 0 : leanT, leanT > this.lean ? 0.3 : 0.8, dt);
+    if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
+    this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
+
+    // ---- 灯具与推进器共用电池 ----
+    const L = this.light;
+    if (dpvHeld && inp.boost && this.dpvBat <= 0 && !this.outOfGas) events.dpvNeedBat = true;
+    if (dpvHeld && this.dpvBat > 0) {
+      let drain = 0;
+      if (dpvPropelling) drain += dt * 100 / (DPV_MOTOR_MIN * 60);
+      if (this.dpvLightOn && L.mode !== 'backup') drain += dt * 100 / (PRIMARY_MIN * 60);
+      if (drain > 0) {
+        this.dpvBat = Math.max(0, this.dpvBat - drain);
+        if (this.dpvBat < 12 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
+        if (this.dpvBat <= 0) events.dpvBatDead = true;
+      }
+    }
+    if (L.mode === 'primary' && !dpvHeld) {
+      L.bat[0] = Math.max(0, L.bat[0] - dt * 100 / (PRIMARY_MIN * 60));
+      if (L.bat[0] < 12 && !this.batWarned) { this.batWarned = true; events.batLow = true; }
+      if (L.bat[0] <= 0) { L.mode = 'off'; events.lightDead = true; }
+      if (!L.failed && L.failAt < 0 && this.realTime > 360 && env.inCave && Math.random() < dt * 0.0006) L.failAt = this.realTime + 3.5;
+      if (L.failAt > 0 && this.realTime > L.failAt) { L.failed = true; L.failAt = -1; L.mode = 'off'; events.lightFail = true; }
+    } else if (L.mode === 'backup') {
+      const i = L.backupIdx;
+      L.bat[i] = Math.max(0, L.bat[i] - dt * 100 / (16 * 60));
+      if (L.bat[i] <= 0) { L.mode = 'off'; events.lightDead = true; }
+    }
+    const bat = L.mode === 'primary' ? L.bat[0] : L.mode === 'backup' ? L.bat[L.backupIdx] : 0;
+    let fl = 1;
+    if (L.failAt > 0) fl = Math.random() < 0.5 ? 0.15 + Math.random() * 0.4 : 1;
+    else if (bat < 8 && Math.random() < 0.08) fl = 0.3 + Math.random() * 0.5;
+    L.dim = damp(L.dim, fl * (bat < 15 ? 0.6 + bat / 37 : 1), 30, dt);
+
+    let dfl = 1;
+    if (this.dpvBat < 8 && Math.random() < 0.08) dfl = 0.3 + Math.random() * 0.5;
+    this.dpvDim = damp(this.dpvDim, dfl * (this.dpvBat < 15 ? 0.6 + this.dpvBat / 37 : 1), 30, dt);
+
+    // ---- 线轴 ----
+    if (this.reel.laying) {
+      const line = this.reel.line;
+      const last = line.pts[line.pts.length - 1];
+      const hand = this.handPos(new THREE.Vector3());
+      const d = last.distanceTo(hand);
+      if (d > 3.0) {
+        const used = d;
+        if (this.reel.left - used <= 0) { events.reelEmpty = true; }
+        else { this.reel.left -= used; line.pts.push(hand.clone()); events.lineGrew = true; }
+      }
+    }
+
+    // ---- 死亡判定 ----
+    if (this.hold > 32 && !this.dead) this.dead = 'drown';
+    if (this.dcs > 100 && !this.dead) this.dead = 'dcs';
+    if (this.cns >= 100 && !this.dead) this.dead = 'cns';
+    if (this.co2Hold > 16 && !this.dead) this.dead = 'co2';
+    if (this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
+
+    events.sway = sway;
+    return events;
+  }
+  handPos(out) {
+    const f = this.forward(new THREE.Vector3());
+    const r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    return out.copy(this.pos).addScaledVector(r, 0.22).addScaledVector(f, 0.35).add(new THREE.Vector3(0, -0.22, 0));
+  }
+}

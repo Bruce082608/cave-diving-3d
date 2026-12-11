@@ -1,0 +1,115 @@
+// =====================================================================
+//  我来负责惊慌失措 · 洞穴潜水  —— 单文件 3D 洞穴潜水探索游戏
+//  渲染：three.js r160（已内嵌，离线可用；内嵌失败时才从 CDN 加载）
+// =====================================================================
+const $ = (id) => document.getElementById(id);
+const QS = new URLSearchParams(location.search);
+const DEBUG = QS.has('debug');
+
+function setLoad(text, frac) {
+  if (text != null) $('loadtxt').textContent = text;
+  if (frac != null) $('loadfill').style.width = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%';
+}
+function loadError(msg) { $('loaderr').innerHTML = msg; }
+
+const THREE_URLS = [
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
+  'https://unpkg.com/three@0.160.0/build/three.module.min.js',
+  'https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
+  'https://registry.npmmirror.com/three/0.160.0/files/build/three.module.min.js',
+  'https://esm.sh/three@0.160.0/build/three.module.min.js',
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+];
+// 先用内嵌源码（Blob URL → 不行再试 data: URL），都失败才走网络
+async function loadEmbeddedThree() {
+  if (typeof THREE_SRC !== 'string' || QS.has('cdn')) return null;
+  setLoad('加载渲染引擎…', 0.02);
+  const blobUrl = URL.createObjectURL(new Blob([THREE_SRC], { type: 'text/javascript' }));
+  const tries = [() => blobUrl, () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(THREE_SRC)];
+  try {
+    for (const mk of tries) {
+      try {
+        const mod = await import(mk());
+        if (mod && mod.WebGLRenderer) return mod;
+      } catch (e) { console.warn('内嵌 three.js 导入失败，换一种方式：', e); }
+    }
+  } finally { URL.revokeObjectURL(blobUrl); }
+  return null;
+}
+async function loadThree() {
+  const embedded = await loadEmbeddedThree();
+  if (embedded) return embedded;
+  for (const url of THREE_URLS) {
+    try {
+      setLoad('加载渲染引擎… ' + new URL(url).host, 0.02);
+      const mod = await Promise.race([
+        import(url),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000)),
+      ]);
+      if (mod && mod.WebGLRenderer) return mod;
+    } catch (e) { console.warn('three.js 加载失败：', url, e); }
+  }
+  throw new Error('three');
+}
+let THREE;
+try { THREE = await loadThree(); }
+catch (e) {
+  loadError('无法加载 three.js 渲染引擎（内嵌版本未能启动，网络备用源也无法访问）。<br>请换用最新版 Chrome / Edge / Safari 打开，或联网后刷新页面。');
+  throw e;
+}
+
+// ---------- 小工具 ----------
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const damp = (cur, target, rate, dt) => lerp(cur, target, 1 - Math.exp(-rate * dt));
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const nextFrame = () => new Promise(r => setTimeout(r, 0));
+
+// ---------- 设置（本地保存） ----------
+const SETTINGS_KEY = 'wuguang_cave_settings_v1';
+const SETTINGS = Object.assign({
+  quality: 'high',        // low / medium / high
+  sens: 1.0,
+  invertY: false,
+  master: 0.9, music: 0.55, sfx: 0.9,
+  musicSource: 'file',    // file（内置曲目）/ synth
+  controls: 'auto',       // auto / touch / kbm
+  buoyancy: 'real',       // real / easy
+  allowMap: true,
+  showHud: true,
+  fov: 75,
+}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
+function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
+
+// ---------- 触屏检测（?touch=1 / ?touch=0 可强制） ----------
+const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
+  : SETTINGS.controls === 'touch' ? true : SETTINGS.controls === 'kbm' ? false
+  : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches));
+if (IS_TOUCH && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
+// 操作提示里的按键名：触屏时换成按钮名
+const TOUCH_NAME = { E: '交互', R: '线轴', G: '荧光棒', B: '备用灯', F: '主灯', Q: '充气', Z: '放气', T: '⏩', M: '草图', V: '稳呼吸', W: '摇杆↑', S: '摇杆↓', Esc: '暂停' };
+const K = (k) => IS_TOUCH ? (TOUCH_NAME[k] || k) : k;
+const QUALITY = {
+  low:    { scale: 0.6,  scatterN: 4,  shadow: 0,    msaa: 0, particles: 1800, voxel: 1.15, silt: 520, grains: 2000 },
+  medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },
+  high:   { scale: 1.0,  scatterN: 10, shadow: 2048, msaa: 4, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200 },
+};
+const Q = () => QUALITY[SETTINGS.quality] || QUALITY.high;
+
+// ---------- 背景音乐（内嵌 MP3；解码失败时自动改用合成音乐） ----------
+// 三段都切自同一首曲子：平静 = 4:58–7:51，紧张 = 0:12–1:43 的密集鼓点，死亡 = 1:43–1:59
+const MUSIC_TRACKS = {
+  title: 'The Rescue (From "The Rescue" / Score)', author: 'Daniel Pemberton', album: 'The Rescue (Original Motion Picture Soundtrack)',
+  calm:  { range: '4:58 – 7:51', note: '平静探索' },
+  tense: { range: '0:12 – 1:43', note: '密集鼓点：高心率、氮醉 / 碳醉、幻觉幻听、濒死、迷路、低气量等' },
+  death: { range: '1:43 – 1:59', note: '死亡' },
+};

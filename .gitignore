@@ -1,0 +1,6 @@
+.check.mjs
+.claude/
+_backup_before_ui_redesign/
+node_modules/
+.DS_Store
+Thumbs.db

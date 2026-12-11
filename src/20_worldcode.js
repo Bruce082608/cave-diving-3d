@@ -1,0 +1,352 @@
+// =====================================================================
+//  世界场函数（SDF）与网格化 —— 这个函数完全自包含，
+//  既在主线程用于碰撞，也被序列化后放进 Web Worker 并行生成网格。
+//  约定：field(x,y,z) > 0 为水（离岩壁的近似距离），< 0 为岩石。
+// =====================================================================
+function WORLD_CODE() {
+  'use strict';
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+  // ---------- Simplex 噪声 (3D) ----------
+  let perm = new Uint8Array(512), pm12 = new Uint8Array(512);
+  const grad3 = new Float32Array([1,1,0,-1,1,0,1,-1,0,-1,-1,0,1,0,1,-1,0,1,1,0,-1,-1,0,-1,0,1,1,0,-1,1,0,1,-1,0,-1,-1]);
+  function seedNoise(seed) {
+    let a = seed | 0;
+    const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const p = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) p[i] = i;
+    for (let i = 255; i > 0; i--) { const j = (rnd() * (i + 1)) | 0; const t = p[i]; p[i] = p[j]; p[j] = t; }
+    for (let i = 0; i < 512; i++) { perm[i] = p[i & 255]; pm12[i] = perm[i] % 12; }
+  }
+  const F3 = 1 / 3, G3 = 1 / 6;
+  function N3(xin, yin, zin) {
+    let n0 = 0, n1 = 0, n2 = 0, n3 = 0;
+    const s = (xin + yin + zin) * F3;
+    const i = Math.floor(xin + s), j = Math.floor(yin + s), k = Math.floor(zin + s);
+    const t = (i + j + k) * G3;
+    const x0 = xin - (i - t), y0 = yin - (j - t), z0 = zin - (k - t);
+    let i1, j1, k1, i2, j2, k2;
+    if (x0 >= y0) {
+      if (y0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+      else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+      else { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+    } else {
+      if (y0 < z0) { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+      else if (x0 < z0) { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+      else { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+    }
+    const x1 = x0 - i1 + G3, y1 = y0 - j1 + G3, z1 = z0 - k1 + G3;
+    const x2 = x0 - i2 + 2 * G3, y2 = y0 - j2 + 2 * G3, z2 = z0 - k2 + 2 * G3;
+    const x3 = x0 - 1 + 3 * G3, y3 = y0 - 1 + 3 * G3, z3 = z0 - 1 + 3 * G3;
+    const ii = i & 255, jj = j & 255, kk = k & 255;
+    let t0 = 0.6 - x0 * x0 - y0 * y0 - z0 * z0;
+    if (t0 > 0) { const g = pm12[ii + perm[jj + perm[kk]]] * 3; t0 *= t0; n0 = t0 * t0 * (grad3[g] * x0 + grad3[g + 1] * y0 + grad3[g + 2] * z0); }
+    let t1 = 0.6 - x1 * x1 - y1 * y1 - z1 * z1;
+    if (t1 > 0) { const g = pm12[ii + i1 + perm[jj + j1 + perm[kk + k1]]] * 3; t1 *= t1; n1 = t1 * t1 * (grad3[g] * x1 + grad3[g + 1] * y1 + grad3[g + 2] * z1); }
+    let t2 = 0.6 - x2 * x2 - y2 * y2 - z2 * z2;
+    if (t2 > 0) { const g = pm12[ii + i2 + perm[jj + j2 + perm[kk + k2]]] * 3; t2 *= t2; n2 = t2 * t2 * (grad3[g] * x2 + grad3[g + 1] * y2 + grad3[g + 2] * z2); }
+    let t3 = 0.6 - x3 * x3 - y3 * y3 - z3 * z3;
+    if (t3 > 0) { const g = pm12[ii + 1 + perm[jj + 1 + perm[kk + 1]]] * 3; t3 *= t3; n3 = t3 * t3 * (grad3[g] * x3 + grad3[g + 1] * y3 + grad3[g + 2] * z3); }
+    return 32 * (n0 + n1 + n2 + n3);
+  }
+
+  // ---------- 图元 ----------
+  // 每个图元 12 个 float：
+  // 0 type | 1..3 a | 4..6 b | 7 r0 | 8 r1 | 9 hs | 10 floorK | 11 extra
+  // type 0 隧道胶囊段：a→b，半径 r0→r1，竖向压扁 hs，平底比例 floorK
+  // type 1 椭球洞厅：中心 a，半径 b，平底 floorK
+  // type 2 天坑：a=(cx,底部y,cz)，r0=上口半径，r1=钟形外扩，hs=中心碎石堆高度
+  const STRIDE = 12;
+  let P = null, nPrim = 0, abL = null;
+  let B0x = 0, B0y = 0, B0z = 0, CS = 12, GX = 1, GY = 1, GZ = 1, cellStart = null, cellItems = null;
+  const MARGIN = 5.5;
+
+  function primBox(i, out) {
+    const o = i * STRIDE, t = P[o];
+    if (t === 0) {
+      const r = Math.max(P[o + 7], P[o + 8]);
+      out[0] = Math.min(P[o + 1], P[o + 4]) - r; out[1] = Math.min(P[o + 2], P[o + 5]) - r; out[2] = Math.min(P[o + 3], P[o + 6]) - r;
+      out[3] = Math.max(P[o + 1], P[o + 4]) + r; out[4] = Math.max(P[o + 2], P[o + 5]) + r; out[5] = Math.max(P[o + 3], P[o + 6]) + r;
+    } else if (t === 1) {
+      out[0] = P[o + 1] - P[o + 4]; out[1] = P[o + 2] - P[o + 5]; out[2] = P[o + 3] - P[o + 6];
+      out[3] = P[o + 1] + P[o + 4]; out[4] = P[o + 2] + P[o + 5]; out[5] = P[o + 3] + P[o + 6];
+    } else {
+      const R = P[o + 7] + P[o + 8] + 64;   // 地面向外延伸
+      out[0] = P[o + 1] - R; out[1] = P[o + 2] - 2; out[2] = P[o + 3] - R;
+      out[3] = P[o + 1] + R; out[4] = 56; out[5] = P[o + 3] + R;
+    }
+  }
+
+  function setup(prims, seed, bounds) {
+    P = prims; nPrim = (prims.length / STRIDE) | 0;
+    seedNoise(seed);
+    abL = new Float32Array(nPrim);
+    for (let i = 0; i < nPrim; i++) {
+      const o = i * STRIDE;
+      if (P[o] === 0) {
+        const dx = P[o + 4] - P[o + 1], dy = P[o + 5] - P[o + 2], dz = P[o + 6] - P[o + 3];
+        const l2 = dx * dx + dy * dy + dz * dz;
+        abL[i] = l2 > 1e-9 ? 1 / l2 : 0;
+      }
+    }
+    B0x = bounds[0]; B0y = bounds[1]; B0z = bounds[2];
+    GX = Math.ceil((bounds[3] - B0x) / CS) + 1; GY = Math.ceil((bounds[4] - B0y) / CS) + 1; GZ = Math.ceil((bounds[5] - B0z) / CS) + 1;
+    const ncell = GX * GY * GZ;
+    const counts = new Int32Array(ncell + 1);
+    const box = new Float32Array(6);
+    const ranges = new Int32Array(nPrim * 6);
+    for (let i = 0; i < nPrim; i++) {
+      primBox(i, box);
+      const x0 = clamp(Math.floor((box[0] - MARGIN - B0x) / CS), 0, GX - 1), x1 = clamp(Math.floor((box[3] + MARGIN - B0x) / CS), 0, GX - 1);
+      const y0 = clamp(Math.floor((box[1] - MARGIN - B0y) / CS), 0, GY - 1), y1 = clamp(Math.floor((box[4] + MARGIN - B0y) / CS), 0, GY - 1);
+      const z0 = clamp(Math.floor((box[2] - MARGIN - B0z) / CS), 0, GZ - 1), z1 = clamp(Math.floor((box[5] + MARGIN - B0z) / CS), 0, GZ - 1);
+      ranges.set([x0, y0, z0, x1, y1, z1], i * 6);
+      for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) counts[x + GX * (y + GY * z)]++;
+    }
+    cellStart = new Int32Array(ncell + 1);
+    for (let c = 0; c < ncell; c++) cellStart[c + 1] = cellStart[c] + counts[c];
+    cellItems = new Int32Array(cellStart[ncell]);
+    const fill = new Int32Array(ncell);
+    for (let i = 0; i < nPrim; i++) {
+      const r = i * 6;
+      for (let z = ranges[r + 2]; z <= ranges[r + 5]; z++) for (let y = ranges[r + 1]; y <= ranges[r + 4]; y++) for (let x = ranges[r]; x <= ranges[r + 3]; x++) {
+        const c = x + GX * (y + GY * z);
+        cellItems[cellStart[c] + fill[c]++] = i;
+      }
+    }
+  }
+
+  // 只用图元（不含噪声）的基础场，返回 [值]，同时写入 domR / core
+  // 隧道段 extra：1 = 极限窄洞窄段（噪声很小、并集过渡很硬，保证真的只有一人宽），2 = 窄洞喇叭口
+  let _domR = 4, _core = -1e9, _domSq = false;
+  function baseField(x, y, z) {
+    const ix = Math.floor((x - B0x) / CS), iy = Math.floor((y - B0y) / CS), iz = Math.floor((z - B0z) / CS);
+    _core = -1e9; _domR = 4; _domSq = false;
+    if (ix < 0 || iy < 0 || iz < 0 || ix >= GX || iy >= GY || iz >= GZ) return -20;
+    const c = ix + GX * (iy + GY * iz);
+    const s = cellStart[c], e = cellStart[c + 1];
+    if (s === e) return -20;
+    let best = -1e9, domR = 4, core = -1e9, domSq = false;
+    for (let q = s; q < e; q++) {
+      const i = cellItems[q], o = i * STRIDE, t = P[o];
+      const ex = t === 0 ? P[o + 11] : 0;
+      let ins, rr;
+      if (t === 0) {
+        const ax = P[o + 1], ay = P[o + 2], az = P[o + 3];
+        const abx = P[o + 4] - ax, aby = P[o + 5] - ay, abz = P[o + 6] - az;
+        const px = x - ax, py = y - ay, pz = z - az;
+        let tt = (px * abx + py * aby + pz * abz) * abL[i];
+        tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+        const cx = ax + abx * tt, cy = ay + aby * tt, cz = az + abz * tt;
+        rr = P[o + 7] + (P[o + 8] - P[o + 7]) * tt;
+        const hs = P[o + 9];
+        const dx = x - cx, dy = y - cy, dz = z - cz;
+        const dU = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        const dyS = dy / hs;
+        ins = rr - Math.sqrt(dx * dx + dyS * dyS + dz * dz) * (hs < 1 ? 0.5 + 0.5 * hs : 1);
+        const fk = P[o + 10];
+        if (fk > 0) {
+          const fy = y - (cy - rr * hs * fk);
+          // 平底（淤泥床）：smooth min
+          const k = 0.9, h = Math.max(k - Math.abs(ins - fy), 0) / k;
+          ins = Math.min(ins, fy) - h * h * k * 0.25;
+        }
+        const cd = (ex === 1 ? rr * Math.min(1, hs) * 0.8 : Math.min(rr, 1.7) * 0.7) - dU;
+        if (cd > core) core = cd;
+      } else if (t === 1) {
+        const rx = P[o + 4], ry = P[o + 5], rz = P[o + 6];
+        const dx = x - P[o + 1], dy = y - P[o + 2], dz = z - P[o + 3];
+        const k0 = Math.sqrt((dx / rx) ** 2 + (dy / ry) ** 2 + (dz / rz) ** 2);
+        const k1 = Math.sqrt((dx / (rx * rx)) ** 2 + (dy / (ry * ry)) ** 2 + (dz / (rz * rz)) ** 2);
+        ins = k1 > 1e-6 ? -(k0 * (k0 - 1) / k1) : Math.min(rx, ry, rz);
+        rr = Math.min(rx, ry * 1.6, rz);
+        const fk = P[o + 10];
+        if (fk > 0) {
+          const fy = y - (P[o + 2] - ry * fk);
+          const k = 2.0, h = Math.max(k - Math.abs(ins - fy), 0) / k;
+          ins = Math.min(ins, fy) - h * h * k * 0.25;
+        }
+      } else {
+        const cx = P[o + 1], by = P[o + 2], cz = P[o + 3];
+        const h = Math.sqrt((x - cx) ** 2 + (z - cz) ** 2);
+        const yy = Math.min(y, 0);
+        const bellT = clamp(-yy / 14, 0, 1);
+        const R = P[o + 7] + P[o + 8] * bellT * bellT * (3 - 2 * bellT);
+        ins = R - h;
+        const bot = by + P[o + 9] * Math.exp(-(h * h) / (P[o + 7] * P[o + 7] * 0.35));
+        const fy = y - bot;
+        const k = 3.0, hh = Math.max(k - Math.abs(ins - fy), 0) / k;
+        ins = Math.min(ins, fy) - hh * hh * k * 0.25;
+        // 水面以上：井口敞开，四周是高出水面约 7.5 m 的地面（与井壁平滑相接）
+        { const gnd = y - 7.5, kk = 1.6, h2 = Math.max(kk - Math.abs(ins - gnd), 0) / kk; ins = Math.max(ins, gnd) + h2 * h2 * kk * 0.25; }
+        rr = 12;
+      }
+      if (best === -1e9) { best = ins; domR = rr; domSq = ex === 1; }
+      else {
+        const k = ex === 1 ? 0.45 : ex === 2 ? 1.0 : 2.4, h = Math.max(k - Math.abs(ins - best), 0) / k;
+        if (ins > best) { domR = rr; domSq = ex === 1; }
+        best = Math.max(best, ins) + h * h * k * 0.25;
+      }
+    }
+    _domR = domR; _core = core; _domSq = domSq;
+    return best;
+  }
+
+  function field(x, y, z) {
+    const base = baseField(x, y, z);
+    const core = _core;
+    if (base < -3.8) return base > core ? base : core;
+    const amp = _domSq ? 0.07 : clamp((_domR - 0.9) / 3.0, 0.15, 1.0);
+    const wx = x + 3.0 * N3(x * 0.031, y * 0.045, z * 0.031);
+    const wz = z + 3.0 * N3(x * 0.031 + 17.3, y * 0.045, z * 0.031 - 9.1);
+    let n = 1.55 * N3(wx * 0.085, y * 0.13, wz * 0.085)
+          + 0.62 * N3(wx * 0.21, y * 0.31, wz * 0.21)
+          + 0.26 * N3(x * 0.55, y * 0.72, z * 0.55);
+    const bed = Math.sin(y * 1.35 + 2.2 * N3(x * 0.02, 5.1, z * 0.02));
+    n += 0.4 * bed * bed * bed;
+    let v = base + amp * n;
+    // 窄洞：米级的凸起和棱角，免得像根下水管（中心线由 core 保证能挤过去）
+    if (_domSq) v += 0.17 * N3(x * 1.05 + 3.1, y * 1.35, z * 1.05) + 0.08 * N3(x * 2.6 - 7.7, y * 3.1, z * 2.6);
+    return v > core ? v : core;
+  }
+
+  // 梯度（指向水，即法线方向；支持窄洞传入更小的采样步长 e 以避免跨对侧岩壁采样）
+  function grad(x, y, z, out, e = 0.25) {
+    const a = field(x + e, y - e, z - e), b = field(x - e, y - e, z + e), c = field(x - e, y + e, z - e), d = field(x + e, y + e, z + e);
+    let gx = a - b - c + d, gy = -a - b + c + d, gz = -a + b - c + d;
+    const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+    out[0] = gx / l; out[1] = gy / l; out[2] = gz / l;
+    return out;
+  }
+
+  // ---------- Surface Nets 网格化 ----------
+  const CORNER = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
+  const EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  // nx/ny/nz：各轴格数（相邻块之间重叠一格，无缝拼接）
+  // ex：粗网格块里要挖掉的盒子（那里改由精细网格负责）；pre：先隔 pre 格粗采样，确定全是岩石/全是水就跳过
+  function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre) {
+    const SX = NX + 2, SY = NY + 2, SZ = NZ + 2, SXY = SX * SY;
+    if (pre) {
+      const thr = pre * h * 1.35;
+      let lo = false, hi = false, amb = false;
+      for (let k = 0; k < SZ && !amb; k += k === SZ - 1 ? 1 : Math.min(pre, SZ - 1 - k))
+        for (let j = 0; j < SY && !amb; j += j === SY - 1 ? 1 : Math.min(pre, SY - 1 - j))
+          for (let i = 0; i < SX; i += i === SX - 1 ? 1 : Math.min(pre, SX - 1 - i)) {
+            const v = field(ox + i * h, oy + j * h, oz + k * h);
+            if (v > thr) hi = true; else if (v < -thr) lo = true; else { amb = true; break; }
+            if (lo && hi) { amb = true; break; }
+          }
+      if (!amb) return null;
+    }
+    const vals = new Float32Array(SX * SY * SZ);
+    let anyPos = false, anyNeg = false;
+    for (let k = 0; k < SZ; k++) for (let j = 0; j < SY; j++) for (let i = 0; i < SX; i++) {
+      const v = field(ox + i * h, oy + j * h, oz + k * h);
+      vals[i + SX * j + SXY * k] = v;
+      if (v > 0) anyPos = true; else anyNeg = true;
+    }
+    if (!anyPos || !anyNeg) return null;
+    const CX = NX + 1, CY = NY + 1, CZ = NZ + 1, CXY = CX * CY;
+    const cellV = new Int32Array(CX * CY * CZ).fill(-1);
+    const pos = [];
+    const cv = new Float32Array(8);
+    const cOff = CORNER.map(c => c[0] + SX * c[1] + SXY * c[2]);
+    const inEx = (x, y, z) => {
+      for (let b = 0; b < ex.length; b += 6)
+        if (x >= ex[b] && x <= ex[b + 3] && y >= ex[b + 1] && y <= ex[b + 4] && z >= ex[b + 2] && z <= ex[b + 5]) return true;
+      return false;
+    };
+    for (let k = 0; k < CZ; k++) for (let j = 0; j < CY; j++) for (let i = 0; i < CX; i++) {
+      const base = i + SX * j + SXY * k;
+      let mask = 0;
+      for (let q = 0; q < 8; q++) { const v = vals[base + cOff[q]]; cv[q] = v; if (v > 0) mask |= 1 << q; }
+      if (mask === 0 || mask === 255) continue;
+      if (ex) {
+        let all = true;
+        for (let q = 0; q < 8 && all; q++) { const C = CORNER[q]; all = inEx(ox + (i + C[0]) * h, oy + (j + C[1]) * h, oz + (k + C[2]) * h); }
+        if (all) continue;
+      }
+      let sx = 0, sy = 0, sz = 0, n = 0;
+      for (let q = 0; q < 12; q++) {
+        const e0 = EDGES[q][0], e1 = EDGES[q][1];
+        const v0 = cv[e0], v1 = cv[e1];
+        if ((v0 > 0) === (v1 > 0)) continue;
+        const t = v0 / (v0 - v1);
+        const A = CORNER[e0], B = CORNER[e1];
+        sx += A[0] + (B[0] - A[0]) * t; sy += A[1] + (B[1] - A[1]) * t; sz += A[2] + (B[2] - A[2]) * t; n++;
+      }
+      cellV[i + CX * j + CXY * k] = pos.length / 3;
+      pos.push(ox + (i + sx / n) * h, oy + (j + sy / n) * h, oz + (k + sz / n) * h);
+    }
+    const idx = [];
+    const cell = (i, j, k) => cellV[i + CX * j + CXY * k];
+    const quad = (a, b, c, d, flip) => {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (!flip) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);
+    };
+    for (let k = 0; k <= NZ; k++) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) {
+      const v0 = vals[i + SX * j + SXY * k];
+      const s0 = v0 > 0;
+      // x 方向边
+      if (i <= NX - 1 && j >= 1 && k >= 1) {
+        const s1 = vals[i + 1 + SX * j + SXY * k] > 0;
+        if (s0 !== s1) quad(cell(i, j - 1, k - 1), cell(i, j, k - 1), cell(i, j, k), cell(i, j - 1, k), s0);
+      }
+      // y 方向边  (b=z, c=x)
+      if (j <= NY - 1 && i >= 1 && k >= 1) {
+        const s1 = vals[i + SX * (j + 1) + SXY * k] > 0;
+        if (s0 !== s1) quad(cell(i - 1, j, k - 1), cell(i - 1, j, k), cell(i, j, k), cell(i, j, k - 1), s0);
+      }
+      // z 方向边  (b=x, c=y)
+      if (k <= NZ - 1 && i >= 1 && j >= 1) {
+        const s1 = vals[i + SX * j + SXY * (k + 1)] > 0;
+        if (s0 !== s1) quad(cell(i - 1, j - 1, k), cell(i, j - 1, k), cell(i, j, k), cell(i - 1, j, k), s0);
+      }
+    }
+    if (idx.length === 0) return null;
+    const nv = pos.length / 3;
+    const P32 = new Float32Array(pos), NOR = new Float32Array(nv * 3), COL = new Float32Array(nv * 3);
+    const g = [0, 0, 0];
+    for (let v = 0; v < nv; v++) {
+      const x = P32[v * 3], y = P32[v * 3 + 1], z = P32[v * 3 + 2];
+      grad(x, y, z, g);
+      NOR[v * 3] = g[0]; NOR[v * 3 + 1] = g[1]; NOR[v * 3 + 2] = g[2];
+      // 环境光遮蔽（沿法线采样场值）
+      const d1 = field(x + g[0] * 0.9, y + g[1] * 0.9, z + g[2] * 0.9);
+      const d2 = field(x + g[0] * 2.6, y + g[1] * 2.6, z + g[2] * 2.6);
+      let occ = Math.max(0, 0.9 - d1) * 0.9 + Math.max(0, 2.6 - d2) * 0.3;
+      const ao = clamp(1 - occ * 0.55, 0.22, 1);
+      // 岩石色调：低频变化（奶白石灰岩 / 灰 / 黄褐 / 深褐锰斑）
+      const r1 = N3(x * 0.012 + 3.3, y * 0.03, z * 0.012), r2 = N3(x * 0.05, y * 0.09 + 7.7, z * 0.05);
+      let cr = 0.86, cg = 0.82, cb = 0.73;
+      const tg = clamp(r1 * 0.9 + 0.2, 0, 1);         // 灰
+      cr -= 0.2 * tg; cg -= 0.17 * tg; cb -= 0.1 * tg;
+      const tb = clamp(r2 * 1.4 - 0.3, 0, 1);         // 黄褐铁锈
+      cr -= 0.02 * tb; cg -= 0.14 * tb; cb -= 0.26 * tb;
+      if (y < -24) { const dk = clamp((-24 - y) / 18, 0, 0.45); cr *= 1 - dk * 0.6; cg *= 1 - dk * 0.62; cb *= 1 - dk * 0.6; } // 盐跃层以下岩壁更暗
+      if (y < -85) { const abk = clamp((-85 - y) / 40, 0, 0.55); cr *= 1 - abk * 0.45; cg *= 1 - abk * 0.48; cb *= 1 - abk * 0.30; } // 百米禁区深暗玄武岩色调
+      if (y > -0.4) {
+        // 水线附近一圈深色水渍；往上井壁有青苔、蕨类留下的绿色；顶上地面是泥土和草
+        const wl = Math.exp(-Math.pow((y - 0.15) / 0.45, 2));
+        cr *= 1 - 0.45 * wl; cg *= 1 - 0.4 * wl; cb *= 1 - 0.35 * wl;
+        // 水面以上的井壁：风化后更灰暗，雨水顺壁流下留下竖直的黑色水痕
+        const ab = clamp((y - 0.2) / 1.2, 0, 1);
+        const streak = clamp(N3(x * 0.7 + z * 0.13, y * 0.045, z * 0.7 - x * 0.11) * 1.6 + 0.15, 0, 1);
+        const dim = 1 - ab * (0.38 + 0.4 * streak);
+        cr *= dim; cg *= dim * 0.98; cb *= dim * 0.94;
+        const moss = clamp((y - 1.2) / 5, 0, 1) * clamp(N3(x * 0.15, y * 0.25 + 3.1, z * 0.15) * 1.3 + 0.35, 0, 1);
+        cr = cr * (1 - moss * 0.55) + 0.12 * moss; cg = cg * (1 - moss * 0.45) + 0.2 * moss; cb = cb * (1 - moss * 0.6) + 0.06 * moss;
+        if (g[1] > 0.55 && y > 4.5) {
+          const gr = clamp((g[1] - 0.55) / 0.3, 0, 1), nn = clamp(N3(x * 0.2 + 9, 2.2, z * 0.2) * 1.2 + 0.5, 0, 1);
+          const tr = 0.2 + 0.12 * nn, tg2 = 0.28 + 0.08 * (1 - nn), tb2 = 0.1 + 0.05 * nn;
+          cr = cr * (1 - gr) + tr * gr; cg = cg * (1 - gr) + tg2 * gr; cb = cb * (1 - gr) + tb2 * gr;
+        }
+      }
+      COL[v * 3] = cr * ao; COL[v * 3 + 1] = cg * ao; COL[v * 3 + 2] = cb * ao;
+    }
+    const IDX = nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx);
+    return { pos: P32, nor: NOR, col: COL, idx: IDX };
+  }
+
+  return { setup, field, baseField, grad, meshChunk, N3, seedNoise };
+}
