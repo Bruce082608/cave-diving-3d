@@ -77,7 +77,9 @@ const nextFrame = () => new Promise(r => setTimeout(r, 0));
 const SETTINGS_KEY = 'wuguang_cave_settings_v1';
 const SETTINGS = Object.assign({
   quality: 'high',        // low / medium / high
+  fps: 'auto',           // auto / 30 / 60
   sens: 1.0,
+  lookSmoothing: true,
   invertY: false,
   master: 0.9, music: 0.55, sfx: 0.9,
   musicSource: 'file',    // file（内置曲目）/ synth
@@ -91,15 +93,18 @@ if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
 
 // ---------- 触屏检测（?touch=1 / ?touch=0 可强制） ----------
+const TOUCH_DEVICE = matchMedia('(pointer: coarse)').matches
+  || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
 const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
   : SETTINGS.controls === 'touch' ? true : SETTINGS.controls === 'kbm' ? false
-  : (matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches));
-if (IS_TOUCH && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
+  : TOUCH_DEVICE;
+const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
+if (MOBILE_RENDER && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
 // 操作提示里的按键名：触屏时换成按钮名
 const TOUCH_NAME = { E: '交互', R: '线轴', G: '荧光棒', B: '备用灯', F: '主灯', Q: '充气', Z: '放气', T: '⏩', M: '草图', V: '稳呼吸', W: '摇杆↑', S: '摇杆↓', Esc: '暂停' };
 const K = (k) => IS_TOUCH ? (TOUCH_NAME[k] || k) : k;
 const QUALITY = {
-  low:    { scale: 0.6,  scatterN: 4,  shadow: 0,    msaa: 0, particles: 1800, voxel: 1.15, silt: 520, grains: 2000 },
+  low:    { scale: 0.6,  scatterN: 2,  shadow: 0,    msaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400 },
   medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },
   high:   { scale: 1.0,  scatterN: 10, shadow: 2048, msaa: 4, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200 },
 };

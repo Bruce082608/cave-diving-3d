@@ -7,7 +7,7 @@ const TANK_L = 24;            // 双瓶 2×12 L
 const START_BAR = 230;
 const STAGE_L = 11, STAGE_BAR = 207;   // 侧挂瓶（铝 80）
 const STAGE_MAX = 5;                   // 身上最多挂几个侧挂瓶
-// ---------- 三种气体：余量（bar）和深度适配度（适用深度区间）是两个独立属性 ----------
+// ---------- 气体：余量（bar）和深度适配度（适用深度区间）是两个独立属性 ----------
 // 氮醉按“等效氮分压”算（氦的麻醉性约为氮的 0.23）；碳醉按气体密度算（氦很轻，深处呼吸阻力小得多）。
 // 比适用深度深：氮醉、碳醉加重；比适用深度浅：低氧气体会让人缺氧。
 const GASES = {
@@ -26,21 +26,24 @@ const TANK_ITEM_GAS = { stage: 'air', stageTx: 'tx', stageDeep: 'deep' };
 const GAS_TANK_ITEM = { air: 'stage', tx: 'stageTx', deep: 'stageDeep' };
 const isTankItem = (type) => !!TANK_ITEM_GAS[type];
 const gasSuits = (gasId, depth) => { const g = GASES[gasId] || GASES.air; return depth >= g.min - 0.5 && depth <= g.max + 0.5; };
+const CCR_GAS_FACTOR = 0.46;
+const gasUse = (sac, pressure, dt, ccrOn = false) => sac / 60 * pressure * TS * dt * (ccrOn ? CCR_GAS_FACTOR : 1);
 const REEL_UNIT = 50;         // 每卷线轴 50 m
 const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
 const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
-// ---------- 背包：6×2 格子系统（侧挂气瓶竖放占 1×2 两格，推进器 2×2，其余装备 1×1） ----------
-const PACK_W = 6, PACK_H = 2, PACK_CAP = PACK_W * PACK_H;
+// ---------- 背包：侧挂瓶占 1×2 格，循环面罩和推进器占 2×2 格 ----------
+const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
   stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  desc: `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>X</kbd> 换气；拖到引导绳或按 <kbd>K</kbd> 存放` },
   stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
-  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。百米以下专用；比 ${GASES.deep.min} m 浅会缺氧` },
+  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
+  ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。沿用当前气瓶，可在背包中切换呼吸模式。` },
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，拖动使用或按 <kbd>R</kbd> 布线` },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，拖出或按 <kbd>G</kbd> 丢下标记位置' },
 };
-const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, bat: 1, reel: 3, glow: 2, dpv: 0 };
+const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
 const packUsed = (lo) => Object.keys(PACK_ITEMS).reduce((s, k) => s + (lo[k] || 0) * PACK_ITEMS[k].cost, 0);
 const PackGrid = {
@@ -95,8 +98,10 @@ const PackGrid = {
       if (ok && Object.keys(PACK_ITEMS).every(k => counts[k] === (lo[k] || 0))) return test;
     }
     const items = [];
-    for (const type of Object.keys(PACK_ITEMS)) {
-      const n = lo[type] || 0, def = PACK_ITEMS[type];
+    // 旧布局需要重排时，先摆大件，避免小件把可用的连续空间切碎。
+    const ordered = Object.entries(PACK_ITEMS).sort(([, a], [, b]) => b.cost - a.cost);
+    for (const [type, def] of ordered) {
+      const n = Math.min(lo[type] || 0, def.max);
       for (let i = 0; i < n; i++) {
         const slot = this.findSlot(items, def.w, def.h);
         if (slot) items.push(this.makeItem(type, slot.x, slot.y));
@@ -195,16 +200,18 @@ class Diver {
     this.resetDive(true);
   }
   resetDive(full, loadout, savedGrid) {
-    const lo = Object.assign({}, DEFAULT_LOADOUT, loadout || {});
-    this.loadout = lo;
     this.tanks = [{ name: '背瓶', short: '背', L: TANK_L, bar: START_BAR, back: true, gas: 'air' }];
-    this.inv = PackGrid.fromLoadout(lo, savedGrid);
+    this.inv = PackGrid.fromLoadout(loadout, savedGrid);
+    const lo = PackGrid.toLoadout(this.inv);
+    this.loadout = lo;
     for (const it of this.inv) {
       if (isTankItem(it.type)) { const t = { name: '', short: '', L: STAGE_L, bar: STAGE_BAR, gas: TANK_ITEM_GAS[it.type] }; this.tanks.push(t); it.tankRef = t; }
       else if (it.type === 'glow') it.sticks = 2;
     }
     this.renumber();
     this.overflowStages = [];
+    this.hasCCR = this.inv.some(it => it.type === 'ccr');
+    this.ccrOn = this.hasCCR;
     this.hasDpv = (lo.dpv || 0) > 0;
     this.dpvOn = this.hasDpv;
     this.dpvHeld = false;
@@ -247,6 +254,11 @@ class Diver {
   get bestBar() { return Math.max(...this.tanks.map(t => t.bar)); }
   get stages() { return this.tanks.length - 1; }
   get gasDef() { return GASES[this.tanks[this.active].gas] || GASES.air; }
+  // 游戏的减压模型按氮估算。深混循环模式用较轻的等效惰性负荷模拟深渊往返。
+  get decoInert() {
+    const gas = this.gasDef;
+    return this.ccrOn && gas.id === 'deep' ? gas.fN2 + gas.fHe * 0.09 : gas.fI;
+  }
   // 侧挂瓶按气体分别编号：空气瓶1、三混瓶1、深混瓶1……
   renumber() {
     const cnt = {};
@@ -483,14 +495,15 @@ class Diver {
     this.vertigo = damp(this.vertigo, vT, vT > this.vertigo ? 1.6 : 0.45, dt);
 
     // ---- 减压 ----
-    Deco.step(this.T, nd, dtMin, gas.fI);
+    const decoInert = this.decoInert;
+    Deco.step(this.T, nd, dtMin, decoInert);
     const cr = Deco.ceiling(this.T, this.anchor);
     this.anchor = cr.anchor; this.ceil = cr.c;
     this.planTimer -= dt;
     if (this.planTimer <= 0) {
       this.planTimer = 0.5;
-      this.ndl = Deco.ndl(this.T, nd, gas.fI);
-      this.plan = Deco.plan(this.T, nd, this.anchor, gas.fI);
+      this.ndl = Deco.ndl(this.T, nd, decoInert);
+      this.plan = Deco.plan(this.T, nd, this.anchor, decoInert);
     }
     this.violation = Math.max(0, this.ceil - nd);
     if (this.violation > 0.4) this.dcs += this.violation * 0.9 * dt;
@@ -498,7 +511,7 @@ class Diver {
     if (this.violation <= 0 && this.ascRate < 12) this.dcs = Math.max(0, this.dcs - (nd > this.ceil + 3 ? 0.35 : 0.1) * dt);
 
     // ---- 氧中毒 / 碳醉（高碳酸血症） / 幻觉强度 ----
-    this.po2 = gas.fO2 * P;
+    this.po2 = this.ccrOn && gasSuits(gas.id, nd) ? Math.min(1.28, gas.fO2 * P) : gas.fO2 * P;
     const lim = cnsLimit(this.po2);
     if (isFinite(lim)) this.cns += 100 / lim * dtMin;
     else this.cns = Math.max(0, this.cns - dtMin * 100 / 720);
@@ -542,7 +555,7 @@ class Diver {
     const SAC = 12 + 22 * this.exert + 16 * this.stress + 4 * this.narc + 14 * this.co2 - (this.calm ? 3 : 0);
     const events = { inhale: false, exhale: false, dpvAutoStow: dpvJustAutoStowed };
     if (!this.outOfGas) {
-      this.gas -= SAC / 60 * P * TS * dt;
+      this.gas -= gasUse(SAC, P, dt, this.ccrOn);
       if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }
     } else {
       this.hold += dt;
@@ -599,9 +612,9 @@ class Diver {
     if (this.reel.laying) {
       const line = this.reel.line;
       const last = line.pts[line.pts.length - 1];
-      const hand = this.handPos(new THREE.Vector3());
+      const hand = this.reelPos(new THREE.Vector3());
       const d = last.distanceTo(hand);
-      if (d > 3.0) {
+      if (d > (sqAmt > 0.12 ? 0.8 : 3)) {
         const used = d;
         if (this.reel.left - used <= 0) { events.reelEmpty = true; }
         else { this.reel.left -= used; line.pts.push(hand.clone()); events.lineGrew = true; }
@@ -622,5 +635,10 @@ class Diver {
     const f = this.forward(new THREE.Vector3());
     const r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     return out.copy(this.pos).addScaledVector(r, 0.22).addScaledVector(f, 0.35).add(new THREE.Vector3(0, -0.22, 0));
+  }
+  reelPos(out) {
+    this.handPos(out);
+    if (WF.field(out.x, out.y, out.z) < 0.16) out.copy(this.pos);
+    return out;
   }
 }

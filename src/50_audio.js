@@ -533,6 +533,45 @@ class AudioEngine {
       s.connect(f); f.connect(g); g.connect(pan); s.stop(t + 2.2);
     }
   }
+  abyssCall(direction, distance, size) {
+    if (!this.ok || this.paused) return;
+    const ctx = this.ctx, t = ctx.currentTime + 0.02;
+    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+    if (pan.pan) pan.pan.value = direction * 0.85;
+    pan.connect(this.sfx);
+    pan.connect(this.verbSend);
+    const vol = 1 / (1 + distance * 0.033);
+    const pitch = (125 + Math.random() * 32) / size;
+    const cutoff = ctx.createBiquadFilter();
+    cutoff.type = 'lowpass';
+    cutoff.frequency.value = lerp(1850, 540, smooth(8, 75, distance));
+    cutoff.Q.value = 0.7;
+    cutoff.connect(pan);
+    const shape = ctx.createGain();
+    this.env(shape, t, 0.52, 0.32 * vol, 1.05, 2.35);
+    shape.connect(cutoff);
+    const rasp = this.noiseSrc(this.pinkBuf, false);
+    const formant = ctx.createBiquadFilter();
+    formant.type = 'bandpass'; formant.Q.value = 4;
+    formant.frequency.setValueAtTime(430, t);
+    formant.frequency.exponentialRampToValueAtTime(980, t + 0.78);
+    formant.frequency.exponentialRampToValueAtTime(270, t + 3.9);
+    rasp.connect(formant); formant.connect(shape); rasp.stop(t + 4.2);
+    for (const [ratio, type, level] of [[0.51, 'sine', 0.5], [1, 'triangle', 0.42], [2.023, 'sawtooth', 0.18]]) {
+      const voice = ctx.createOscillator(), gain = ctx.createGain();
+      voice.type = type; gain.gain.value = level;
+      voice.frequency.setValueAtTime(pitch * ratio * 0.54, t);
+      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 1.72, t + 0.63);
+      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 1.46, t + 1.13);
+      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 0.46, t + 3.92);
+      voice.connect(gain); gain.connect(shape); voice.start(t); voice.stop(t + 4.2);
+    }
+    const flutter = ctx.createOscillator(), flutterGain = ctx.createGain();
+    flutter.frequency.value = 7.2;
+    flutterGain.gain.value = 0.012 * vol;
+    flutter.connect(flutterGain); flutterGain.connect(shape.gain);
+    flutter.start(t); flutter.stop(t + 4.2);
+  }
   // ---- 水面以上：风声、鸟鸣 ----
   startAir() {
     const ctx = this.ctx;
@@ -709,7 +748,7 @@ class MusicSystem {
     if (p >= lp.pre + lp.len) p = lp.pre + ((p - lp.pre) % lp.len);
     return Math.max(0, p);
   }
-  // 每帧调用（任何游戏状态：暂停、过场、死亡画面都要继续循环）：给正在播放的曲目接力排下一遍
+  // 游戏帧或暂停计时器调用：给正在播放的曲目接力排下一遍
   tick() {
     const now = this.ctx.currentTime;
     for (const k of ['calm', 'tense', 'death']) {
@@ -772,7 +811,6 @@ class MusicSystem {
   // 每帧调用：tension 0..1
   update(dt, tension, active) {
     if (!this.started) return;
-    this.refreshSource();
     // 进入危险时更快拉升紧张度（约 1.5~2 秒切换），恢复安全时平缓回落（约 4~6 秒）
     const rate = tension > this.tension ? 1.1 : 0.35;
     this.tension = damp(this.tension, tension, rate, dt);
@@ -799,7 +837,6 @@ class MusicSystem {
         }
       } else if (this.nextLoop[k]) this.stopFile(k);
     }
-    this.tick();
     this.synthCalm.gain.setTargetAtTime(this.useFile.calm ? 0 : calmW * 0.9, now, 0.5);
     this.synthTense.gain.setTargetAtTime(this.useFile.tense ? 0 : tenseW * 0.9, now, 0.5);
     // 合成音乐调度（提前 0.3 秒排程；死亡段在 tick() 里）

@@ -59,7 +59,9 @@ function planChunks(world, h, N) {
     for (let q = 0; q < fb.length; q += 6)
       if (fb[q] < c[0] + span && fb[q + 3] > c[0] && fb[q + 1] < c[1] + span && fb[q + 4] > c[1] && fb[q + 2] < c[2] + span && fb[q + 5] > c[2])
         ex.push(fb[q], fb[q + 1], fb[q + 2], fb[q + 3], fb[q + 4], fb[q + 5]);
-    jobs.push({ o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre: 0 });
+    // 巨型洞厅的腹地大多只有水或岩石，先用稀疏采样跳过没有表面的区块。
+    const pre = world.hiddenAbyss && c[1] + span < world.hiddenAbyss.mouth.y - 8 ? 4 : 0;
+    jobs.push({ o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre });
   }
   return { jobs, nFine: fine.size };
 }
@@ -70,7 +72,7 @@ async function meshWorld(world, h, N, onProgress) {
   console.log(`网格任务：${chunks.length} 块（其中窄洞精细块 ${nFine}）`);
   const results = [];
   let done = 0;
-  const nW = clamp((navigator.hardwareConcurrency || 4) - 1, 2, 12);
+  const nW = clamp((navigator.hardwareConcurrency || 4) - 1, 1, MOBILE_RENDER ? 4 : 12);
   const src = `const W=(${WORLD_CODE.toString()})();
 onmessage=(e)=>{const d=e.data;
  if(d.type==='init'){W.setup(d.prims,d.seed,d.bounds);postMessage({type:'ready'});return;}
@@ -78,9 +80,10 @@ onmessage=(e)=>{const d=e.data;
  for(const c of d.chunks){const m=W.meshChunk(c.o[0],c.o[1],c.o[2],c.n[0],c.n[1],c.n[2],c.h,c.ex,c.pre);
   if(m){out.push({c:c.o,pos:m.pos,nor:m.nor,col:m.col,idx:m.idx});tr.push(m.pos.buffer,m.nor.buffer,m.col.buffer,m.idx.buffer);}}
  postMessage({type:'done',out,n:d.chunks.length},tr);};`;
-  let workers = [];
+  const workers = [];
+  let url, initTimeout;
   try {
-    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     for (let i = 0; i < nW; i++) workers.push(new Worker(url));
     await Promise.race([
       Promise.all(workers.map(w => new Promise((res, rej) => {
@@ -88,23 +91,20 @@ onmessage=(e)=>{const d=e.data;
         w.onerror = (e) => rej(e);
         w.postMessage({ type: 'init', prims: world.prims, seed: world.seed, bounds: world.bounds });
       }))),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('worker timeout')), 8000)),
+      new Promise((_, rej) => { initTimeout = setTimeout(() => rej(new Error('worker timeout')), 8000); }),
     ]);
-  } catch (e) {
-    console.warn('Worker 不可用，改用主线程生成：', e);
-    workers.forEach(w => w.terminate());
-    workers = [];
-  }
-  if (workers.length) {
+    clearTimeout(initTimeout);
     const BATCH = 3;
     let next = 0;
-    await new Promise((resolve) => {
+    await new Promise((resolve, reject) => {
       const feed = (w) => {
         if (next >= chunks.length) { w.idle = true; if (workers.every(x => x.idle)) resolve(); return; }
         const job = chunks.slice(next, next + BATCH); next += BATCH;
         w.postMessage({ type: 'chunk', chunks: job });
       };
       for (const w of workers) {
+        w.onerror = reject;
+        w.onmessageerror = reject;
         w.onmessage = (e) => {
           const d = e.data;
           if (d.type !== 'done') return;
@@ -116,18 +116,25 @@ onmessage=(e)=>{const d=e.data;
         feed(w);
       }
     });
-    workers.forEach(w => w.terminate());
-  } else {
-    const W = WORLD_CODE();
-    W.setup(world.prims, world.seed, world.bounds);
-    let last = performance.now();
-    for (const c of chunks) {
-      const m = runJob(W, c);
-      if (m) results.push({ c: c.o, pos: m.pos, nor: m.nor, col: m.col, idx: m.idx });
-      done++;
-      if (performance.now() - last > 60) { onProgress(done / chunks.length); await nextFrame(); last = performance.now(); }
-    }
+    return results;
+  } catch (e) {
+    console.warn('Worker 不可用，改用主线程生成：', e);
+  } finally {
+    clearTimeout(initTimeout);
+    if (url) URL.revokeObjectURL(url);
+    for (const w of workers) w.terminate();
   }
+  results.length = 0; done = 0;
+  const W = WORLD_CODE();
+  W.setup(world.prims, world.seed, world.bounds);
+  let last = performance.now();
+  for (const c of chunks) {
+    const m = runJob(W, c);
+    if (m) results.push({ c: c.o, pos: m.pos, nor: m.nor, col: m.col, idx: m.idx });
+    done++;
+    if (performance.now() - last > (MOBILE_RENDER ? 24 : 60)) { onProgress(done / chunks.length); await nextFrame(); last = performance.now(); }
+  }
+  onProgress(1);
   return results;
 }
 

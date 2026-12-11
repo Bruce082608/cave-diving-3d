@@ -2,11 +2,12 @@
 //  渲染：渲染器、程序纹理、水体着色（吸收/雾/手电体积散射/日光/焦散）、后期
 // =====================================================================
 const canvas = $('gl');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: MOBILE_RENDER ? 'low-power' : 'high-performance', stencil: false });
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.shadowMap.enabled = Q().shadow > 0;
+renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = true;
 
@@ -30,7 +31,7 @@ function makeTileNoise(seed) {
   };
 }
 function genTextures() {
-  const S = 512;
+  const S = MOBILE_RENDER ? 256 : 512;
   const n1 = makeTileNoise(11), n2 = makeTileNoise(23), n3 = makeTileNoise(37);
   const fbm = (n, u, v, P0, oct) => { let s = 0, a = 0.5, P = P0, t = 0; for (let o = 0; o < oct; o++) { s += a * n(u * P, v * P, P); t += a; a *= 0.5; P *= 2; } return s / t; };
   const rockH = new Float32Array(S * S), rockC = new Uint8Array(S * S * 4);
@@ -68,7 +69,7 @@ function genTextures() {
     const t = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    t.generateMipmaps = true; t.anisotropy = Math.min(MOBILE_RENDER ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
     t.needsUpdate = true;
     return t;
   };
@@ -89,6 +90,7 @@ const U = {
   uTurb: { value: 0 },       // 淤泥的消光系数：灯光和视线都穿不透
   uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
   uDayCol: { value: new THREE.Vector3(0.55, 1.25, 1.35) },
+  uCamDay: { value: 0 },
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
@@ -99,7 +101,7 @@ const WATER_GLSL = /* glsl */`
 uniform float uTime;
 uniform vec4 uCen[6];
 uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
-uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol;
+uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
 uniform float uSiltScat; uniform float uTurb;
 const vec3 CD_SILT_TINT = vec3(0.95, 0.70, 0.45);
 uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
@@ -138,15 +140,13 @@ float cdSkyOpen(vec3 p){
 }
 float cdDay(vec3 p){
   if (p.y > 0.0) return 1.0;
-  float d = 0.0;
+  float o = 1e6;
   for (int i = 0; i < 6; i++) {
     vec4 c = uCen[i];
     if (c.z <= 0.0) continue;
-    float h = length(p.xz - c.xy);
-    float o = max(h - c.z, 0.0);
-    d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028));
+    o = min(o, max(length(p.xz - c.xy) - c.z, 0.0));
   }
-  return d;
+  return exp(-o * 0.13 + p.y * 0.028);
 }
 vec3 cdDayDir(vec3 p){
   float best = 1e9; vec2 cc = vec2(0.0);
@@ -201,14 +201,20 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
     vec3 lp = uLPos - ro; float b0 = dot(lp, rd);
     float H = sqrt(max(dot(lp, lp) - b0 * b0, 0.0) + 0.12);
     vec3 O = ro - uLPos;
-    for (int k = 0; k < 3; k++) acc += cdConeI(O, rd, mix(uLCone.x, uLCone.y, (float(k) + 0.5) / 3.0), tMax, b0, H);
-    acc *= uLCol * (vec3(uScat) + uSiltScat * CD_SILT_TINT) / (3.0 * H);
+    const int layers = 3 - CD_LOW;
+    for (int k = 0; k < layers; k++) acc += cdConeI(O, rd, mix(uLCone.x, uLCone.y, (float(k) + 0.5) / float(layers)), tMax, b0, H);
+    acc *= uLCol * (vec3(uScat) + uSiltScat * CD_SILT_TINT) / (float(layers) * H);
     if (uSiltScat > 0.0) {
       // 浓泥里的多次散射：光柱周围晕开一圈（越往外越暗），光锥以外仍然是黑的
       float a0 = acos(clamp(uLCone.x, -1.0, 1.0));
       vec3 h1 = cdConeI(O, rd, cos(min(a0 + 0.2, 1.4)), tMax, b0, H);
-      vec3 h2 = cdConeI(O, rd, cos(min(a0 + 0.48, 1.4)), tMax, b0, H);
-      acc += uLCol * uSiltScat * CD_SILT_TINT * vec3(0.8, 0.92, 0.96) * (0.3 * h1 + 0.08 * h2) / H;
+      #if CD_LOW == 1
+        vec3 halo = 0.38 * h1;
+      #else
+        vec3 h2 = cdConeI(O, rd, cos(min(a0 + 0.48, 1.4)), tMax, b0, H);
+        vec3 halo = 0.3 * h1 + 0.08 * h2;
+      #endif
+      acc += uLCol * uSiltScat * CD_SILT_TINT * vec3(0.8, 0.92, 0.96) * halo / H;
     }
   }
   for (int i = 0; i < 4; i++) {
@@ -219,7 +225,7 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   }
   return acc;
 }
-vec3 cdWater(vec3 col, vec3 wp){
+vec3 cdWater(vec3 col, vec3 wp, float worldDay){
   vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
   if (ro.y > 0.0) {
     // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
@@ -232,13 +238,14 @@ vec3 cdWater(vec3 col, vec3 wp){
     return mix(col, vec3(0.62, 0.7, 0.78), 1.0 - exp(-aird * 0.0025));
   }
   col *= exp(-uAbsorb * dist);
-  float day = mix(cdDay(ro), cdDay(wp), 0.65);
+  float day = mix(uCamDay, worldDay, 0.65);
   vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
   float f = 1.0 - exp(-dist * uFogDen);
   col = mix(col, fogC, f);
   col += cdScatter(ro, rd, min(dist, 55.0));
   return col;
 }
+vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
 float cdCaustic(vec2 p, float t){
   vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
   vec2 i = q; float c = 1.0; float inten = 0.005;
@@ -253,7 +260,7 @@ float cdCaustic(vec2 p, float t){
 }
 `;
 
-const DEFINES = () => ({ CD_SCAT_N: Q().scatterN });
+const DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
 
 // 给 MeshStandardMaterial 打补丁：水体雾/散射、日光、可选三平面岩石纹理
 function patchMaterial(mat, opts = {}) {
@@ -282,10 +289,15 @@ function patchMaterial(mat, opts = {}) {
         vec3 cdP1 = vCdW * 0.23; float cdSiltF = 0.0;
         #ifdef CD_TRI
         {
-          vec3 n = normalize(vCdN); vec3 w = cdTriW(n); vec3 P2 = vCdW * 0.061;
+          vec3 n = normalize(vCdN); vec3 w = cdTriW(n);
           vec3 rk = texture2D(uRock, cdP1.zy).rgb * w.x + texture2D(uRock, cdP1.xz).rgb * w.y + texture2D(uRock, cdP1.xy).rgb * w.z;
-          vec3 rk2 = texture2D(uRock, P2.zy).rgb * w.x + texture2D(uRock, P2.xz).rgb * w.y + texture2D(uRock, P2.xy).rgb * w.z;
-          vec3 rock = rk * rk2 * 1.55;
+          #if CD_LOW == 1
+            vec3 rock = rk * 1.15;
+          #else
+            vec3 P2 = vCdW * 0.061;
+            vec3 rk2 = texture2D(uRock, P2.zy).rgb * w.x + texture2D(uRock, P2.xz).rgb * w.y + texture2D(uRock, P2.xy).rgb * w.z;
+            vec3 rock = rk * rk2 * 1.55;
+          #endif
           cdSiltF = smoothstep(0.5, 0.86, n.y) * CD_SILT_AMT * step(vCdW.y, 0.3);
           vec3 sl = texture2D(uSilt, vCdW.xz * 0.17).rgb;
           vec3 siltCol = vec3(0.86, 0.78, 0.63) * sl * 0.78;
@@ -296,10 +308,21 @@ function patchMaterial(mat, opts = {}) {
         #ifdef CD_TRI
         {
           vec3 n = normalize(vCdN); vec3 w = cdTriW(n);
+          #if CD_LOW == 1
+          bool xDominant = w.x >= max(w.y, w.z);
+          bool yDominant = !xDominant && w.y >= w.z;
+          vec2 rockUv = xDominant ? cdP1.zy : yDominant ? cdP1.xz : cdP1.xy;
+          vec3 flatNormal = vec3(0.0, 0.0, 1.0);
+          vec3 detail = texture2D(uRockN, rockUv).xyz * 2.0 - 1.0;
+          vec3 tx = xDominant ? detail : flatNormal;
+          vec3 ty = yDominant ? mix(detail, flatNormal, cdSiltF) : flatNormal;
+          vec3 tz = !xDominant && !yDominant ? detail : flatNormal;
+          #else
           vec3 tx = texture2D(uRockN, cdP1.zy).xyz * 2.0 - 1.0;
           vec3 ty = texture2D(uRockN, cdP1.xz).xyz * 2.0 - 1.0;
           vec3 tz = texture2D(uRockN, cdP1.xy).xyz * 2.0 - 1.0;
           ty = mix(ty, texture2D(uSiltN, vCdW.xz * 0.17).xyz * 2.0 - 1.0, cdSiltF);
+          #endif
           tx = vec3(tx.xy + n.zy, n.x); ty = vec3(ty.xy + n.xz, n.y); tz = vec3(tz.xy + n.xy, n.z);
           vec3 wn = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
@@ -338,8 +361,8 @@ function patchMaterial(mat, opts = {}) {
           }
         }
         #endif
+        float day = cdDay(vCdW);
         {
-          float day = cdDay(vCdW);
           if (vCdW.y > 0.0) {
             // 水面以上：阳光（井壁会挡住一部分）+ 天光
             vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
@@ -356,7 +379,7 @@ function patchMaterial(mat, opts = {}) {
             reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayCol * day * (lam + caus * 2.4) * 0.85;
           }
         }`)
-      .replace('#include <fog_fragment>', '#ifdef CD_HAND\n gl_FragColor.rgb *= exp(-uAbsorb * length(vCdW - cameraPosition));\n#else\n gl_FragColor.rgb = cdWater(gl_FragColor.rgb, vCdW);\n#endif');
+      .replace('#include <fog_fragment>', '#ifdef CD_HAND\n gl_FragColor.rgb *= exp(-uAbsorb * length(vCdW - cameraPosition));\n#else\n gl_FragColor.rgb = cdWater(gl_FragColor.rgb, vCdW, day);\n#endif');
   };
   return mat;
 }
@@ -373,7 +396,15 @@ function waterShader(params) {
 
 const ALL_PATCHED = [];
 function refreshQualityDefines() {
-  for (const m of ALL_PATCHED) { m.defines.CD_SCAT_N = Q().scatterN; m.needsUpdate = true; }
+  const defines = DEFINES();
+  const apply = (m) => {
+    if (m?.defines?.CD_SCAT_N != null && (m.defines.CD_SCAT_N !== defines.CD_SCAT_N || m.defines.CD_LOW !== defines.CD_LOW)) {
+      Object.assign(m.defines, defines);
+      m.needsUpdate = true;
+    }
+  };
+  ALL_PATCHED.forEach(apply);
+  scene.traverse(o => apply(o.material));
 }
 
 // ---------- 灯光 ----------
@@ -416,10 +447,19 @@ class Post {
           s += (texture2D(tIn, vUv + uDir * 1.3846).rgb + texture2D(tIn, vUv - uDir * 1.3846).rgb) * 0.3162162;
           s += (texture2D(tIn, vUv + uDir * 3.2308).rgb + texture2D(tIn, vUv - uDir * 3.2308).rgb) * 0.0702703;
           gl_FragColor = vec4(s, 1.0); }` });
+    this.mBloomLow = new THREE.ShaderMaterial({ vertexShader: vs,
+      uniforms: { tIn: { value: null }, uStep: { value: new THREE.Vector2() } },
+      fragmentShader: `uniform sampler2D tIn; uniform vec2 uStep; varying vec2 vUv;
+        void main(){
+          vec3 s = texture2D(tIn, vUv).rgb * 0.28;
+          for (int x = -1; x <= 1; x += 2) for (int y = -1; y <= 1; y += 2)
+            s += texture2D(tIn, vUv + vec2(float(x), float(y)) * uStep).rgb * 0.18;
+          gl_FragColor = vec4(s, 1.0);
+        }` });
     this.mComp = new THREE.ShaderMaterial({
       vertexShader: vs,
       uniforms: {
-        tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uSiltK: { value: 0 },
+        tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
         uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
@@ -427,7 +467,7 @@ class Post {
       },
       fragmentShader: /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
-        uniform float uSiltK;
+        uniform float uEyeOn, uWideBloom;
         uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
         uniform vec2 uRes;
         varying vec2 vUv;
@@ -502,12 +542,17 @@ class Post {
             col.g >= 0.0 && col.g < 1e4 ? col.g : 0.0,
             col.b >= 0.0 && col.b < 1e4 ? col.b : 0.0
           );
-          col += (texture2D(tB1, uv).rgb * 0.55 + texture2D(tB2, uv).rgb * 0.75) * (uBloom + uHalluc * 0.45);
+          vec3 bloom = texture2D(tB1, uv).rgb;
+          if (uWideBloom > 0.5) bloom = bloom * 0.55 + texture2D(tB2, uv).rgb * 0.75;
+          col += bloom * (uBloom + uHalluc * 0.45);
           // uExposure：按光束落点距离估计的曝光；tEye：按实际画面亮度适应的曝光（淤泥被照亮时它会压住，不再一片惨白）
-          vec4 ec = texture2D(tEye, vec2(0.5));
-          float eyeE = exp2((ec.r + ec.g / 255.0) * 10.0 - 6.0);
           // 眼睛适应只负责"压暗"防止过曝；画面大半是黑的（泥里只有光柱亮）时不能反过来把整屏提亮
-          col *= min(uExposure, eyeE);
+          float exposure = uExposure;
+          if (uEyeOn > 0.5) {
+            vec4 ec = texture2D(tEye, vec2(0.5));
+            exposure = min(exposure, exp2((ec.r + ec.g / 255.0) * 10.0 - 6.0));
+          }
+          col *= exposure;
           col = aces(col);
           col = mix(col * 12.92, 1.055 * pow(col, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, col));
           float lum = dot(col, vec3(0.299, 0.587, 0.114));
@@ -560,7 +605,7 @@ class Post {
     // 眼睛适应（纯 GPU，无读回）：测画面中央 60% 区域的对数平均亮度（曝光前的场景线性值），
     // 得到“按亮度应有的曝光”，再按瞳孔收缩/放大的速度平滑，存进 1×1 小图（ping-pong），合成时直接取用
     this.mAdapt = new THREE.ShaderMaterial({ vertexShader: vs,
-      uniforms: { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uOn: { value: 0 }, uReset: { value: 1 }, uKey: { value: 0.095 } },
+      uniforms: { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 }, uKey: { value: 0.095 } },
       fragmentShader: `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
         float decE(vec4 c){ return exp2((c.r + c.g / 255.0) * 10.0 - 6.0); }
         void main(){
@@ -574,77 +619,110 @@ class Post {
           float prev = decE(texture2D(tPrev, vec2(0.5)));
           // 变暗（瞳孔收缩）快、变亮慢；严重过曝时更快
           float rate = m < prev ? 2.2 + 5.0 * smoothstep(1.2, 2.5, prev / m) : 0.9;
-          float e = uOn < 0.5 ? 16.0 : (uReset > 0.5 ? m : mix(m, prev, exp(-rate * uDt)));
+          float e = uReset > 0.5 ? m : mix(m, prev, exp(-rate * uDt));
           float v = clamp((log2(e) + 6.0) / 10.0, 0.0, 1.0) * 255.0;
           gl_FragColor = vec4(floor(v) / 255.0, fract(v), 0.0, 1.0);
         }` });
     const eOpt = { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.eyeRT = [new THREE.WebGLRenderTarget(1, 1, eOpt), new THREE.WebGLRenderTarget(1, 1, eOpt)];
     this.eyeI = 0;
+    this.eyeDt = 0;
     this.rt = {};
+    for (const m of [this.mBright, this.mBlur, this.mBloomLow, this.mAdapt, this.mComp]) {
+      m.depthTest = false;
+      m.depthWrite = false;
+    }
   }
   setSize(w, h) {
-    for (const k in this.rt) this.rt[k].dispose();
+    const samples = Math.min(Q().msaa, renderer.capabilities.maxSamples || 0);
+    const low = SETTINGS.quality === 'low';
+    if (w === this.w && h === this.h && samples === this.samples && low === this.low) return;
+    for (const target of Object.values(this.rt)) target.dispose();
     // 部分手机 GPU 不能渲染到半浮点纹理：退回 8 位（高光会被截断，但能正常运行）
     if (this.hdr == null) this.hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const opt = { type, depthBuffer: false, stencilBuffer: false };
-    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples: Q().msaa, depthBuffer: true, stencilBuffer: false });
-    this.rt.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), opt);
+    this.rt = {};
+    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples, depthBuffer: true, stencilBuffer: false });
     this.rt.q1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), opt);
     this.rt.q2 = this.rt.q1.clone();
-    this.rt.e1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), opt);
-    this.rt.e2 = this.rt.e1.clone();
+    if (!low) {
+      this.rt.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), opt);
+      this.rt.e1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), opt);
+      this.rt.e2 = this.rt.e1.clone();
+    }
     this.w = w; this.h = h;
+    this.samples = samples; this.low = low;
     this.mComp.uniforms.uRes.value.set(w, h);
-    this.mComp.uniforms.uAspect.value = w / h;
+    this.mComp.uniforms.uAspect.value = camera.aspect;
   }
   pass(mat, target) {
     this.quad.material = mat;
     renderer.setRenderTarget(target);
     renderer.render(this.scene, this.cam);
   }
-  render(sc, cam) {
+  render(sc, cam, dt = 0) {
     renderer.setRenderTarget(this.rt.scene);
-    // 先渲染水下世界（Layer 0），再清空深度后渲染第一人称双手/推进器（Layer 1），彻底杜绝贴底或贴墙穿模
+    // 世界与第一人称装备分开写深度，装备只在可见时绘制。
+    renderer.shadowMap.needsUpdate = flashlight.castShadow && flashlight.intensity > 0;
+    cam.layers.set(0);
+    renderer.render(sc, cam);
     renderer.autoClear = false;
-    cam.layers.set(0);
-    renderer.clear(true, true, false);
-    renderer.render(sc, cam);
-    const prevBg = sc.background;
-    sc.background = null;
-    cam.layers.set(1);
-    renderer.clearDepth();
-    renderer.render(sc, cam);
-    sc.background = prevBg;
-    cam.layers.set(0);
-    renderer.autoClear = true;
-    const a = this.mAdapt.uniforms;
-    a.tIn.value = this.rt.scene.texture; a.tPrev.value = this.eyeRT[this.eyeI].texture;
-    this.eyeI ^= 1; this.pass(this.mAdapt, this.eyeRT[this.eyeI]); a.uReset.value = 0;
-    this.mBright.uniforms.tIn.value = this.rt.scene.texture; this.pass(this.mBright, this.rt.half);
-    const b = this.mBlur.uniforms;
-    b.tIn.value = this.rt.half.texture; b.uDir.value.set(1 / this.rt.q1.width, 0); this.pass(this.mBlur, this.rt.q1);
-    b.tIn.value = this.rt.q1.texture; b.uDir.value.set(0, 1 / this.rt.q1.height); this.pass(this.mBlur, this.rt.q2);
-    b.tIn.value = this.rt.q2.texture; b.uDir.value.set(1 / this.rt.e1.width, 0); this.pass(this.mBlur, this.rt.e1);
-    b.tIn.value = this.rt.e1.texture; b.uDir.value.set(0, 1 / this.rt.e1.height); this.pass(this.mBlur, this.rt.e2);
+    if (handLight.visible || dpvRig.visible) {
+      const prevBg = sc.background;
+      sc.background = null;
+      worldGroup.visible = false;
+      cam.layers.set(1);
+      renderer.clearDepth();
+      renderer.render(sc, cam);
+      cam.layers.set(0);
+      worldGroup.visible = true;
+      sc.background = prevBg;
+    }
     const c = this.mComp.uniforms;
-    c.tScene.value = this.rt.scene.texture; c.tB1.value = this.rt.q2.texture; c.tB2.value = this.rt.e2.texture; c.tEye.value = this.eyeRT[this.eyeI].texture;
+    const a = this.mAdapt.uniforms;
+    if (c.uEyeOn.value) {
+      this.eyeDt += dt;
+      if (a.uReset.value || this.eyeDt >= (MOBILE_RENDER ? 0.1 : 0)) {
+        a.tIn.value = this.rt.scene.texture; a.tPrev.value = this.eyeRT[this.eyeI].texture;
+        a.uDt.value = this.eyeDt;
+        this.eyeI ^= 1; this.pass(this.mAdapt, this.eyeRT[this.eyeI]);
+        this.eyeDt = 0; a.uReset.value = 0;
+      }
+    } else {
+      this.eyeDt = 0; a.uReset.value = 1;
+    }
+    this.mBright.uniforms.tIn.value = this.rt.scene.texture;
+    if (this.low) {
+      this.pass(this.mBright, this.rt.q1);
+      const b = this.mBloomLow.uniforms;
+      b.tIn.value = this.rt.q1.texture; b.uStep.value.set(1.8 / this.rt.q1.width, 1.8 / this.rt.q1.height);
+      this.pass(this.mBloomLow, this.rt.q2);
+    } else {
+      this.pass(this.mBright, this.rt.half);
+      const b = this.mBlur.uniforms;
+      b.tIn.value = this.rt.half.texture; b.uDir.value.set(1 / this.rt.q1.width, 0); this.pass(this.mBlur, this.rt.q1);
+      b.tIn.value = this.rt.q1.texture; b.uDir.value.set(0, 1 / this.rt.q1.height); this.pass(this.mBlur, this.rt.q2);
+      b.tIn.value = this.rt.q2.texture; b.uDir.value.set(1 / this.rt.e1.width, 0); this.pass(this.mBlur, this.rt.e1);
+      b.tIn.value = this.rt.e1.texture; b.uDir.value.set(0, 1 / this.rt.e1.height); this.pass(this.mBlur, this.rt.e2);
+    }
+    c.tScene.value = this.rt.scene.texture; c.tB1.value = this.rt.q2.texture;
+    c.tB2.value = this.low ? null : this.rt.e2.texture; c.uWideBloom.value = this.low ? 0 : 1;
+    c.tEye.value = c.uEyeOn.value ? this.eyeRT[this.eyeI].texture : null;
     this.pass(this.mComp, null);
+    renderer.autoClear = true;
   }
 }
 const post = new Post();
 function resize() {
-  // 手机：按设备像素比适度提高分辨率，但限制总像素数以保证帧率
+  const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
   let s = Q().scale;
-  if (IS_TOUCH) s *= Math.min(window.devicePixelRatio || 1, 2) * 0.7;
-  let w = Math.floor(innerWidth * s), h = Math.floor(innerHeight * s);
-  const maxPx = IS_TOUCH ? 1.0e6 : 4.2e6;
-  if (w * h > maxPx) { const k = Math.sqrt(maxPx / (w * h)); w = Math.floor(w * k); h = Math.floor(h * k); }
-  w = Math.max(320, w); h = Math.max(200, h);
-  renderer.setSize(w, h, false);
-  canvas.style.width = innerWidth + 'px'; canvas.style.height = innerHeight + 'px';
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  const maxPx = MOBILE_RENDER ? (SETTINGS.quality === 'high' ? 900000 : SETTINGS.quality === 'medium' ? 600000 : 360000) : 4.2e6;
+  if (MOBILE_RENDER) s *= Math.min(1.25, window.devicePixelRatio || 1);
+  s = Math.min(s, Math.sqrt(maxPx / (vw * vh)), renderer.capabilities.maxTextureSize / Math.max(vw, vh));
+  const w = Math.max(1, Math.floor(vw * s)), h = Math.max(1, Math.floor(vh * s));
+  if (w !== post.w || h !== post.h) renderer.setSize(w, h, false);
+  canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+  camera.aspect = vw / vh; camera.updateProjectionMatrix();
   post.setSize(w, h);
 }
-addEventListener('resize', resize);

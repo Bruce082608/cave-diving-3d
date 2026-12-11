@@ -176,6 +176,67 @@ button[disabled]{opacity:.3;pointer-events:none}
 .log dd{margin:2px 0 0;font-family:var(--f-num);font-size:22px;line-height:1.25;color:var(--line);font-variant-numeric:tabular-nums}
 .log dd small{font-size:13px;color:var(--silt);margin-left:3px}
 
+.achievementBook{width:min(450px,65vw)}
+.achievementBook h2{margin-bottom:8px}
+.card .achievementSummary{margin:0 0 16px;color:var(--silt)}
+.achievementSummary strong{margin-left:4px;color:var(--beam);font:600 17px var(--f-num)}
+.achievementList{margin:0;padding:0;list-style:none;display:grid;gap:6px}
+.achievementList li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 12px;
+  border:1px solid var(--hair);border-radius:7px;background:rgba(236,230,210,.025)}
+.achievementList b,.achievementList span{display:block}
+.achievementList span,.achievementList small{color:var(--silt);font-size:12px}
+.achievementList small{flex:none}
+.achievementList .unlocked{border-color:rgba(244,207,122,.28);background:rgba(244,207,122,.06)}
+.achievementList .unlocked small{color:var(--beam)}
+#achievementNotices{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:35;
+  pointer-events:none;display:grid;justify-items:end;gap:6px;max-width:calc(100vw - 40px)}
+.achievementNotice{padding:9px 15px;border:1px solid rgba(244,207,122,.5);border-radius:7px;background:#0b1a1e;
+  font:600 15px var(--f-serif);letter-spacing:.08em;color:var(--beam);box-shadow:0 8px 24px #0009}
+body.touch #achievementNotices{top:max(12px,env(safe-area-inset-top));bottom:auto;right:auto;left:50%;transform:translateX(-50%);width:max-content}
+
+#stagePicker{z-index:29;background:rgba(2,8,10,.35)}
+#stagePicker .card{width:min(360px,91vw);padding:20px 22px}
+#stagePicker h2{margin:0 0 12px;font-size:20px}
+.stageChoices{display:grid;gap:6px}
+.stageChoice{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;text-align:left;
+  padding:7px 10px;letter-spacing:0;font-size:13px}
+.stageChoice small{display:block;color:var(--silt);font-size:11px}
+.stageChoice kbd{background:transparent}
+.stageChoice strong{font:500 14px var(--f-num);white-space:nowrap}
+body.touch #stagePicker kbd{display:none}
+body.touch .stageChoice{grid-template-columns:minmax(0,1fr) auto}
+
+/* 遗体装备拾取弹窗 */
+#corpseModal{z-index:27}
+.corpseCard{width:min(520px,93vw);max-height:86vh;border-color:rgba(236,230,210,.22);background:linear-gradient(180deg,rgba(14,25,28,.96),rgba(5,10,13,.98))}
+.corpseSub{color:var(--silt);font-size:12.5px;margin:-12px 0 16px;letter-spacing:.05em}
+.lootList{display:flex;flex-direction:column;gap:8px;margin:10px 0 16px}
+.lootRow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;border-radius:9px;
+  border:1px solid var(--hair);background:rgba(16,34,39,.62)}
+.lootRow .lInfo b{display:block;color:#f4efdf;font-size:14px;font-weight:600}
+.lootRow .lInfo small{color:var(--silt);font-size:12px;font-family:var(--f-num)}
+.lootRow button{min-width:0!important;margin:0!important;padding:5px 14px!important;font-size:12.5px;border-radius:6px;flex:none}
+.lootRow button:hover{padding-left:14px!important}
+.lootEmpty{padding:16px 14px;border-radius:9px;border:1px dashed var(--hair);color:var(--silt);font-size:13px;text-align:center}
+
+/* 五存档位管理 */
+.slotList{display:flex;flex-direction:column;gap:10px;margin:12px 0 6px}
+.slotCard{padding:14px 16px;border-radius:10px;border:1px solid var(--hair);background:rgba(12,28,33,.66);
+  display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;transition:border-color .15s}
+.slotCard.active{border-color:var(--beam);background:linear-gradient(135deg,rgba(244,207,122,.14),rgba(14,34,39,.86));
+  box-shadow:inset 0 0 0 1px rgba(244,207,122,.28)}
+.slotCard.empty{border-style:dashed;background:rgba(8,20,24,.36)}
+.slotInfo{flex:1 1 280px;min-width:0}
+.slotHead{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.slotHead b{font-family:var(--f-serif);font-size:16px;color:#f4efdf;letter-spacing:.08em}
+.slotBadge{font-size:11px;padding:1px 8px;border-radius:999px;background:var(--beam);color:#1c1607;font-weight:600;letter-spacing:.05em}
+.slotSeed{font-family:var(--f-num);font-size:12px;color:var(--silt)}
+.slotMeta{font-size:12px;color:rgba(236,230,210,.72);font-family:var(--f-num);line-height:1.55}
+.slotActs{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.slotActs button{min-width:0!important;margin:0!important;padding:6px 12px!important;font-size:12.5px;border-radius:6px}
+.slotActs button:hover{padding-left:12px!important}
+.slotActs button.danger{color:#ff9b90;border-color:rgba(255,95,85,.35)}
+.slotActs button.danger:hover{background:rgba(255,85,68,.18);border-color:rgba(255,95,85,.7);color:#ffd0ca}
 /* 暂停 */
 .pauseCard{min-width:320px;padding-right:44px;padding-bottom:12px;overflow:hidden}
 .pauseCard h2{margin-bottom:14px}
@@ -255,6 +316,17 @@ button[disabled]{opacity:.3;pointer-events:none}
 .toast.warn::before{background:var(--warn)}
 .toast.bad{color:#ffd9d3;border-left-color:var(--bad);border-color:rgba(255,85,68,.38);background:linear-gradient(90deg,rgba(40,7,5,.84),rgba(24,6,5,.66))}
 .toast.bad::before{background:var(--bad)}
+#desktopShortcuts{position:absolute;top:clamp(64px,14vh,116px);right:max(16px,env(safe-area-inset-right));text-align:left;
+  color:#e4ebe2;font-size:15px;line-height:1.5;text-shadow:0 1px 2px #000,0 0 7px #000;opacity:.9;pointer-events:none}
+#desktopShortcuts div{display:grid;grid-template-columns:5em max-content;justify-items:start;column-gap:10px;white-space:nowrap}
+#desktopShortcuts kbd{min-width:0;margin:0;padding:0;color:#ffd896;border:0;background:transparent;box-shadow:none;
+  font-size:inherit;font-weight:600;line-height:inherit;text-align:left}
+body.touch #desktopShortcuts{display:none}
+@media(max-height:630px){#desktopShortcuts{top:62px;font-size:14px;line-height:1.35}}
+@media(max-height:460px) and (min-width:600px){
+  #desktopShortcuts{display:grid;grid-template-columns:repeat(2,max-content);grid-template-rows:repeat(6,auto);grid-auto-flow:column;column-gap:18px}
+}
+@media(max-height:460px) and (max-width:599px){#desktopShortcuts{top:48px;font-size:13px;line-height:1.2}}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 #prompt{position:absolute;left:50%;bottom:148px;transform:translateX(-50%);font-size:14px;letter-spacing:.08em;color:#f6f1e1;white-space:nowrap;
   padding:6px 16px;border-radius:999px;background:rgba(4,11,13,.55);border:1px solid var(--hair);text-shadow:0 1px 3px #000}
@@ -372,7 +444,7 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
 /* ---------- 触屏 ---------- */
 body.touch #gl{cursor:default}
 body.touch,body.touch *{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *{touch-action:pan-y}
+body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *,body.touch #corpseCard,body.touch #corpseCard *{touch-action:pan-y}
 body.touch #computer{left:calc(8px + env(safe-area-inset-left));top:6px;bottom:auto;width:190px;height:112px}
 body.touch #spg{right:calc(8px + env(safe-area-inset-right));top:6px;bottom:auto;width:104px;height:104px}
 body.touch #compass{top:4px;width:min(40vw,340px);height:auto}
@@ -426,7 +498,8 @@ button.tb.dim{opacity:.38}
 @media (orientation:portrait){ body.touch.playing #rotateHint{display:flex} }
 
 /* ---------- 背包：格子像泡棉箱里的切块，装备是带色标的铭牌 ---------- */
-:root{--pcell:62px;--pgap:6px;--ppad:8px}
+:root{--pack-cell-max:47px;--pgap:4px;--ppad:7px}
+#panelCard:has(.pack){width:min(680px,94vw)}
 .pack{margin:14px 0 4px;text-align:left}
 .packHead{display:flex;align-items:center;gap:12px;font-size:13px;color:rgba(236,230,210,.8)}
 .packHead b{font-family:var(--f-num);font-weight:400;font-size:15px;color:var(--line)}
@@ -437,9 +510,12 @@ button.tb.dim{opacity:.38}
 .packSum .warnTxt{color:var(--warn)}
 
 .packGridWrap{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 14px}
-.packGrid{position:relative;width:calc(6 * var(--pcell) + 5 * var(--pgap));height:calc(2 * var(--pcell) + var(--pgap));padding:var(--ppad);box-sizing:content-box;
+.packGridWrap,.packGridCol{container-type:inline-size}
+.packGrid{--pcell:min(var(--pack-cell-max),calc((100cqw - (var(--pack-cols) - 1) * var(--pgap) - 2 * var(--ppad) - 2px) / var(--pack-cols)));
+  position:relative;width:calc(var(--pack-cols) * var(--pcell) + (var(--pack-cols) - 1) * var(--pgap));
+  height:calc(var(--pack-rows) * var(--pcell) + (var(--pack-rows) - 1) * var(--pgap));padding:var(--ppad);box-sizing:content-box;
   border-radius:10px;background:#081012;border:1px solid rgba(236,230,210,.1);box-shadow:inset 0 2px 14px rgba(0,0,0,.7),0 1px 0 rgba(236,230,210,.05);touch-action:none}
-.packCells{display:grid;grid-template-columns:repeat(6,var(--pcell));grid-template-rows:repeat(2,var(--pcell));gap:var(--pgap)}
+.packCells{display:grid;grid-template-columns:repeat(var(--pack-cols),var(--pcell));grid-template-rows:repeat(var(--pack-rows),var(--pcell));gap:var(--pgap)}
 .packCell{width:var(--pcell);height:var(--pcell);box-sizing:border-box;border-radius:6px;border:1px solid transparent;
   background:radial-gradient(circle at 30% 24%,rgba(236,230,210,.05),transparent 62%),linear-gradient(165deg,#152125,#0d1619);
   box-shadow:inset 0 1px 0 rgba(236,230,210,.05),inset 0 -3px 6px rgba(0,0,0,.42);transition:background .1s,border-color .1s}
@@ -448,7 +524,7 @@ button.tb.dim{opacity:.38}
 
 .packItems{position:absolute;left:var(--ppad);top:var(--ppad);right:var(--ppad);bottom:var(--ppad);pointer-events:none}
 .packItem{--tc:var(--line);position:absolute;pointer-events:auto;box-sizing:border-box;border-radius:7px;cursor:grab;user-select:none;touch-action:none;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 4px 4px 7px;overflow:hidden;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3px 3px 3px 5px;overflow:hidden;
   border:1px solid rgba(236,230,210,.16);background:linear-gradient(168deg,#1e2b2f,#10191c);
   box-shadow:0 4px 12px rgba(0,0,0,.5),inset 0 1px 0 rgba(236,230,210,.08);transition:border-color .14s,box-shadow .14s,opacity .12s}
 .packItem::before{content:'';position:absolute;left:0;top:9px;bottom:9px;width:3px;border-radius:0 2px 2px 0;background:var(--tc);opacity:.9}
@@ -457,22 +533,23 @@ button.tb.dim{opacity:.38}
 .packItem[data-type="stage"]{--tc:#d6dfe2}
 .packItem[data-type="stageTx"]{--tc:#ffd54a}
 .packItem[data-type="stageDeep"]{--tc:#ff8a4c}
+.packItem[data-type="ccr"]{--tc:#91d9b7}
 .packItem[data-type="dpv"]{--tc:#6fd3e0}
 .packItem[data-type="bat"]{--tc:#7cc4e4}
 .packItem[data-type="reel"]{--tc:#f0a24a}
 .packItem[data-type="glow"]{--tc:#7dff6b}
 .packItem.active{border-color:var(--beam);box-shadow:0 0 0 1px var(--beam),0 0 20px rgba(244,207,122,.28),inset 0 1px 0 rgba(255,255,255,.1)}
 .packItem svg{display:block;pointer-events:none;flex-shrink:0}
-.packItem[data-w="2"] svg{width:56px;height:56px}
-.packItem[data-w="1"] svg{width:30px;height:30px}
-.packItem[data-w="1"][data-h="2"] svg{width:24px;height:48px}
-.piLabel{font-size:11px;line-height:1.2;color:#f1ecdc;margin-top:3px;white-space:nowrap}
+.packItem[data-w="2"] svg{width:min(42px,78%);height:min(42px,60%)}
+.packItem[data-w="1"] svg{width:20px;height:20px}
+.packItem[data-w="1"][data-h="2"] svg{width:16px;height:30px}
+.piLabel{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:11px;line-height:1.2;color:#f1ecdc;margin-top:3px;white-space:nowrap}
 .piSub{font-size:11px;line-height:1.15;color:var(--silt);font-family:var(--f-num);white-space:nowrap;font-variant-numeric:tabular-nums}
 .piRange{font-size:9.5px;line-height:1.1;margin-top:2px;color:var(--silt);font-family:var(--f-num);white-space:nowrap}
 .piRange.bad{color:#ff8a72;font-weight:bold}
 .packItem[data-w="1"] .piLabel{font-size:10px;margin-top:2px}
 .packItem[data-w="1"] .piSub{font-size:10px}
-.piBadge{position:absolute;top:4px;left:6px;font-size:9.5px;line-height:1.5;padding:0 6px;border-radius:999px;letter-spacing:.04em;
+.piBadge{position:absolute;top:2px;left:3px;font-size:8.5px;line-height:1.35;padding:0 3px;border-radius:999px;letter-spacing:.04em;
   background:rgba(244,207,122,.18);border:1px solid rgba(244,207,122,.7);color:#ffe7b0}
 .piBadge.warn{background:rgba(255,164,58,.16);border-color:rgba(255,164,58,.7);color:#ffd59a}
 .piMeter{width:80%;height:3px;border-radius:2px;background:rgba(236,230,210,.12);overflow:hidden;margin-top:4px}
@@ -499,7 +576,8 @@ button.tb.dim{opacity:.38}
 
 /* 潜水中 Tab 格子背包 */
 #packOverlay{background:radial-gradient(ellipse at center,rgba(1,6,8,.5),rgba(1,6,8,.78));-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
-  display:flex;align-items:center;justify-content:center;z-index:26;pointer-events:auto;--pcell:66px;--pgap:6px}
+  display:flex;align-items:center;justify-content:center;z-index:26;pointer-events:auto}
+body.touch #packOverlay,body.touch #wet{-webkit-backdrop-filter:none;backdrop-filter:none}
 .packModal{box-sizing:border-box;width:min(780px,94vw);max-width:94vw;max-height:90vh;overflow-x:hidden;overflow-y:auto;padding:20px 24px 16px;border-radius:14px;color:var(--line);
   background:linear-gradient(180deg,rgba(13,30,34,.96),rgba(5,13,16,.97));border:1px solid var(--hair);box-shadow:0 40px 110px rgba(0,0,0,.75),inset 0 1px 0 rgba(236,230,210,.07)}
 .packTop{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--hair)}
@@ -517,6 +595,7 @@ button.tb.dim{opacity:.38}
 .equipBar{height:3px;border-radius:2px;background:rgba(236,230,210,.1);overflow:hidden;margin:7px 0 5px}
 .equipBar i{display:block;height:100%}
 .equipSub{font-size:11.5px;color:var(--silt);line-height:1.4;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ccrRow{margin-top:7px;color:#a6dfc4}
 .miniBtn{padding:2px 9px;font-size:11.5px;letter-spacing:.03em;border-radius:5px}
 .backupRow{display:flex;gap:6px;margin-top:7px}
 .backupBtn{flex:1;min-width:0;padding:4px 6px;font-size:11.5px;border-radius:6px;letter-spacing:.02em}
@@ -525,7 +604,7 @@ button.tb.dim{opacity:.38}
 .dropZone.over{border-style:solid;border-color:var(--ok)!important;background:rgba(134,227,166,.13)!important;box-shadow:0 0 18px rgba(134,227,166,.25)}
 .dropZone.disabled{opacity:.45}
 .dropHint{font-size:11.5px;color:var(--silt);margin-top:3px}
-.packGridCol{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0;align-items:flex-start}
+.packGridCol{display:flex;flex-direction:column;gap:10px;flex:1;min-width:0;align-items:center}
 .packGridCol .packHead{width:100%}
 .packOverflow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border-radius:8px;border:1px dashed rgba(244,207,122,.38);background:rgba(244,207,122,.05)}
 .packOverflow .packItem{position:relative;width:62px;height:62px}
@@ -542,8 +621,7 @@ button.tb.dim{opacity:.38}
   border:1px solid rgba(134,227,166,.7);color:#d4ffe1;font-size:12.5px;letter-spacing:.06em;pointer-events:none;z-index:94;box-shadow:0 6px 24px rgba(0,0,0,.6)}
 
 @media (max-width:740px),(max-height:540px){
-  :root{--pcell:48px;--pgap:4px;--ppad:6px}
-  #packOverlay{--pcell:48px;--pgap:4px}
+  :root{--pack-cell-max:40px;--pgap:3px;--ppad:6px}
   .packModal{padding:12px 14px}
   /* 手机横屏：格子背包放最上面，装备槽排成两列跟在后面，不用先往下翻 */
   .packLayout{flex-direction:column;gap:12px}
@@ -552,10 +630,15 @@ button.tb.dim{opacity:.38}
   .packColTitle{grid-column:1/-1}
   .packTop{padding-bottom:8px;margin-bottom:10px}
   .supplyTray{grid-template-columns:1fr}
-  .packItem[data-w="2"] svg{width:40px;height:40px}
-  .packItem[data-w="1"] svg{width:24px;height:24px}
-  .packItem[data-w="1"][data-h="2"] svg{width:17px;height:34px}
 }
+@container (max-width:350px){
+  .packItem[data-w="1"] svg{width:16px;height:16px}
+  .packItem[data-w="1"][data-h="2"] svg{width:14px;height:24px}
+  .packItem[data-h="1"] .piLabel,.packItem .piRange{display:none}
+  .packItem[data-w="1"] .piSub{font-size:9px}
+}
+body.touch .packModal,body.touch .packModal *{touch-action:pan-y}
+body.touch .packGrid,body.touch .packGrid *,body.touch .supplyGrab,body.touch .supplyGrab *{touch-action:none}
 @media (prefers-reduced-motion:reduce){
   *{animation:none!important;transition-duration:.01ms!important}
 }
@@ -575,7 +658,22 @@ button.tb.dim{opacity:.38}
   <canvas id="computer" width="340" height="200"></canvas>
   <canvas id="spg" width="190" height="190"></canvas>
   <div id="status"></div>
+  <aside id="desktopShortcuts" aria-label="键鼠快捷键">
+    <div><kbd>W A S D</kbd><span>移动</span></div>
+    <div><kbd>空格 / C</kbd><span>上浮 / 下潜</span></div>
+    <div><kbd>Shift</kbd><span>冲刺 / 推进</span></div>
+    <div><kbd>E</kbd><span>交互</span></div>
+    <div><kbd>F / B</kbd><span>主灯 / 备用灯</span></div>
+    <div><kbd>X / K</kbd><span>换气 / 挂瓶</span></div>
+    <div><kbd>R / G</kbd><span>布线 / 荧光棒</span></div>
+    <div><kbd>N / U</kbd><span>换电池 / 推进器</span></div>
+    <div><kbd>Tab / M</kbd><span>背包 / 草图</span></div>
+    <div><kbd>Q / Z</kbd><span>充气 / 放气</span></div>
+    <div><kbd>V / T</kbd><span>稳呼吸 / 加快减压</span></div>
+    <div><kbd>Esc</kbd><span>暂停</span></div>
+  </aside>
 </div>
+<div id="achievementNotices" role="status" aria-live="polite"></div>
 <div id="clickHint" class="hidden">点击画面继续潜水</div>
 
 <div id="touchUI" class="hidden">
@@ -645,7 +743,8 @@ button.tb.dim{opacity:.38}
     <div class="mbtns lineList">
       <button id="btnContinue" class="primary">继续探索</button>
       <button id="btnPack">背包与装备</button>
-      <button id="btnNew">新的洞穴（随机地图）</button>
+      <button id="btnSlots">存档管理（5 个存档位）</button>
+      <button id="btnAchievements">成就</button>
       <button id="btnSettings">设置</button>
       <button id="btnHelp">操作与潜水知识</button>
       <button id="btnCredits">音乐与署名</button>
@@ -658,6 +757,12 @@ button.tb.dim{opacity:.38}
 </div>
 
 <div id="entryModal" class="ov hidden"><div class="card" id="entryCard"></div></div>
+<div id="corpseModal" class="ov panel hidden"><div class="card corpseCard" id="corpseCard"></div></div>
+<div id="stagePicker" class="ov panel hidden"><div class="card" role="dialog" aria-modal="true" aria-labelledby="stagePickerTitle">
+  <h2 id="stagePickerTitle">选择要挂的气瓶</h2>
+  <div id="stageChoices" class="stageChoices"></div>
+  <button class="sm" id="stagePickerCancel">取消</button>
+</div></div>
 <div id="panel" class="ov panel hidden"><div class="card" id="panelCard"></div></div>
 
 <div id="pause" class="ov panel hidden"><div class="card pauseCard">

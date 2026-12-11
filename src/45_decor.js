@@ -71,39 +71,42 @@ function jitterGeo(geo, amt, freq, seed) {
   geo.computeVertexNormals();
   return geo;
 }
-function stalactiteGeo() {
+function stalactiteGeo(low) {
   const pts = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
+  const rings = low ? 6 : 12;
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
     const r = Math.pow(1 - t, 1.5) * (1 + 0.1 * Math.sin(t * 19)) + 0.025 * (1 - t) + 0.012;
     pts.push(new THREE.Vector2(r, -t));
   }
   pts.push(new THREE.Vector2(0.0001, -1.01));
   pts.unshift(new THREE.Vector2(0.0001, 0.15), new THREE.Vector2(1.25, 0.05));
-  return jitterGeo(new THREE.LatheGeometry(pts, 10), 0.22, 3.1, 1.7);
+  return jitterGeo(new THREE.LatheGeometry(pts, low ? 6 : 10), 0.22, 3.1, 1.7);
 }
-function stalagmiteGeo() {
+function stalagmiteGeo(low) {
   const pts = [new THREE.Vector2(0.0001, -0.2), new THREE.Vector2(1.3, -0.15)];
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
+  const rings = low ? 5 : 10;
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
     const r = (1 - Math.pow(t, 2.2) * 0.7) * (1 + 0.08 * Math.sin(t * 13)) * (t > 0.85 ? Math.sqrt(Math.max(0, 1 - (t - 0.85) / 0.17)) : 1);
     pts.push(new THREE.Vector2(Math.max(0.0001, r * 0.9), t));
   }
   pts.push(new THREE.Vector2(0.0001, 1.02));
-  return jitterGeo(new THREE.LatheGeometry(pts, 10), 0.25, 2.3, 5.1);
+  return jitterGeo(new THREE.LatheGeometry(pts, low ? 6 : 10), 0.25, 2.3, 5.1);
 }
-function columnGeo() {
+function columnGeo(low) {
   const pts = [new THREE.Vector2(0.0001, -0.05)];
-  for (let i = 0; i <= 16; i++) {
-    const t = i / 16;
+  const rings = low ? 8 : 16;
+  for (let i = 0; i <= rings; i++) {
+    const t = i / rings;
     const flare = 1 + 1.4 * Math.pow(Math.max(0, 1 - t * 6), 2) + 1.2 * Math.pow(Math.max(0, t * 6 - 5), 2);
     pts.push(new THREE.Vector2((0.55 + 0.12 * Math.sin(t * 23) + 0.08 * Math.sin(t * 51)) * flare, t));
   }
   pts.push(new THREE.Vector2(0.0001, 1.05));
-  return jitterGeo(new THREE.LatheGeometry(pts, 12), 0.2, 1.8, 9.3);
+  return jitterGeo(new THREE.LatheGeometry(pts, low ? 8 : 12), 0.2, 1.8, 9.3);
 }
-function boulderGeo() {
-  const g = new THREE.IcosahedronGeometry(1, 2);
+function boulderGeo(low) {
+  const g = new THREE.IcosahedronGeometry(1, low ? 1 : 2);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -117,8 +120,20 @@ function boulderGeo() {
 function buildDecor(world, rockMat, specMat, group) {
   const rnd = mulberry32(world.seed + 99);
   const R = (a, b) => a + (b - a) * rnd();
-  const geos = { tite: stalactiteGeo(), mite: stalagmiteGeo(), col: columnGeo(), rock: boulderGeo() };
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0);
+  const low = SETTINGS.quality === 'low';
+  const geos = { tite: stalactiteGeo(low), mite: stalagmiteGeo(low), col: columnGeo(low), rock: boulderGeo(low) };
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
+  const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
+  // 横跨多个洞室的实例批次无法有效剔除，改成按位置分批。
+  const batches = new Map(), cellSize = 26;
+  const collect = (lists) => {
+    for (const [type, items] of Object.entries(lists)) for (const it of items) {
+      const key = type + ',' + Math.floor(it.x / cellSize) + ',' + Math.floor(it.y / cellSize) + ',' + Math.floor(it.z / cellSize);
+      let batch = batches.get(key);
+      if (!batch) { batch = { type, items: [] }; batches.set(key, batch); }
+      batch.items.push(it);
+    }
+  };
   let total = 0;
   const color = new THREE.Color();
   const makeInst = (geo, mat, list) => {
@@ -126,7 +141,7 @@ function buildDecor(world, rockMat, specMat, group) {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((it, i) => {
       q.setFromAxisAngle(yAxis, it.rot);
-      if (it.tilt) { const qt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), it.tilt); q.multiply(qt); }
+      if (it.tilt) q.multiply(tilt.setFromAxisAngle(xAxis, it.tilt));
       m4.compose(v.set(it.x, it.y, it.z), q, s.set(it.sx, it.sy, it.sz));
       im.setMatrixAt(i, m4);
       color.setRGB(it.c, it.c * 0.97, it.c * 0.9);
@@ -134,6 +149,7 @@ function buildDecor(world, rockMat, specMat, group) {
     });
     im.instanceMatrix.needsUpdate = true;
     im.computeBoundingSphere();
+    im.matrixAutoUpdate = false;
     im.castShadow = true; im.receiveShadow = true;
     group.add(im);
     total += list.length;
@@ -190,7 +206,7 @@ function buildDecor(world, rockMat, specMat, group) {
       L.rock.push({ x, y: fl + sz * 0.25, z, sx: sz * R(0.8, 1.3), sy: sz, sz: sz * R(0.8, 1.3), rot: R(0, 6.3), c: R(0.7, 0.95), tilt: R(-0.3, 0.3) });
       Colliders.add(x, fl + sz * 0.25, z, x, fl + sz * 0.25, z, sz * 0.75);
     }
-    makeInst(geos.tite, specMat, L.tite); makeInst(geos.mite, specMat, L.mite); makeInst(geos.col, specMat, L.col); makeInst(geos.rock, rockMat, L.rock);
+    collect(L);
   }
   for (const t of world.tunnels) {
     if (!t.decorated || t.style === 'shaft') continue;
@@ -199,7 +215,7 @@ function buildDecor(world, rockMat, specMat, group) {
       const p = t.pts[i];
       merge(L, decorate(p.x, p.y, p.z, p.r * 0.9, p.r * 0.9, p.r * 0.5, 6, 0.6));
     }
-    makeInst(geos.tite, specMat, L.tite); makeInst(geos.mite, specMat, L.mite); makeInst(geos.col, specMat, L.col);
+    collect(L);
   }
   // 旁路连通小洞与死胡同终端洞龛里的少量钟乳石/石笋（增加探索惊喜）
   const sideL = { tite: [], mite: [], col: [], rock: [] };
@@ -216,7 +232,8 @@ function buildDecor(world, rockMat, specMat, group) {
       merge(sideL, decorate(pk.x, pk.y, pk.z, pk.rx * 0.85, pk.rz * 0.85, pk.ry, 18, 0.9));
     }
   }
-  makeInst(geos.tite, specMat, sideL.tite); makeInst(geos.mite, specMat, sideL.mite); makeInst(geos.col, specMat, sideL.col);
+  collect(sideL);
+  for (const { type, items } of batches.values()) makeInst(geos[type], type === 'rock' ? rockMat : specMat, items);
   return total;
 }
 
@@ -452,7 +469,7 @@ function buildParticles(count) {
 class Bubbles {
   constructor(max = 360) {
     this.max = max;
-    this.geo = new THREE.IcosahedronGeometry(1, 2);
+    this.geo = new THREE.IcosahedronGeometry(1, SETTINGS.quality === 'low' ? 1 : 2);
     this.mat = waterShader({
       transparent: true, depthWrite: false,
       vertexShader: 'varying vec3 vN; varying vec3 vW; void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -514,7 +531,11 @@ class Bubbles {
       this.mesh.setMatrixAt(n++, this.m4);
     }
     this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.visible = n > 0;
+    if (n > 0) {
+      this.mesh.instanceMatrix.addUpdateRange(0, n * 16);
+      this.mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
@@ -525,6 +546,7 @@ class Bubbles {
 // 另外把泥团溅射进相机周围 16³ 的密度/速度网格（打包成 64×64 贴图），驱动一层细小的泥沙颗粒：
 // 泥越浓颗粒越多，颗粒顺着当地水流流走 —— 钻进泥里时眼前满是被灯照亮的悬浮物。
 const SILT_GN = 16, SILT_GC = 0.8;
+const SILT_GRID_REACH_SQ = (Math.sqrt(3) * (SILT_GN / 2 + 1) * SILT_GC + 2.6) ** 2;
 const _siltN = [0, 0, 0];
 class Silt {
   constructor(max = 640, grains = 2800) {
@@ -637,8 +659,7 @@ class Silt {
     this.gTex.generateMipmaps = false;
     this.gTex.needsUpdate = true;
     this.gOrigin = new THREE.Vector3();
-    this.splatN = max >= 700 ? 1 : 2;        // 低/中画质隔帧更新网格
-    this._sf = 0; this._sdt = 0;
+    this._sdt = 0; this.gridActive = false;
     this.grains = this._buildGrains(grains);
   }
 
@@ -751,8 +772,9 @@ class Silt {
     this.t += dt;
     const T = this.t * 0.21;
     let visSum = 0;
+    let grainsNearby = false;
     // 能见度按视线方向与包围距离加权：身后的泥云不会导致前方视野突然起雾
-    const fw = camera.getWorldDirection(this._fw || (this._fw = new THREE.Vector3()));
+    const fw = this.p.length ? camera.getWorldDirection(this._fw || (this._fw = new THREE.Vector3())) : null;
     const crowd = Math.max(0, this.p.length - Math.floor(this.max * 0.8));
     // 潜水员带动的水流
     let fp = null, ff = null, fv = null, spd = 0, vdx = 0, vdy = 0, vdz = 0, kick = 0, jet = 0, tight = 0;
@@ -855,6 +877,7 @@ class Silt {
       s._d2 = d2;
       const a = s.a * clamp(1.1 / s.s, 0.4, 1);   // 泥团扩散后变稀
       s._a = a;
+      if (d2 < SILT_GRID_REACH_SQ && a >= 0.012) grainsNearby = true;
       const d = Math.sqrt(d2);
       const cf = (dx * fw.x + dy * fw.y + dz * fw.z) / (d + 1e-4);
       // 仅当相机真正被泥团包裹，或泥团位于正前方近处光束/视线内时才提高全局浑浊度
@@ -880,16 +903,30 @@ class Silt {
       this.rb[i * 2] = s.rot; this.rb[i * 2 + 1] = s.boil;
     }
     this.geo.instanceCount = n;
+    this.points.visible = n > 0;
     if (n > 0) {
-      const at = this.geo.attributes;
-      at.aCenter.needsUpdate = true; at.aSize.needsUpdate = true; at.aAlpha.needsUpdate = true; at.aSeed.needsUpdate = true; at.aRB.needsUpdate = true;
+      for (const attr of Object.values(this.geo.attributes)) {
+        if (!attr.isInstancedBufferAttribute) continue;
+        attr.addUpdateRange(0, n * attr.itemSize);
+        attr.needsUpdate = true;
+      }
     }
     const targetVis = 1.35 * (1 - Math.exp(-visSum * 0.42));
     this.vis = damp(this.vis, targetVis, 1.8, dt);
-    this._sdt += dt;
-    if (++this._sf >= this.splatN) { this._splat(this._sdt, cam); this._sf = 0; this._sdt = 0; }
-    this.gmat.uniforms.uGDrift.value.set(this.t * 0.011, -this.t * 0.006, this.t * 0.008);
-    this.grains.visible = cam.y < 0.05;
+    const hasGrains = grainsNearby && cam.y < 0.05;
+    this.grains.visible = hasGrains;
+    if (hasGrains) {
+      this._sdt += dt;
+      const interval = MOBILE_RENDER ? 1 / 15 : SETTINGS.quality === 'high' ? 0 : 1 / 30;
+      if (!this.gridActive || this._sdt >= interval - 0.001) {
+        this._splat(this._sdt, cam);
+        this.gridActive = true; this._sdt = 0;
+      }
+      this.gmat.uniforms.uGDrift.value.set(this.t * 0.011, -this.t * 0.006, this.t * 0.008);
+    } else if (this.gridActive) {
+      this.gS.fill(0);
+      this.gridActive = false; this._sdt = 0;
+    }
   }
 
   // 把泥团溅射进相机周围的网格，平滑后写进贴图（细颗粒层据此决定在哪里显形、往哪儿流）

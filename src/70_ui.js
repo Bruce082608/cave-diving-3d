@@ -25,7 +25,7 @@ const UI = {
 
   // 仪表画布按设备像素比绘制（高分屏不发虚），逻辑坐标不变
   hiDPI(g, w, h) {
-    const k = Math.min(2, Math.max(1, window.devicePixelRatio || 1)), cv = g.canvas;
+    const k = Math.min(MOBILE_RENDER ? 1.5 : 2, Math.max(1, window.devicePixelRatio || 1)), cv = g.canvas;
     const pw = Math.round(w * k), ph = Math.round(h * k);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     g.setTransform(k, 0, 0, k, 0, 0);
@@ -62,7 +62,7 @@ const UI = {
     // 当前气体（不适合所在深度时闪烁警示）
     if (d.gas) {
       const bad = d.gasBad, col = bad ? (blink ? BAD : WARN) : d.gas.color;
-      const label = (bad ? '⚠ ' : '') + d.gas.mix;
+      const label = (bad ? '⚠ ' : '') + (d.ccrOn ? 'CCR · ' : '') + d.gas.mix;
       g.font = '600 12px ' + N;
       const tw = g.measureText(label).width + 27, px = 186 - tw / 2;
       this.pill(g, px, 13, tw, 19, bad ? 'rgba(255,85,68,0.16)' : 'rgba(236,230,210,0.06)', col);
@@ -241,6 +241,9 @@ const UI = {
   },
 
   drawCompass(yaw) {
+    const dpr = window.devicePixelRatio;
+    if (this.compassDpr === dpr && Math.abs(yaw - this.compassYaw) < 0.0015) return;
+    this.compassDpr = dpr; this.compassYaw = yaw;
     const W = 560, H = 48, g = this.hiDPI(this.compass, W, H), N = HUDF.num;
     g.clearRect(0, 0, W, H);
     const heading = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -397,14 +400,15 @@ const UI = {
     // 地点
     for (const n of game.world.nodes) {
       if (!game.discovered.has(n.id)) continue;
-      const x = tx(n.x), z = tz(n.z);
+      const mark = n.mouth || n;
+      const x = tx(mark.x), z = tz(mark.z);
       if (n.type === 'cenote') {
         g.strokeStyle = '#1d5d8a'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, z, n.cen.R * sc, 0, 7); g.stroke();
         g.fillStyle = 'rgba(40,120,170,0.15)'; g.fill();
         g.fillStyle = '#123a5a'; g.font = 'bold 15px "Microsoft YaHei",sans-serif'; g.fillText(n.name, x, z - n.cen.R * sc - 6);
       } else {
         g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(x, z, 3, 0, 7); g.fill();
-        g.font = '13px "KaiTi","STKaiti","Microsoft YaHei",serif'; g.fillText(n.name + '  -' + Math.round(-n.y) + 'm', x, z - 8);
+        g.font = '13px "KaiTi","STKaiti","Microsoft YaHei",serif'; g.fillText(n.name + '  -' + Math.round(-mark.y) + 'm', x, z - 8);
       }
     }
     // 荧光棒
@@ -651,7 +655,8 @@ const UI = {
     };
     for (const n of game.world.nodes) {
       if (!game.discovered.has(n.id)) continue;
-      const pn = proj(n.x, n.y, n.z);
+      const mark = n.mouth || n;
+      const pn = proj(mark.x, mark.y, mark.z);
       if (!pn) continue;
       if (n.type === 'cenote') {
         const c = n.cen;
@@ -684,13 +689,13 @@ const UI = {
           z: pn.vz + 2.5,
           draw: () => {
             const al = 0.58 * (1 - pn.fog * 0.55);
-            const cRing = this.depthColor(n.y, al);
-            drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'y', cRing, n.type === 'hall' ? 2.0 : 1.3);
+            const cRing = this.depthColor(mark.y, al);
+            if (!n.mouth) drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'y', cRing, n.type === 'hall' ? 2.0 : 1.3);
             if (n.type === 'hall' || n.type === 'abyss' || n.type === 'chamber') {
               drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'z', this.depthColor(n.y, al * 0.55), 1.0);
             }
             // 连接到水面的细垂线（仅大洞厅/竖井/深密室，帮助读出高度层级）
-            if (n.type === 'hall' || n.type === 'abyss' || n.deepest) {
+            if (n.type === 'hall' || n.type === 'abyss' || n.earthHall) {
               const pSurf = proj(n.x, 0, n.z);
               if (pSurf) {
                 g.setLineDash([2, 5]); g.strokeStyle = this.depthColor(n.y, 0.25); g.lineWidth = 1;
@@ -698,12 +703,12 @@ const UI = {
                 g.setLineDash([]);
               }
             }
-            g.fillStyle = this.depthColor(n.y, 0.96);
+            g.fillStyle = this.depthColor(mark.y, 0.96);
             g.beginPath(); g.arc(pn.x, pn.y, n.type === 'hall' ? 4.2 : 3, 0, 7); g.fill();
             g.textAlign = 'center';
             g.fillStyle = '#e7f8fb';
-            g.font = (n.type === 'hall' || n.type === 'abyss' || n.deepest ? 'bold 13px ' : '12px ') + '"Microsoft YaHei",sans-serif';
-            g.fillText(n.name + ' -' + Math.round(-n.y) + 'm', pn.x, pn.y - 10);
+            g.font = (n.type === 'hall' || n.type === 'abyss' || n.earthHall || n.mouth ? 'bold 13px ' : '12px ') + '"Microsoft YaHei",sans-serif';
+            g.fillText(n.name + ' -' + Math.round(-mark.y) + 'm', pn.x, pn.y - 10);
           },
         });
       }
@@ -825,7 +830,7 @@ const UI = {
 
 // ---------- 面板 ----------
 const KEY_TABLE = `<table class="keys">
-<tr><td>鼠标</td><td>环顾（朝哪看就往哪游）</td></tr>
+<tr><td>鼠标 / 触摸板</td><td>环顾（朝哪看就往哪游）</td></tr>
 <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>前进 / 后退</td></tr>
 <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>侧移</td></tr>
 <tr><td><kbd>空格</kbd> <kbd>C</kbd></td><td>上浮 / 下潜</td></tr>
@@ -833,12 +838,12 @@ const KEY_TABLE = `<table class="keys">
 <tr><td><kbd>Q</kbd> <kbd>Z</kbd></td><td>浮力背心充气 / 放气（写实浮力模式）</td></tr>
 <tr><td><kbd>F</kbd></td><td>主灯 / 水下推进器自带手电 开/关</td></tr>
 <tr><td><kbd>B</kbd></td><td>切换备用灯（两支）</td></tr>
-<tr><td><kbd>E</kbd></td><td>握住 / 松开引导绳 · 出水 · 阅读标签</td></tr>
+<tr><td><kbd>E</kbd></td><td>握住 / 松开引导绳 · 出水 · 取回侧挂瓶 · 搜寻遗体装备</td></tr>
 <tr><td><kbd>R</kbd></td><td>线轴：开始 / 停止布线</td></tr>
 <tr><td><kbd>G</kbd></td><td>丢下荧光棒（标记位置）</td></tr>
 <tr><td><kbd>X</kbd></td><td>换气：当前气体不适合所在深度时，直接换到身上适合的气瓶；否则按顺序换下一个</td></tr>
 <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>直接选第几个气瓶（1 = 背瓶）</td></tr>
-<tr><td><kbd>K</kbd></td><td>把侧挂瓶系在附近的引导绳上，存放在洞里给下一潜用（E 取回）</td></tr>
+<tr><td><kbd>K</kbd></td><td>把侧挂瓶系在附近的引导绳上。携带多个瓶时先选要挂的瓶，下次按 E 取回。</td></tr>
 <tr><td><kbd>N</kbd></td><td>更换通用电池（手电与水下推进器共用，没备用电池时也可在两者间互换）</td></tr>
 <tr><td><kbd>U</kbd></td><td>水下推进器 展开 / 收起（携带时生效；推进时不增加耗气）</td></tr>
 <tr><td>按住 <kbd>V</kbd></td><td>停下来控制呼吸，平复心率</td></tr>
@@ -853,7 +858,7 @@ const TOUCH_TABLE = `<table>
 <tr><td>右半屏拖动</td><td>环顾（朝哪看就往哪游）</td></tr>
 <tr><td>上浮 / 下潜</td><td>按住</td></tr>
 <tr><td>冲刺 / 推进</td><td>按住：用力蹬蹼；双手持水下推进器时按住启动推进（不按则常规游速）</td></tr>
-<tr><td>交互</td><td>握住 / 松开引导绳 · 出水（按钮发亮时可用）</td></tr>
+<tr><td>交互</td><td>握住 / 松开引导绳 · 出水 · 取瓶 · 搜寻遗体（按钮发亮时可用）</td></tr>
 <tr><td>充气 / 放气</td><td>按住：浮力背心（写实浮力模式）</td></tr>
 <tr><td>稳呼吸</td><td>按住：停下来控制呼吸，平复心率</td></tr>
 <tr><td>⏩</td><td>按住：减压停留时加快时间（到达停留深度时出现）</td></tr>
@@ -866,7 +871,7 @@ ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
 <h3>气体</h3>
 双瓶 2×12 L，230 bar。越深，每口气消耗的气体越多（10 m 是水面的 2 倍，30 m 是 4 倍）。用力游、紧张、心率高都会加快呼吸。
 压力表上绿色弧段是从满瓶到"三分之一原则"返程压力的安全余量（用掉三分之一就该掉头），黄色为返程与储备段，红色为警戒低气压。气体耗尽后只能屏住呼吸约 30 秒。
-<h3>三种气瓶</h3>
+<h3>气瓶与深度</h3>
 <b>普通空气</b>（背瓶和空气侧挂瓶）适用 ${GASES.air.range}；<b>标准三混</b>（${GASES.tx.mix}）适用 ${GASES.tx.range}；<b>深潜三混</b>（${GASES.deep.mix}）适用 ${GASES.deep.range}。
 三混气里掺了氦，深水中的氮醉和碳醉轻得多。每个气瓶有两个独立的属性：余量（bar）和适用深度。余量再足，气体不适合所在深度也会出问题：
 比适用深度深，氮醉、碳醉加重得更快；比适用深度浅，三混气里的氧气不够用，会慢慢缺氧（没有任何气饿感），持续下去会昏迷。
@@ -888,9 +893,10 @@ ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
 <h3>极限窄洞与 140 米地心厅</h3>
 有些洞宽度只有一米出头，刚好塞得下一个人（草图上标红）。在里面蹬不开蹼，只能慢慢挪；身体一路蹭起淤泥，呼出的气泡还会把洞顶的沉积物震落。
 往前硬挤时气瓶可能卡在岩缝里 —— 别慌，往后退一点（${K('S')}），或按住 ${K('V')} 冷静下来慢慢扭出来。身上挂的侧挂瓶越多越容易卡住。
-百米深渊之下还有"无底竖井"直插 -128 m，井底的"针眼"窄缝更通往全图最深的 <b>-143 m 地心厅</b> —— 这是真正的终极深潜挑战。
+百米深渊之下还有"无底竖井"直插 -128 m，井底的"针眼"窄缝通往 <b>-143 m 地心厅</b>。
 <h3>背包、侧挂瓶与存放气瓶</h3>
-背包采用 ${PACK_W}×${PACK_H}（共 ${PACK_CAP} 格）格子空间：侧挂气瓶竖放占 1×2 两格（最多 ${STAGE_MAX} 个，可混带三种气体），水下推进器占 2×2 四格，通用电池、线轴、荧光棒各占 1×1 一格。水下推进器双手持握，平时按常规游速前进，按住 ${IS_TOUCH ? '「推进」' : '<kbd>Shift</kbd>'} 即可高速推进且不额外增加耗气（极窄洞内暂停，且高速尾流会更快更广地搅起淤泥）；推进器自带手电（${K('F')} 开关），并与主灯共用通用电池（${K('N')} 更换或在背包里互换）。出水休整、主菜单或潜水中按 ${K('Tab')} 都能随时打开背包整理位置或直接拖动装备使用。
+背包采用 ${PACK_W}×${PACK_H}（共 ${PACK_CAP} 格）方格。侧挂气瓶竖放占 1×2 格（最多 ${STAGE_MAX} 个，可混带不同气体），水下推进器与 CCR 面罩各占 2×2 格，通用电池、线轴和荧光棒各占一格。水下推进器双手持握，按住 ${IS_TOUCH ? '「推进」' : '<kbd>Shift</kbd>'} 即可高速推进（极窄洞内自动收起）；推进器与主灯共用通用电池。出水休整、主菜单或潜水中都可以打开背包整理装备。<br>
+CCR 循环式呼吸面罩随装备入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。循环模式沿用正在使用的气瓶，深潜仍须按深度换气。可以在背包的「当前呼吸」区切换循环和开放式呼吸。<br>
 潜水中按 ${K('X')}（或把侧挂瓶拖到呼吸气源槽）即可在背瓶和侧挂瓶之间换气。按 ${K('K')}（或拖到引导绳挂点）可以把侧挂瓶系在附近的引导绳上留在洞里 —— 它会一直在那里（存档保留），下一潜游到那里按 ${K('E')} 取下，接着往更远处探索。这就是洞潜里的"分段布气"。
 <h3>时间</h3>
 生理时间压缩为 6 倍：现实 10 分钟 ≈ 潜水 1 小时。所有天坑都可以出水（在水面按 ${K('E')}），出水后补充气瓶、电池与线轴，再从任意已发现的天坑下潜。`; }
@@ -915,9 +921,11 @@ function settingsHTML() {
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
   return `<h2>设置</h2>
   <div class="row"><span>画质</span><select id="setQ">${opt('low', s.quality, '低（更流畅）')}${opt('medium', s.quality, '中')}${opt('high', s.quality, '高（体积光/阴影/抗锯齿）')}</select></div>
+  <div class="row"><span>帧率上限</span><select id="setFps">${opt('auto', s.fps, MOBILE_RENDER ? '自动（30 帧）' : '自动（跟随屏幕）')}${opt('30', s.fps, '30 帧（省电）')}${opt('60', s.fps, '60 帧（流畅）')}</select></div>
   <div class="row"><span>视野 FOV</span><input type="range" id="setFov" min="60" max="95" step="1" value="${s.fov}"></div>
-  <div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘鼠标')}</select></div>
-  <div class="row"><span>${IS_TOUCH ? '视角灵敏度' : '鼠标灵敏度'}</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
+  <div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
+  <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
+  ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
   <div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
@@ -938,13 +946,27 @@ function openPanel(html, onClose) {
   else $('setClose').onclick = close;
   if ($('setQ')) {
     const bind = (id, key, conv = (v) => v, after) => { $(id).onchange = $(id).oninput = (e) => { SETTINGS[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); saveSettings(); if (after) after(); }; };
-    bind('setQ', 'quality', String, () => { resize(); refreshQualityDefines(); flashlight.castShadow = Q().shadow > 0; renderer.shadowMap.enabled = Q().shadow > 0; if (Q().shadow) { flashlight.shadow.mapSize.set(Q().shadow, Q().shadow); if (flashlight.shadow.map) { flashlight.shadow.map.dispose(); flashlight.shadow.map = null; } } });
-    bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); });
-    bind('setSens', 'sens', Number); bind('setInv', 'invertY', Boolean);
+    bind('setQ', 'quality', String, () => {
+      resize();
+      refreshQualityDefines();
+      const size = Q().shadow;
+      flashlight.castShadow = renderer.shadowMap.enabled = size > 0;
+      if (flashlight.shadow.map && flashlight.shadow.map.width !== size) {
+        flashlight.shadow.map.dispose();
+        flashlight.shadow.map = null;
+      }
+      if (size) flashlight.shadow.mapSize.set(size, size);
+      requestGameFrame();
+    });
+    bind('setFps', 'fps', String, resetFrameTiming);
+    bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); requestGameFrame(); });
+    bind('setSens', 'sens', Number, resetDesktopLook);
+    bind('setInv', 'invertY', Boolean, resetDesktopLook);
+    if ($('setLookSmoothing')) bind('setLookSmoothing', 'lookSmoothing', Boolean, resetDesktopLook);
     bind('setMaster', 'master', Number, () => audio.applyVolumes());
     bind('setMusic', 'music', Number, () => audio.applyVolumes());
     bind('setSfx', 'sfx', Number, () => audio.applyVolumes());
-    bind('setMusicSrc', 'musicSource', String);
+    bind('setMusicSrc', 'musicSource', String, () => audio.musicSys?.refreshSource());
     bind('setCtl', 'controls', String);
     bind('setBuoy', 'buoyancy', String); bind('setMap', 'allowMap', Boolean);
   }

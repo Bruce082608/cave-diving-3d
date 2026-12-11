@@ -727,7 +727,7 @@ function generateWorld(seed, W) {
     if (commitSpur(pts, goUp ? 'chimney_up' : 'pit_down', true)) made++;
   }
 
-  const squeezes = buildExtremes(seed, nodes, tunnels, prims, sp);
+  const { squeezes, hiddenAbyss } = buildExtremes(seed, nodes, tunnels, prims, sp);
 
   const P = new Float32Array(prims);
   let minX = 1e9, minY = 1e9, minZ = 1e9, maxX = -1e9, maxZ = -1e9;
@@ -741,8 +741,9 @@ function generateWorld(seed, W) {
     else if (t === 1) grow(P[i + 1], P[i + 2], P[i + 3], Math.max(P[i + 4], P[i + 5], P[i + 6]));
     else grow(P[i + 1], P[i + 2], P[i + 3], P[i + 7] + P[i + 8] + 58);
   }
-  const bounds = [minX - 10, Math.max(minY - 12, -165), minZ - 10, maxX + 10, 56, maxZ + 10];
-  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, prims: P, bounds };
+  const lowY = hiddenAbyss ? Math.min(-165, hiddenAbyss.y - hiddenAbyss.ry - 12) : Math.max(minY - 12, -165);
+  const bounds = [minX - 10, lowY, minZ - 10, maxX + 10, 56, maxZ + 10];
+  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, hiddenAbyss, prims: P, bounds };
 }
 
 // ---------- 极限地形：只够一个人挤过去的窄洞、藏在窄洞后的密室、通往百米深处的针眼 ----------
@@ -900,18 +901,46 @@ function buildExtremes(seed, nodes, tunnels, prims, sp) {
     commit(pts, { kind: 'fissure', name: madeFis === 0 ? '烟囱缝' : '断层缝', hs: 1, to: g.id });
     madeFis++;
   }
-  // 4) 针眼：无底竖井 -128 m 处的洞底还有一个洞，往下挤过去，是全图最深的地方（约 143 m）
+  // 4) 针眼：无底竖井底部通向约 143 m 深的地心厅
   const ab = nodes.find(n => n.type === 'abyss');
+  let hiddenAbyss = null;
   if (ab && ab.shaftX != null) {
     const top = ab.shaftBottom - 2 - 5 * 0.5 + 1;
     const A = { x: ab.shaftX + XR(-2, 2), y: top, z: ab.shaftZ + XR(-2, 2) };
     const B = { x: A.x + XR(-3, 3), y: -140, z: A.z + XR(-3, 3) };
     const pts = route(A, B, { rA: 2.0, rB: 2.1, rN: 0.58, hs: 1, wig: 0.4, vert: true, flare: 1.8 });
     const g = addGrotto(B.x, -143, B.z, XR(5.5, 6.8), 3.4, XR(5.5, 6.8), '地心厅');
-    g.deepest = true;
+    g.earthHall = true;
     commit(pts, { kind: 'needle', name: '针眼', hs: 1, to: g.id });
+
+    // 追加在旧地图之后，保留旧存档中的地点与窄洞编号。
+    const ang = XR(0, Math.PI * 2), dx = Math.cos(ang), dz = Math.sin(ang);
+    const mouth = { x: g.x + dx * 7, y: -173, z: g.z + dz * 7 };
+    const entry = { x: g.x + dx * 2, y: g.y - 0.6, z: g.z + dz * 2 };
+    const floorY = -301;
+    hiddenAbyss = {
+      id: nodes.length, type: 'hiddenAbyss', tier: 4, name: '永寂深渊', adj: [],
+      x: mouth.x + dx * 9, y: -240, z: mouth.z + dz * 9,
+      rx: XR(76, 84), ry: 76, rz: XR(64, 73), floorY, mouth,
+    };
+    hiddenAbyss.fk = (hiddenAbyss.y - floorY) / hiddenAbyss.ry;
+    const h = hiddenAbyss;
+    const throat = route(entry, mouth, { rA: 1.5, rB: 1.45, rN: 0.66, hs: 1, wig: 0.55, vert: true, flare: 2.6 });
+    h.squeeze = commit(throat, { kind: 'hiddenAbyss', name: '无声裂隙', hs: 1, to: h.id });
+    prims.push(1, h.x, h.y, h.z, h.rx, h.ry, h.rz, 0, 0, 1, h.fk, 0);
+    nodes.push(h);
   }
-  return squeezes;
+  return { squeezes, hiddenAbyss };
+}
+
+function inHiddenAbyss(room, p) {
+  return room && p.y >= room.floorY - 3
+    && ((p.x - room.x) / room.rx) ** 2 + ((p.y - room.y) / room.ry) ** 2 + ((p.z - room.z) / room.rz) ** 2 < 1;
+}
+
+function atHiddenAbyssFloor(room, p) {
+  if (!room || p.y > room.floorY + 2.5 || !inHiddenAbyss(room, p)) return false;
+  return WF.field(p.x, p.y, p.z) > 0 && WF.field(p.x, p.y - 1.35, p.z) <= 0;
 }
 
 // 主线程上的场函数实例（碰撞、摆放装饰等用）
