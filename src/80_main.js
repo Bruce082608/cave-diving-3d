@@ -171,7 +171,7 @@ let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, part
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [];
 const tags = [];
-let signPos = null;
+let warningSigns = [];
 
 async function boot() {
   resize();
@@ -216,6 +216,7 @@ async function boot() {
   reelLineMesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), laidLineMesh.material);
   reelLineMesh.frustumCulled = false; reelLineMesh.visible = false; worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
+  warningSigns = buildWarningSigns(world, worldGroup, boulderMat);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
     if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false }; game.lines.push(l); LineIndex.addLine(l); }
@@ -333,29 +334,6 @@ function buildArrowsAndTags(world, perm) {
       : `主线交汇标签：${n.name ? n.name + ' · ' : ''}沿绳到最近出口约 ${exits} m（顺着箭头方向）`;
     tags.push({ pos, text: txt });
   }
-  // 警示牌：始源天坑洞口
-  const e0 = world.nodes[0].adj.find(e => lined.has(e)) || world.nodes[0].adj[0];
-  if (e0) {
-    const pts = e0.tun.pts;
-    const i = e0.a === 0 ? Math.min(3, pts.length - 1) : Math.max(0, pts.length - 4);
-    const c = pts[i];
-    const fl = marchY(c.x, c.y, c.z, -1, 20);
-    const pos = new THREE.Vector3(c.x, (fl != null ? fl : c.y - 2) + 1.4, c.z);
-    const sm = patchMaterial(new THREE.MeshStandardMaterial({
-      map: signTexture([['停！', 64, '#b8261d'], ['前方是洞穴', 34], ['未受过洞穴潜水训练', 26], ['请勿继续前进', 26], ['已有许多潜水员在此丧生', 22, '#b8261d']], { skull: true }),
-      color: 0xa0a0a0, roughness: 0.9,
-    }), { caustic: false });
-    ALL_PATCHED.push(sm);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.05), sm);
-    sign.position.copy(pos);
-    const toward = new THREE.Vector3(world.cenotes[0].x, pos.y, world.cenotes[0].z);
-    sign.lookAt(toward);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6, 8), boulderMat);
-    post.position.copy(pos).add(new THREE.Vector3(0, -0.9, 0));
-    worldGroup.add(sign, post);
-    signPos = pos;
-    tags.push({ pos, text: '警示牌："停！前方是洞穴。未受过洞穴潜水训练，请勿继续前进。"' });
-  }
 }
 
 function rebuildLaidLines() {
@@ -391,6 +369,10 @@ function discoveredCenotes() {
 function cenoteOptionLabel(c) {
   return `${c.name}（井底 -${Math.round(-c.bottom)}m）`;
 }
+let guideOnEntry = false;
+function launchSelectedDive() {
+  closeDiveEntry(); goFullscreen(); audio.init(); startDive(game.lastCenote, guideOnEntry);
+}
 function renderEntryModal() {
   const w = game.world, card = $('entryCard');
   if (!w || !card) return;
@@ -413,6 +395,7 @@ function renderEntryModal() {
   card.innerHTML = `<h2>选择起跳天坑</h2>
     <div class="entrySub">已发现 ${list.length} / ${w.cenotes.length} 处天坑入口 · 点击预览对应天坑实景</div>
     <div class="entryList">${itemsHtml}${lockedHtml}</div>
+    <label class="entryGuide"><input id="entryGuide" type="checkbox"${guideOnEntry ? ' checked' : ''}>本次下潜显示新手引导</label>
     <div class="btnRow">
       <button id="btnLaunchDive" class="primary">从 ${cur.name} 下潜</button>
       <button id="btnEntryBack">返回主菜单</button>
@@ -429,15 +412,16 @@ function renderEntryModal() {
     };
     b.ondblclick = () => {
       game.lastCenote = parseInt(b.dataset.cen, 10);
-      closeDiveEntry();
-      goFullscreen(); audio.init(); startDive(game.lastCenote);
+      launchSelectedDive();
     };
   }
-  $('btnLaunchDive').onclick = () => { closeDiveEntry(); goFullscreen(); audio.init(); startDive(game.lastCenote); };
+  $('entryGuide').onchange = (e) => { guideOnEntry = e.target.checked; };
+  $('btnLaunchDive').onclick = launchSelectedDive;
   $('btnEntryBack').onclick = () => { closeDiveEntry(); $('menu').classList.remove('hidden'); };
 }
 function openDiveEntry() {
   const list = discoveredCenotes();
+  guideOnEntry = !DiveGuide.seen;
   if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
   $('menu').classList.add('hidden');
   $('entryModal').classList.remove('hidden');
@@ -609,7 +593,7 @@ $('btnAbort').onclick = () => {
 };
 
 // ---------- 下潜 ----------
-function startDive(cenId) {
+function startDive(cenId, guide = !DiveGuide.seen) {
   const d = game.diver, w = game.world;
   const c = w.cenotes[cenId] || w.cenotes[0];
   game.lastCenote = c.id;
@@ -628,6 +612,7 @@ function startDive(cenId) {
   cullTimer = 0;
   d.yaw = sh.yaw + 0.65; d.pitch = 0.28; d.vy = d.yaw; d.vp = d.pitch; d.roll = 0;
   game.state = 'entering'; game.paused = false; audio.setPaused(false); game.dives++; exposure = 0.85;
+  DiveGuide.prepare(guide);
   resetFrameTiming();
   syncIdleMusic();
   requestGameFrame();
@@ -654,16 +639,19 @@ function startDive(cenId) {
 // 入水动画结束：交还控制权
 function beginDiving() {
   const d = game.diver;
-  cine = null; showSkip(false); $('cineTitle').style.opacity = 0;
+  const title = $('cineTitle');
+  clearTimeout(title._t1); clearTimeout(title._t2);
+  title.style.opacity = 0;
+  cine = null; showSkip(false);
   resetDesktopLook();
   d.vel.set(0, -0.25, 0); d.vy = d.yaw; d.vp = d.pitch; d.lastDepth = d.depth;
   game.curTrail = [[d.pos.x, d.pos.y, d.pos.z]]; game.trails.push(game.curTrail);
   game.state = 'diving';
   $('hud').classList.toggle('hidden', !game.hud);
   setTouchUI(true);
+  DiveGuide.begin(game.world.cenotes[game.lastCenote]);
   updateClickHint();
   if (earnAchievement('firstDive')) writeSave();
-  setTimeout(() => UI.toast(game.dives <= 1 ? '找到洞口的引导绳，沿着它进入洞穴。' + (IS_TOUCH ? '点「暂停」可查看操作说明。' : '按 Esc 查看操作说明。') : '沿引导绳进洞 · 记得留足返程气量', '', 6000), 500);
 }
 function showSkip(on) {
   $('skipHint').textContent = IS_TOUCH ? '轻触屏幕跳过' : '空格 / 单击 跳过';
@@ -680,6 +668,7 @@ function canDesktopLook() {
     !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen;
 }
 function updateClickHint() {
+  DiveGuide.sync();
   const active = canDesktopLook();
   if (!active) resetDesktopLook();
   const show = active && document.pointerLockElement !== canvas && !DEBUG;
@@ -710,6 +699,7 @@ addEventListener('pointerdown', (e) => { if (cine && !e.target.closest('button,s
 
 function endDive(save = true) {
   const d = game.diver;
+  DiveGuide.clear();
   toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
   if (d.reel.laying) stopReel();
   game.totalDist = (game.totalDist || 0) + d.dist;
@@ -735,6 +725,7 @@ function surfaceOut(cen) {
   if (d.reel.laying) stopReel();
   toggleMap(false); togglePack(false); updateClickHint();
   game.state = 'exiting';
+  DiveGuide.clear();
   $('hud').classList.add('hidden'); setTouchUI(false); showSkip(true);
   cine = { kind: 'out', t: 0, ph: 0, pt: 0, cen, sh: shores[cen.id], light: d.light.mode !== 'off', dcsNote, drop: 0,
     p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: false };
@@ -938,6 +929,7 @@ const DEATH_TEXT = {
 function die(cause) {
   if (game.state === 'dying' || game.state === 'dead') return;
   game.state = 'dying'; game.deathT = 0; game.deathCause = cause;
+  DiveGuide.clear();
   setTouchUI(false); toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
   if (audio.musicSys) audio.musicSys.death();
   if (document.pointerLockElement) document.exitPointerLock();
@@ -986,7 +978,7 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 addEventListener('keydown', (e) => {
   if (!$('entryModal').classList.contains('hidden')) {
     if (!e.repeat && e.code === 'Escape') { e.preventDefault(); closeDiveEntry(); $('menu').classList.remove('hidden'); }
-    else if (!e.repeat && e.code === 'Enter') { e.preventDefault(); closeDiveEntry(); goFullscreen(); audio.init(); startDive(game.lastCenote); }
+    else if (!e.repeat && e.code === 'Enter' && e.target !== $('entryGuide')) { e.preventDefault(); launchSelectedDive(); }
     return;
   }
   if (game.corpseOpen) {
@@ -1018,6 +1010,7 @@ addEventListener('keydown', (e) => {
     else if (!e.repeat && e.code === 'KeyR') { e.preventDefault(); resetMapView(); }
     return;
   }
+  if (DiveGuide.handleKey(e)) return;
   game.keys[e.code] = true;
   if (cine && !e.repeat && ['Space', 'Enter', 'Escape', 'KeyE'].includes(e.code)) { cineSkip(); return; }
   if (game.state !== 'diving') return;
@@ -1346,7 +1339,11 @@ function interact() {
   if (d.onLine) { d.onLine = false; audio.click(0.08); UI.toast('松开引导绳'); return; }
   const np = new THREE.Vector3();
   const near = LineIndex.nearest(d.pos, 1.6, np);
-  if (near) { d.onLine = true; d.lineInfo = { seg: near.seg, point: np }; audio.click(0.1); UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动'); }
+  if (near) {
+    d.onLine = true; d.lineInfo = { seg: near.seg, point: np };
+    DiveGuide.grabbedLine();
+    audio.click(0.1); UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
+  }
 }
 function waterTemp(depth) {
   const d = Math.max(0, depth);
@@ -1647,6 +1644,7 @@ function frame(dt) {
   } else {
     hallucFX.reset();
   }
+  DiveGuide.updateMarker();
 
   // 灯光与水体 uniform
   const dayC = dayAt(camera.position);
@@ -1820,6 +1818,19 @@ function traceField(o, dir, maxT) {
   }
   return maxT;
 }
+function readWarningSign(d) {
+  const ray = tmpV;
+  for (const sign of warningSigns) {
+    ray.subVectors(sign.pos, d.pos);
+    const dist = ray.length();
+    if (dist < 0.2 || dist > 8) continue;
+    ray.multiplyScalar(1 / dist);
+    if (ray.dot(sign.facing) > -0.25 || ray.dot(d.forward(_signLook)) < 0.94) continue;
+    if (traceField(d.pos, ray, dist) >= dist) return sign.text;
+  }
+  return '';
+}
+const _signLook = new THREE.Vector3();
 function updateGlowsticks(dt) {
   game.glowsticks.forEach((g, i) => {
     if (!g.settled) {
@@ -1939,7 +1950,9 @@ function updateDiving(dt) {
     const n2 = LineIndex.nearest(p, 1.8, np);
     if (n2) d.lineInfo = { seg: n2.seg, point: np.clone() }; else { d.onLine = false; UI.toast('手从绳子上滑脱了', 'warn'); }
   }
+  const previousDist = d.dist;
   const ev = d.update(dt, inp, env);
+  DiveGuide.updateSwim(inp, d.dist - previousDist);
   // 减压停留时加速时间
   if (k.KeyT && d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && d.speed < 0.4 && d.violation <= 0) {
     const extra = 4, P = ambP(d.depth), dtMin = dt * TS / 60;
@@ -2213,6 +2226,8 @@ function updateDiving(dt) {
   if (game.timeWarp) prompt = '⏩ 减压停留中（时间加速）';
   else if (d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && !prompt) prompt = '在此减压停留 · 按住 <kbd>' + K('T') + '</kbd> 加快时间';
   for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
+  const sign = readWarningSign(d);
+  if (sign && !atCen && !game.timeWarp) prompt = sign;
   const stN = nearStaged(p, 1.8);
   if (stN) prompt = '<kbd>' + K('E') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
   const cpN = !stN ? nearCorpse(p, 2.5) : null;
@@ -2224,6 +2239,7 @@ function updateDiving(dt) {
   }
   if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>S</kbd> 往后退') + '，或按住 <kbd>' + K('V') + '</kbd> 冷静下来慢慢扭出来';
   UI.setText('prompt', prompt);
+  $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
   if (IS_TOUCH) updateTouchButtons(d, atCen, nearLine, stN, cpN);
   // 握绳时显示出口方向（支持竖井的上下方向指示）
   let ld = '';
@@ -3709,7 +3725,11 @@ function setupTouch() {
   resetTouch();
 }
 if (IS_TOUCH) setupTouch();
-addEventListener('resize', () => { resize(); requestGameFrame(); });
+addEventListener('resize', () => {
+  resize();
+  DiveGuide.sync();
+  requestGameFrame();
+});
 // 切到后台：自动暂停、挂起声音；回来时恢复声音（iOS 也可能在来电后中断音频）
 document.addEventListener('visibilitychange', () => {
   resetDesktopLook(45);

@@ -1135,28 +1135,152 @@ class Fish {
   }
 }
 
-// ---------- 警示牌 / 标签 ----------
-function signTexture(lines, opts = {}) {
+// ---------- 洞口与主线大厅的警示牌 ----------
+const CENOTE_WARNINGS = [
+  ['停！前方是洞穴', '此处无法直接上浮', '未受过洞潜训练，请止步'],
+  ['别让泥底吞掉你的灯', '一脚踢起的泥', '能抹掉整条回去的路'],
+  ['出发前看一眼压力表', '洞穴不会给你留气', '返程只能靠你自己'],
+  ['窄缝不会为你让路', '进得去之前', '先想好怎么退回来'],
+  ['别追逐远处的光', '看不清路的时候', '手里的绳比眼睛可靠'],
+];
+const HALL_WARNINGS = {
+  巨人厅: ['巨人厅 · 留意返程', '开阔的大厅也会让人迷路', '离开主线前，系好你的线'],
+  大教堂: ['大教堂 · 深水警告', '灯照得见的地方', '也可能超出气体的适用深度'],
+  永夜殿: ['永夜殿 · 禁止深入', '休想将我们拒之门外！', '—— 有人把这句刻在了牌上'],
+};
+const WARNING_SIGN_WIDTH = 2.2, WARNING_SIGN_HEIGHT = 1.65;
+
+function signTexture([title, ...lines], danger) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 384;
   const g = c.getContext('2d');
-  g.fillStyle = opts.bg || '#e9e4d2'; g.fillRect(0, 0, 512, 384);
-  g.strokeStyle = opts.border || '#b8261d'; g.lineWidth = 18; g.strokeRect(9, 9, 494, 366);
-  if (opts.skull) {
-    g.fillStyle = '#1b1b1b';
-    g.beginPath(); g.arc(256, 108, 54, Math.PI, 0); g.lineTo(300, 160); g.lineTo(212, 160); g.closePath(); g.fill();
-    g.fillRect(226, 150, 60, 26);
-    g.fillStyle = opts.bg || '#e9e4d2';
-    g.beginPath(); g.arc(234, 112, 13, 0, 7); g.arc(278, 112, 13, 0, 7); g.fill();
-    g.beginPath(); g.moveTo(256, 128); g.lineTo(248, 144); g.lineTo(264, 144); g.fill();
-  }
-  g.fillStyle = '#1b1b1b'; g.textAlign = 'center';
-  let y = opts.skull ? 222 : 90;
-  for (const [txt, size, color] of lines) {
-    g.font = `bold ${size}px "Microsoft YaHei","PingFang SC",sans-serif`;
-    g.fillStyle = color || '#1b1b1b';
-    g.fillText(txt, 256, y); y += size * 1.35;
-  }
+  const ink = danger ? '#93261d' : '#664019';
+  g.fillStyle = '#e9e4d2'; g.fillRect(0, 0, 512, 384);
+  g.strokeStyle = ink; g.lineWidth = 14; g.strokeRect(12, 12, 488, 360);
+  g.fillStyle = ink; g.beginPath(); g.moveTo(256, 35); g.lineTo(294, 98); g.lineTo(218, 98); g.closePath(); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#e9e4d2'; g.font = 'bold 45px sans-serif'; g.fillText('!', 256, 78);
+  g.fillStyle = ink; g.font = 'bold 46px "Microsoft YaHei","PingFang SC",sans-serif';
+  g.fillText(title, 256, 148, 446);
+  g.fillRect(55, 188, 402, 3);
+  g.fillStyle = '#23201a'; g.font = 'bold 34px "Microsoft YaHei","PingFang SC",sans-serif';
+  lines.forEach((line, i) => g.fillText(line, 256, 237 + i * 61, 446));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+function findWarningSignSite(node, edge) {
+  const cen = node.cen;
+  const pts = edge.a === node.id ? edge.tun.pts : edge.tun.pts.slice().reverse();
+  // 沿隧道取离井壁或大厅边缘最近的横断面，再在主绳两侧找稳固的落脚处。
+  const samples = [];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b.x - a.x, dz = b.z - a.z;
+    const span = Math.hypot(dx, dz);
+    if (span < 0.15) continue;
+    const facing = new THREE.Vector3(dx / span, 0, dz / span).multiplyScalar(cen ? -1 : 1);
+    for (const t of [0.25, 0.5, 0.75]) {
+      const path = new THREE.Vector3(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t));
+      const x = path.x - node.x, z = path.z - node.z;
+      const radius = Math.hypot(x, z);
+      if (cen && (radius < cen.R - 5 || radius > cen.R + cen.bell + 10)) continue;
+      if (!cen && (radius > 38 || Math.abs(path.y - node.y) > node.ry + 3)) continue;
+      const lip = cen
+        ? cen.R + cen.bell * smooth(0, 14, -path.y)
+        : 0.64 * Math.hypot(node.rx * facing.x, node.rz * facing.z);
+      samples.push({ path, facing, score: Math.abs(radius - lip) });
+    }
+  }
+  samples.sort((a, b) => a.score - b.score);
+  if (cen) {
+    // 洞口太矮或被钟乳石挡住时，在同一入口前的井底内侧立牌。
+    const y = cen.bottom + 5.5, rim = cen.R + cen.bell * smooth(0, 14, -y);
+    const center = new THREE.Vector3(cen.x, y, cen.z);
+    const headings = samples.slice(0, 3).map(s => s.path);
+    headings.push(pts[pts.length - 1]);
+    const drop = pts.find(p => p.y < cen.bottom + 2);
+    if (drop && Math.hypot(drop.x - cen.x, drop.z - cen.z) < rim - 5) {
+      // 向下穿过井底的洞口不会经过井壁，沿下潜通道自身的方位找位置。
+      const end = pts[pts.length - 1];
+      const facing = new THREE.Vector3(cen.x - end.x, 0, cen.z - end.z).normalize();
+      if (facing.lengthSq() < 0.01) facing.set(0, 0, 1);
+      for (const inset of [0, 3, 6, -3]) {
+        samples.push({ path: new THREE.Vector3(drop.x, y, drop.z).addScaledVector(facing, inset), facing });
+      }
+    }
+    for (const path of headings) {
+      const facing = new THREE.Vector3(cen.x - path.x, 0, cen.z - path.z).normalize();
+      if (facing.lengthSq() < 0.01) facing.set(0, 0, 1);
+      for (const inset of [3, 5, 8, 11]) {
+        samples.push({ path: center.clone().addScaledVector(facing, inset - rim), facing });
+      }
+    }
+  } else {
+    // 从陡井进入的大厅，主绳可能高悬在厅顶。把牌面朝向来路，落在大厅内部的地面上。
+    const end = pts[pts.length - 1];
+    const facing = new THREE.Vector3(end.x - node.x, 0, end.z - node.z).normalize();
+    if (facing.lengthSq() < 0.01) facing.set(0, 0, 1);
+    for (const distance of [12, 7, 16, 2]) {
+      const path = new THREE.Vector3(node.x, node.y, node.z).addScaledVector(facing, distance);
+      samples.push({ path, facing });
+    }
+  }
+  for (const { path, facing } of samples) {
+    const side = new THREE.Vector3(-facing.z, 0, facing.x);
+    for (const offset of [2.4, -2.4, 3.1, -3.1, 1.8, -1.8]) {
+      const pos = path.clone().addScaledVector(side, offset);
+      const floor = marchY(pos.x, pos.y, pos.z, -1, cen ? 14 : 23);
+      if (floor == null) continue;
+      pos.y = floor + 1.65;
+      // 给牌面、网格误差和读牌位置留出空间。
+      const edgeClear = [-1, 0, 1].every(x => [-1, 0, 1].every(y => {
+        const p = pos.clone().addScaledVector(side, x * WARNING_SIGN_WIDTH / 2);
+        p.y += y * WARNING_SIGN_HEIGHT / 2;
+        return WF.field(p.x, p.y, p.z) > 0.6 && !Colliders.resolve(p, 0.14);
+      }));
+      if (!edgeClear) continue;
+      const approach = path.clone().addScaledVector(facing, 4);
+      approach.y = clamp(path.y, pos.y - 1, pos.y + 1.5);
+      if ([0.25, 0.5, 0.75, 1].every(t => {
+        const p = pos.clone().lerp(approach, t);
+        return WF.field(p.x, p.y, p.z) > 0.5;
+      })) return { pos, facing };
+    }
+  }
+  return null;
+}
+
+function buildWarningSigns(world, group, supportMat) {
+  const faceGeo = new THREE.PlaneGeometry(WARNING_SIGN_WIDTH, WARNING_SIGN_HEIGHT);
+  const plateGeo = new THREE.BoxGeometry(WARNING_SIGN_WIDTH, WARNING_SIGN_HEIGHT, 0.06);
+  const postGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.67, 8);
+  const signs = [];
+  for (const node of world.nodes) {
+    const copy = node.type === 'cenote' ? CENOTE_WARNINGS[node.id % CENOTE_WARNINGS.length]
+      : node.type === 'hall' ? HALL_WARNINGS[node.name] : null;
+    if (!copy) continue;
+    const edges = node.adj.filter(e => world.linedEdges.has(e));
+    edges.sort((a, b) => (a.len - b.len) + (node.cen ? 0 : world.exitDist[a.other(node.id)] - world.exitDist[b.other(node.id)]));
+    for (const edge of edges) {
+      const site = findWarningSignSite(node, edge);
+      if (!site) continue;
+      const { pos, facing } = site;
+      const mat = patchMaterial(new THREE.MeshStandardMaterial({
+        map: signTexture(copy, !!node.cen || node.tier === 3), color: 0xbfbfbf, roughness: 0.93,
+      }), { caustic: false });
+      ALL_PATCHED.push(mat);
+      const board = new THREE.Mesh(plateGeo, supportMat);
+      const face = new THREE.Mesh(faceGeo, mat);
+      const post = new THREE.Mesh(postGeo, supportMat);
+      board.add(face, post);
+      face.position.z = 0.031;
+      post.position.set(0, -0.9, -0.065);
+      board.position.copy(pos);
+      board.rotation.y = Math.atan2(facing.x, facing.z);
+      group.add(board);
+      signs.push({ pos, facing, text: `告示牌 · ${copy.join(' · ')}` });
+      break;
+    }
+  }
+  return signs;
 }

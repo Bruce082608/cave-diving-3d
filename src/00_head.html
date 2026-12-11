@@ -115,6 +115,8 @@ button[disabled]{opacity:.3;pointer-events:none}
   color:var(--silt);font-size:12.5px;line-height:1.6}
 #entryCard .btnRow{margin-top:20px}
 #entryCard .btnRow button{flex:1 1 auto}
+.entryGuide{display:flex;align-items:center;gap:9px;margin-top:14px;color:var(--line);cursor:pointer}
+.entryGuide input{width:17px;height:17px;margin:0;accent-color:var(--beam)}
 #menu .mbtns{margin-left:-36px}
 #menu .stats{margin-top:30px}
 .logrow{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;row-gap:12px;margin:0}
@@ -343,6 +345,34 @@ body.touch #desktopShortcuts{display:none}
 #warn.blink{animation:warnPulse 1s ease-in-out infinite}
 @keyframes warnPulse{50%{background:rgba(110,14,8,.62);border-color:rgba(255,110,90,.95);box-shadow:0 0 34px rgba(255,85,68,.38)}}
 #cross{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1px 0 0 -1px;background:rgba(255,255,255,.35);border-radius:50%}
+
+/* ---------- 首潜引导 ---------- */
+#diveGuide{position:fixed;z-index:17;top:76px;left:max(22px,env(safe-area-inset-left));width:min(355px,44vw);box-sizing:border-box;
+  padding:10px 13px 9px;border:1px solid var(--hair2);border-left:2px solid var(--beam);border-radius:4px 10px 10px 4px;
+  color:var(--line);background:rgba(5,14,17,.93);box-shadow:0 6px 24px #0006;pointer-events:none}
+#diveGuide header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;color:#f4efdf}
+#guideTitle{font-family:var(--f-serif);font-size:17px;line-height:1.25;margin:0}
+#guideProgress{color:var(--beam);font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
+#guideCopy{margin:6px 0 9px;font-size:13px;line-height:1.55}
+#guideCopy kbd{font-size:inherit;padding:0 4px}
+.guideActions{display:flex;justify-content:space-between;gap:6px}
+.guideActions button{pointer-events:auto;cursor:pointer;padding:4px 8px;font-size:12px;letter-spacing:0}
+.guideActions kbd{padding:0 3px;font-size:11px;opacity:.8}
+.guideActions .primary kbd{color:inherit;border-color:currentColor;background:transparent}
+.guide-open #toasts{top:222px}
+.guide-gauges :is(#spg,#computer){outline:1px solid var(--beam);border-radius:10px;outline-offset:-2px}
+#guideRope{position:fixed;z-index:11;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:5px;pointer-events:none;
+  color:#fff3cd;font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000;white-space:nowrap}
+#guideRope i{display:block;width:14px;height:14px;box-sizing:border-box;background:#0b171a;border:2px solid var(--beam);transform:rotate(45deg);box-shadow:0 0 8px #000}
+#guideRope.offscreen i{width:20px;height:18px;border:0;background:var(--beam);clip-path:polygon(0 0,100% 50%,0 100%,26% 50%);transform:rotate(var(--rope-angle))}
+#guideRope span{padding:1px 7px;border-radius:8px;background:#071114d9}
+#prompt.sign-reading{max-width:min(86vw,600px);box-sizing:border-box;white-space:normal;text-align:center;border-radius:10px}
+body.touch #diveGuide{top:auto;left:50%;bottom:max(38px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(48vw,380px);padding:7px 10px}
+body.touch #guideTitle{font-size:14px}
+body.touch #guideCopy{margin:4px 0 6px;font-size:12px;line-height:1.45}
+body.touch .guideActions button{min-height:31px}
+body.touch.guide-open #toasts{top:120px}
+body.touch.guide-open #prompt{bottom:calc(156px + env(safe-area-inset-bottom))}
 
 /* ---------- 地图 ---------- */
 #mapView{position:fixed;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;align-items:center;justify-content:center;pointer-events:auto}
@@ -673,6 +703,17 @@ body.touch .packGrid,body.touch .packGrid *,body.touch .supplyGrab,body.touch .s
     <div><kbd>Esc</kbd><span>暂停</span></div>
   </aside>
 </div>
+<section id="diveGuide" class="hidden" aria-labelledby="guideTitle">
+  <div role="status" aria-live="polite">
+    <header><h2 id="guideTitle"></h2><span id="guideProgress"></span></header>
+    <p id="guideCopy"></p>
+  </div>
+  <div class="guideActions">
+    <button id="guideSkip" type="button" class="sm">跳过引导</button>
+    <button id="guideNext" type="button" class="sm primary">下一步</button>
+  </div>
+</section>
+<div id="guideRope" class="hidden" aria-hidden="true"><i></i><span></span></div>
 <div id="achievementNotices" role="status" aria-live="polite"></div>
 <div id="clickHint" class="hidden">点击画面继续潜水</div>
 
