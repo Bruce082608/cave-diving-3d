@@ -244,7 +244,7 @@ varying vec3 vW; uniform vec3 uColor;
 void main(){
   vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3;
   float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
-  vec3 lit = uColor * (uLCol * (sp * 0.9 + 0.015) / (ld * ld + 0.5) + uDayCol * cdDay(vW) * 0.4 + 0.002);
+  vec3 lit = uColor * (uLCol * (sp * 0.9 + 0.015) / (ld * ld + 0.5) + uDayCol * cdDay(vW) * 0.4 + 0.002 + cdFloodL(vec3(0.0, 1.0, 0.0), vW) * 0.8);
   for (int i = 0; i < 4; i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float d = length(g.xyz - vW); lit += uColor * uGlowCol * g.w / (d * d + 0.5) * 0.3; } }
   gl_FragColor = vec4(cdWater(lit, vW), 1.0);
 }`;
@@ -266,10 +266,10 @@ const LineIndex = {
     const a = line.pts[i], b = line.pts[i + 1];
     const s = { line, i, a, b };
     const idx = this.segs.push(s) - 1;
-    const cs = this.cell;
-    for (let x = Math.floor((Math.min(a.x, b.x) - 2) / cs); x <= Math.floor((Math.max(a.x, b.x) + 2) / cs); x++)
-      for (let y = Math.floor((Math.min(a.y, b.y) - 2) / cs); y <= Math.floor((Math.max(a.y, b.y) + 2) / cs); y++)
-        for (let z = Math.floor((Math.min(a.z, b.z) - 2) / cs); z <= Math.floor((Math.max(a.z, b.z) + 2) / cs); z++) {
+    const cs = this.cell, margin = 2.5; // 覆盖系瓶和抓绳的交互范围
+    for (let x = Math.floor((Math.min(a.x, b.x) - margin) / cs); x <= Math.floor((Math.max(a.x, b.x) + margin) / cs); x++)
+      for (let y = Math.floor((Math.min(a.y, b.y) - margin) / cs); y <= Math.floor((Math.max(a.y, b.y) + margin) / cs); y++)
+        for (let z = Math.floor((Math.min(a.z, b.z) - margin) / cs); z <= Math.floor((Math.max(a.z, b.z) + margin) / cs); z++) {
           const k = x + ',' + y + ',' + z;
           let arr = this.map.get(k); if (!arr) this.map.set(k, arr = []); arr.push(idx);
         }
@@ -438,7 +438,7 @@ function buildParticles(count) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uDrift: { value: new THREE.Vector3() }, uSilt: { value: 0 }, uPx: { value: 1 } },
     vertexShader: `
-      attribute float aSeed; uniform vec3 uDrift; uniform float uSilt; uniform float uPx; uniform float uTurb;
+      attribute float aSeed; uniform vec3 uDrift; uniform float uSilt; uniform float uPx; uniform float uTurb; uniform float uAbyssDark;
       uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol; uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform float uTime;
       varying vec3 vCol; varying float vA;
       float dayV(vec3 p){ float d = 0.0; for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float o = max(length(p.xz - c.xy) - c.z, 0.0); d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028)); } return d; }
@@ -447,7 +447,8 @@ function buildParticles(count) {
         vec3 lv = p - uLPos; float ld = length(lv) + 1e-3;
         float sp = smoothstep(uLCone.x - 0.01, uLCone.y, dot(lv / ld, uLDir));
         // 光束里的微粒最亮；灯头附近一圈也会被照到（不在光锥里也能看到闪烁的悬浮物）
-        vec3 lit = uLCol * (sp * 0.036 / (ld * ld + 0.3) + 0.0035 / (ld * ld + 0.15)) + uDayCol * dayV(p) * 0.07;
+        float beam = sp * mix(0.036, 0.048, uAbyssDark) / (ld * ld + 0.3);
+        vec3 lit = uLCol * (beam + 0.0035 / (ld * ld + 0.15)) + uDayCol * dayV(p) * 0.07;
         float d = length(p - cameraPosition);
         vA = smoothstep(0.15, 0.5, d) * (1.0 - smoothstep(6.5, 9.0, d)) * (aSeed < 0.7 + uSilt * 0.3 ? 1.0 : 0.0) * step(p.y, -0.05);
         vCol = lit * exp(-vec3(0.2, 0.055, 0.042) * d * 2.0 - uTurb * (d + ld)) * (0.6 + aSeed);
@@ -1041,7 +1042,7 @@ class Fish {
         void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vW);
           vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
           float lam = max(dot(n, -lv / ld), 0.0) * 0.7 + 0.3;
-          vec3 L = uLCol * (sp + 0.02) / (ld * ld + 0.5) * lam * 0.5 + uDayCol * cdDay(vW) * (0.4 + 0.6 * max(n.y, 0.0));
+          vec3 L = uLCol * (sp + 0.02) / (ld * ld + 0.5) * lam * 0.5 + uDayCol * cdDay(vW) * (0.4 + 0.6 * max(n.y, 0.0)) + cdFloodL(n, vW);
           float spec = pow(max(dot(reflect(lv / ld, n), v), 0.0), 30.0) * sp;
           vec3 col = vec3(0.75, 0.78, 0.8) * L + uLCol * spec / (ld * ld + 0.5) * 0.5;
           gl_FragColor = vec4(cdWater(col, vW), 1.0); }`,

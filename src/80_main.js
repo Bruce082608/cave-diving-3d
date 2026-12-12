@@ -11,7 +11,8 @@ const game = {
   glowsticks: [], keys: {}, paused: false, hud: true, mapOpen: false, packOpen: false, corpseOpen: null, stagePickerOpen: false, lastCenote: 0, dives: 0,
   explore: null, warnState: {}, t: 0, deathT: 0,
   loadout: Object.assign({}, DEFAULT_LOADOUT), loadoutGrid: null, staged: [], corpses: [], discSq: new Set(),
-  achievements: new Set(),
+  achievements: new Set(), observer: null,
+  difficulty: 'normal', diffChosen: true,   // 难度（每个存档位单独记录）；新存档第一次下水前要先选
 };
 window.__G = game;
 
@@ -85,7 +86,7 @@ function serializeCorpse(cp) {
   };
 }
 function writeSave() {
-  if (!game.world || !game.explore) return;
+  if (game.observer || !game.world || !game.explore) return;
   const d = game.diver, w = game.world;
   const namedTotal = w.nodes.filter(n => n.name).length;
   const discoveredNamed = [...game.discovered].filter(i => w.nodes[i] && w.nodes[i].name).length;
@@ -100,6 +101,7 @@ function writeSave() {
     loadout: game.loadout, loadoutGrid: game.loadoutGrid, discSq: [...game.discSq],
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive })),
     achievements: [...game.achievements],
+    difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
   };
   const slots = loadAllSlots();
@@ -169,8 +171,10 @@ class Explore {
 // ---------- 加载 ----------
 let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
-let chunkMeshes = [];
+let chunkMeshes = [], abyssBackdrop;
 const tags = [];
+const lineArrows = new Map();   // 永久引导绳 → 绳上的实物线箭头 [{ p, dir }]（完全拟真：只有摸到它才知道出口方向）
+const lineFeel = { t: 0, dir: null, line: null };
 let warningSigns = [];
 
 async function boot() {
@@ -232,7 +236,8 @@ async function boot() {
   fish = new Fish(world); scene.add(fish.mesh);
   if (world.hiddenAbyss) {
     abyssFish = new AbyssFish(world.hiddenAbyss, world.seed);
-    scene.add(abyssFish.mesh);
+    abyssBackdrop = buildAbyssBackdrop();
+    scene.add(abyssFish.mesh, abyssBackdrop);
   }
   shores = buildShore(world, worldGroup);
   sky = buildSky(); scene.add(sky);
@@ -250,9 +255,10 @@ async function boot() {
     if (save.loadout) game.loadout = Object.assign({}, DEFAULT_LOADOUT, save.loadout);
     if (Array.isArray(save.loadoutGrid)) game.loadoutGrid = save.loadoutGrid;
     (save.discSq || []).forEach(i => game.discSq.add(i));
-    (save.staged || []).forEach(st => addStaged(new THREE.Vector3(st.x, st.y, st.z), st.bar, st.L, new THREE.Vector3(...(st.d || [1, 0, 0])), st.gas || 'air', st.placedDive || 0));
+    (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
     game.achievements = restoreAchievements(save, world);
+    if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
   const packed = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
   const packedLoadout = PackGrid.toLoadout(packed);
@@ -268,6 +274,8 @@ async function boot() {
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
   setLoad('完成', 1);
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
+  // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
+  game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
   showMenu();
   $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
   setTimeout(() => $('loading').classList.add('hidden'), 1000);
@@ -279,7 +287,7 @@ async function boot() {
 function buildArrowsAndTags(world, perm) {
   const arrowGeo = new THREE.ConeGeometry(0.06, 0.16, 3);
   arrowGeo.rotateX(-Math.PI / 2); arrowGeo.scale(1, 0.35, 1);
-  const mat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xd8461c, roughness: 0.45 }), { caustic: false });
+  const mat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xd8461c, roughness: 0.45 }), { caustic: false, near: true });
   ALL_PATCHED.push(mat);
   const items = [];
   for (const l of perm) {
@@ -293,6 +301,8 @@ function buildArrowsAndTags(world, perm) {
         const p = a.clone().lerp(b, 0.5);
         const dir = (l.exitAtStart ? a.clone().sub(b) : b.clone().sub(a)).normalize();
         items.push({ p, dir });
+        let arr = lineArrows.get(l); if (!arr) lineArrows.set(l, arr = []);
+        arr.push({ p, dir });
       }
     }
   }
@@ -306,11 +316,33 @@ function buildArrowsAndTags(world, perm) {
   arrowMesh.count = items.length;
   arrowMesh.computeBoundingSphere();
   worldGroup.add(arrowMesh);
-  // 节点标签：在主线经过的节点处
-  // 标签：哑光灰白塑料（纯白高光材质在手电直射下会过曝泛白、随光束扫过一闪一闪）
-  const tagMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xa9a59a, roughness: 0.88 }), { caustic: false });
-  ALL_PATCHED.push(tagMat);
-  const tagGeo = new THREE.BoxGeometry(0.22, 0.12, 0.01);
+  // 节点标签：真实洞潜里交汇处系在主线上的小塑料名牌 —— 挂在绳子正下方、顺着绳子方向，不再悬空。
+  // 哑光暗黄塑料 + 近光压暗（CD_NEAR），手电贴近照也不会过曝成一块发光的白板
+  const tagMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc4a03a, roughness: 0.9 }), { caustic: false, near: true });
+  const tieMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0x1d1f21, roughness: 0.7 }), { caustic: false, near: true });
+  ALL_PATCHED.push(tagMat, tieMat);
+  const TAG_W = 0.15, TAG_H = 0.08;
+  const tagShape = new THREE.Shape(), rr = 0.014;
+  tagShape.moveTo(-TAG_W / 2 + rr, -TAG_H / 2);
+  tagShape.lineTo(TAG_W / 2 - rr, -TAG_H / 2); tagShape.quadraticCurveTo(TAG_W / 2, -TAG_H / 2, TAG_W / 2, -TAG_H / 2 + rr);
+  tagShape.lineTo(TAG_W / 2, TAG_H / 2 - rr); tagShape.quadraticCurveTo(TAG_W / 2, TAG_H / 2, TAG_W / 2 - rr, TAG_H / 2);
+  tagShape.lineTo(-TAG_W / 2 + rr, TAG_H / 2); tagShape.quadraticCurveTo(-TAG_W / 2, TAG_H / 2, -TAG_W / 2, TAG_H / 2 - rr);
+  tagShape.lineTo(-TAG_W / 2, -TAG_H / 2 + rr); tagShape.quadraticCurveTo(-TAG_W / 2, -TAG_H / 2, -TAG_W / 2 + rr, -TAG_H / 2);
+  const tagHole = new THREE.Path(); tagHole.absarc(0, TAG_H / 2 - 0.013, 0.006, 0, Math.PI * 2, true); tagShape.holes.push(tagHole);
+  const tagGeo = new THREE.ExtrudeGeometry(tagShape, { depth: 0.004, bevelEnabled: false, curveSegments: 4 });
+  tagGeo.translate(0, 0, -0.002);
+  const tieGeo = new THREE.CylinderGeometry(0.0035, 0.0035, 0.026, 5);
+  const segPt = new THREE.Line3(), segOut = new THREE.Vector3();
+  // 主线上离 p 最近的点与绳子方向
+  const nearestOnLines = (p, maxD) => {
+    let best = null, bd = maxD * maxD;
+    for (const l of perm) for (let i = 0; i < l.pts.length - 1; i++) {
+      segPt.set(l.pts[i], l.pts[i + 1]).closestPointToPoint(p, true, segOut);
+      const d2 = segOut.distanceToSquared(p);
+      if (d2 < bd) { bd = d2; best = { point: segOut.clone(), tan: l.pts[i + 1].clone().sub(l.pts[i]).normalize() }; }
+    }
+    return best;
+  };
   const lined = world.linedEdges;
   const nameOfCen = (id) => world.nodes[id].name;
   for (const n of world.nodes) {
@@ -324,9 +356,29 @@ function buildArrowsAndTags(world, perm) {
       if (d < bd) { bd = d; best = c; }
     }
     const fl = marchY(n.x, n.y, n.z, -1, 30);
-    const pos = new THREE.Vector3(n.x + 0.6, (fl != null ? fl + 0.9 : n.y), n.z);
+    const on = nearestOnLines(new THREE.Vector3(n.x, (fl != null ? fl + 0.9 : n.y), n.z), 30);
+    if (!on) continue;
+    // 牌面所在平面包含绳子方向，牌子用扎带吊在绳子正下方；竖直的绳上牌子贴着绳子竖挂
+    const u = on.tan, HOLE = TAG_H / 2 - 0.013, DROP = 0.022;
+    let xAx, yAx, zAx, pos;
+    if (Math.abs(u.y) > 0.9) {
+      const a = Math.random() * Math.PI * 2;
+      zAx = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)); yAx = new THREE.Vector3(0, 1, 0); xAx = yAx.clone().cross(zAx).normalize();
+      pos = on.point.clone().addScaledVector(zAx, 0.012); pos.y -= HOLE;
+    } else {
+      const w = new THREE.Vector3(0, -1, 0).addScaledVector(u, u.y).normalize();   // 垂直于绳子的“向下”
+      xAx = u.clone(); yAx = w.clone().negate(); zAx = xAx.clone().cross(yAx).normalize();
+      pos = on.point.clone().addScaledVector(w, DROP + HOLE);
+    }
     const mesh = new THREE.Mesh(tagGeo, tagMat);
-    mesh.position.copy(pos); mesh.rotation.y = Math.random() * 6;
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xAx, yAx, zAx));
+    mesh.rotateY((Math.random() - 0.5) * 0.45);   // 稍微拧一点，像真的系在绳上
+    mesh.position.copy(pos);
+    if (Math.abs(u.y) <= 0.9) {
+      const tie = new THREE.Mesh(tieGeo, tieMat);   // 扎带：从绳子穿到牌子上的小孔
+      tie.position.set(0, HOLE + DROP / 2, 0); tie.scale.y = (DROP + 0.008) / 0.026;
+      mesh.add(tie);
+    }
     worldGroup.add(mesh);
     const exits = Math.round(world.exitDist[n.id]);
     const txt = n.type === 'cenote'
@@ -345,7 +397,7 @@ function rebuildLaidLines() {
 
 // ---------- 菜单 ----------
 function placeMenuCamera(t) {
-  const idx = clamp(game.lastCenote || 0, 0, game.world.cenotes.length - 1);
+  const idx = clamp(entryCenoteId() || 0, 0, game.world.cenotes.length - 1);
   const c = game.world.cenotes[idx] || game.world.cenotes[0], sh = shores[c.id] || shores[0];
   if (!sh) {
     camera.position.set(c.x + Math.cos(t * 0.03) * c.R * 0.35, -4.5, c.z + Math.sin(t * 0.03) * c.R * 0.35);
@@ -369,16 +421,24 @@ function discoveredCenotes() {
 function cenoteOptionLabel(c) {
   return `${c.name}（井底 -${Math.round(-c.bottom)}m）`;
 }
-let guideOnEntry = false;
+let guideOnEntry = false, observationEntry = false, observationCenote = 0;
+function entryCenoteId() { return observationEntry ? observationCenote : game.lastCenote; }
+function selectEntryCenote(id) {
+  if (observationEntry) observationCenote = id;
+  else game.lastCenote = id;
+}
 function launchSelectedDive() {
-  closeDiveEntry(); goFullscreen(); audio.init(); startDive(game.lastCenote, guideOnEntry);
+  const observing = observationEntry, id = entryCenoteId();
+  closeDiveEntry(); goFullscreen(); audio.init();
+  if (observing) startObservation(id);
+  else startDive(id, guideOnEntry);
 }
 function renderEntryModal() {
   const w = game.world, card = $('entryCard');
   if (!w || !card) return;
-  const list = discoveredCenotes();
-  if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
-  const cur = w.cenotes[game.lastCenote] || list[0];
+  const list = observationEntry ? w.cenotes : discoveredCenotes();
+  if (!list.some(c => c.id === entryCenoteId())) selectEntryCenote(list[0].id);
+  const cur = w.cenotes[entryCenoteId()] || list[0];
   const remain = w.cenotes.length - list.length;
   const itemsHtml = list.map(c => {
     const active = c.id === cur.id;
@@ -386,43 +446,47 @@ function renderEntryModal() {
     const meta = `井径 ${Math.round(c.R * 2)} m · 井底 -${Math.round(-c.bottom)} m` + (c.id ? ` · 距始源 ${dist0} m` : ' · 初始入口');
     return `<button type="button" class="entryItem${active ? ' active' : ''}" data-cen="${c.id}">
       <div><span class="eName">${c.name}</span><span class="eMeta">${meta}</span></div>
-      <span class="eTag">${active ? '当前起跳点' : '选择'}</span>
+      <span class="eTag">${active ? (observationEntry ? '当前起点' : '当前起跳点') : '选择'}</span>
     </button>`;
   }).join('');
   const lockedHtml = remain > 0
     ? `<div class="entryLocked">其余 <b>${remain}</b> 处天坑尚未发现 —— 潜入洞穴水网探索并找到新出口后自动解锁。</div>`
     : '';
-  card.innerHTML = `<h2>选择起跳天坑</h2>
-    <div class="entrySub">已发现 ${list.length} / ${w.cenotes.length} 处天坑入口 · 点击预览对应天坑实景</div>
+  const title = observationEntry ? '选择观察起点' : '选择起跳天坑';
+  const subtitle = observationEntry ? '无限气体 · 穿墙与全局照明可开关 · 查看完整洞穴地图'
+    : `难度：${DIFF().name} · 已发现 ${list.length} / ${w.cenotes.length} 处天坑入口 · 点击预览对应天坑实景`;
+  card.innerHTML = `<h2>${title}</h2>
+    <div class="entrySub">${subtitle}</div>
     <div class="entryList">${itemsHtml}${lockedHtml}</div>
-    <label class="entryGuide"><input id="entryGuide" type="checkbox"${guideOnEntry ? ' checked' : ''}>本次下潜显示新手引导</label>
+    ${observationEntry ? '' : `<label class="entryGuide"><input id="entryGuide" type="checkbox"${guideOnEntry ? ' checked' : ''}>本次下潜显示新手引导</label>`}
     <div class="btnRow">
-      <button id="btnLaunchDive" class="primary">从 ${cur.name} 下潜</button>
+      <button id="btnLaunchDive" class="primary">从 ${cur.name} ${observationEntry ? '开始观察' : '下潜'}</button>
       <button id="btnEntryBack">返回主菜单</button>
     </div>`;
   for (const b of card.querySelectorAll('[data-cen]')) {
     b.onclick = () => {
       const id = parseInt(b.dataset.cen, 10);
-      if (id === game.lastCenote) return;
-      game.lastCenote = id;
+      if (id === entryCenoteId()) return;
+      selectEntryCenote(id);
       cullTimer = 0;
       placeMenuCamera(game.t);
       renderEntryModal();
       if (audio.ok) audio.click(0.06);
     };
     b.ondblclick = () => {
-      game.lastCenote = parseInt(b.dataset.cen, 10);
+      selectEntryCenote(parseInt(b.dataset.cen, 10));
       launchSelectedDive();
     };
   }
-  $('entryGuide').onchange = (e) => { guideOnEntry = e.target.checked; };
+  if ($('entryGuide')) $('entryGuide').onchange = (e) => { guideOnEntry = e.target.checked; };
   $('btnLaunchDive').onclick = launchSelectedDive;
-  $('btnEntryBack').onclick = () => { closeDiveEntry(); $('menu').classList.remove('hidden'); };
+  $('btnEntryBack').onclick = showMenu;
 }
-function openDiveEntry() {
-  const list = discoveredCenotes();
+function openDiveEntry(observing = false) {
+  if (observing && !hasAllAchievements(game.achievements)) return;
+  observationEntry = observing;
+  observationCenote = game.lastCenote;
   guideOnEntry = !DiveGuide.seen;
-  if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
   $('menu').classList.add('hidden');
   $('entryModal').classList.remove('hidden');
   cullTimer = 0;
@@ -430,6 +494,7 @@ function openDiveEntry() {
   renderEntryModal();
 }
 function closeDiveEntry() {
+  observationEntry = false;
   $('entryModal').classList.add('hidden');
 }
 function fmtSaveTime(ts) {
@@ -446,7 +511,7 @@ function openSlotsPanel() {
         return `<div class="slotCard empty">
           <div class="slotInfo">
             <div class="slotHead"><b>存档位 ${i + 1}</b><span class="slotSeed">空</span></div>
-            <div class="slotMeta">点击新建，将生成一个全新的随机立体洞穴地图。</div>
+            <div class="slotMeta">点击新建，先选难度，再生成一个全新的随机立体洞穴地图。</div>
           </div>
           <div class="slotActs">
             <button type="button" class="sm primary" data-slot-new="${i}">新建随机存档</button>
@@ -462,6 +527,7 @@ function openSlotsPanel() {
           <div class="slotHead">
             <b>存档位 ${i + 1}</b>
             ${active ? '<span class="slotBadge">当前使用</span>' : ''}
+            <span class="slotDiff">${(DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name}</span>
             <span class="slotSeed">洞穴 #${s.seed} · ${fmtSaveTime(s.updatedAt)}</span>
           </div>
           <div class="slotMeta">探索 ${expPct} · 地点 ${discTxt} · 下潜 ${s.dives || 0} 次 · 最深 ${depthTxt}${cCnt ? ` · 遗体 ${cCnt} 具` : ''}</div>
@@ -480,12 +546,15 @@ function openSlotsPanel() {
     for (const b of root.querySelectorAll('[data-slot-new]')) {
       b.onclick = () => {
         const idx = parseInt(b.dataset.slotNew, 10);
-        writeSave();
-        const curSlots = loadAllSlots();
-        curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now() };
-        saveAllSlots(curSlots);
-        localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-        location.reload();
+        openDifficultyPanel((diff) => {
+          writeSave();
+          const curSlots = loadAllSlots();
+          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
+          saveAllSlots(curSlots);
+          localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+          SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
+          location.reload();
+        }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
     for (const b of root.querySelectorAll('[data-slot-load]')) {
@@ -500,15 +569,20 @@ function openSlotsPanel() {
       b.onclick = () => {
         const idx = parseInt(b.dataset.slotReset, 10);
         if (!confirm(`确定要重置「存档位 ${idx + 1}」并生成全新随机洞穴吗？该档位的进度与遗体记录将被清空。`)) return;
-        const curSlots = loadAllSlots();
-        curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now() };
-        saveAllSlots(curSlots);
-        if (idx === game.slot) {
-          localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-          location.reload();
-        } else {
-          render();
-        }
+        // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
+        const old = loadAllSlots()[idx];
+        openDifficultyPanel((diff) => {
+          const curSlots = loadAllSlots();
+          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
+          saveAllSlots(curSlots);
+          if (idx === game.slot) {
+            SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
+            localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+            location.reload();
+          } else {
+            render();
+          }
+        }, { cur: (old && DIFFICULTIES[old.difficulty]) ? old.difficulty : 'normal', title: `重随新图 · 存档位 ${idx + 1}`, back: render });
       };
     }
     for (const b of root.querySelectorAll('[data-slot-del]')) {
@@ -537,18 +611,88 @@ function openSlotsPanel() {
   };
   render();
 }
+// ---------- 难度 ----------
+// 难度在建档时选定，之后不能更改（重随新图等于从头建档，可以重选）
+const DIFF_ICON = {
+  nav: '<path d="M12 3.5 19 20l-7-3.6L5 20z"/>',
+  map: '<path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  line: '<path d="M2.5 15.5 21.5 8.5"/><path d="M14.8 11 11.4 14.6 9.8 10.4z" fill="currentColor"/>',
+  ff: '<path d="M4 6.5v11l7-5.5zM12.5 6.5v11l7-5.5z"/>',
+  tip: '<path d="M9.2 17.5h5.6M10.2 20.5h3.6"/><path d="M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.7.6 1.1 1.3 1.1 2.1h4.4c0-.8.4-1.5 1.1-2.1A5.5 5.5 0 0 0 12 3.5z"/>',
+  buoy: '<circle cx="9" cy="15" r="4.5"/><circle cx="16.5" cy="7.5" r="2.6"/><circle cx="18.6" cy="14.6" r="1.4"/>',
+  casual: '<circle cx="12" cy="12" r="9.5"/><path d="M12 6.2 15.6 16.2 12 14.3 8.4 16.2z" fill="currentColor"/>',
+  normal: '<path d="M3.5 6.5 9 4.5l6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/><circle cx="12" cy="11" r="1.6" fill="currentColor"/>',
+  real: '<path d="M1.5 16.5 22.5 7.5"/><path d="M15.3 10.6 10.9 15.1 8.9 9.9z" fill="currentColor"/><path d="M4 20.5h16" opacity=".45"/>',
+};
+const diffSvg = (k, cls = '') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${DIFF_ICON[k]}</svg>`;
+const DIFF_LOOK = { casual: { acc: '#7fe3c4', tag: '导航带路，轻松探索' }, normal: { acc: '#f4cf7a', tag: '看图认路，自己判断' }, real: { acc: '#ff8f6e', tag: '只靠引导绳与潜水电脑' } };
+function difficultyHTML(cur, title) {
+  const MK_ON = '<svg class="mk" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4L19 7"/></svg>';
+  const MK_OFF = '<svg class="mk" viewBox="0 0 24 24"><path d="M7.5 7.5l9 9M16.5 7.5l-9 9"/></svg>';
+  // [图标, 名称, 状态]：true 有 / false 没有 / 字符串 = 有限制
+  const feats = D => [
+    ['map', '水下地图', D.map], ['nav', '导航箭头', D.nav], ['line', '绳上出口方向', D.lineHint === 'always' ? true : '摸箭头'],
+    ['ff', '快进减压', D.decoSkip], ['tip', '提示建议', D.advice], ['buoy', '简化浮力', D.lockBuoy ? false : D.buoy === 'easy' ? true : '可选'],
+  ];
+  const cards = Object.values(DIFFICULTIES).map(D => {
+    const L = DIFF_LOOK[D.id] || DIFF_LOOK.normal;
+    const rows = feats(D).map(([ic, name, v]) =>
+      `<li class="${v === true ? 'on' : v ? 'part' : 'off'}">${diffSvg(ic, 'fi')}<span>${name}</span>${v === true ? MK_ON : v ? `<em>${v}</em>` : MK_OFF}</li>`).join('');
+    return `<button type="button" class="diffCard${D.id === cur ? ' active' : ''}" data-diff="${D.id}" style="--acc:${L.acc}" aria-pressed="${D.id === cur}">
+      <span class="diffBadge">${diffSvg(D.id)}</span>
+      <b>${D.name}</b><small>${L.tag}</small>
+      <ul class="diffFeat">${rows}</ul>
+    </button>`;
+  }).join('');
+  return `<div class="diffPick"><h2>${title}</h2>
+    <p class="diffLead">洞穴、物理与耗气三档完全相同 · <b>选定后这个存档不能再改</b></p>
+    <div class="diffList">${cards}</div>
+    <div class="diffActs"><button class="sm" id="setClose">返回</button><button class="primary" id="diffGo"></button></div></div>`;
+}
+function openDifficultyPanel(onPick, opts = {}) {
+  let pick = DIFFICULTIES[opts.cur] ? opts.cur : 'normal';
+  openPanel(difficultyHTML(pick, opts.title || '选择难度'), opts.back);
+  const root = $('panelCard'), go = $('diffGo');
+  const sync = () => {
+    for (const b of root.querySelectorAll('[data-diff]')) { const on = b.dataset.diff === pick; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }
+    go.textContent = `以「${DIFFICULTIES[pick].name}」开始`;
+    go.style.setProperty('--acc', (DIFF_LOOK[pick] || DIFF_LOOK.normal).acc);
+  };
+  for (const b of root.querySelectorAll('[data-diff]')) {
+    b.onclick = () => { pick = b.dataset.diff; audio.click(0.1); sync(); };
+    b.ondblclick = () => go.click();
+  }
+  go.onclick = () => { $('panel').classList.add('hidden'); onPick(pick); };
+  sync();
+}
+function setDifficulty(id, force = false) {
+  if (!DIFFICULTIES[id]) return false;
+  if (game.diffChosen && id !== game.difficulty && !force) return false;   // 存档一旦定了难度就不能再改
+  // 选定时浮力设为该档的默认（休闲：简化；正常：写实），之后仍可在设置里改；完全拟真固定写实
+  if (id !== game.difficulty || !game.diffChosen) { SETTINGS.buoyancy = DIFFICULTIES[id].buoy; saveSettings(); }
+  game.difficulty = id; game.diffChosen = true;
+  if (!DIFF().nav) Nav.clear();
+  writeSave();
+  return true;
+}
+
 function showMenu() {
   game.state = 'menu';
   resetFrameTiming();
   syncIdleMusic();
   requestGameFrame();
-  setTouchUI(false); toggleMap(false); togglePack(false); closeDiveEntry(); closeCorpseModal(); closeStagePicker();
-  $('menu').classList.remove('hidden'); $('hud').classList.add('hidden');
+  toggleMap(false); togglePack(false); closeDiveEntry(); closeCorpseModal(); closeStagePicker();
+  updateClickHint();
+  $('menu').classList.remove('hidden');
   const list = discoveredCenotes();
   if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('btnContinue').textContent = game.hasSave ? '继续探索' : '开始探索';
+  const observationUnlocked = hasAllAchievements(game.achievements);
+  $('btnObserve').disabled = !observationUnlocked;
+  $('observeLock').classList.toggle('hidden', observationUnlocked);
+  $('observeProgress').textContent = `${game.achievements.size}/${ACHIEVEMENT_IDS.length}`;
   $('btnSlots').textContent = `存档管理（当前：存档位 ${game.slot + 1}/${MAX_SLOTS}）`;
   $('btnAchievements').textContent = `成就（${game.achievements.size}/${ACHIEVEMENT_IDS.length}）`;
   const w = game.world;
@@ -556,17 +700,39 @@ function showMenu() {
   // 潜水日志：上一行是这片洞穴，下一行是你的进度
   const cell = (k, v) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
   $('menuStats').innerHTML = '<dl class="logrow">' +
-    cell('存档 / 编号', `档${game.slot + 1} #${w.seed}`) + cell('天坑', w.cenotes.length) + cell('洞厅与节点', w.nodes.length) +
+    cell('存档 / 难度', `档${game.slot + 1} · ${game.diffChosen ? DIFF().name : '待选'}`) + cell('天坑', w.cenotes.length) + cell('洞厅与节点', w.nodes.length) +
     cell('水道', (w.tunnels.reduce((s, t) => s + t.len, 0) / 1000).toFixed(1) + ' km') +
     cell('已发现地点', [...game.discovered].filter(i => w.nodes[i] && w.nodes[i].name).length + '/' + named) +
     cell('已探索', (game.explore.frac * 100).toFixed(1) + '%') + cell('下潜', game.dives + ' 次') +
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
+  HoloMap.show(game);
 }
-$('btnContinue').onclick = () => { openDiveEntry(); };
+$('btnContinue').onclick = () => {
+  // 新档第一次下水：选难度（如果还没选）→ 选装备 → 选入水点下潜；之后直接去选入水点
+  const next = () => game.dives === 0 ? openPackPanel(true) : openDiveEntry();
+  if (!game.diffChosen) {
+    openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
+    return;
+  }
+  next();
+};
+$('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements));
 $('btnSettings').onclick = () => openPanel(settingsHTML());
-$('btnPack').onclick = () => { openPanel('<h2>背包与装备</h2><div id="packBox"></div>'); renderPack($('packBox')); };
+// 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
+function openPackPanel(firstDive = false) {
+  const head = firstDive
+    ? `<div class="packMenuTitle kitStep"><div class="kitStepTxt"><span class="kitStepTag">下水前准备</span><h2>先选好这次带的装备</h2>
+        <p>把气瓶、线轴、荧光棒拖进背包，或点 ＋ 添加。拿不准就用默认这套，直接下水也行。</p></div>
+        <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">装备好了，选入水点 →</button></div></div>`
+    : '<div class="packMenuTitle"><h2>背包与装备</h2><button class="sm" id="setClose">返回</button></div>';
+  openPanel(head + '<div id="packBox"></div>');
+  renderPack($('packBox'));
+  $('panelCard').scrollTop = 0;
+  if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
+}
+$('btnPack').onclick = () => openPackPanel();
 $('btnHelp').onclick = () => openPanel(helpHTML());
 $('btnCredits').onclick = () => openPanel(creditsHTML());
 $('btnResume').onclick = () => { goFullscreen(); resume(); };
@@ -577,9 +743,11 @@ function openFromPause(html) {
 }
 $('btnPSettings').onclick = () => openFromPause(settingsHTML());
 $('btnPHelp').onclick = () => openFromPause(helpHTML());
+$('btnPGauges').onclick = () => { goFullscreen(); resume(); DiveGuide.openReadouts(); };
 $('btnFull').onclick = $('btnPFull').onclick = () => toggleFullscreen();
 $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscreen(); });
 $('btnAbort').onclick = () => {
+  if (game.observer) { endObservation(); return; }
   $('pause').classList.add('hidden');
   game.paused = false; audio.setPaused(false);
   // 若已潜入水下，放弃本次潜水同样会在原地留下遗体与未用完的装备（地图不标出）
@@ -593,6 +761,21 @@ $('btnAbort').onclick = () => {
 };
 
 // ---------- 下潜 ----------
+function prepareDiveView() {
+  game.paused = false; audio.setPaused(false);
+  game.hud = true; game.keys = {}; game.dmg = 0; game.timeWarp = false; decoFF.on = false; decoCard.stop = 0; decoCard.key = ''; $('decoCard').className = 'hidden';
+  Nav.clear(); lineFeel.t = 0;
+  silt.p.length = 0; silt.vis = 0; bubbles.b.length = 0;
+  Object.assign(sqState, { k: 0, stuck: 0, back: 0, calmT: 0, cd: 0, boostWarn: false });
+  cullTimer = 0; hudTimer = 0;
+  for (const id of ['menu', 'surface', 'death', 'pause', 'panel']) $(id).classList.add('hidden');
+  closeDiveEntry(); toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker();
+  updateClickHint();
+  resetFrameTiming();
+  syncIdleMusic();
+  requestGameFrame();
+}
+
 function startDive(cenId, guide = !DiveGuide.seen) {
   const d = game.diver, w = game.world;
   const c = w.cenotes[cenId] || w.cenotes[0];
@@ -603,24 +786,16 @@ function startDive(cenId, guide = !DiveGuide.seen) {
   // 都按在岸上等到可以安全下水来处理（每 5 分钟一步，最多 48 小时）
   for (let m = 0; m < 48 * 60 && Deco.ceilGF(d.T, GF_LO) > 0.01; m += 5) d.surfaceInterval(5);
   game.preDiveBody = { T: Float64Array.from(d.T), cns: d.cns };
-  // 上一潜留在水里的泥云和气泡清掉
-  silt.p.length = 0; silt.vis = 0; bubbles.b.length = 0;
-  Object.assign(sqState, { k: 0, stuck: 0, back: 0, calmT: 0, cd: 0, boostWarn: false });
   // 站在岸边的木平台上，先看一眼井口和天空，再迈步跳进水里
   const sh = shores[c.id];
   d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
-  cullTimer = 0;
   d.yaw = sh.yaw + 0.65; d.pitch = 0.28; d.vy = d.yaw; d.vp = d.pitch; d.roll = 0;
-  game.state = 'entering'; game.paused = false; audio.setPaused(false); game.dives++; exposure = 0.85;
+  game.state = 'entering'; game.dives++; exposure = 0.85;
   DiveGuide.prepare(guide);
-  resetFrameTiming();
-  syncIdleMusic();
-  requestGameFrame();
   game.warnState = { turn: false, low: false, halo: false, narc: false, po2: false };
   game.diveDisc = 0;
   cine = { kind: 'in', t: 0, cen: c, sh, light: false, splashed: false, drop: 0 };
-  $('menu').classList.add('hidden'); $('entryModal').classList.add('hidden'); $('corpseModal').classList.add('hidden'); $('surface').classList.add('hidden'); $('death').classList.add('hidden');
-  $('hud').classList.add('hidden'); setTouchUI(false); toggleMap(false); togglePack(false); closeCorpseModal(); showSkip(true);
+  prepareDiveView(); showSkip(true);
   $('fade').style.transition = 'none'; $('fade').style.opacity = 1;
   requestAnimationFrame(() => { $('fade').style.transition = 'opacity 1.6s'; $('fade').style.opacity = 0; });
   audio.init();
@@ -628,7 +803,7 @@ function startDive(cenId, guide = !DiveGuide.seen) {
   // 片头字幕：天坑名 + 第几次下潜
   const ct = $('cineTitle');
   const lo = game.loadout;
-  const kit = ['背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), ...(lo.ccr ? ['CCR 面罩'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
+  const kit = ['主背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), ...(lo.ccr ? ['CCR 面罩'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
   ct.innerHTML = '<b>' + c.name + '</b><i>第 ' + game.dives + ' 次下潜</i><div class="kit">' + kit.map(t => '<span>' + t + '</span>').join('') + '</div>';
   ct.style.transition = 'none'; ct.style.opacity = 0;
   clearTimeout(ct._t1); clearTimeout(ct._t2);
@@ -647,12 +822,71 @@ function beginDiving() {
   d.vel.set(0, -0.25, 0); d.vy = d.yaw; d.vp = d.pitch; d.lastDepth = d.depth;
   game.curTrail = [[d.pos.x, d.pos.y, d.pos.z]]; game.trails.push(game.curTrail);
   game.state = 'diving';
-  $('hud').classList.toggle('hidden', !game.hud);
-  setTouchUI(true);
-  DiveGuide.begin(game.world.cenotes[game.lastCenote]);
+  game.keys = {};
+  hudTimer = 0;
   updateClickHint();
+  requestGameFrame();
+  DiveGuide.begin(game.world.cenotes[game.lastCenote]);
   if (earnAchievement('firstDive')) writeSave();
 }
+
+// 自由观察使用独立的相机潜水员，退出后恢复存档的原有装备与生理数据。
+function startObservation(cenId) {
+  if (game.observer || !hasAllAchievements(game.achievements)) return;
+  game.observer = { diver: game.diver, shore: shores[cenId] || shores[0] };
+  game.diver = new Diver();
+  game.state = 'diving';
+  cine = null; showSkip(false);
+  DiveGuide.clear();
+  resetObservationPosition();
+  prepareDiveView();
+  UI.setText('warn', '');
+  UI.setText('prompt', '');
+  UI.setText('lineDir', '');
+  $('warn').classList.remove('blink');
+  $('toasts').replaceChildren();
+  if (IS_TOUCH) { tbSet('tAct', '回起点', ''); tbSet('tBoost', '加速', ''); }
+  audio.init();
+  if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.startFree(); }
+  lockPointer();
+}
+
+function resetObservationPosition() {
+  const d = game.diver, sh = game.observer.shore;
+  d.pos.copy(sh.drop); d.pos.y = -1.65;
+  d.vel.set(0, 0, 0);
+  d.yaw = d.vy = sh.yaw; d.pitch = d.vp = -0.12;
+  game.observer.pending = !SETTINGS.observeNoclip && WF.field(d.pos.x, d.pos.y, d.pos.z) < PLAYER_R;
+  cullTimer = 0; hudTimer = 0;
+  resetDesktopLook();
+}
+
+// 自由观察：穿墙（无碰撞）开关。关闭穿墙时若正在岩层里，先保持穿墙，游出岩层后碰撞才生效
+function toggleObserverNoclip() {
+  SETTINGS.observeNoclip = !SETTINGS.observeNoclip; saveSettings();
+  const p = game.diver.pos;
+  game.observer.pending = !SETTINGS.observeNoclip && WF.field(p.x, p.y, p.z) < PLAYER_R;
+  UI.toast(SETTINGS.observeNoclip ? '穿墙：开 —— 可以穿过岩层' : game.observer.pending ? '碰撞：开 —— 离开岩层后生效' : '碰撞：开 —— 会被岩壁挡住', '', 2600);
+  hudTimer = 0;
+}
+// 自由观察：全局照明开关（整个洞穴均匀照亮，便于看清结构；只影响观察模式）
+function toggleObserverFlood() {
+  SETTINGS.observeFlood = !SETTINGS.observeFlood; saveSettings();
+  UI.toast(SETTINGS.observeFlood ? '全局照明：开 —— 整个洞穴被均匀照亮' : '全局照明：关 —— 回到手电与天光', '', 2600);
+  hudTimer = 0;
+}
+
+function endObservation() {
+  game.state = 'menu'; game.paused = false; game.keys = {};
+  game.diver = game.observer.diver;
+  game.observer = null;
+  $('pause').classList.add('hidden');
+  audio.setPaused(false);
+  stopDiveAudio();
+  if (document.pointerLockElement) document.exitPointerLock();
+  showMenu();
+}
+
 function showSkip(on) {
   $('skipHint').textContent = IS_TOUCH ? '轻触屏幕跳过' : '空格 / 单击 跳过';
   $('skipHint').classList.toggle('hidden', !on);
@@ -668,6 +902,7 @@ function canDesktopLook() {
     !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen;
 }
 function updateClickHint() {
+  syncDiveUI();
   DiveGuide.sync();
   const active = canDesktopLook();
   if (!active) resetDesktopLook();
@@ -707,10 +942,14 @@ function endDive(save = true) {
   for (const g of game.glowsticks) { worldGroup.remove(g.mesh); }
   game.glowsticks = [];
   glowLights.forEach(l => l.intensity = 0); U.uGlow.value.forEach(v => v.w = 0);
-  if (audio.musicSys) audio.musicSys.stopAll();
-  audio.scrape(0); audio.dpv(0); audio.updateWaterFlow(0.05, { level: 0 });
+  stopDiveAudio();
   if (document.pointerLockElement) document.exitPointerLock();
   writeSave();
+}
+
+function stopDiveAudio() {
+  if (audio.musicSys) audio.musicSys.stopAll();
+  audio.scrape(0); audio.dpv(0); audio.updateWaterFlow(0.05, { level: 0 });
 }
 
 // ---------- 出水 ----------
@@ -720,13 +959,13 @@ function surfaceOut(cen) {
   let dcsNote = '';
   if (d.ceil > 0.3 || d.dcs > 35) {
     if (severity > 55) { die('dcs_surface'); return; }
-    dcsNote = '<p class="dcsNote">你跳过了部分减压或上升过快，出现轻度减压病症状（皮肤瘙痒、关节酸痛）。吸纯氧休息后缓解。下次请完成减压停留。</p>';
+    dcsNote = '<p class="dcsNote"><b>轻度减压病</b>你跳过了部分减压或上升过快，出现了皮肤瘙痒、关节酸痛。吸纯氧休息后缓解。下次请完成减压停留。</p>';
   }
   if (d.reel.laying) stopReel();
-  toggleMap(false); togglePack(false); updateClickHint();
   game.state = 'exiting';
+  toggleMap(false); togglePack(false);
   DiveGuide.clear();
-  $('hud').classList.add('hidden'); setTouchUI(false); showSkip(true);
+  updateClickHint(); showSkip(true);
   cine = { kind: 'out', t: 0, ph: 0, pt: 0, cen, sh: shores[cen.id], light: d.light.mode !== 'off', dcsNote, drop: 0,
     p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: false };
 }
@@ -751,7 +990,7 @@ function surfaceCard(cen, dcsNote) {
         ${row('潜水时间', Math.floor(d.diveTime / 60) + ' 分钟')}
         ${row('最大深度', d.maxDepth.toFixed(1) + ' m')}
         ${row('游动距离', Math.round(d.dist) + ' m')}
-        ${row('背瓶剩余', Math.round(Math.max(0, d.tanks[0].bar)) + ' bar', '用掉 ' + Math.round(used))}
+        ${row('主背瓶剩余', Math.round(Math.max(0, d.tanks[0].bar)) + ' bar', '用掉 ' + Math.round(used))}
         ${stageTxt ? row('带回的侧挂瓶', stageTxt) : ''}
         ${game.staged.length ? row('洞里存放的气瓶', game.staged.length + ' 个', '草图上的黄色标记') : ''}
         ${row('本次新发现', game.diveDisc + ' 处')}
@@ -766,13 +1005,13 @@ function surfaceCard(cen, dcsNote) {
     </div>
     <section class="surfGear">
       <h2>下一潜的装备</h2>
-      <div id="packBox"></div>
+      <div id="surfacePackBox"></div>
     </section>
   </div>`;
-  $('surface').classList.remove('hidden'); $('hud').classList.add('hidden'); setTouchUI(false);
+  $('surface').classList.remove('hidden');
   d.surfaceInterval(90);
   writeSave();
-  renderPack($('packBox'));
+  renderPack($('surfacePackBox'));
   $('nextCen').onchange = () => { game.lastCenote = parseInt($('nextCen').value, 10) || 0; };
   $('btnRedive').onclick = () => { goFullscreen(); startDive(parseInt($('nextCen').value, 10)); };
   $('btnSurfMenu').onclick = () => { $('surface').classList.add('hidden'); game.hasSave = true; showMenu(); };
@@ -930,7 +1169,7 @@ function die(cause) {
   if (game.state === 'dying' || game.state === 'dead') return;
   game.state = 'dying'; game.deathT = 0; game.deathCause = cause;
   DiveGuide.clear();
-  setTouchUI(false); toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
+  toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
   if (audio.musicSys) audio.musicSys.death();
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -961,7 +1200,7 @@ function showDeath() {
     <p class="note">你的发现、布下的引导绳以及留在此处的遗体与余留装备都仍留在洞穴里。</p>
     ${retryPick}
     <div class="btnRow"><button id="btnRetry" class="primary">从 ${game.world.cenotes[game.lastCenote].name} 重新下潜</button><button id="btnDeathMenu">返回菜单</button></div>`;
-  $('death').classList.remove('hidden'); $('hud').classList.add('hidden');
+  $('death').classList.remove('hidden'); updateClickHint();
   if ($('retryCen')) {
     $('retryCen').onchange = () => {
       const id = parseInt($('retryCen').value, 10) || 0;
@@ -977,7 +1216,7 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 // ---------- 输入 ----------
 addEventListener('keydown', (e) => {
   if (!$('entryModal').classList.contains('hidden')) {
-    if (!e.repeat && e.code === 'Escape') { e.preventDefault(); closeDiveEntry(); $('menu').classList.remove('hidden'); }
+    if (!e.repeat && e.code === 'Escape') { e.preventDefault(); showMenu(); }
     else if (!e.repeat && e.code === 'Enter' && e.target !== $('entryGuide')) { e.preventDefault(); launchSelectedDive(); }
     return;
   }
@@ -1023,6 +1262,12 @@ function doAction(code) {
   if (game.state !== 'diving' || game.stagePickerOpen) return;
   if (code === 'Pause') { pause(); return; }
   if (game.paused) return;
+  if (game.observer) {
+    if (code === 'KeyE') { resetObservationPosition(); return; }
+    if (code === 'KeyN') { toggleObserverNoclip(); return; }
+    if (code === 'KeyL') { toggleObserverFlood(); return; }
+    if (code !== 'KeyF' && code !== 'KeyM' && code !== 'KeyH' && code !== 'Escape') return;
+  }
   if (code === 'Tab') { togglePack(); return; }
   if (game.packOpen || game.corpseOpen) return;
   const d = game.diver;
@@ -1039,8 +1284,12 @@ function doAction(code) {
     case 'KeyN': swapBattery(); break;
     case 'KeyU': toggleDpv(); break;
     case 'KeyM': toggleMap(); break;
-    case 'KeyH': game.hud = !game.hud; $('hud').classList.toggle('hidden', !game.hud); break;
-    case 'Escape': if (DEBUG) pause(); break;
+    case 'KeyH':
+      game.hud = !game.hud;
+      hudTimer = 0;
+      syncDiveUI();
+      break;
+    case 'Escape': if (DEBUG || (game.observer && document.pointerLockElement !== canvas)) pause(); break;
   }
 }
 const mapDrag = { active: false, id: null, mode: 'pan', lx: 0, ly: 0 };
@@ -1057,8 +1306,11 @@ function updateMapHint() {
   } else {
     $('mapHint').textContent = is3
       ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · 双击居中 · 3 切回 2D · M / Esc 关闭'
-      : '潜水板草图（只记录你到过的地方） · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · M / Esc 关闭';
+      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · M / Esc 关闭`;
   }
+  if (game.observer && (IS_TOUCH || is3)) $('mapHint').textContent = '完整洞穴地图 · ' + $('mapHint').textContent;
+  if (Nav.enabled()) $('mapHint').textContent = '单击设导航 · ' + $('mapHint').textContent.replace('（只记录你到过的地方）', '');
+  Nav.syncMapBar();
 }
 function setMapMode(mode) {
   UI.mapMode = mode === '3d' ? '3d' : '2d';
@@ -1079,7 +1331,7 @@ function resetMapView(preset = null) {
 }
 function toggleMap(force) {
   const open = force != null ? force : !game.mapOpen;
-  if (open && !SETTINGS.allowMap) { UI.toast('设置中已关闭潜水板草图'); return; }
+  if (open && !game.observer && !DIFF().map) { UI.toast('完全拟真：水下不能看地图 —— 回到岸上后在主菜单查看', 'warn', 3500); return; }
   if (game.mapOpen === open) return;
   if (open && game.packOpen) togglePack(false);
   game.mapOpen = open; $('mapView').classList.toggle('hidden', !open);
@@ -1182,6 +1434,7 @@ addEventListener('wheel', (e) => {
     if (UI.mapMode === '2d' && e.button > 0) return;
     e.preventDefault(); e.stopPropagation();
     mapDrag.active = true; mapDrag.id = e.pointerId; mapDrag.lx = e.clientX; mapDrag.ly = e.clientY;
+    mapDrag.sx = e.clientX; mapDrag.sy = e.clientY; mapDrag.t0 = performance.now(); mapDrag.btn = e.button;
     mapDrag.mode = UI.mapMode === '3d'
       ? ((e.button === 2 || e.button === 1 || e.shiftKey) ? 'pan3d' : 'orbit')
       : 'pan2d';
@@ -1217,6 +1470,9 @@ addEventListener('wheel', (e) => {
     if (!mapDrag.active || (e.pointerId != null && e.pointerId !== mapDrag.id)) return;
     mapDrag.active = false; mapDrag.id = null;
     cv.classList.remove('dragging');
+    // 没怎么拖动的单击 = 休闲模式下设导航目的地
+    if (e.type === 'pointerup' && mapDrag.btn === 0 && !e.shiftKey && Nav.enabled() && game.state === 'diving'
+      && Math.hypot(e.clientX - mapDrag.sx, e.clientY - mapDrag.sy) < 6 && performance.now() - mapDrag.t0 < 450) Nav.pickAt(e.clientX, e.clientY);
   };
   cv.addEventListener('pointerup', endMapDrag);
   cv.addEventListener('pointercancel', endMapDrag);
@@ -1232,6 +1488,9 @@ addEventListener('wheel', (e) => {
   $('btnMapZoomOut').onclick = (e) => { e.stopPropagation(); zoomMapAt(0.8); };
   $('btnMapCenter').onclick = (e) => { e.stopPropagation(); resetMapView(); };
   $('btnMapClose').onclick = (e) => { e.stopPropagation(); toggleMap(false); };
+  $('btnNavExit').onclick = (e) => { e.stopPropagation(); Nav.toNearestExit(); };
+  $('btnNavClear').onclick = (e) => { e.stopPropagation(); Nav.clear(); UI.toast('已取消导航', '', 2200); if (game.explore) UI.drawMap(game); };
+  for (const id of ['mapNav']) $(id).addEventListener('pointerdown', (e) => e.stopPropagation());
 }
 
 function toggleLight(which) {
@@ -1345,6 +1604,9 @@ function interact() {
     audio.click(0.1); UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
   }
 }
+// 完全拟真：不给“该怎么做”的建议，只留潜水电脑 / 仪表本身会报的内容
+function advise(text, kind, ms) { if (DIFF().advice) UI.toast(text, kind, ms); }
+function tipR(full, bare) { return DIFF().advice ? full : bare; }
 function waterTemp(depth) {
   const d = Math.max(0, depth);
   // 水面约 25.0°C，随下潜深度持续降温；经过温跃/盐跃带降温加快，百米极渊降至约 6~9°C（纯环境读数，暂无负面效果）
@@ -1492,7 +1754,7 @@ function createHallucFX() {
       adviceT -= dt;
       if (adviceT <= 0 && h > 0.38 && pulse > 0.2) {
         adviceT = 40 + Math.random() * 20;
-        UI.toast(hallucAdvice(d), 'warn', 4500);
+        advise(hallucAdvice(d), 'warn', 4500);
       }
       ghostSoundT -= dt * (0.5 + h * 1.5);
       if (ghostSoundT <= 0 && h > 0.35) {
@@ -1513,6 +1775,8 @@ let scrapeLv = 0, scrapeHold = 0, scrapeTgt = 0, dpvNeedBatCd = 0;
 let hudTimer = 0, cullTimer = 0, exploreTimer = 0, caveSoundT = 8, beepT = 0, heartT = 0;
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 0, -1);
 let exposure = 1, bounceInit = false;
+// 全局照明（自由观察模式）：固定曝光、远雾密度与颜色（颜色须与 40_render 的 CD_FLOOD_FOG 一致）
+const FLOOD_EXPOSURE = 1.0, FLOOD_FOG_DEN = 0.0085, FLOOD_FOG = [0.05, 0.095, 0.105];
 
 let framesReady = false, frameRequest = 0, lastFrameAt = 0, nextFrameAt = 0, idleMusicTimer = 0;
 function gameplayPaused() { return game.state === 'diving' && game.paused; }
@@ -1560,6 +1824,8 @@ function frame(dt) {
   }
   if (game.state === 'menu' || game.state === 'surface' || game.state === 'loading') {
     if (game.state !== 'surface') placeMenuCamera(game.t);
+    if (game.state === 'menu') HoloMap.tick(dt);
+    if (game.state === 'menu' && audio.musicSys) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }   // 主菜单背景音乐
     U.uLCol.value.set(0, 0, 0);
     flashlight.intensity = 0; spill.intensity = 0;
     exposure = damp(exposure, 0.85, 2, dt);
@@ -1568,7 +1834,8 @@ function frame(dt) {
     if (Math.abs(camera.fov - SETTINGS.fov) > 0.05) { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); }
   } else if (game.state === 'diving' && !game.paused) {
     applyDesktopLook(dt);
-    updateDiving(dt);
+    if (game.observer) updateObservation(dt);
+    else updateDiving(dt);
   } else if (cine) {
     fadeV = cineUpdate(dt);
   } else if (game.state === 'dying') {
@@ -1587,7 +1854,14 @@ function frame(dt) {
     return;
   }
 
-  if (game.state === 'diving' || game.state === 'dying' || cine) {
+  if (game.state !== 'diving' || game.observer) Nav.hideMark();
+  if (game.observer) {
+    camera.position.copy(d.pos);
+    camera.rotation.set(d.vp, d.vy, 0);
+    if (camera.fov !== SETTINGS.fov) { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); }
+    audio.tinnitus(0);
+    hallucFX.reset();
+  } else if (game.state === 'diving' || game.state === 'dying' || cine) {
     // 相机
     const bob = d.kicking ? Math.sin(game.t * (d.boosting ? 7 : 4.5)) * (d.boosting ? 0.025 : 0.012) : Math.sin(game.t * 0.8) * 0.01;
     camera.position.copy(d.pos); camera.position.y += bob;
@@ -1649,7 +1923,16 @@ function frame(dt) {
   // 灯光与水体 uniform
   const dayC = dayAt(camera.position);
   U.uCamDay.value = dayC;
-  updateLightsAndWater(dt, dayC);
+  // 自由观察模式的全局照明：开关时短暂渐变；离开观察模式立即归零（菜单、正式下潜都不受影响）
+  let flood = game.observer ? damp(U.uFlood.value, SETTINGS.observeFlood ? 1 : 0, 6, dt) : 0;
+  if (flood < 0.002) flood = 0; else if (flood > 0.998) flood = 1;
+  U.uFlood.value = flood;
+  scene.background.setRGB(FLOOD_FOG[0] * flood, FLOOD_FOG[1] * flood, FLOOD_FOG[2] * flood);   // 与着色器里的远雾同色，剔除距离外的空像素不再是黑洞
+  // 全局照明下深渊也不再压暗
+  const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
+  U.uAbyssDark.value = abyssDark;
+  if (abyssBackdrop) abyssBackdrop.visible = abyssDark > 0;
+  updateLightsAndWater(dt, dayC, abyssDark);
 
   // 粒子/气泡/淤泥/鱼
   const camP = camera.position;
@@ -1667,7 +1950,7 @@ function frame(dt) {
   fish.update(dt, camP, game.state === 'diving' && !game.paused ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null);
   if (abyssFish) abyssFish.update(dt, camera, game.state === 'diving' && !game.paused);
   updateGlowsticks(dt);
-  updateCorpses(dt);
+  if (!game.observer) updateCorpses(dt);
 
   // 区块距离剔除
   cullTimer -= dt;
@@ -1684,22 +1967,28 @@ function frame(dt) {
   const pc = post.mComp.uniforms;
   const lightOn = U.uLCol.value.lengthSq() > 0;
   const tH = game.lightHitT || 30;
-  const target = lerp(lightOn ? clamp(0.1 * Math.pow(tH, 1.2), 0.35, 3.6) : 3.6, 0.8, smooth(0.0, 0.55, dayC));
+  const target = lerp(lerp(lightOn ? clamp(0.1 * Math.pow(tH, 1.2), 0.35, 3.6) : 3.6, 0.8, smooth(0.0, 0.55, dayC)), FLOOD_EXPOSURE * lerp(1, 0.7, smooth(0.0, 0.55, dayC)), flood);
   exposure = damp(exposure, target, target < exposure ? 2.2 : 0.9, dt);
   // 眼睛适应（GPU 上按实际画面亮度算，见 Post）：画面整体太亮时（如扬起的淤泥被灯照亮）压低曝光；
-  // 淤泥越浓、墙越看不见，越是完全按画面亮度来适应
-  const eyeOn = game.state === 'diving' || game.state === 'dying';
+  // 淤泥越浓、墙越看不见，越是完全按画面亮度来适应。全局照明时画面本就均匀明亮，固定曝光
+  const eyeOn = (game.state === 'diving' || game.state === 'dying') && flood < 0.5;
   pc.uEyeOn.value = eyeOn ? 1 : 0;
-  pc.uTime.value = game.t; pc.uExposure.value = exposure; pc.uNarc.value = narc; pc.uCo2.value = co2; pc.uHalluc.value = halluc; pc.uTunnel.value = tunnel; pc.uHaloD.value = haloD;
+  pc.uTime.value = game.t; pc.uExposure.value = Math.min(exposure, lerp(3.6, 0.85, abyssDark)); pc.uNarc.value = narc; pc.uCo2.value = co2; pc.uHalluc.value = halluc; pc.uTunnel.value = tunnel; pc.uHaloD.value = haloD;
   pc.uFade.value = fadeV; pc.uDesat.value = desat; pc.uDamage.value = dmg; pc.uBlur.value = blur;
   pc.uVert.value = game.state === 'diving' ? (d.vertigo || 0) : 0; pc.uSpin.value = d.spinDir || 1;
-  pc.uGrain.value = 0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03 + narc * 0.028 + co2 * 0.025 + halluc * 0.02;
+  pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
   post.render(scene, camera, dt);
 }
 
-const lightAim = new THREE.Vector3(), bounceTarget = new THREE.Vector3();
+const lightAim = new THREE.Vector3(), lensPos = new THREE.Vector3(), bounceTarget = new THREE.Vector3();
 let lightTraceTime = 0, lightTraceHit = 45;
-function updateLightsAndWater(dt, day) {
+function abyssWaterDarkness(room, p) {
+  if (!room || p.y >= room.mouth.y + 20) return 0;
+  const radial = Math.hypot((p.x - room.x) / room.rx, (p.z - room.z) / room.rz);
+  // 从裂隙末段开始过渡。朝下看到洞厅之前，水已经足够暗。
+  return (1 - smooth(room.mouth.y + 12, room.mouth.y + 20, p.y)) * (1 - smooth(1, 1.2, radial));
+}
+function updateLightsAndWater(dt, day, abyssDark) {
   const d = game.diver;
   const L = d.light;
   const diving = game.state === 'diving' || game.state === 'dying' || !!(cine && cine.light);
@@ -1713,9 +2002,17 @@ function updateLightsAndWater(dt, day) {
   else if (diving && activeKind === 'dpv') { I = PRIMARY_I * 1.12 * d.dpvDim; ang = 0.175; pen = 0.55; col.set(0.95, 0.99, 1.0); }
   else if (diving && activeKind === 'backup') { I = BACKUP_I * L.dim; ang = 0.12; pen = 0.4; col.set(1, 0.88, 0.7); }
   if (game.state === 'dying') I *= Math.max(0, 1 - game.deathT / 4);
+  I *= 1 - 0.8 * U.uFlood.value;   // 全局照明时手电只留一个柔和的光斑，不在固定曝光下过曝成一团白
   // 灯在手上或推进器前部：方向跟随视线（带一点手部迟滞），并保证灯头不穿入岩壁/水底泥沙
   if (getDpvBlend() > 0.5) getDpvHeadlightWorldPos(tmpV);
-  else d.handPos(tmpV);
+  else {
+    d.handPos(tmpV);
+    if (abyssDark > 0 && handLight.visible) {
+      // 深渊里的悬空光束从画面中的灯头发出。
+      handLight.userData.lens.getWorldPosition(lensPos);
+      tmpV.lerp(lensPos, abyssDark);
+    }
+  }
   let clearance = I > 0 ? WF.field(tmpV.x, tmpV.y, tmpV.z) : 0.3;
   if (clearance < 0.14) {
     let lo = 0, hi = 1;
@@ -1766,10 +2063,9 @@ function updateLightsAndWater(dt, day) {
   U.uLCone.value.set(Math.cos(ang), Math.cos(ang * (1 - pen)));
   U.uLCol.value.set(col.x, col.y, col.z).multiplyScalar(I / Math.PI);
   const sv = silt ? silt.vis : 0;
-  const deepDark = inHiddenAbyss(game.world?.hiddenAbyss, camera.position) ? smooth(0, 8, -d.pos.y - 164) : 0;
-  U.uScat.value = lerp(0.00045, 0.00026, deepDark);
-  U.uSiltScat.value = sv * 0.026; U.uTurb.value = sv * 0.45;
-  U.uFogDen.value = 0.026 + deepDark * 0.036 + sv * 0.42 + (d.pos.y < HALO_Y ? -0.006 : 0) + day * 0.03;
+  U.uScat.value = lerp(0.00045, 0.00052, abyssDark);
+  U.uSiltScat.value = sv * lerp(0.026, 0.0048, abyssDark); U.uTurb.value = sv * 0.45;
+  U.uFogDen.value = lerp(0.026 + abyssDark * 0.036 + sv * 0.42 + (d.pos.y < HALO_Y ? -0.006 : 0) + day * 0.03, FLOOD_FOG_DEN, U.uFlood.value);
 }
 
 // 右手：灯头始终指向光束方向（带迟滞），游动时随蹬腿轻微摆动，转身时有一点惯性
@@ -1913,21 +2209,221 @@ let earCreakT = 0;
 // 上升太快时该怎么做（真实浮力下背心里的气越浮越胀，要先放气）
 function ascentAdvice(d) {
   const a = [];
-  if (SETTINGS.buoyancy === 'real' && d.lift > 0.3) a.push('按 ' + K('Z') + ' 放气');
+  if (buoyReal() && d.lift > 0.3) a.push('按 ' + K('Z') + ' 放气');
   if (game.keys.Space) a.push('松开上浮键');
   else if (d.dpvThrust > 0 && d.forward(tmpV).y > 0.3) a.push('推进器别朝上');
   a.push(d.ear > 0.3 ? '停一停，等耳压平衡（按住 ' + K('V') + ' 缓得更快）' : '放慢上升');
   return a.join('，');
 }
-function updateDiving(dt) {
-  const d = game.diver, k = game.keys;
-  const inp = {
+function readSwimInput(k) {
+  return {
     f: clamp((k.KeyW ? 1 : 0) - (k.KeyS ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
     s: clamp((k.KeyD ? 0.7 : 0) - (k.KeyA ? 0.7 : 0) + touch.s * 0.7, -1, 1),
     u: (k.Space ? 1 : 0) - (k.KeyC || k.ControlLeft ? 1 : 0),
     boost: !!(k.ShiftLeft || k.ShiftRight),
     inflate: !!k.KeyQ, deflate: !!k.KeyZ, calm: !!k.KeyV,
   };
+}
+
+// 自由观察：垂直测距（沿距离场球面追踪），返回到岩壁或水面的距离；null = 超出量程
+function observerTrace(p, dir, maxD = 80) {
+  let t = 0, prev = 0;
+  for (let i = 0; i < 140 && t < maxD; i++) {
+    const y = p.y + dir * t;
+    if (dir > 0 && y >= 0) return { d: -p.y, water: true };
+    const f = WF.field(p.x, y, p.z);
+    if (f < 0.03) {
+      if (f < 0) {   // 步子迈进了岩层：二分回到表面
+        let lo = prev, hi = t;
+        for (let k = 0; k < 7; k++) { const m = (lo + hi) / 2; if (WF.field(p.x, p.y + dir * m, p.z) < 0) hi = m; else lo = m; }
+        t = (lo + hi) / 2;
+      }
+      return { d: t, water: false };
+    }
+    prev = t; t += Math.max(0.06, f * 0.9);
+  }
+  return null;
+}
+// 关闭穿墙时的移动：分段前进（加速时也不会穿过薄岩壁）+ 与潜水员相同的距离场推离与单调回溯
+const obsStep = new THREE.Vector3(), obsGrad = [0, 0, 0];
+function observerMove(d, dt) {
+  const p = d.pos, ob = game.observer;
+  if (!SETTINGS.observeNoclip && ob.pending && WF.field(p.x, p.y, p.z) >= PLAYER_R) ob.pending = false;
+  if (SETTINGS.observeNoclip || ob.pending) { p.addScaledVector(d.vel, dt); return; }
+  const step = obsStep.copy(d.vel).multiplyScalar(dt), g = obsGrad;
+  const n = Math.max(1, Math.ceil(step.length() / 0.3));
+  step.multiplyScalar(1 / n);
+  for (let i = 0; i < n; i++) {
+    p.add(step);
+    for (let k = 0; k < 5; k++) {
+      const f = WF.field(p.x, p.y, p.z);
+      if (f >= PLAYER_R) break;
+      WF.grad(p.x, p.y, p.z, g, f < 0.55 ? 0.10 : 0.22);
+      let s = (PLAYER_R - f) * 0.9, moved = false;
+      for (let b = 0; b < 4; b++) {
+        const nx = p.x + g[0] * s, ny = p.y + g[1] * s, nz = p.z + g[2] * s;
+        if (WF.field(nx, ny, nz) > f + 1e-4) { p.set(nx, ny, nz); moved = true; break; }
+        s *= 0.5;
+      }
+      const vn = d.vel.x * g[0] + d.vel.y * g[1] + d.vel.z * g[2];
+      if (vn < 0) { d.vel.x -= g[0] * vn; d.vel.y -= g[1] * vn; d.vel.z -= g[2] * vn; }
+      const sn = step.x * g[0] + step.y * g[1] + step.z * g[2];
+      if (sn < 0) { step.x -= g[0] * sn; step.y -= g[1] * sn; step.z -= g[2] * sn; }
+      if (!moved) break;
+    }
+  }
+  const ch = Colliders.resolve(p, PLAYER_R * 0.75);
+  if (ch) { const vn = d.vel.dot(ch); if (vn < 0) d.vel.addScaledVector(ch, -vn); }
+}
+// 观察仪读数：深度、离底 / 离顶（或离水面）、航向、俯仰、速度、回起点的距离与方位
+function readObserverInstruments(d) {
+  const p = d.pos, ob = game.observer, home = ob.shore.drop;
+  const inRock = WF.field(p.x, p.y, p.z) < 0;
+  const up = inRock ? null : observerTrace(p, 1), down = inRock ? null : observerTrace(p, -1);
+  const fwd = d.forward(tmpV);
+  const hx = home.x - p.x, hz = home.z - p.z;
+  let where = '';
+  for (const n of game.world.nodes) if (n.name && n.type !== 'cenote' && ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 1) where = n.name;
+  return {
+    depth: d.depth, inRock, where,
+    floor: down ? down.d : null, ceil: up ? up.d : null, ceilWater: !!(up && up.water),
+    heading: ((-d.vy * 180 / Math.PI) % 360 + 360) % 360,
+    pitch: Math.asin(clamp(fwd.y, -1, 1)) * 180 / Math.PI,
+    speed: d.vel.length(), vy: d.vel.y,
+    home: Math.hypot(hx, hz), homeHeading: ((Math.atan2(hx, -hz) * 180 / Math.PI) + 360) % 360,
+    noclip: !!SETTINGS.observeNoclip, pending: !!ob.pending, flood: !!SETTINGS.observeFlood,
+  };
+}
+
+function updateObservation(dt) {
+  const d = game.diver, p = d.pos;
+  d.vy = d.yaw; d.vp = d.pitch;
+  if (game.mapOpen) d.vel.set(0, 0, 0);
+  else {
+    const { f, s, u, boost } = readSwimInput(game.keys);
+    const motion = d.forward(tmpV).multiplyScalar(f);
+    motion.x += Math.cos(d.yaw) * s;
+    motion.z -= Math.sin(d.yaw) * s;
+    motion.y += u;
+    motion.multiplyScalar((boost ? 20 : 5) / Math.max(1, motion.length()));
+    d.vel.lerp(motion, 1 - Math.exp(-12 * dt));
+    observerMove(d, dt);
+    const [minX, minY, minZ, maxX, , maxZ] = game.world.bounds;
+    p.set(clamp(p.x, minX, maxX), clamp(p.y, minY, -0.25), clamp(p.z, minZ, maxZ));
+  }
+  hudTimer -= dt;
+  if (hudTimer <= 0) {
+    hudTimer = 0.1;
+    if (IS_TOUCH) {
+      tbSet('tLight', d.light.mode === 'primary' ? '主灯 开' : '主灯', d.light.mode === 'primary' ? 'act' : '');
+      tbSet('tClip', SETTINGS.observeNoclip ? '穿墙 开' : '穿墙 关', SETTINGS.observeNoclip ? 'act' : '');
+      tbSet('tFlood', SETTINGS.observeFlood ? '照明 开' : '照明 关', SETTINGS.observeFlood ? 'act' : '');
+    }
+    if (game.hud) {
+      const o = readObserverInstruments(d);
+      UI.drawObserver(o, (game.t * 2 | 0) % 2 === 0);
+      UI.setText('info', '<div class="loc">自由观察模式</div>');
+      const controls = IS_TOUCH ? (o.inRock ? '岩层内 · 点「回起点」返回天坑' : '')
+        : '<kbd>W A S D</kbd> 移动 · <kbd>空格</kbd> / <kbd>C</kbd> 升降 · <kbd>Shift</kbd> 加速 · <kbd>N</kbd> 穿墙 · <kbd>L</kbd> 全局照明 · <kbd>M</kbd> 地图 · <kbd>E</kbd> 回起点';
+      UI.setText('prompt', !IS_TOUCH && o.inRock ? '岩层内 · ' + controls : controls);
+      $('prompt').classList.remove('sign-reading');
+    }
+  }
+  if (game.hud) UI.drawCompass(d.vy);
+  if (audio.musicSys) audio.musicSys.update(dt, 0, true);   // 自由观察模式：播放专属配乐（无限循环）
+}
+
+// 快进减压站（休闲 / 正常）：照样按模型逐段算组织氮、CNS、耗气和灯的电量。
+// 不再瞬间跳完 —— 把这一站压缩成几秒钟的可见过程：短站约 4 秒，长站最多约 14 秒，减压卡上的时钟和进度条跟着走。
+// 离开停留深度、气吸空或开始游动都会中断。
+const decoFF = { on: false, stop: 0, est: 1, el: 0, t: 0, dur: 3, rate: 0 };
+const DECO_NORMAL_RATE = TS / 60;   // 不快进时每真实秒过去的潜水分钟
+const decoAtStop = d => d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && d.speed < 0.4 && d.violation <= 0 && !d.outOfGas;
+function startDecoSkip(d) {
+  const est = Math.max(1, d.plan.firstTime);
+  Object.assign(decoFF, { on: true, stop: d.plan.firstStop, est, el: 0, t: 0, dur: clamp(3 + est * 0.45, 4, 14), rate: 0 });
+  audio.click(0.14);
+}
+function updateDecoSkip(d, dt) {
+  if (Math.abs(d.depth - decoFF.stop) > 1.6 || d.violation > 0 || d.outOfGas || d.speed > 0.8) {
+    decoFF.on = false;
+    UI.toast('离开了停留深度 —— 快进中断', 'warn', 3000);
+    return;
+  }
+  const P = ambP(d.depth), inert = d.decoInert, L = d.light;
+  decoFF.t += dt;
+  decoFF.rate = decoFF.est / decoFF.dur * (0.15 + 0.85 * smooth(0, 0.7, decoFF.t));   // 起步先慢后快
+  let budget = Math.min(decoFF.rate * dt, 2.5);
+  decoFF.el += budget;
+  let done = false;
+  while (budget > 1e-6 && !done && d.gas > 0) {
+    const m = Math.min(0.25, budget); budget -= m;
+    const realS = m * 60 / TS;
+    Deco.step(d.T, d.depth, m, inert);
+    d.gas = Math.max(0, d.gas - gasUse(d.sac, P, realS, d.ccrOn));
+    d.diveTime += m * 60;
+    const lim = cnsLimit(d.po2);
+    d.cns = isFinite(lim) ? d.cns + 100 / lim * m : Math.max(0, d.cns - m * 100 / 720);
+    if (d.dpvHeld) { if (d.dpvLightOn && L.mode !== 'backup') d.dpvBat = Math.max(0, d.dpvBat - realS * 100 / (PRIMARY_MIN * 60)); }
+    else if (L.mode === 'primary') L.bat[0] = Math.max(0, L.bat[0] - realS * 100 / (PRIMARY_MIN * 60));
+    if (L.mode === 'backup') L.bat[L.backupIdx] = Math.max(0, L.bat[L.backupIdx] - realS * 100 / (16 * 60));
+    const r = Deco.ceiling(d.T, d.anchor);
+    d.anchor = r.anchor; d.ceil = r.c;
+    done = Math.ceil(r.c / 3) * 3 < decoFF.stop;
+  }
+  d.plan = Deco.plan(d.T, d.depth, d.anchor, inert);
+  d.ndl = Deco.ndl(d.T, d.depth, inert);
+  if (done) {
+    decoFF.on = false;
+    audio.beep(1700, 2, 0.04);
+    UI.toast(d.plan.firstStop > 0
+      ? decoFF.stop + ' m 停留完成 —— 慢慢上升到 ' + d.plan.firstStop + ' m 继续停留'
+      : '减压完成 —— 可以慢慢上升出水', '', 5000);
+  } else if (d.gas <= 0) decoFF.on = false;
+}
+
+// 减压卡：有减压义务、接近或停在减压站时出现在提示条上方。
+// 接近：告诉玩家要停在几米；停稳：T 键闪烁提示可以快进；快进中：时钟、倍速和进度条
+const decoCard = { el: null, key: '', bar: -1, stop: 0, flashT: 0 };
+function updateDecoCard(d, atStop, dt) {
+  const c = decoCard;
+  if (!c.el) c.el = $('decoCard');
+  const stop = d.plan.firstStop, off = d.depth - stop;
+  const show = stop > 0 && !game.observer && off > -1.6 && off < 9 && d.violation <= 0;
+  if (!show) { if (c.key) { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
+  const skip = DIFF().decoSkip, T = '<kbd>' + K('T') + '</kbd>', press = IS_TOUCH ? '点' : '按';   // 触屏：卡片本身就是按钮
+  const mins = Math.max(1, Math.ceil(d.plan.firstTime));
+  // 刚停稳在一个新的减压站：提示音 + 卡片闪一下
+  if (atStop && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
+  let state, line;
+  if (decoFF.on) {
+    state = 'ff';
+    line = `⏩ 快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · 游动即中断`;
+  } else if (game.timeWarp) {
+    state = 'ff'; line = '⏩ 时间 ×5 · 松开' + (IS_TOUCH ? '手' : ' ' + T) + ' 恢复';
+  } else if (atStop) {
+    state = 'ready'; line = skip ? press + ' ' + T + ' 快进这一站' : '按住 ' + T + ' 加快时间';
+  } else if (Math.abs(off) < 1.6) {
+    state = 'settle'; line = '停稳后' + (skip ? press + ' ' + T + ' 快进' : '可按住 ' + T + ' 加快时间');
+  } else {
+    state = 'rise'; line = '上升到 ' + stop + ' m 停留' + (skip ? '，可' + press + ' ' + T + ' 快进' : '');
+  }
+  const remain = decoFF.on ? Math.max(0, decoFF.est - decoFF.el) : mins;
+  const key = state + '|' + stop + '|' + (decoFF.on ? Math.ceil(remain * 2) : mins) + '|' + line + '|' + (c.flashT > 0);
+  if (key !== c.key) {
+    c.key = key;
+    c.el.className = 'ds-' + state + (c.flashT > 0 ? ' flash' : '');
+    c.el.innerHTML = `<div class="dsTop"><span class="dsTag">减压站</span><b>${stop} m</b><span class="dsTime">${decoFF.on ? '还剩 ' + Math.max(0, remain).toFixed(1) + '′' : '停 ' + mins + '′'}</span></div>`
+      + `<div class="dsBar"><i></i></div><div class="dsLine">${line}</div>`;
+    c.bar = -1;
+  }
+  c.flashT = Math.max(0, c.flashT - dt);
+  const prog = decoFF.on ? clamp(decoFF.el / decoFF.est, 0, 0.98) : 0;
+  if (Math.abs(prog - c.bar) > 0.004) { c.bar = prog; c.el.querySelector('.dsBar i').style.transform = 'scaleX(' + prog.toFixed(3) + ')'; }
+}
+
+function updateDiving(dt) {
+  const d = game.diver, k = game.keys, inp = readSwimInput(k);
   const p = d.pos;
   const day = dayAt(p);
   const np = new THREE.Vector3();
@@ -1953,8 +2449,13 @@ function updateDiving(dt) {
   const previousDist = d.dist;
   const ev = d.update(dt, inp, env);
   DiveGuide.updateSwim(inp, d.dist - previousDist);
-  // 减压停留时加速时间
-  if (k.KeyT && d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && d.speed < 0.4 && d.violation <= 0) {
+  // 减压停留时加速时间：休闲 / 正常按一下 T 直接快进到这一站结束；完全拟真按住 T 时间加快 5 倍
+  const atStop = decoAtStop(d);
+  if (DIFF().decoSkip) {
+    if (k.KeyT && atStop && !decoFF.on) startDecoSkip(d);
+    if (decoFF.on) updateDecoSkip(d, dt);
+    game.timeWarp = decoFF.on;
+  } else if (k.KeyT && atStop) {
     const extra = 4, P = ambP(d.depth), dtMin = dt * TS / 60;
     const inert = d.decoInert;
     for (let i = 0; i < extra; i++) Deco.step(d.T, d.depth, dtMin, inert);
@@ -1975,10 +2476,10 @@ function updateDiving(dt) {
   }
   if (ev.tankEmpty) {
     const other = d.tanks.some((t, i) => i !== d.active && t.bar > 3);
-    UI.toast(other ? d.tanks[d.active].name + '吸空了！马上按 ' + K('X') + ' 换到别的气瓶' : '所有气瓶都吸空了！', 'bad', 6000);
+    UI.toast(other ? d.tanks[d.active].name + '吸空了！' + tipR('马上按 ' + K('X') + ' 换到别的气瓶', '') : '所有气瓶都吸空了！', 'bad', 6000);
     audio.beep(2600, 3);
   }
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('N') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了'), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了', ''), 'warn', 5000);
   // 心跳：心率升高（>88 bpm）、高压力或碳醉时心跳声显著增强，心率越快越有力
   heartT -= dt;
   if (heartT <= 0) {
@@ -2069,7 +2570,7 @@ function updateDiving(dt) {
   }
   // 灯与推进器电池提示
   dpvNeedBatCd = Math.max(0, dpvNeedBatCd - dt);
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('N') + ' 与推进器互换电池' : '，没有备用电池了')), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('N') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
   if (ev.dpvAutoStow) UI.toast('洞道太窄，已自动收起推进器 —— 慢速钻过', '', 3500);
   if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('N') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
   if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('N') + ' 换通用电池，或按 ' + K('U') + ' 收起改用手电', 'bad', 6000); audio.beep(1900, 2); }
@@ -2095,14 +2596,16 @@ function updateDiving(dt) {
       else inside = ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 0.8;
       if (inside) {
         game.discovered.add(n.id); game.diveDisc++;
-        UI.toast('新发现 · ' + n.name, 'big', 5500);
+        // 三档难度都播报地名和新发现（placeNames 留作开关）
+        const named = DIFF().placeNames;
+        if (named) UI.toast('新发现 · ' + n.name, 'big', 5500);
         if (n === abyss) {
-          UI.toast('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
+          advise('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
           saveProgress = true;
         } else {
           if (n.type === 'cenote') saveProgress = earnAchievement('newExit') || saveProgress;
-          UI.toast(n.earthHall ? '地心厅 · 深度约 143 m' : n.tier === 3 ? '百米深渊禁区 · 深度 ' + (-n.y).toFixed(1) + ' m —— 别久留' : n.type === 'grotto' ? '藏在窄洞后面的密室 · 深度 ' + (-n.y).toFixed(1) + ' m' : n.type === 'cenote' ? '另一个天坑出口' : '深度 ' + (-n.y).toFixed(1) + ' m', '', 4200);
-          audio.beep(1500, 1, 0.03);
+          if (named) UI.toast(n.earthHall ? '地心厅 · 深度约 143 m' : n.tier === 3 ? '百米深渊禁区 · 深度 ' + (-n.y).toFixed(1) + ' m —— 别久留' : n.type === 'grotto' ? '藏在窄洞后面的密室 · 深度 ' + (-n.y).toFixed(1) + ' m' : n.type === 'cenote' ? '另一个天坑出口' : '深度 ' + (-n.y).toFixed(1) + ' m', '', 4200);
+          if (named) audio.beep(1500, 1, 0.03);
         }
       }
     }
@@ -2116,26 +2619,36 @@ function updateDiving(dt) {
   beepT -= dt;
   const W = game.warnState;
   const turn = START_BAR - (START_BAR / 3);
-  if (!W.turn && d.tanks[0].bar < turn) { W.turn = true; UI.toast('背瓶已用掉三分之一 —— 返程压力（' + Math.round(turn) + ' bar）', 'warn', 6000); audio.beep(2400, 3); }
-  if (!W.low && d.bar < 50) { W.low = true; UI.toast((d.tanks[d.active].back ? '背瓶' : d.tanks[d.active].name) + '不足 50 bar！' + (d.tanks.some((t, i) => i !== d.active && t.bar > 50) ? '（' + K('X') + ' 换气瓶）' : ''), 'bad', 6000); }
-  if (!W.d60 && d.depth > 60) { W.d60 = true; UI.toast('60 m —— 放慢动作，别离开引导绳', 'warn', 6000); }
-  if (!W.d90 && d.depth > 90) { W.d90 = true; UI.toast('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
-  if (!W.d105 && d.depth > 105) { W.d105 = true; UI.toast('105 m —— 紧跟引导绳，留足返程的气', 'bad', 6500); }
-  if (!W.d125 && d.depth > 125) { W.d125 = true; UI.toast('125 m —— 握住引导绳，准备往回走', 'bad', 6500); }
-  if (!W.co2 && d.co2 > 0.45) { W.co2 = true; UI.toast('二氧化碳积聚 —— 停下来按住 ' + K('V') + ' 慢慢呼吸', 'warn', 6000); }
+  // 完全拟真下只留潜水电脑会报的：返程压力、低压、PO₂、上升过快、天花板（见下面的 warn 行）；建议类提示一律不出
+  if (!W.turn && d.tanks[0].bar < turn) { W.turn = true; UI.toast(tipR('主背瓶已用掉三分之一 —— 返程压力（' + Math.round(turn) + ' bar）', '返程压力 ' + Math.round(turn) + ' bar'), 'warn', 6000); audio.beep(2400, 3); }
+  if (!W.low && d.bar < 50) { W.low = true; UI.toast((d.tanks[d.active].back ? '主背瓶' : d.tanks[d.active].name) + '不足 50 bar！' + tipR(d.tanks.some((t, i) => i !== d.active && t.bar > 50) ? '（' + K('X') + ' 换气瓶）' : '', ''), 'bad', 6000); }
+  if (!W.d60 && d.depth > 60) { W.d60 = true; advise('60 m —— 放慢动作，别离开引导绳', 'warn', 6000); }
+  if (!W.d90 && d.depth > 90) { W.d90 = true; advise('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
+  if (!W.d105 && d.depth > 105) { W.d105 = true; advise('105 m —— 紧跟引导绳，留足返程的气', 'bad', 6500); }
+  if (!W.d125 && d.depth > 125) { W.d125 = true; advise('125 m —— 握住引导绳，准备往回走', 'bad', 6500); }
+  const ccrCo2Risk = d.ccrCo2Rate > 0;
+  if (!W.co2 && d.co2 > (ccrCo2Risk ? 0.30 : 0.45)) {
+    W.co2 = true;
+    advise(ccrCo2Risk
+      ? '心率过高 · CCR 加重碳醉 —— 停下按住 ' + K('V') + ' 稳呼吸，或在背包停用 CCR'
+      : '二氧化碳积聚 —— 停下来按住 ' + K('V') + ' 慢慢呼吸', 'warn', 6000);
+  }
   if (d.co2 < 0.25) W.co2 = false;
-  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; UI.toast('立刻停止游动，按住 ' + K('V') + ' 稳住呼吸，或往上游', 'bad', 6500); audio.beep(2600, 3); }
+  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; advise('立刻停止游动，按住 ' + K('V') + ' 稳住呼吸，或往上游', 'bad', 6500); if (DIFF().advice) audio.beep(2600, 3); }
   if (d.co2 < 0.6) W.co2hi = false;
-  if (!W.halo && Math.abs(p.y - HALO_Y) < 0.5) { W.halo = true; UI.toast('盐跃层 —— 淡水与海水的分界，视线像隔着一层油', '', 5000); }
-  if (!W.narc && d.depth > 32) { W.narc = true; UI.toast('已过 30 m —— 放慢节奏，多看深度和气压', 'warn', 5000); }
-  if (!W.po2 && d.po2 > 1.4) { W.po2 = true; UI.toast('氧分压超过 1.4 —— 往上游，或换含氧更低的气体', 'bad', 6000); }
+  if (!W.halo && Math.abs(p.y - HALO_Y) < 0.5) { W.halo = true; advise('盐跃层 —— 淡水与海水的分界，视线像隔着一层油', '', 5000); }
+  if (!W.narc && d.depth > 32) { W.narc = true; advise('已过 30 m —— 放慢节奏，多看深度和气压', 'warn', 5000); }
+  if (!W.po2 && d.po2 > 1.4) { W.po2 = true; UI.toast(tipR('氧分压超过 1.4 —— 往上游，或换含氧更低的气体', 'PO₂ ' + d.po2.toFixed(2)), 'bad', 6000); }
   // 气体与所在深度不匹配：余量再多也会出问题（太浅缺氧 / 太深氮醉碳醉加快）
   {
     const g = d.gasDef, key = d.active + ':' + (d.gasUnder > 2 ? 'u' : d.gasOver > 2 ? 'o' : '');
     if ((d.gasUnder > 2 || d.gasOver > 2) && W.gasMis !== key) {
       W.gasMis = key;
-      UI.toast((d.gasUnder > 2 ? g.short + '只能在 ' + g.min + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 2 ? 'bad' : 'warn', 6000);
-      audio.beep(d.gasUnder > 2 ? 2500 : 2100, 2, 0.05);
+      // 完全拟真：电脑只会在氧分压过低时报警（太深用错气的后果只能自己从仪表和身体感觉里察觉）
+      if (DIFF().advice) {
+        UI.toast((d.gasUnder > 2 ? g.short + '只能在 ' + g.min + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 2 ? 'bad' : 'warn', 6000);
+        audio.beep(d.gasUnder > 2 ? 2500 : 2100, 2, 0.05);
+      } else if (d.gasUnder > 2) { UI.toast('PO₂ 过低', 'bad', 6000); audio.beep(2500, 2, 0.05); }
     } else if (d.gasUnder < 0.5 && d.gasOver < 0.5) W.gasMis = '';
   }
   if (d.po2 < 1.35) W.po2 = false;
@@ -2145,12 +2658,12 @@ function updateDiving(dt) {
     earCreakT = 0.7 + Math.random() * 1.6 - Math.min(0.5, (d.ascRate - 11) * 0.03);
     if (Math.random() < 0.35 + d.ear) audio.earCreak(0.5 + d.ear * 0.6, (d.spinDir || 1) * (0.35 + Math.random() * 0.4));
   }
-  if (!W.ear && d.ear > 0.3) { W.ear = true; UI.toast('上升太快 —— ' + ascentAdvice(d), 'warn', 6000); }
+  if (!W.ear && d.ear > 0.3) { W.ear = true; advise('上升太快 —— ' + ascentAdvice(d), 'warn', 6000); }
   if (d.ear < 0.08) W.ear = false;
   if (!W.vert && d.vertigo > 0.3) {
     W.vert = true;
-    UI.toast('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('E') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
-    audio.beep(2500, 2, 0.05);
+    advise('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('E') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
+    if (DIFF().advice) audio.beep(2500, 2, 0.05);
   }
   if (d.vertigo < 0.08) W.vert = false;
   if (beepT <= 0) {
@@ -2223,8 +2736,7 @@ function updateDiving(dt) {
   if (atCen) prompt = '<kbd>' + K('E') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
   else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>W</kbd>/<kbd>S</kbd> 沿绳移动') + ' · <kbd>' + K('E') + '</kbd> 松开';
   else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('E') + '</kbd> 握住引导绳';
-  if (game.timeWarp) prompt = '⏩ 减压停留中（时间加速）';
-  else if (d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && !prompt) prompt = '在此减压停留 · 按住 <kbd>' + K('T') + '</kbd> 加快时间';
+  updateDecoCard(d, atStop, dt);   // 减压停留改由屏幕中下方的减压卡提示（握着绳也看得到）
   for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
   const sign = readWarningSign(d);
   if (sign && !atCen && !game.timeWarp) prompt = sign;
@@ -2243,9 +2755,22 @@ function updateDiving(dt) {
   if (IS_TOUCH) updateTouchButtons(d, atCen, nearLine, stN, cpN);
   // 握绳时显示出口方向（支持竖井的上下方向指示）
   let ld = '';
-  if (d.onLine && d.lineInfo) {
+  // 完全拟真：方向只来自绳上的实物线箭头 —— 手滑过箭头时摸到尖端朝向，记住约 3 秒；自己布的线上没有箭头
+  let feel = null;
+  if (DIFF().lineHint === 'arrows') {
+    lineFeel.t -= dt;
+    if (d.onLine && d.lineInfo) {
+      const arr = lineArrows.get(d.lineInfo.seg.line);
+      if (arr) for (const a of arr) if (a.p.distanceToSquared(d.lineInfo.point) < 2.2 * 2.2) {
+        if (lineFeel.t <= 0) audio.click(0.08);
+        lineFeel.t = 3; lineFeel.dir = a.dir; lineFeel.line = d.lineInfo.seg.line; break;
+      }
+    } else lineFeel.t = 0;
+    if (lineFeel.t > 0 && d.onLine && d.lineInfo && d.lineInfo.seg.line === lineFeel.line) feel = lineFeel.dir;
+  }
+  if (d.onLine && d.lineInfo && (DIFF().lineHint === 'always' || feel)) {
     const s = d.lineInfo.seg;
-    const dir3 = (s.line.exitAtStart ? s.a.clone().sub(s.b) : s.b.clone().sub(s.a)).normalize();
+    const dir3 = feel ? feel.clone() : (s.line.exitAtStart ? s.a.clone().sub(s.b) : s.b.clone().sub(s.a)).normalize();
     // 画成引导绳上的线箭头：竖井里朝上/朝下，平游时按出口相对视线的方向旋转（5° 一档，避免每帧重建 DOM）
     let rot, vert = false, suffix = '';
     if (Math.abs(dir3.y) > 0.65) {
@@ -2259,12 +2784,21 @@ function updateDiving(dt) {
       if (dir3.y > 0.28) suffix = '，斜上';
       else if (dir3.y < -0.28) suffix = '，斜下';
     }
-    ld = `<span class="arr${vert ? ' vert' : ''}"><svg viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="M12 1v22" stroke="currentColor" stroke-width="1.4" opacity=".5"/><path d="M12 3.5 19 18H5z" fill="currentColor"/></svg></span>${s.line.permanent ? '箭头指向出口' : '你的线，指向系绳起点'}${suffix}`;
+    ld = `<span class="arr${vert ? ' vert' : ''}"><svg viewBox="0 0 24 24" style="transform:rotate(${rot}deg)"><path d="M12 1v22" stroke="currentColor" stroke-width="1.4" opacity=".5"/><path d="M12 3.5 19 18H5z" fill="currentColor"/></svg></span>${feel ? '摸到线箭头 · 尖端指向出口' : s.line.permanent ? '箭头指向出口' : '你的线，指向系绳起点'}${suffix}`;
   }
   UI.setText('lineDir', ld);
   // 警告文字
   let warn = '';
-  if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
+  if (!DIFF().advice) {
+    // 完全拟真：只显示潜水电脑本身会报的警（不给怎么做的建议，身体感觉只靠画面和声音）
+    if (d.outOfGas) warn = '气体耗尽';
+    else if (d.violation > 0.4) warn = '越过减压天花板（' + d.ceil.toFixed(1) + ' m）';
+    else if (d.ascRate > 14) warn = '上升过快';
+    else if (d.po2 < 0.16) warn = 'PO₂ 过低';
+    else if (d.po2 > 1.6) warn = 'PO₂ ' + d.po2.toFixed(2) + ' 过高';
+    else if (d.cns > 70) warn = 'CNS ' + Math.round(d.cns) + '%';
+  }
+  else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
   else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + d.gasDef.min + ' m 以下吸 —— ' + gasMismatchAdvice(d);
   else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('V') + ' 稳呼吸或上浮！';
   else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
@@ -2279,41 +2813,64 @@ function updateDiving(dt) {
 
   // HUD
   hudTimer -= dt;
-  if (hudTimer <= 0 && game.hud) {
+  if (hudTimer <= 0) {
     hudTimer = 0.1;
-    const blink = (game.t * 2 | 0) % 2 === 0;
-    const P = ambP(d.depth);
-    const remainMin = d.gas / Math.max(1, d.sac * P);
-    UI.drawComputer({ gas: d.gasDef, ccrOn: d.ccrOn, gasBad: d.gasUnder > 2 || d.gasOver > 2, depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
-      narc: d.narc, co2: d.co2, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate }, blink);
-    const at = d.tanks[d.active];
-    const startBar = at.back ? START_BAR : STAGE_BAR;
-    UI.drawSPG({ bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin, name: d.tanks.length > 1 ? at.name : '' });
-    // 底部装备条：每格上面是名称，下面是读数
-    const st = (label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}"><i>${label}</i><b>${val}${extra}</b></span>`;
-    const L = d.light, ak = d.activeLightKind;
-    const spare = d.spareBat ? `<small>+${d.spareBat} 电池</small>` : '';
-    const lt = ak === 'dpv' ? st('推进器手电', Math.round(d.dpvBat) + '%', '', spare)
-      : ak === 'primary' ? st('主灯', Math.round(L.bat[0]) + '%', '', spare)
-      : ak === 'backup' ? st('备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
-      : d.dpvHeld ? st('推进器手电', '关', '', spare)
-      : L.failed ? st('主灯', '损坏', 'bad', spare) : st('灯', '关', '', spare);
-    const gasTxt = d.tanks.length > 1 ? st('气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
-    const dpvTxt = d.hasDpv ? st('推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
-    const buoy = SETTINGS.buoyancy === 'real' ? st('浮力', (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L') : st('浮力', '自动');
-    UI.setText('status', lt + gasTxt + dpvTxt + st('线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('荧光棒', d.glows) + buoy);
-    const named = game.world.nodes.filter(n => n.name).length;
-    const found = [...game.discovered].filter(i => game.world.nodes[i] && game.world.nodes[i].name).length;
-    let where = '';
-    for (const n of game.world.nodes) if (n.name && game.discovered.has(n.id) && n.type !== 'cenote' && ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 1) where = n.name;
-    UI.setText('info', (where ? `<div class="loc">${where}</div>` : '') + `<div class="prog"><span>已发现<b>${found}/${named}</b></span><span>已探索<b>${(game.explore.frac * 100).toFixed(1)}%</b></span></div>`);
+    if (game.hud || DiveGuide.liveReadout) {
+      const blink = (game.t * 2 | 0) % 2 === 0;
+      const readings = readDiveInstruments(d);
+      if (game.hud) {
+        UI.drawComputer(readings.computer, blink);
+        UI.drawSPG(readings.pressure);
+        drawDiveStatus(d);
+      }
+      if (DiveGuide.liveReadout) DiveGuide.drawReadout(readings, blink);
+    }
     if (game.mapOpen) UI.drawMap(game);
     if (game.packOpen && !packDrag.active) renderDivePack(true);
   }
   if (game.hud) UI.drawCompass(d.vy);
+  // 休闲模式导航：屏幕上的指引箭头
+  Nav.update(dt, d);
+  if (game.mapOpen && Nav.dest && hudTimer === 0.1) Nav.syncMapBar();
 
   // 死亡
   if (d.dead) die(d.dead);
+}
+
+function readDiveInstruments(d) {
+  const tank = d.tanks[d.active];
+  const startBar = tank.back ? START_BAR : STAGE_BAR;
+  const gasPerMinute = gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS, d.ccrOn);
+  return {
+    computer: {
+      gas: d.gasDef, ccrOn: d.ccrOn, gasBad: d.gasUnder > 2 || d.gasOver > 2,
+      depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
+      narc: d.narc, co2: d.co2, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
+    },
+    pressure: { bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.gas / Math.max(1, gasPerMinute), name: tank.name },
+  };
+}
+
+function drawDiveStatus(d) {
+  const p = d.pos;
+  // 底部装备条：每格上面是名称，下面是读数
+  const st = (label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}"><i>${label}</i><b>${val}${extra}</b></span>`;
+  const L = d.light, ak = d.activeLightKind;
+  const spare = d.spareBat ? `<small>+${d.spareBat} 电池</small>` : '';
+  const lt = ak === 'dpv' ? st('推进器手电', Math.round(d.dpvBat) + '%', '', spare)
+    : ak === 'primary' ? st('主灯', Math.round(L.bat[0]) + '%', '', spare)
+    : ak === 'backup' ? st('备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
+    : d.dpvHeld ? st('推进器手电', '关', '', spare)
+    : L.failed ? st('主灯', '损坏', 'bad', spare) : st('灯', '关', '', spare);
+  const gasTxt = d.tanks.length > 1 ? st('气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
+  const dpvTxt = d.hasDpv ? st('推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
+  const buoy = buoyReal() ? st('浮力', (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L') : st('浮力', '自动');
+  UI.setText('status', lt + gasTxt + dpvTxt + st('线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('荧光棒', d.glows) + buoy);
+  const named = game.world.nodes.filter(n => n.name).length;
+  const found = [...game.discovered].filter(i => game.world.nodes[i] && game.world.nodes[i].name).length;
+  let where = '';
+  if (DIFF().placeNames) for (const n of game.world.nodes) if (n.name && game.discovered.has(n.id) && n.type !== 'cenote' && ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 1) where = n.name;
+  UI.setText('info', (where ? `<div class="loc">${where}</div>` : '') + `<div class="prog"><span>已发现<b>${found}/${named}</b></span><span>已探索<b>${(game.explore.frac * 100).toFixed(1)}%</b></span></div>`);
 }
 
 // ---------- 极限窄洞：卡住、扬沙、心慌 ----------
@@ -2475,12 +3032,12 @@ function packItemInnerHTML(it, mode) {
   }
   if (mode === 'loadout') {
     const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? 'Shift推进·自带手电' : it.type === 'bat' ? `${PRIMARY_MIN}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : '2 支';
-    return `${packItemSVG(it.type)}<span class="piLabel">${def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
+    return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
     const pct = clamp(d.dpvBat, 0, 100), batR = Math.round(pct);
     const col = batR < 15 ? '#ff5544' : batR < 40 ? '#ffa43a' : '#7cc4e4';
-    const badge = d.dpvBat <= 0 ? '<span class="piBadge warn">没电</span>' : d.dpvHeld ? '<span class="piBadge">双持中</span>' : '<span class="piBadge warn">已收起</span>';
+    const badge = d.dpvBat <= 0 ? '<span class="piBadge warn">没电</span>' : d.dpvHeld ? '<span class="piBadge">双持中</span>' : d.dpvOn ? '<span class="piBadge">就绪</span>' : '<span class="piBadge warn">已收起</span>';
     return `${badge}${packItemSVG('dpv')}` +
       `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.dpvLightOn ? '灯开' : '灯关'}</span>` +
       `<span class="piMeter"><i data-live-bar="dpv-grid-bat" style="width:${pct}%;background:${col}"></i></span>`;
@@ -2495,12 +3052,12 @@ function packItemInnerHTML(it, mode) {
     const col = bar < 50 ? '#ff5544' : bar < STAGE_BAR * 2 / 3 ? '#ffa43a' : '#86e3a6';
     const fit = gasSuits(t.gas, d.depth);
     return `${active ? '<span class="piBadge">正在吸</span>' : ''}${packItemSVG(it.type)}` +
-      `<span class="piLabel">${t.name}</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
+      `<span class="piLabel">${g.short}瓶</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
       `<span class="piMeter"><i data-live-bar="tank-${it.id}" style="width:${pct}%;background:${col}"></i></span>` +
       `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${g.range}</span>`;
   }
   if (it.type === 'bat') {
-    return `${packItemSVG('bat')}<span class="piLabel">通用电池</span><span class="piSub">${PRIMARY_MIN}'</span>`;
+    return `${packItemSVG('bat')}<span class="piLabel">电池</span><span class="piSub">${PRIMARY_MIN}'</span>`;
   }
   if (it.type === 'reel') {
     const reels = d.inv.filter(x => x.type === 'reel');
@@ -2540,22 +3097,23 @@ function cellMetrics(gridEl) {
 }
 
 const packDrag = {
-  active: false, started: false, mode: '', item: null, supplyType: '', overflow: false,
+  hook: null, active: false, started: false, mode: '', item: null, supplyType: '', overflow: false,
   el: null, gridEl: null, ghost: null, waterHint: null, ox: 0, oy: 0, sx: 0, sy: 0,
   gx: -1, gy: -1, gridValid: false, dropZone: null, overWater: false, loadoutEl: null, itemsRef: null,
 };
-let packSelId = null, lastPackSig = '';
+let lastPackSig = '', lastRope = null;
 
 function clearPackHighlight() {
   if (packDrag.gridEl) packDrag.gridEl.querySelectorAll('.packCell').forEach(c => c.classList.remove('hlOk', 'hlBad'));
-  document.querySelectorAll('#packOverlay .dropZone.over').forEach(z => z.classList.remove('over'));
+  document.querySelectorAll('.dropZone.over').forEach(z => z.classList.remove('over'));
   if (packDrag.waterHint) { packDrag.waterHint.remove(); packDrag.waterHint = null; }
 }
 function cleanupPackDrag() {
   clearPackHighlight();
+  document.querySelectorAll('.dropZone.canDrop').forEach(z => z.classList.remove('canDrop'));
   if (packDrag.el) packDrag.el.classList.remove('dragging');
   if (packDrag.ghost) packDrag.ghost.remove();
-  Object.assign(packDrag, { active: false, started: false, item: null, supplyType: '', overflow: false, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, overWater: false, loadoutEl: null, itemsRef: null });
+  Object.assign(packDrag, { hook: null, active: false, started: false, item: null, supplyType: '', overflow: false, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, overWater: false, loadoutEl: null, itemsRef: null });
 }
 
 function updatePackDrag(cx, cy) {
@@ -2564,38 +3122,45 @@ function updatePackDrag(cx, cy) {
   if (!D.started) {
     if (Math.hypot(cx - D.sx, cy - D.sy) < 5) return;
     D.started = true;
-    const g = D.el.cloneNode(true);
+    hidePackTip();
+    const source = D.el.dataset.side ? document.querySelector(`#packOverlay .packItem[data-id="${D.item.id}"]`) : D.el;
+    const g = source.cloneNode(true);
     g.classList.remove('dragging');
     g.classList.add('packGhost');
-    g.style.width = D.el.offsetWidth + 'px';
-    g.style.height = D.el.offsetHeight + 'px';
+    g.style.width = source.offsetWidth + 'px';
+    g.style.height = source.offsetHeight + 'px';
     g.style.position = 'fixed';
+    const m = cellMetrics(D.gridEl);
+    g.style.setProperty('--pcell', m.cell + 'px');
+    if (D.el.dataset.side) {
+      D.ox = source.offsetWidth / 2;
+      D.oy = source.offsetHeight / 2;
+    }
     if (D.supplyType) {
       const def = PACK_ITEMS[D.supplyType];
-      const m = D.gridEl ? cellMetrics(D.gridEl) : { cell: 62, gap: 6 };
-      g.style.width = (def.w * m.cell + (def.w - 1) * m.gap) + 'px';
-      g.style.height = (def.h * m.cell + (def.h - 1) * m.gap) + 'px';
+      const width = def.w * m.cell + (def.w - 1) * m.gap;
+      const height = def.h * m.cell + (def.h - 1) * m.gap;
+      g.style.width = width + 'px';
+      g.style.height = height + 'px';
       g.className = 'packItem packGhost';
       g.dataset.type = D.supplyType; g.dataset.w = def.w; g.dataset.h = def.h;
       g.innerHTML = `${packItemSVG(D.supplyType)}<span class="piLabel">${def.name}</span>`;
-      D.ox = g.offsetWidth ? parseFloat(g.style.width) / 2 : 30;
-      D.oy = g.offsetHeight ? parseFloat(g.style.height) / 2 : 30;
+      D.ox = width / 2;
+      D.oy = height / 2;
     }
     document.body.appendChild(g);
     D.ghost = g;
     D.el.classList.add('dragging');
-    if (D.mode === 'dive') {
-      const type = D.item.type;
-      document.querySelectorAll('#packOverlay .dropZone').forEach(z => {
-        const accepts = (z.dataset.accepts || '').split(',');
-        z.classList.toggle('canDrop', accepts.includes(type));
-      });
-    }
+    const type = D.supplyType || D.item.type;
+    const root = D.loadoutEl || $('packOverlay');
+    root.querySelectorAll('.dropZone').forEach(z => {
+      z.classList.toggle('canDrop', (z.dataset.accepts || '').split(',').includes(type));
+    });
   }
   D.ghost.style.left = (cx - D.ox) + 'px';
   D.ghost.style.top = (cy - D.oy) + 'px';
   clearPackHighlight();
-  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.overWater = false;
+  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.hook = null; D.ghost.classList.remove('onHook'); D.overWater = false;
 
   const type = D.item ? D.item.type : D.supplyType;
   const def = PACK_ITEMS[type];
@@ -2622,19 +3187,18 @@ function updatePackDrag(cx, cy) {
     }
   }
 
-  // 2. 潜水中：检查左侧装备槽 / 拖到背包外水中直接部署使用
-  if (D.mode === 'dive') {
-    const zones = document.querySelectorAll('#packOverlay .dropZone');
-    for (const z of zones) {
-      const accepts = (z.dataset.accepts || '').split(',');
-      if (!accepts.includes(type)) continue;
-      const r = z.getBoundingClientRect();
-      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-        z.classList.add('over');
-        D.dropZone = z.dataset.drop;
-        return;
-      }
+  // 菜单中匹配的装备槽可自动安排空格，潜水中执行对应操作。
+  const root = D.loadoutEl || $('packOverlay');
+  for (const z of root.querySelectorAll('.dropZone.canDrop')) {
+    const r = z.getBoundingClientRect();
+    if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
+      z.classList.add('over');
+      D.dropZone = z.dataset.drop;
+      if (z.hook) { D.hook = z.hook; D.ghost.classList.add('onHook'); }
+      return;
     }
+  }
+  if (D.mode === 'dive') {
     const modal = $('packOverlay').querySelector('.packModal');
     const mr = modal ? modal.getBoundingClientRect() : null;
     if (!mr || cx < mr.left || cx > mr.right || cy < mr.top || cy > mr.bottom) {
@@ -2653,11 +3217,16 @@ function finishPackDrag(cx, cy) {
   if (!D.active) return;
   const wasStarted = D.started;
   if (wasStarted) updatePackDrag(cx, cy);
-  const { mode, item, supplyType, overflow, gx, gy, gridValid, dropZone, overWater, loadoutEl, itemsRef } = D;
+  if (D.el.dataset.side) D.el.wasDragged = wasStarted;
+  const { mode, item, supplyType, overflow, gx, gy, gridValid, dropZone, hook, overWater, loadoutEl, itemsRef } = D;
   cleanupPackDrag();
   if (!wasStarted) return;
 
   if (mode === 'loadout') {
+    if (dropZone) {
+      if (supplyType) addLoadoutItem(loadoutEl, itemsRef, supplyType);
+      return;
+    }
     if (supplyType) {
       if (gx >= 0 && gridValid && canAddPack(game.loadout, supplyType)) {
         itemsRef.push(PackGrid.makeItem(supplyType, gx, gy));
@@ -2688,9 +3257,11 @@ function finishPackDrag(cx, cy) {
     if (dropZone === 'breathe' && isTankItem(item.type) && item.tankRef) {
       switchToTankIndex(d.tanks.indexOf(item.tankRef));
     } else if (dropZone === 'stage' && isTankItem(item.type) && item.tankRef) {
-      stageTank(item.tankRef);
+      stageTank(item.tankRef, hook);
     } else if (dropZone === 'light' && item.type === 'bat') {
       swapBattery(item, 'primary');
+    } else if (dropZone === 'dpv' && item.type === 'dpv') {
+      toggleDpv();
     } else if (dropZone === 'dpv' && item.type === 'bat') {
       swapBattery(item, 'dpv');
     } else if (dropZone === 'use' || overWater) {
@@ -2702,7 +3273,6 @@ function finishPackDrag(cx, cy) {
         const ni = PackGrid.makeItem(item.type, gx, gy);
         ni.tankRef = item.tankRef;
         d.inv.push(ni);
-        packSelId = ni.id;
       } else {
         item.x = gx; item.y = gy;
       }
@@ -2730,51 +3300,60 @@ function syncLoadoutFromItems(items) {
   if (game.world && game.state !== 'diving') writeSave();
 }
 
+function addLoadoutItem(el, items, key) {
+  if (!canAddPack(game.loadout, key)) return;
+  const it = PACK_ITEMS[key];
+  const slot = PackGrid.findSlot(items, it.w, it.h);
+  const entry = PackGrid.makeItem(key, slot?.x ?? 0, slot?.y ?? 0);
+  if (!slot && !PackGrid.compact([...items, entry])) return;
+  items.push(entry);
+  syncLoadoutFromItems(items);
+  audio.click(0.06);
+  renderPack(el);
+}
+
 function renderPack(el) {
   if (!el) return;
-  const items = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
+  const preview = new Diver(game.loadout, game.loadoutGrid);
+  const items = preview.inv;
   game.loadoutGrid = PackGrid.toLayout(items);
   const lo = game.loadout, used = packUsed(lo);
   const supply = Object.entries(PACK_ITEMS);
   const nTanks = loadoutTanks(lo);
-  const totalL = TANK_L * START_BAR + nTanks * STAGE_L * STAGE_BAR;
+  const totalL = preview.tanks.reduce((sum,t) => sum + t.L * t.bar, 0);
   el.innerHTML = `<div class="pack">
-    <div class="packHead"><span>背包格子 <b>${used}/${PACK_CAP}</b> 格（${PACK_W}×${PACK_H}）</span><span class="packBar"><i style="width:${used / PACK_CAP * 100}%"></i></span></div>
-    <div class="packFixed">随身固定：双背瓶 2×12 L · ${START_BAR} bar（普通空气，适用 ${GASES.air.range}），主灯，两支备用灯（可拖动下方装备进出格子，或用 ＋/－ 增减）</div>
     ${game.loadoutTrimmed ? `<p class="note">原配置超出 ${PACK_CAP} 格，已重新摆放装备。可从下方补给列表调整。</p>` : ''}
-    <div class="packGridWrap">${packGridHTML(items, 'loadout')}</div>
+    <div class="packLayout">
+      ${rigHTML(preview, el.id)}
+      <div class="packGridCol">
+        <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar"><i style="width:${used / PACK_CAP * 100}%"></i></span>
+          <span data-tip="主背瓶与 ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">总气量 ${Math.round(totalL)} L</span></div>
+        ${packGridHTML(items, 'loadout')}
+      </div>
+    </div>
     <div class="supplyTray">
       ${supply.map(([key, it]) => {
         const canAdd = canAddPack(lo, key);
         return `<div class="supplyCard">
-          <div class="supplyGrab ${canAdd ? '' : 'disabled'}" data-supply="${key}" title="拖进上方背包格子">
+          <div class="supplyGrab ${canAdd ? '' : 'disabled'}" data-supply="${key}">
             ${packItemSVG(key)}
-            <div class="supplyTxt"><b>${it.name}</b><small>${it.w}×${it.h}（${it.cost}格）· ${isTankItem(key) ? GASES[it.gas].range : key === 'ccr' ? '降低呼吸耗气' : key === 'dpv' ? 'Shift推进·F灯' : key === 'bat' ? PRIMARY_MIN + '分·通用' : key === 'reel' ? REEL_UNIT + 'm' : '2支'}</small></div>
+            <div class="supplyTxt"><b>${key === 'ccr' ? 'CCR 面罩' : it.name}</b></div>
           </div>
           <div class="supplyCtl"><button class="sm" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
         </div>`;
       }).join('')}
     </div>
-    <div class="packSum">总气量约 ${Math.round(totalL)} L · 通用电池 ${1 + lo.bat + (lo.dpv ? 1 : 0)} 块（含随身）· 线 ${lo.reel * REEL_UNIT} m · 荧光棒 ${lo.glow * 2} 支${lo.dpv ? ' · 水下推进器（Shift推进 · F照明）' : ''}
-      <br>气瓶适用深度：${supply.filter(([, it]) => it.gas).map(([, it]) => GASES[it.gas].short + ' ' + GASES[it.gas].range).join(' · ')} —— 气体不适合所在深度时，余量再多也会出问题（太浅缺氧、太深氮醉碳醉加快）
-      ${nTanks ? `<br><span class="warnTxt">每挂一个侧挂瓶游得慢一点，在窄洞里也更容易卡住（最多 ${STAGE_MAX} 个）</span>` : ''}</div>
   </div>`;
 
+  bindPackTips(el, false);
   const gridEl = el.querySelector('.packGrid');
   el.querySelectorAll('button[data-k]').forEach(b => b.onclick = (e) => {
     e.stopPropagation();
-    const key = b.dataset.k, it = PACK_ITEMS[key], dir = Number(b.dataset.d);
-    if (dir > 0) {
-      if (!canAddPack(lo, key)) return;
-      const slot = PackGrid.findSlot(items, it.w, it.h);
-      const entry = PackGrid.makeItem(key, slot?.x ?? 0, slot?.y ?? 0);
-      if (!slot && !PackGrid.compact([...items, entry])) return;
-      items.push(entry);
-    } else {
-      const idx = items.map(x => x.type).lastIndexOf(key);
-      if (idx < 0) return;
-      items.splice(idx, 1);
-    }
+    const key = b.dataset.k;
+    if (Number(b.dataset.d) > 0) return addLoadoutItem(el, items, key);
+    const idx = items.map(x => x.type).lastIndexOf(key);
+    if (idx < 0) return;
+    items.splice(idx, 1);
     syncLoadoutFromItems(items);
     audio.click(0.06);
     renderPack(el);
@@ -2841,7 +3420,7 @@ function toggleCCR() {
 
 function togglePack(force) {
   const open = force != null ? force : !game.packOpen;
-  if (open && game.state !== 'diving') return;
+  if (open && (game.state !== 'diving' || game.observer)) return;
   if (game.packOpen === open) return;
   game.packOpen = open;
   if (open) {
@@ -2853,6 +3432,7 @@ function togglePack(force) {
     renderDivePack();
     audio.click(0.08);
   } else {
+    hidePackTip();
     cleanupPackDrag();
     $('packOverlay').classList.add('hidden');
     if (game.state === 'diving' && !game.paused) lockPointer();
@@ -2867,23 +3447,32 @@ function renderDivePack(soft = false) {
   const d = game.diver, L = d.light;
   const np = new THREE.Vector3();
   const nearLine = LineIndex.nearest(d.pos, 2.2, np);
-  const sig = d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
+  const view = nearLine && ropeWindow(nearLine, np);
+  const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
     d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (L.failed ? 1 : 0) + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + (d.dpvLightOn ? 1 : 0) + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
-  if (soft && sig === lastPackSig) {
+  if (soft && sig === lastPackSig && lastRope === view?.line) {
     // 只原地刷新数字和进度条，避免打断点击或拖动
-    const at = d.tanks[d.active], atStart = at.back ? START_BAR : STAGE_BAR;
-    const atEl = ov.querySelector('[data-live="active-bar"]');
-    if (atEl) atEl.textContent = `${Math.round(Math.max(0, at.bar))} bar`;
-    const atBarEl = ov.querySelector('[data-live-bar="active-bar"]');
-    if (atBarEl) atBarEl.style.width = clamp(at.bar / atStart * 100, 0, 100) + '%';
-    const batEl = ov.querySelector('[data-live="pri-bat"]');
-    if (batEl) batEl.textContent = L.failed ? '进水损坏' : `${Math.round(L.bat[0])}%`;
-    const batBarEl = ov.querySelector('[data-live-bar="pri-bat"]');
-    if (batBarEl) batBarEl.style.width = (L.failed ? 0 : L.bat[0]) + '%';
-    const dpvBatEl = ov.querySelector('[data-live="dpv-bat"]');
-    if (dpvBatEl) dpvBatEl.textContent = `${Math.round(d.dpvBat)}%`;
-    const dpvBatBarEl = ov.querySelector('[data-live-bar="dpv-bat"]');
-    if (dpvBatBarEl) dpvBatBarEl.style.width = clamp(d.dpvBat, 0, 100) + '%';
+    const update = (key, value) => {
+      const el = ov.querySelector(`[data-live="${key}"]`);
+      if (el) el.textContent = value;
+    };
+    d.tanks.forEach((t,i) => {
+      const key = i ? 'side-' + i : 'back';
+      update(key, Math.max(0,Math.round(t.bar)) + ' bar');
+      if (i) ov.querySelector(`[data-live="${key}"]`)?.classList.toggle('low', t.bar < 50);
+    });
+    for (const i of [1,2]) update('reserve-' + i, Math.round(L.bat[i]) + '%');
+    const meter = (key, pct) => {
+      const el = ov.querySelector(`[data-live-bar="${key}"]`);
+      if (!el) return;
+      el.style.width = clamp(pct,0,100) + '%';
+      el.className = rigLevel(pct);
+    };
+    meter('back', d.tanks[0].bar / START_BAR * 100);
+    update('pri-bat', L.failed ? '损坏' : Math.round(L.bat[0]) + '%');
+    meter('pri-bat', L.failed ? 0 : L.bat[0]);
+    update('dpv-bat', Math.round(d.dpvBat) + '%');
+    meter('dpv-bat', d.dpvBat);
     const dpvGridEl = ov.querySelector('[data-live="dpv-grid-bat"]');
     if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.dpvLightOn ? '灯开' : '灯关'}`;
     const dpvGridBarEl = ov.querySelector('[data-live-bar="dpv-grid-bat"]');
@@ -2906,87 +3495,46 @@ function renderDivePack(soft = false) {
     return;
   }
   lastPackSig = sig;
+  lastRope = view?.line;
+  const hooks = view ? ropeHooks(view) : [];
 
   const usedCells = d.inv.reduce((s, it) => s + it.w * it.h, 0);
-  const at = d.tanks[d.active], atStart = at.back ? START_BAR : STAGE_BAR;
-  const atBar = Math.max(0, Math.round(at.bar));
-  const atPct = clamp(at.bar / atStart * 100, 0, 100);
-  const atCol = atBar < 50 ? '#ff5544' : atBar < atStart * 2 / 3 ? '#ffa43a' : '#86e3a6';
-  const backBar = Math.max(0, Math.round(d.tanks[0].bar));
-  const priBat = Math.round(L.bat[0]);
-  const priCol = L.failed ? '#ff5544' : priBat < 15 ? '#ff5544' : priBat < 40 ? '#ffa43a' : '#7cc4e4';
-  const dpvBat = Math.round(d.dpvBat);
-  const dpvCol = dpvBat < 15 ? '#ff5544' : dpvBat < 40 ? '#ffa43a' : '#7cc4e4';
-  const selItem = [...d.inv, ...d.overflowStages].find(x => x.id === packSelId) || null;
-  const selDesc = selItem ? `<b>${PACK_ITEMS[selItem.type].name}</b>（${selItem.w}×${selItem.h} 格）：${PACK_ITEMS[selItem.type].desc}` : '提示：拖动格子内装备可整理位置；拖到左侧装备槽或背包外水中即可直接使用' + (d.tanks.length > 1 && !IS_TOUCH ? '；数字键 1–' + Math.min(6, d.tanks.length) + ' 直接选气瓶' : '');
-
   const scrollTop = ov.querySelector('.packModal')?.scrollTop || 0;
   ov.innerHTML = `<div class="packModal">
     <div class="packTop">
-      <div class="packTitle">随身装备与格子背包 <small>${IS_TOUCH ? '点「背包」或关闭返回潜水' : 'Tab / Esc 关闭'}</small></div>
-      <button class="sm packClose" id="packCloseBtn">返回潜水</button>
+      <div class="packTitle">潜水装备</div>
+      <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
     <div class="packLayout">
-      <div class="packEquipCol">
-        <div class="packColTitle">随身装备 / 拖入使用</div>
-        <div class="equipCard dropZone" data-drop="breathe" data-accepts="${Object.keys(TANK_ITEM_GAS).join(',')}">
-          <div class="equipHead"><span>当前呼吸 · <b>${at.back ? '背瓶' : at.name}</b> <small style="color:${d.gasDef.color}">${d.gasDef.mix} · ${d.gasDef.range}</small></span><span class="equipVal" data-live="active-bar">${atBar} bar</span></div>
-          <div class="equipBar"><i data-live-bar="active-bar" style="width:${atPct}%;background:${atCol}"></i></div>
-          <div class="equipSub">
-            <span>背瓶 ${backBar} bar</span>
-            ${d.active !== 0 && d.tanks[0].bar > 3 ? '<button class="sm miniBtn" id="btnSwitchBack">切回背瓶</button>' : '<span class="dropHint">拖入气瓶换气</span>'}
-          </div>
-          ${d.hasCCR ? `<div class="equipSub ccrRow"><span>${d.ccrOn ? 'CCR 循环呼吸' : '开放式呼吸'}</span>
-            <button class="sm miniBtn" id="btnToggleCCR" aria-pressed="${d.ccrOn}">${d.ccrOn ? '停用 CCR' : '启用 CCR'}</button></div>` : ''}
-        </div>
-        <div class="equipCard dropZone" data-drop="light" data-accepts="bat">
-          <div class="equipHead"><span>手持主灯${L.mode === 'primary' && !d.dpvHeld ? '（亮）' : '（关）'}</span><span class="equipVal" data-live="pri-bat">${L.failed ? '进水损坏' : priBat + '%'}</span></div>
-          <div class="equipBar"><i data-live-bar="pri-bat" style="width:${L.failed ? 0 : priBat}%;background:${priCol}"></i></div>
-          <div class="equipSub">
-            <button class="sm miniBtn" id="btnTogglePri">${d.dpvHeld ? '收起推进器可用' : L.mode === 'primary' ? '关主灯' : '开主灯'}</button>
-            <span class="dropHint">拖入通用电池更换</span>
-          </div>
-          <div class="backupRow">
-            ${[1, 2].map(i => `<button class="sm backupBtn ${L.mode === 'backup' && L.backupIdx === i ? 'on' : ''}" data-bkp="${i}">备用灯${i} ${Math.round(L.bat[i])}%</button>`).join('')}
-          </div>
-        </div>
-        ${d.hasDpv ? `<div class="equipCard dropZone" data-drop="dpv" data-accepts="bat">
-          <div class="equipHead"><span>水下推进器 · <b>${d.dpvHeld ? '双持中' : '已收起'}</b></span><span class="equipVal" data-live="dpv-bat">${dpvBat}%</span></div>
-          <div class="equipBar"><i data-live-bar="dpv-bat" style="width:${clamp(d.dpvBat, 0, 100)}%;background:${dpvCol}"></i></div>
-          <div class="equipSub">
-            <button class="sm miniBtn" id="btnToggleDpvCard">${d.dpvOn ? '收起' : '双手握持'}</button>
-            <button class="sm miniBtn" id="btnToggleDpvLight">手电：${d.dpvLightOn && d.dpvBat > 0 ? '开' : '关'}</button>
-          </div>
-          <div class="backupRow">
-            <button class="sm backupBtn" id="btnSwapDpvLightBat">与主灯互换通用电池</button>
-          </div>
-          <div class="dropHint">按住 Shift 推进 · 拖入通用电池更换</div>
-        </div>` : ''}
-        <div class="equipCard dropZone ${nearLine ? '' : 'disabled'}" data-drop="stage" data-accepts="${Object.keys(TANK_ITEM_GAS).join(',')}">
-          <div class="equipHead"><span>引导绳挂点</span><span class="equipVal">${nearLine ? '在绳旁' : '未靠近'}</span></div>
-          <div class="dropHint">${nearLine ? '把侧挂气瓶拖到这里系在绳上留存' : '靠近引导绳 2.2m 内可系瓶留存'}</div>
-        </div>
-        <div class="equipCard dropZone" data-drop="use" data-accepts="${Object.keys(PACK_ITEMS).join(',')}">
-          <div class="equipHead"><span>水中部署 / 使用</span><span class="equipVal">${d.reel.laying ? '布线中' : '就绪'}</span></div>
-          <div class="equipSub">
-            <span class="dropHint">把装备拖到这里（或背包外）使用</span>
-          </div>
-        </div>
-      </div>
+      ${view ? ropeHTML(hooks) : ''}
+      ${rigHTML(d)}
       <div class="packGridCol">
-        <div class="packHead"><span>背包空间 <b>${usedCells}/${PACK_CAP}</b> 格（${PACK_W}×${PACK_H}）</span><span class="packBar"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
+        <div class="packHead"><span>背包　<b>${usedCells}/${PACK_CAP}</b></span><span class="packBar"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
         ${packGridHTML(d.inv, 'dive')}
         ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
     </div>
-    <div class="packFoot"><span id="packFootInfo">${selDesc}</span><span class="hint">双击装备也可直接使用</span></div>
   </div>`;
 
+  bindRope(ov, hooks);
+  bindPackTips(ov, true);
   ov.querySelector('.packModal').scrollTop = scrollTop;
   const gridEl = ov.querySelector('.packGrid');
   ov.onclick = (e) => { if (e.target === ov) togglePack(false); };
   $('packCloseBtn').onclick = () => togglePack(false);
-  const swb = $('btnSwitchBack'); if (swb) swb.onclick = () => switchToTankIndex(0);
+  $('btnSwitchBack').onclick = () => { if (d.active) switchToTankIndex(0); };
+  ov.querySelectorAll('[data-side]').forEach(node => {
+    const idx = Number(node.dataset.side);
+    const item = [...d.inv, ...d.overflowStages].find(it => it.tankRef === d.tanks[idx]);
+    node.onclick = e => { if ((!node.wasDragged || !e.detail) && idx !== d.active) switchToTankIndex(idx); };
+    node.onpointerdown = e => {
+      if (!item || e.button > 0) return;
+      node.wasDragged = false;
+      e.stopPropagation();
+      Object.assign(packDrag, { active:true, started:false, mode:'dive', item, el:node, gridEl,
+        overflow:d.overflowStages.includes(item), sx:e.clientX, sy:e.clientY });
+    };
+  });
   const ccr = $('btnToggleCCR'); if (ccr) ccr.onclick = toggleCCR;
   const dpvb = $('btnToggleDpvCard'); if (dpvb) dpvb.onclick = () => toggleDpv();
   const dpvL = $('btnToggleDpvLight'); if (dpvL) dpvL.onclick = () => { if (d.dpvHeld) toggleLight('primary'); else { d.dpvLightOn = !d.dpvLightOn; audio.click(0.12); renderDivePack(); } };
@@ -3006,16 +3554,10 @@ function renderDivePack(soft = false) {
     const isOv = node.dataset.ov === '1';
     const item = (isOv ? d.overflowStages : d.inv).find(x => x.id === id);
     if (!item) return;
-    node.addEventListener('mouseenter', () => {
-      packSelId = id;
-      const info = $('packFootInfo');
-      if (info) info.innerHTML = `<b>${PACK_ITEMS[item.type].name}</b>（${item.w}×${item.h} 格）：${PACK_ITEMS[item.type].desc}`;
-    });
     node.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); usePackItem(item); });
     node.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
-      packSelId = id;
       const r = node.getBoundingClientRect();
       Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', overflow: isOv, el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });
@@ -3048,14 +3590,21 @@ function addStaged(np, bar, L, dir, gas = 'air', placedDive = game.dives) {
   const valve = new THREE.Mesh(A.valve, A.mDark); valve.position.y = 0.39;
   const reg = new THREE.Mesh(A.reg, A.mDark); reg.position.set(0.04, 0.43, 0);
   g.add(body, band, valve, reg);
-  const dh = dir.clone(); dh.y *= 0.3;
-  if (dh.lengthSq() < 1e-4) dh.set(1, 0, 0);
-  dh.normalize();
-  // 挂在绳子下面约 0.3 m，瓶身顺着绳子；下面是岩石就抬高一点
-  const c = np.clone(); c.y -= 0.3;
-  for (let i = 0; i < 4 && WF.field(c.x, c.y, c.z) < 0.14; i++) c.y += 0.06;
+  // 侧挂瓶用瓶颈上的挂扣系在绳上，瓶底自然下垂：瓶颈（阀门）永远朝上。
+  // 绳子平缓时瓶身顺着绳子斜挂约 40°；绳子越陡瓶身越直立，并错开到绳子旁边，免得绳子从瓶身里穿过去
+  const up = new THREE.Vector3(0, 1, 0);
+  const hz = new THREE.Vector3(dir.x, 0, dir.z);
+  const steep = Math.abs(dir.y) / Math.max(1e-6, dir.length());
+  if (hz.lengthSq() < 1e-6) hz.set(1, 0, 0);
+  hz.normalize();
+  const dh = hz.clone().multiplyScalar(0.77 * (1 - steep)).addScaledVector(up, 0.64 + 0.36 * steep).normalize();
+  // 挂在绳子下面约 0.3 m；下面是岩石就抬高一点
+  const c = stageCenter(np);
+  c.addScaledVector(new THREE.Vector3(-hz.z, 0, hz.x), 0.14 * steep);
+  // 极短或已消失的旧绳段无处平移时，保留旧瓶并错开吊绳长度。
+  while (game.staged.some(st => st.pos.distanceTo(c) < 0.98)) c.y -= 1.02;
   g.position.copy(c);
-  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dh);
+  g.quaternion.setFromUnitVectors(up, dh);
   g.rotateY(Math.random() * 6.28);
   // 瓶颈到系点的一小段短绳
   const neck = new THREE.Vector3(0, 0.36, 0).applyQuaternion(g.quaternion).add(c);
@@ -3455,7 +4004,7 @@ function closeStagePicker() {
 $('stagePickerCancel').onclick = closeStagePicker;
 $('stagePicker').onclick = (e) => { if (e.target === $('stagePicker')) closeStagePicker(); };
 
-function stageTank(specificTank = null) {
+function stageTank(specificTank = null, target = null) {
   const d = game.diver;
   if (!d.stages) { UI.toast('身上没有侧挂瓶'); return; }
   const np = new THREE.Vector3();
@@ -3465,6 +4014,15 @@ function stageTank(specificTank = null) {
   if (!specificTank && d.stages > 1) { openStagePicker(); return; }
   const idx = specificTank ? d.tanks.indexOf(specificTank) : 1;
   if (idx < 1) return;
+  const view = ropeWindow(near, np);
+  const free = ropeHooks(view).filter(h => h.free);
+  const hook = target ? free.find(h => h.np.distanceTo(target.np) < 0.001)
+    : free.sort((a,b) => Math.abs(a.s - view.center) - Math.abs(b.s - view.center))[0];
+  if (!hook) {
+    UI.toast('挂点不可用，请沿绳移动或取回气瓶', 'warn');
+    if (game.packOpen) renderDivePack();
+    return;
+  }
   const t = d.tanks.splice(idx, 1)[0];
   for (const arr of [d.inv, d.overflowStages]) {
     const ii = arr.findIndex(it => isTankItem(it.type) && it.tankRef === t);
@@ -3478,9 +4036,9 @@ function stageTank(specificTank = null) {
   } else if (d.active > idx) d.active--;
   const tName = t.name;
   d.renumber();
-  addStaged(np, t.bar, t.L, near.seg.b.clone().sub(near.seg.a).normalize(), t.gas || 'air');
+  addStaged(hook.np, t.bar, t.L, hook.dir, t.gas || 'air').line = view.line;
   audio.clank(0.35);
-  UI.toast(tName + '系在引导绳上了（' + Math.round(t.bar) + ' bar）· 出水后它会留在这里，下次来取', '', 5000);
+  UI.toast(tName + '已挂上引导绳');
   if (t.bar > 3 && earnAchievement('stageTank')) writeSave();
   if (game.packOpen) renderDivePack();
 }
@@ -3488,7 +4046,7 @@ function stageTank(specificTank = null) {
 function tankSwitchToast(t) {
   const d = game.diver, g = GASES[t.gas] || GASES.air;
   const ok = gasSuits(t.gas, d.depth);
-  UI.toast('换到' + (t.back ? '背瓶' : t.name) + '（' + g.short + ' · ' + Math.round(t.bar) + ' bar · 适用 ' + g.range + '）' + (ok ? '' : ' —— ' + gasMismatchAdvice(d)), ok ? '' : 'warn', ok ? 4200 : 5200);
+  UI.toast('换到' + (t.back ? '主背瓶' : t.name) + '（' + g.short + ' · ' + Math.round(t.bar) + ' bar · 适用 ' + g.range + '）' + (ok ? '' : ' —— ' + gasMismatchAdvice(d)), ok ? '' : 'warn', ok ? 4200 : 5200);
 }
 function switchToTankIndex(idx) {
   const d = game.diver;
@@ -3504,7 +4062,7 @@ function swapTank() {
   // 当前气体不适合这个深度、身上又有合适的气瓶时，直接换过去；否则按顺序换到下一个有气的气瓶
   const best = gasSuits(d.tanks[d.active].gas, d.depth) ? -1 : d.bestTankFor(d.depth, d.active);
   const t = best >= 0 ? d.switchToTank(best) : d.switchTank();
-  if (!t) { UI.toast(d.stages ? '其他气瓶也空了' : '只有背瓶，没有可以换的气瓶', 'warn'); return; }
+  if (!t) { UI.toast(d.stages ? '其他气瓶也空了' : '只有主背瓶，没有可以换的气瓶', 'warn'); return; }
   audio.click(0.12);
   tankSwitchToast(t);
   if (game.packOpen) renderDivePack();
@@ -3512,11 +4070,11 @@ function swapTank() {
 // 气体与深度不匹配时该怎么做（只给操作，不解说）
 function gasMismatchAdvice(d) {
   const best = d.bestTankFor(d.depth, d.active);
-  if (best >= 0) return '按 ' + K('X') + ' 换到' + (d.tanks[best].back ? '背瓶' : d.tanks[best].name);
+  if (best >= 0) return '按 ' + K('X') + ' 换到' + (d.tanks[best].back ? '主背瓶' : d.tanks[best].name);
   const g = d.gasDef;
   if (d.gasUnder > 0) {
     const other = d.tanks.findIndex((t, i) => i !== d.active && t.bar > 3 && GASES[t.gas].min < g.min);
-    return other >= 0 ? '按 ' + K('X') + ' 换回' + (d.tanks[other].back ? '背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
+    return other >= 0 ? '按 ' + K('X') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
   }
   return '往上游到 ' + g.max + ' m 以内';
 }
@@ -3605,11 +4163,21 @@ function resetTouch() {
   for (const b of document.querySelectorAll('#touchUI [data-hold]')) { game.keys[b.dataset.hold] = false; b.classList.remove('on'); }
   const [x, y] = stickIdlePos(); placeStick(x, y, 0, 0, false);
 }
-function setTouchUI(on) {
+function syncDiveUI() {
+  const diving = game.state === 'diving';
+  const observing = diving && !!game.observer;
+  document.body.classList.toggle('observing', observing);
+  UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
+  UI.setText('btnAbort', observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
+  $('hud').classList.toggle('hidden', !game.hud || (!diving && game.state !== 'dying'));
   if (!IS_TOUCH) return;
-  $('touchUI').classList.toggle('hidden', !on);
-  document.body.classList.toggle('playing', on);
-  resetTouch();
+  UI.setText('tMap', observing ? '地图' : '草图');
+  $('tMap').classList.toggle('hidden', !observing && !DIFF().map);   // 完全拟真：水下没有草图
+  const touchUI = $('touchUI');
+  const wasVisible = !touchUI.classList.contains('hidden');
+  touchUI.classList.toggle('hidden', !diving);
+  document.body.classList.toggle('playing', diving);
+  if (wasVisible !== diving) resetTouch();
 }
 // ---------- 全屏 ----------
 const FS_OK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -3660,10 +4228,8 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbSet('tLight', d.dpvHeld ? (ak === 'dpv' ? '车灯 开' : '车灯 关') : (L.mode === 'primary' ? '主灯 开' : '主灯'), (ak === 'primary' || ak === 'dpv') ? 'act' : (!d.dpvHeld && L.failed) ? 'dim' : '');
   tbSet('tBackup', L.mode === 'backup' ? '备用灯' + L.backupIdx : '备用灯', L.mode === 'backup' ? 'act' : '');
   tbSet('tGlow', '荧光棒 ' + d.glows, d.glows ? '' : 'dim');
-  const real = SETTINGS.buoyancy === 'real';
+  const real = buoyReal();
   $('tInf').classList.toggle('hidden', !real); $('tDef').classList.toggle('hidden', !real);
-  const warp = d.plan.firstStop > 0 && Math.abs(d.depth - d.plan.firstStop) < 1.6 && d.violation <= 0;
-  $('tWarp').classList.toggle('hidden', !warp && !game.keys.KeyT);
 }
 function setupTouch() {
   document.body.classList.add('touch');
@@ -3680,6 +4246,20 @@ function setupTouch() {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
+  // 减压卡本身就是快进按钮：点一下 / 按住卡片 = 按 / 按住 T。
+  // 挪进触屏层（在 HUD 之上、排在视角拖动层之后），否则点到的是拖动层
+  const dc = $('decoCard');
+  $('touchUI').appendChild(dc);
+  dc.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    try { dc.setPointerCapture(e.pointerId); } catch (err) {}
+    game.keys.KeyT = true;
+    // 轻点可能短于一帧：按下的同时就开始快进（完全拟真仍是按住才加速）
+    const d = game.diver;
+    if (game.state === 'diving' && !game.paused && DIFF().decoSkip && !decoFF.on && decoAtStop(d)) startDecoSkip(d);
+  });
+  const dcUp = () => { game.keys.KeyT = false; };
+  dc.addEventListener('pointerup', dcUp); dc.addEventListener('pointercancel', dcUp); dc.addEventListener('lostpointercapture', dcUp);
   for (const b of document.querySelectorAll('#mapZoom [data-zoom]')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); zoomMapAt(parseFloat(b.dataset.zoom)); });
   }
@@ -3727,8 +4307,9 @@ function setupTouch() {
 if (IS_TOUCH) setupTouch();
 addEventListener('resize', () => {
   resize();
-  DiveGuide.sync();
+  updateClickHint();
   requestGameFrame();
+  if (game.state === 'menu' && !$('menu').classList.contains('hidden')) HoloMap.resize();
 });
 // 切到后台：自动暂停、挂起声音；回来时恢复声音（iOS 也可能在来电后中断音频）
 document.addEventListener('visibilitychange', () => {
@@ -3739,18 +4320,22 @@ document.addEventListener('visibilitychange', () => {
     if (audio.ctx) audio.ctx.suspend();
   } else {
     if (audio.ctx) audio.ctx.resume();
+    updateClickHint();
     requestGameFrame();
   }
   syncIdleMusic();
 });
 addEventListener('pointerdown', () => { if (audio.ctx && audio.ctx.state !== 'running' && !document.hidden) audio.ctx.resume(); }, true);
+// 主菜单背景音乐：浏览器要求先有一次用户操作才能出声 —— 在菜单上第一次点击或按键时就初始化音频
+const unlockMenuAudio = () => { if (!audio.ok && game.state === 'menu' && !document.hidden) audio.init(); };
+addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydown', unlockMenuAudio, true);
 
 if (DEBUG) {
   window.__dbg = {
     WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
-    sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI,
+    sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw = d.vy = yaw; d.pitch = d.vp = pitch; d.vel.set(0, 0, 0); d.lastDepth = d.depth; d.ascRate = 0; },
   };
 }

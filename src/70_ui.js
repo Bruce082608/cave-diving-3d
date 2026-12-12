@@ -37,8 +37,8 @@ const UI = {
     if (stroke) { g.save(); g.globalAlpha = 0.7; g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); g.restore(); }
   },
 
-  drawComputer(d, blink) {
-    const W = 340, H = 200, g = this.hiDPI(this.comp, W, H);
+  drawComputer(d, blink, context = this.comp) {
+    const W = 340, H = 200, g = this.hiDPI(context, W, H);
     const { ink: C, dim: DIM, warn: WARN, bad: BAD } = HUDC, N = HUDF.num, J = HUDF.cjk;
     g.clearRect(0, 0, W, H);
     // 机身：深色玻璃面 + 一圈细边 + 顶部一道反光
@@ -174,8 +174,92 @@ const UI = {
     g.textAlign = 'left';
   },
 
-  drawSPG(d) {
-    const S = 190, cx = 95, cy = 95, R = 82, g = this.hiDPI(this.spg, S, S), N = HUDF.num, J = HUDF.cjk;
+  // 自由观察模式的观察仪：深度 / 离底离顶（高度）/ 航向与俯仰 / 速度 / 碰撞开关
+  drawObserver(o, blink, context = this.comp) {
+    const W = 340, H = 200, g = this.hiDPI(context, W, H);
+    const { ink: C, dim: DIM, warn: WARN, beam: BEAM, ok: OK } = HUDC, N = HUDF.num, J = HUDF.cjk;
+    g.clearRect(0, 0, W, H);
+    const bg = g.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, 'rgba(11,26,30,0.86)'); bg.addColorStop(1, 'rgba(3,9,11,0.9)');
+    g.fillStyle = bg; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 16); g.fill();
+    g.strokeStyle = 'rgba(236,230,210,0.16)'; g.lineWidth = 1; g.stroke();
+    g.strokeStyle = 'rgba(236,230,210,0.08)'; g.beginPath(); g.moveTo(22, 4.5); g.lineTo(W - 22, 4.5); g.stroke();
+    g.textBaseline = 'alphabetic';
+    // 左侧竖条：在洞底与洞顶（或水面）之间所处的高度
+    const barT = 40, barB = 166, bx = 17;
+    g.fillStyle = 'rgba(236,230,210,0.1)'; g.beginPath(); g.roundRect(bx, barT, 7, barB - barT, 3); g.fill();
+    if (!o.inRock && o.floor != null && o.ceil != null) {
+      const f = clamp(o.floor / Math.max(0.01, o.floor + o.ceil), 0, 1);
+      const y = barB - f * (barB - barT);
+      g.fillStyle = 'rgba(244,207,122,0.28)'; g.beginPath(); g.roundRect(bx, y, 7, barB - y, 3); g.fill();
+      g.fillStyle = BEAM; g.beginPath(); g.moveTo(bx + 9, y); g.lineTo(bx + 15, y - 4); g.lineTo(bx + 15, y + 4); g.closePath(); g.fill();
+      g.fillRect(bx - 2, y - 1, 11, 2);
+    }
+    g.fillStyle = DIM; g.font = '10px ' + J; g.textAlign = 'center';
+    g.fillText(o.ceilWater ? '水面' : '顶', bx + 3.5, barT - 6); g.fillText('高度', bx + 3.5, 183);
+    // 标签行 + 模式胶囊
+    g.font = '12px ' + J; g.textAlign = 'left'; g.fillText('深度', 40, 27);
+    g.textAlign = 'right'; g.fillText('航向', W - 16, 27);
+    g.font = '600 12px ' + J;
+    const mode = '自由观察', mw = g.measureText(mode).width + 27, mx = 186 - mw / 2;
+    this.pill(g, mx, 13, mw, 19, 'rgba(236,230,210,0.06)', BEAM);
+    g.fillStyle = BEAM; g.beginPath(); g.arc(mx + 10, 22.5, 3, 0, 7); g.fill();
+    g.textAlign = 'left'; g.fillText(mode, mx + 18, 27);
+    // 深度
+    const depthStr = o.depth.toFixed(1);
+    g.fillStyle = C; g.font = '600 58px ' + N; g.fillText(depthStr, 37, 85);
+    const dw = g.measureText(depthStr).width;
+    g.fillStyle = DIM; g.font = '20px ' + N; g.fillText('m', 42 + dw, 85);
+    g.font = '12px ' + J;
+    if (o.inRock) { g.fillStyle = blink ? WARN : '#c98a3a'; g.font = '600 12px ' + J; g.fillText('岩层内', 40, 105); }
+    else g.fillText('海面以下' + (o.where ? ' · ' + o.where : ''), 40, 105);
+    // 航向（度数 + 八方位）与俯仰
+    g.textAlign = 'right'; g.fillStyle = C; g.font = '600 32px ' + N;
+    g.fillText(String(Math.round(o.heading) % 360).padStart(3, '0') + '°', W - 16, 61);
+    const card = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][Math.round(o.heading / 45) % 8];
+    g.font = '600 13px ' + J;
+    const cw = Math.max(44, g.measureText(card).width + 22), cx = W - 16 - cw;
+    this.pill(g, cx, 68, cw, 22, 'rgba(244,207,122,0.1)', BEAM);
+    g.fillStyle = BEAM; g.textAlign = 'center'; g.fillText(card, cx + cw / 2, 84);
+    const pt = Math.round(o.pitch);
+    g.textAlign = 'right'; g.fillStyle = DIM; g.font = '600 13px ' + N;
+    g.fillText(Math.abs(pt) < 2 ? '水平' : (pt > 0 ? '仰 ' : '俯 ') + Math.abs(pt) + '°', cx - 8, 84);
+    g.font = '12px ' + J;
+    g.fillText(o.home > 2 ? '回起点 ' + Math.round(o.home) + ' m · ' + String(Math.round(o.homeHeading) % 360).padStart(3, '0') + '°' : '在起点', W - 16, 107);
+    // 分隔线
+    g.strokeStyle = 'rgba(236,230,210,0.12)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(40, 117.5); g.lineTo(W - 16, 117.5); g.stroke();
+    // 离底 / 离顶
+    const dist = (v, x, label) => {
+      g.textAlign = 'left'; g.fillStyle = DIM; g.font = '12px ' + J; g.fillText(label, x, 140);
+      const s = o.inRock ? '—' : v == null ? '>80' : v.toFixed(1);
+      g.fillStyle = C; g.font = '600 34px ' + N; g.fillText(s, x, 179);
+      const w = g.measureText(s).width;
+      g.fillStyle = DIM; g.font = '15px ' + N; g.fillText('m', x + w + 3, 179);
+    };
+    dist(o.floor, 40, '离底');
+    dist(o.ceil, 136, o.ceilWater ? '离水面' : '离顶');
+    // 碰撞开关
+    const ghost = o.noclip, pend = !o.noclip && o.pending;
+    const tag = ghost ? '穿墙 开' : pend ? '碰撞 · 离开岩层后生效' : '碰撞 开';
+    const col = ghost ? BEAM : pend ? WARN : OK;
+    g.font = '600 11px ' + J;
+    const tw = g.measureText(tag).width + 18;
+    this.pill(g, W - 16 - tw, 127, tw, 18, ghost ? 'rgba(244,207,122,0.12)' : pend ? 'rgba(255,164,58,0.12)' : 'rgba(134,227,166,0.12)', col);
+    g.fillStyle = col; g.textAlign = 'right'; g.fillText(tag, W - 25, 140);
+    // 全局照明开关
+    const ftag = o.flood ? '全局照明 开' : '全局照明 关' + (IS_TOUCH ? '' : ' · L');
+    const fw = g.measureText(ftag).width + 18;
+    this.pill(g, W - 16 - fw, 149, fw, 17, o.flood ? 'rgba(244,207,122,0.12)' : 'rgba(236,230,210,0.04)', o.flood ? BEAM : 'rgba(236,230,210,0.22)');
+    g.fillStyle = o.flood ? BEAM : DIM; g.fillText(ftag, W - 25, 161.5);
+    g.font = '12px ' + J; g.fillStyle = DIM;
+    const vy = o.vy, arrow = Math.abs(vy) < 0.05 ? '' : vy > 0 ? '↑' : '↓';
+    g.fillText(o.speed.toFixed(1) + ' m/s' + (arrow ? '  ' + arrow + Math.abs(vy).toFixed(1) : ''), W - 16, 179);
+    g.textAlign = 'left';
+  },
+
+  drawSPG(d, context = this.spg) {
+    const S = 190, cx = 95, cy = 95, R = 82, g = this.hiDPI(context, S, S), N = HUDF.num, J = HUDF.cjk;
     g.clearRect(0, 0, S, S);
     // 表壳：拉丝金属外圈 + 深色表盘
     g.save(); g.globalAlpha = 0.92;
@@ -312,7 +396,7 @@ const UI = {
 
   drawMap2D(game) {
     const cv = $('mapCanvas'), g = cv.getContext('2d'), S = cv.width;
-    const p = game.diver.pos;
+    const p = game.diver.pos, reveal = !!game.observer;
     g.fillStyle = '#e4e1d6'; g.fillRect(0, 0, S, S);
     // 塑料板质感
     g.strokeStyle = 'rgba(0,0,0,0.04)'; g.lineWidth = 1;
@@ -320,6 +404,7 @@ const UI = {
     const sc = this.mapZoom;
     const cx = p.x + this.mapPanX, cz = p.z + this.mapPanZ;
     const tx = (x) => S / 2 + (x - cx) * sc, tz = (z) => S / 2 + (z - cz) * sc;
+    this.mapProj = (x, y, z) => ({ x: tx(x), y: tz(z) });   // 供导航选点
     // 已探索区域（按深度分层着色，上下叠层处颜色更深）
     const ex = game.explore;
     const pad = Math.max(40, ex.cs * sc * 2);
@@ -339,7 +424,7 @@ const UI = {
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
         const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5, mz = (a.z + b.z) * 0.5;
-        if (!ex.has(mx, my, mz)) continue;
+        if (!reveal && !ex.has(mx, my, mz)) continue;
         const ax = tx(a.x), az = tz(a.z), bx = tx(b.x), bz = tz(b.z);
         if ((ax < -80 && bx < -80) || (ax > S + 80 && bx > S + 80) || (az < -80 && bz < -80) || (az > S + 80 && bz > S + 80)) continue;
         const dFrac = clamp(-my / 85, 0, 1);
@@ -360,6 +445,18 @@ const UI = {
       tr.forEach((q, i) => { const x = tx(q[0]), z = tz(q[2]); i ? g.lineTo(x, z) : g.moveTo(x, z); });
       g.stroke();
     }
+    // 导航路线（休闲模式）
+    if (Nav.path && Nav.enabled()) {
+      g.save();
+      g.strokeStyle = 'rgba(214,52,32,0.85)'; g.lineWidth = 3.2; g.setLineDash([9, 6]); g.lineCap = 'round';
+      g.beginPath(); Nav.path.forEach((q, i) => i ? g.lineTo(tx(q.x), tz(q.z)) : g.moveTo(tx(q.x), tz(q.z))); g.stroke();
+      g.setLineDash([]);
+      const e = Nav.path[Nav.path.length - 1], ex0 = tx(e.x), ez0 = tz(e.z);
+      g.fillStyle = '#d63420'; g.strokeStyle = '#3a0c06'; g.lineWidth = 1.4;
+      g.beginPath(); g.moveTo(ex0, ez0); g.lineTo(ex0, ez0 - 22); g.stroke();
+      g.beginPath(); g.moveTo(ex0, ez0 - 22); g.lineTo(ex0 + 13, ez0 - 17); g.lineTo(ex0, ez0 - 12); g.closePath(); g.fill();
+      g.restore();
+    }
     // 永久引导绳（只画到过的部分）
     g.setLineDash([6, 4]); g.strokeStyle = 'rgba(20,20,20,0.78)'; g.lineWidth = 1.6;
     for (const l of game.lines) {
@@ -367,7 +464,7 @@ const UI = {
       g.beginPath();
       let pen = false;
       for (const q of l.pts) {
-        const seen = ex.has(q.x, q.y, q.z);
+        const seen = reveal || ex.has(q.x, q.y, q.z);
         if (seen) { pen ? g.lineTo(tx(q.x), tz(q.z)) : g.moveTo(tx(q.x), tz(q.z)); pen = true; } else pen = false;
       }
       g.stroke();
@@ -383,7 +480,7 @@ const UI = {
     g.textAlign = 'center';
     g.setLineDash([3, 3]); g.strokeStyle = '#b3261e'; g.lineWidth = 2.2;
     for (const sq of game.world.squeezes || []) {
-      if (!game.discSq.has(sq.id)) continue;
+      if (!reveal && !game.discSq.has(sq.id)) continue;
       g.beginPath(); sq.pts.forEach((q, i) => i ? g.lineTo(tx(q.x), tz(q.z)) : g.moveTo(tx(q.x), tz(q.z))); g.stroke();
       const m = sq.pts[sq.pts.length >> 1];
       g.fillStyle = '#b3261e'; g.font = '12px "KaiTi","STKaiti","Microsoft YaHei",serif';
@@ -399,8 +496,8 @@ const UI = {
     }
     // 地点
     for (const n of game.world.nodes) {
-      if (!game.discovered.has(n.id)) continue;
-      const mark = n.mouth || n;
+      if (reveal ? !n.name : !game.discovered.has(n.id)) continue;
+      const mark = reveal && n.mouth ? { x: n.x, y: n.floorY, z: n.z } : n.mouth || n;
       const x = tx(mark.x), z = tz(mark.z);
       if (n.type === 'cenote') {
         g.strokeStyle = '#1d5d8a'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, z, n.cen.R * sc, 0, 7); g.stroke();
@@ -426,44 +523,48 @@ const UI = {
     g.fillText('深度 ' + game.diver.depth.toFixed(1) + ' m  ·  2D 平面', 30, 40);
   },
 
-  drawMap3D(game) {
-    const cv = $('mapCanvas'), g = cv.getContext('2d'), S = cv.width;
-    const p = game.diver.pos;
+  drawMap3D(game, cv = $('mapCanvas'), width = cv.width, height = cv.height) {
+    const g = cv.getContext('2d');
+    const p = game.diver.pos, reveal = !!game.observer;
     const m = this.map3d;
     const ex = game.explore;
 
     // 深海三维测绘背景
-    const bg = g.createRadialGradient(S * 0.5, S * 0.48, S * 0.08, S * 0.5, S * 0.5, S * 0.72);
+    const bg = g.createRadialGradient(width * 0.5, height * 0.48, width * 0.08, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
     bg.addColorStop(0, '#0b1e29');
     bg.addColorStop(0.65, '#07131b');
     bg.addColorStop(1, '#040a0f');
-    g.fillStyle = bg; g.fillRect(0, 0, S, S);
+    g.fillStyle = bg; g.fillRect(0, 0, width, height);
 
     const cx = p.x + m.panX, cy = p.y + m.panY, cz = p.z + m.panZ;
     const cyaw = Math.cos(m.yaw), syaw = Math.sin(m.yaw);
     const cp = Math.cos(m.pitch), sp = Math.sin(m.pitch);
-    const sc = m.zoom * 1.65;
-    const camDist = 960;
-
-    const proj = (x, y, z) => {
+    const rotate = (x, y, z) => {
       const dx = x - cx, dy = (y - cy) * m.zScale, dz = z - cz;
       const rx = dx * cyaw - dz * syaw;
       const rz = dx * syaw + dz * cyaw;
-      const vy = dy * cp - rz * sp;
-      const vz = dy * sp + rz * cp;
+      return { rx, vy: dy * cp - rz * sp, vz: dy * sp + rz * cp };
+    };
+    const sc = m.zoom * 1.65;
+    const camDist = 960;
+    const proj = (x, y, z) => {
+      const { rx, vy, vz } = rotate(x, y, z);
       const zEff = camDist - vz * sc;
       if (zEff < 70) return null;
       const k = (camDist / zEff) * sc;
-      return { x: S * 0.5 + rx * k, y: S * 0.5 - vy * k, vz, k, fog: clamp((zEff - 300) / 1700, 0, 0.58) };
+      return { x: width / 2 + rx * k, y: height / 2 - vy * k, vz, k, fog: clamp((zEff - 300) / 1700, 0, 0.58) };
     };
+    if (cv.id === 'mapCanvas') this.mapProj = (x, y, z) => { const q = proj(x, y, z); return q ? { x: q.x, y: q.y } : null; };   // 供导航选点
 
     // 1) 水面网格 (y = 0) 与盐跃层深度参考环 (y = -24)
-    const gx0 = Math.round(cx / 50) * 50, gz0 = Math.round(cz / 50) * 50;
-    const GSPAN = 250;
+    const gridStep = 50;
+    const gx0 = Math.round(cx / gridStep) * gridStep;
+    const gz0 = Math.round(cz / gridStep) * gridStep;
+    const GSPAN = gridStep * 5;
     g.lineWidth = 1;
     g.strokeStyle = 'rgba(90,210,235,0.11)';
     g.beginPath();
-    for (let u = -GSPAN; u <= GSPAN; u += 50) {
+    for (let u = -GSPAN; u <= GSPAN; u += gridStep) {
       const a1 = proj(gx0 + u, 0, gz0 - GSPAN), b1 = proj(gx0 + u, 0, gz0 + GSPAN);
       if (a1 && b1) { g.moveTo(a1.x, a1.y); g.lineTo(b1.x, b1.y); }
       const a2 = proj(gx0 - GSPAN, 0, gz0 + u), b2 = proj(gx0 + GSPAN, 0, gz0 + u);
@@ -471,37 +572,39 @@ const UI = {
     }
     g.stroke();
 
-    // 盐跃层参考环（以目标点为中心，半径 90m）
-    g.setLineDash([5, 6]);
-    g.strokeStyle = 'rgba(105,175,255,0.18)';
-    g.beginPath();
-    let hPen = false;
-    for (let i = 0; i <= 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      const q = proj(cx + Math.cos(a) * 90, HALO_Y, cz + Math.sin(a) * 90);
-      if (q) { hPen ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); hPen = true; } else hPen = false;
-    }
-    g.stroke();
-    g.setLineDash([]);
+    {
+      // 盐跃层参考环（以目标点为中心，半径 90m）
+      g.setLineDash([5, 6]);
+      g.strokeStyle = 'rgba(105,175,255,0.18)';
+      g.beginPath();
+      let hPen = false;
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const q = proj(cx + Math.cos(a) * 90, HALO_Y, cz + Math.sin(a) * 90);
+        if (q) { hPen ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y); hPen = true; } else hPen = false;
+      }
+      g.stroke();
+      g.setLineDash([]);
 
-    // 水面罗盘方位标 (N / S / E / W)
-    g.font = 'bold 14px Consolas,monospace'; g.textAlign = 'center';
-    const cardinals = [
-      ['N', gx0, gz0 - GSPAN - 16, '#ff8e7a'],
-      ['S', gx0, gz0 + GSPAN + 16, 'rgba(130,210,225,0.55)'],
-      ['E', gx0 + GSPAN + 16, gz0, 'rgba(130,210,225,0.55)'],
-      ['W', gx0 - GSPAN - 16, gz0, 'rgba(130,210,225,0.55)'],
-    ];
-    for (const [lbl, x, z, col] of cardinals) {
-      const q = proj(x, 0, z);
-      if (q) { g.fillStyle = col; g.fillText(lbl, q.x, q.y + 4); }
+      // 水面罗盘方位标 (N / S / E / W)
+      g.font = 'bold 14px Consolas,monospace'; g.textAlign = 'center';
+      const cardinals = [
+        ['N', gx0, gz0 - GSPAN - 16, '#ff8e7a'],
+        ['S', gx0, gz0 + GSPAN + 16, 'rgba(130,210,225,0.55)'],
+        ['E', gx0 + GSPAN + 16, gz0, 'rgba(130,210,225,0.55)'],
+        ['W', gx0 - GSPAN - 16, gz0, 'rgba(130,210,225,0.55)'],
+      ];
+      for (const [lbl, x, z, col] of cardinals) {
+        const q = proj(x, 0, z);
+        if (q) { g.fillStyle = col; g.fillText(lbl, q.x, q.y + 4); }
+      }
     }
 
     // 2) 收集所有 3D 绘制图元，按视角深度 vz 从远到近排序（画家算法）
     const items = [];
     const inView = (a, b) => !(
-      (a.x < -120 && b.x < -120) || (a.x > S + 120 && b.x > S + 120) ||
-      (a.y < -120 && b.y < -120) || (a.y > S + 120 && b.y > S + 120)
+      (a.x < -120 && b.x < -120) || (a.x > width + 120 && b.x > width + 120) ||
+      (a.y < -120 && b.y < -120) || (a.y > height + 120 && b.y > height + 120)
     );
 
     // 2a) 已探索 3D 体素雾点（大洞厅/自由游动空间的体积感，自动抽样保证流畅）
@@ -512,7 +615,7 @@ const UI = {
       if ((ci++ % stride) !== 0) continue;
       const d = ex.decode(k);
       const q = proj(d.x, d.y, d.z);
-      if (!q || q.x < -40 || q.x > S + 40 || q.y < -40 || q.y > S + 40) continue;
+      if (!q || q.x < -40 || q.x > width + 40 || q.y < -40 || q.y > height + 40) continue;
       items.push({
         z: q.vz - 2,
         draw: () => {
@@ -528,7 +631,7 @@ const UI = {
       for (let i = 0; i < pts.length - 1; i++) {
         const A = pts[i], B = pts[i + 1];
         const mx = (A.x + B.x) * 0.5, my = (A.y + B.y) * 0.5, mz = (A.z + B.z) * 0.5;
-        if (!ex.has(mx, my, mz)) continue;
+        if (!reveal && !ex.has(mx, my, mz)) continue;
         const pa = proj(A.x, A.y, A.z), pb = proj(B.x, B.y, B.z);
         if (!pa || !pb || !inView(pa, pb)) continue;
         const vz = (pa.vz + pb.vz) * 0.5;
@@ -581,7 +684,7 @@ const UI = {
       const pts = l.pts;
       for (let i = 0; i < pts.length - 1; i++) {
         const A = pts[i], B = pts[i + 1];
-        if (l.permanent && !ex.has((A.x + B.x) * 0.5, (A.y + B.y) * 0.5, (A.z + B.z) * 0.5)) continue;
+        if (!reveal && l.permanent && !ex.has((A.x + B.x) * 0.5, (A.y + B.y) * 0.5, (A.z + B.z) * 0.5)) continue;
         const pa = proj(A.x, A.y, A.z), pb = proj(B.x, B.y, B.z);
         if (!pa || !pb || !inView(pa, pb)) continue;
         const fog = (pa.fog + pb.fog) * 0.5;
@@ -604,9 +707,34 @@ const UI = {
       }
     }
 
+    // 2d') 导航路线（休闲模式）
+    if (Nav.path && Nav.enabled() && cv.id === 'mapCanvas') {
+      const np = Nav.path;
+      for (let i = 0; i < np.length - 1; i++) {
+        const pa = proj(np[i].x, np[i].y, np[i].z), pb = proj(np[i + 1].x, np[i + 1].y, np[i + 1].z);
+        if (!pa || !pb || !inView(pa, pb)) continue;
+        items.push({
+          z: (pa.vz + pb.vz) * 0.5 + 2,
+          draw: () => {
+            g.setLineDash([8, 5]); g.strokeStyle = 'rgba(255,96,70,0.95)'; g.lineWidth = 3;
+            g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y); g.stroke(); g.setLineDash([]);
+          },
+        });
+      }
+      const e = np[np.length - 1], pe = proj(e.x, e.y, e.z);
+      if (pe) items.push({
+        z: pe.vz + 6,
+        draw: () => {
+          g.fillStyle = '#ff6046'; g.strokeStyle = '#fff'; g.lineWidth = 1.3;
+          g.beginPath(); g.moveTo(pe.x, pe.y); g.lineTo(pe.x, pe.y - 22); g.stroke();
+          g.beginPath(); g.moveTo(pe.x, pe.y - 22); g.lineTo(pe.x + 13, pe.y - 17); g.lineTo(pe.x, pe.y - 12); g.closePath(); g.fill();
+        },
+      });
+    }
+
     // 2e) 发现过的极限窄洞（亮红色虚线）
     for (const sq of game.world.squeezes || []) {
-      if (!game.discSq.has(sq.id)) continue;
+      if (!reveal && !game.discSq.has(sq.id)) continue;
       for (let i = 0; i < sq.pts.length - 1; i++) {
         const A = sq.pts[i], B = sq.pts[i + 1];
         const pa = proj(A.x, A.y, A.z), pb = proj(B.x, B.y, B.z);
@@ -654,8 +782,8 @@ const UI = {
       g.stroke();
     };
     for (const n of game.world.nodes) {
-      if (!game.discovered.has(n.id)) continue;
-      const mark = n.mouth || n;
+      if (reveal ? !n.name : !game.discovered.has(n.id)) continue;
+      const mark = reveal && n.mouth ? { x: n.x, y: n.floorY, z: n.z } : n.mouth || n;
       const pn = proj(mark.x, mark.y, mark.z);
       if (!pn) continue;
       if (n.type === 'cenote') {
@@ -664,7 +792,6 @@ const UI = {
         items.push({
           z: pn.vz + 2,
           draw: () => {
-            const col = 'rgba(72,216,255,0.68)';
             drawRing3D(c.x, 0, c.z, c.R, 0, c.R, 'y', 'rgba(130,245,255,0.9)', 2.2);
             drawRing3D(c.x, c.bottom, c.z, c.R + c.bell * 0.7, 0, c.R + c.bell * 0.7, 'y', 'rgba(52,175,235,0.45)', 1.4);
             // 竖直井壁肋线
@@ -677,7 +804,7 @@ const UI = {
               if (q0 && q1) { g.moveTo(q0.x, q0.y); g.lineTo(q1.x, q1.y); }
             }
             g.stroke();
-            if (pTop) {
+            if (pTop && n.name) {
               g.textAlign = 'center'; g.fillStyle = '#9ef5ff';
               g.font = 'bold 14px "Microsoft YaHei",sans-serif';
               g.fillText(n.name, pTop.x, pTop.y - c.R * pTop.k * 0.55 - 10);
@@ -690,8 +817,8 @@ const UI = {
           draw: () => {
             const al = 0.58 * (1 - pn.fog * 0.55);
             const cRing = this.depthColor(mark.y, al);
-            if (!n.mouth) drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'y', cRing, n.type === 'hall' ? 2.0 : 1.3);
-            if (n.type === 'hall' || n.type === 'abyss' || n.type === 'chamber') {
+            if (reveal || !n.mouth) drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'y', cRing, n.type === 'hall' ? 2.0 : 1.3);
+            if (n.type === 'hall' || n.type === 'abyss' || n.type === 'chamber' || (reveal && n.type === 'hiddenAbyss')) {
               drawRing3D(n.x, n.y, n.z, n.rx, n.ry, n.rz, 'z', this.depthColor(n.y, al * 0.55), 1.0);
             }
             // 连接到水面的细垂线（仅大洞厅/竖井/深密室，帮助读出高度层级）
@@ -705,10 +832,12 @@ const UI = {
             }
             g.fillStyle = this.depthColor(mark.y, 0.96);
             g.beginPath(); g.arc(pn.x, pn.y, n.type === 'hall' ? 4.2 : 3, 0, 7); g.fill();
-            g.textAlign = 'center';
-            g.fillStyle = '#e7f8fb';
-            g.font = (n.type === 'hall' || n.type === 'abyss' || n.earthHall || n.mouth ? 'bold 13px ' : '12px ') + '"Microsoft YaHei",sans-serif';
-            g.fillText(n.name + ' -' + Math.round(-mark.y) + 'm', pn.x, pn.y - 10);
+            if (n.name) {
+              g.textAlign = 'center';
+              g.fillStyle = '#e7f8fb';
+              g.font = (n.type === 'hall' || n.type === 'abyss' || n.earthHall || n.mouth ? 'bold 13px ' : '12px ') + '"Microsoft YaHei",sans-serif';
+              g.fillText(n.name + ' ' + Math.round(mark.y) + 'm', pn.x, pn.y - 10);
+            }
           },
         });
       }
@@ -771,7 +900,6 @@ const UI = {
 
     items.sort((a, b) => a.z - b.z);
     for (let i = 0; i < items.length; i++) items[i].draw();
-
     // 3) 3D 界面覆盖层：左侧深度色标 + 右上角 3D 坐标轴指南针 + 底部图例
     // 3a) 深度色标（0 ~ 145 m）
     const bx = 30, by = 82, bw = 14, bh = 270;
@@ -801,7 +929,7 @@ const UI = {
     g.fillText('仰角 ' + Math.round(m.pitch * 180 / Math.PI) + '°  ·  缩放 ' + m.zoom.toFixed(1) + 'x', 26, 62);
 
     // 3b) 右上角 3D 坐标轴指南针 (N / E / D)
-    const ox = S - 74, oy = 74, ar = 34;
+    const ox = width - 74, oy = 74, ar = 34;
     g.fillStyle = 'rgba(6,18,26,0.72)'; g.strokeStyle = 'rgba(110,200,220,0.28)'; g.lineWidth = 1;
     g.beginPath(); g.arc(ox, oy, ar + 14, 0, 7); g.fill(); g.stroke();
     const axes = [
@@ -824,7 +952,7 @@ const UI = {
     // 3c) 左下角图例
     g.textAlign = 'left'; g.font = '12px "Microsoft YaHei",sans-serif';
     g.fillStyle = 'rgba(165,215,225,0.82)';
-    g.fillText('洞道按深度着色 · 虚白: 主引导绳 · 金: 自布线 · 虚红: 极限窄洞', 28, S - 26);
+    g.fillText('洞道按深度着色 · 虚白: 主引导绳 · 金: 自布线 · 虚红: 极限窄洞', 28, height - 26);
   },
 };
 
@@ -842,15 +970,15 @@ const KEY_TABLE = `<table class="keys">
 <tr><td><kbd>R</kbd></td><td>线轴：开始 / 停止布线</td></tr>
 <tr><td><kbd>G</kbd></td><td>丢下荧光棒（标记位置）</td></tr>
 <tr><td><kbd>X</kbd></td><td>换气：当前气体不适合所在深度时，直接换到身上适合的气瓶；否则按顺序换下一个</td></tr>
-<tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>直接选第几个气瓶（1 = 背瓶）</td></tr>
+<tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>直接选第几个气瓶（1 = 主背瓶）</td></tr>
 <tr><td><kbd>K</kbd></td><td>把侧挂瓶系在附近的引导绳上。携带多个瓶时先选要挂的瓶，下次按 E 取回。</td></tr>
 <tr><td><kbd>N</kbd></td><td>更换通用电池（手电与水下推进器共用，没备用电池时也可在两者间互换）</td></tr>
 <tr><td><kbd>U</kbd></td><td>水下推进器 展开 / 收起（携带时生效；推进时不增加耗气）</td></tr>
 <tr><td>按住 <kbd>V</kbd></td><td>停下来控制呼吸，平复心率</td></tr>
-<tr><td>按住 <kbd>T</kbd></td><td>减压停留时加快时间</td></tr>
-<tr><td><kbd>M</kbd></td><td>潜水板草图（支持一键切换 2D 平面 / 3D 立体地形图，拖动平移/旋转与滚轮缩放）</td></tr>
+<tr><td><kbd>T</kbd></td><td>减压停留（屏幕中下方会出现减压卡）：休闲 / 正常按一下，几秒钟内快进完这一站；完全拟真按住时间加快 5 倍</td></tr>
+<tr><td><kbd>M</kbd></td><td>潜水板草图（支持一键切换 2D 平面 / 3D 立体地形图，拖动平移/旋转与滚轮缩放；休闲模式可点击设导航目的地；完全拟真水下不能看）</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>打开 / 关闭格子背包（可拖动装备整理或使用）</td></tr>
-<tr><td><kbd>H</kbd></td><td>显示 / 隐藏 HUD</td></tr>
+<tr><td><kbd>H</kbd></td><td>显示 / 隐藏本次下潜的 HUD</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>暂停</td></tr>
 </table>`;
 const TOUCH_TABLE = `<table>
@@ -861,18 +989,24 @@ const TOUCH_TABLE = `<table>
 <tr><td>交互</td><td>握住 / 松开引导绳 · 出水 · 取瓶 · 搜寻遗体（按钮发亮时可用）</td></tr>
 <tr><td>充气 / 放气</td><td>按住：浮力背心（写实浮力模式）</td></tr>
 <tr><td>稳呼吸</td><td>按住：停下来控制呼吸，平复心率</td></tr>
-<tr><td>⏩</td><td>按住：减压停留时加快时间（到达停留深度时出现）</td></tr>
+<tr><td>⏩</td><td>减压卡（到达减压站时出现在屏幕中下方）：休闲 / 正常点一下卡片，几秒钟内快进完这一站；完全拟真按住卡片时间加快 5 倍</td></tr>
 <tr><td>顶部按钮</td><td>主灯/推进器灯 · 备用灯 · 线轴布线 · 荧光棒 · 换气（切换气瓶）· 系瓶（把侧挂瓶系在引导绳上留给下一潜）· 通用电池（主灯与推进器通用）· 推进器 · 潜水板草图 · 格子背包 · 暂停</td></tr>
 </table>
 <p class="note">建议横屏、全屏游玩。画面卡顿时在设置里把画质调到"低"。</p>`;
 function helpHTML() { return `
 <h2>操作与潜水知识</h2>
 ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
+<h3>难度（当前：${DIFF().name}）</h3>
+三档用同一个洞穴、同一套物理与生理，耗气也完全一样，只区分水下能拿到多少信息与辅助：<br>
+<b>休闲</b>：水下随时看草图（只显示到过的地方），可以在草图上点选目的地或「最近出口」，沿你游过的路线导航，屏幕上有箭头一路指引。<br>
+<b>正常</b>：水下随时看草图，没有导航。<br>
+<b>完全拟真</b>：水下不能看地图，只有回到岸上才能看；握绳时只有手滑过绳上的线箭头才知道出口方向；地名和新发现照常播报，其余只留潜水电脑会报的警；浮力固定写实；减压要按住 ${K('T')} 慢慢等。<br>
+难度在新建存档时选定，之后不能更改（每个存档单独记录；「重随新图」等于从头建档，可以重选）。
 <h3>气体</h3>
-双瓶 2×12 L，230 bar。越深，每口气消耗的气体越多（10 m 是水面的 2 倍，30 m 是 4 倍）。用力游、紧张、心率高都会加快呼吸。
+默认携带主背瓶（2×12 L，${START_BAR} bar），不占背包格。越深，每口气消耗的气体越多（10 m 是水面的 2 倍，30 m 是 4 倍）。用力游、紧张、心率高都会加快呼吸。
 压力表上绿色弧段是从满瓶到"三分之一原则"返程压力的安全余量（用掉三分之一就该掉头），黄色为返程与储备段，红色为警戒低气压。气体耗尽后只能屏住呼吸约 30 秒。
 <h3>气瓶与深度</h3>
-<b>普通空气</b>（背瓶和空气侧挂瓶）适用 ${GASES.air.range}；<b>标准三混</b>（${GASES.tx.mix}）适用 ${GASES.tx.range}；<b>深潜三混</b>（${GASES.deep.mix}）适用 ${GASES.deep.range}。
+<b>普通空气</b>（主背瓶和空气侧挂瓶）适用 ${GASES.air.range}；<b>标准三混</b>（${GASES.tx.mix}）适用 ${GASES.tx.range}；<b>深潜三混</b>（${GASES.deep.mix}）适用 ${GASES.deep.range}。
 三混气里掺了氦，深水中的氮醉和碳醉轻得多。每个气瓶有两个独立的属性：余量（bar）和适用深度。余量再足，气体不适合所在深度也会出问题：
 比适用深度深，氮醉、碳醉加重得更快；比适用深度浅，三混气里的氧气不够用，会慢慢缺氧（没有任何气饿感），持续下去会昏迷。
 潜水电脑顶部显示正在吸的气体，不适合时会闪烁。按 ${K('X')} 换气，或在背包里把气瓶拖到"当前呼吸"槽。
@@ -896,8 +1030,8 @@ ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
 百米深渊之下还有"无底竖井"直插 -128 m，井底的"针眼"窄缝通往 <b>-143 m 地心厅</b>。
 <h3>背包、侧挂瓶与存放气瓶</h3>
 背包采用 ${PACK_W}×${PACK_H}（共 ${PACK_CAP} 格）方格。侧挂气瓶竖放占 1×2 格（最多 ${STAGE_MAX} 个，可混带不同气体），水下推进器与 CCR 面罩各占 2×2 格，通用电池、线轴和荧光棒各占一格。水下推进器双手持握，按住 ${IS_TOUCH ? '「推进」' : '<kbd>Shift</kbd>'} 即可高速推进（极窄洞内自动收起）；推进器与主灯共用通用电池。出水休整、主菜单或潜水中都可以打开背包整理装备。<br>
-CCR 循环式呼吸面罩随装备入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。循环模式沿用正在使用的气瓶，深潜仍须按深度换气。可以在背包的「当前呼吸」区切换循环和开放式呼吸。<br>
-潜水中按 ${K('X')}（或把侧挂瓶拖到呼吸气源槽）即可在背瓶和侧挂瓶之间换气。按 ${K('K')}（或拖到引导绳挂点）可以把侧挂瓶系在附近的引导绳上留在洞里 —— 它会一直在那里（存档保留），下一潜游到那里按 ${K('E')} 取下，接着往更远处探索。这就是洞潜里的"分段布气"。
+CCR 循环式呼吸面罩随装备入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时开始额外滞留 CO₂，心率越高，碳醉越容易加重。停下来按住 ${K('V')} 稳呼吸可缓解，也可在背包的「当前呼吸」区切回开放式呼吸，解除额外负担。循环模式沿用当前气瓶，深潜仍须按深度换气。<br>
+潜水中按 ${K('X')}（或点击装备图上的气瓶）即可在主背瓶和侧挂瓶之间换气。按 ${K('K')}（或拖到引导绳挂点）可以把侧挂瓶系在附近的引导绳上留在洞里 —— 它会一直在那里（存档保留），下一潜游到那里按 ${K('E')} 取下，接着往更远处探索。这就是洞潜里的"分段布气"。
 <h3>时间</h3>
 生理时间压缩为 6 倍：现实 10 分钟 ≈ 潜水 1 小时。所有天坑都可以出水（在水面按 ${K('E')}），出水后补充气瓶、电池与线轴，再从任意已发现的天坑下潜。`; }
 
@@ -906,13 +1040,11 @@ function creditsHTML() {
   const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
   return `<h2>音乐与署名</h2>
   <p>当前音乐来源：<b>${st}</b></p>
-  <p>音乐："${t.title}" — ${t.author}<br><span class="note">${t.album}</span></p>
+  <p>音乐：${t.author}<br><span class="note">${t.album}</span></p>
   <table>
-  <tr><td>平静</td><td>${t.calm.range}<br><span class="note">${t.calm.note}</span></td></tr>
-  <tr><td>紧张</td><td>${t.tense.range}<br><span class="note">${t.tense.note}</span></td></tr>
-  <tr><td>死亡</td><td>${t.death.range}<br><span class="note">${t.death.note}</span></td></tr>
+  ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
-  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。三段已统一响度、按小节对齐做成无缝循环，压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
+  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
   其余所有音效、音乐（合成版）、纹理与洞穴地形均由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p>`;
 }
 
@@ -931,8 +1063,12 @@ function settingsHTML() {
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
   <div class="row"><span>音效音量</span><input type="range" id="setSfx" min="0" max="1" step="0.01" value="${s.sfx}"></div>
   <div class="row"><span>音乐来源</span><select id="setMusicSrc">${opt('file', s.musicSource, '内置曲目')}${opt('synth', s.musicSource, '程序合成')}</select></div>
-  <div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('Q') + '/' + K('Z') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>
-  <div class="row"><span>允许查看潜水板草图（${K('M')}）</span><input type="checkbox" id="setMap" ${s.allowMap ? 'checked' : ''}></div>
+  ${DIFF().lockBuoy
+    ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('Q')}/${K('Z')} 调整）</span></div>`
+    : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('Q') + '/' + K('Z') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
+  <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
+  ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
+  <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
   <p class="note">画质的修改在刷新后完全生效；操作方式的修改需要刷新页面。</p>
   <button class="sm" id="setClose">返回</button>`;
 }
@@ -968,6 +1104,8 @@ function openPanel(html, onClose) {
     bind('setSfx', 'sfx', Number, () => audio.applyVolumes());
     bind('setMusicSrc', 'musicSource', String, () => audio.musicSys?.refreshSource());
     bind('setCtl', 'controls', String);
-    bind('setBuoy', 'buoyancy', String); bind('setMap', 'allowMap', Boolean);
+    if ($('setBuoy')) bind('setBuoy', 'buoyancy', String);
+    if ($('setFlood')) bind('setFlood', 'observeFlood', Boolean);
+    if ($('setNoclip')) bind('setNoclip', 'observeNoclip', Boolean, () => { if (game.observer) { const p = game.diver.pos; game.observer.pending = !SETTINGS.observeNoclip && WF.field(p.x, p.y, p.z) < PLAYER_R; } });
   }
 }

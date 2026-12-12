@@ -27,6 +27,8 @@ const GAS_TANK_ITEM = { air: 'stage', tx: 'stageTx', deep: 'stageDeep' };
 const isTankItem = (type) => !!TANK_ITEM_GAS[type];
 const gasSuits = (gasId, depth) => { const g = GASES[gasId] || GASES.air; return depth >= g.min - 0.5 && depth <= g.max + 0.5; };
 const CCR_GAS_FACTOR = 0.46;
+const CCR_CO2_HEART_START = 105, CCR_CO2_HEART_FULL = 140;
+const CCR_CO2_MAX_RATE = 0.045;  // 每现实秒额外累积的 CO₂ 上限
 const gasUse = (sac, pressure, dt, ccrOn = false) => sac / 60 * pressure * TS * dt * (ccrOn ? CCR_GAS_FACTOR : 1);
 const REEL_UNIT = 50;         // 每卷线轴 50 m
 const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
@@ -37,7 +39,7 @@ const PACK_ITEMS = {
   stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  desc: `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>X</kbd> 换气；拖到引导绳或按 <kbd>K</kbd> 存放` },
   stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
   stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
-  ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。沿用当前气瓶，可在背包中切换呼吸模式。` },
+  ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时更容易碳醉。沿用当前气瓶，可在背包中切回开放式呼吸。` },
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，拖动使用或按 <kbd>R</kbd> 布线` },
@@ -192,15 +194,15 @@ const cnsLimit = (po2) => {
 };
 
 class Diver {
-  constructor() {
+  constructor(loadout, savedGrid) {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.vy = 0; this.vp = 0; this.roll = 0;
     this.T = new Float64Array(16).fill(palv(1.013));
     this.cns = 0;
-    this.resetDive(true);
+    this.resetDive(true, loadout, savedGrid);
   }
   resetDive(full, loadout, savedGrid) {
-    this.tanks = [{ name: '背瓶', short: '背', L: TANK_L, bar: START_BAR, back: true, gas: 'air' }];
+    this.tanks = [{ name: '主背瓶', short: '背', L: TANK_L, bar: START_BAR, back: true, gas: 'air' }];
     this.inv = PackGrid.fromLoadout(loadout, savedGrid);
     const lo = PackGrid.toLoadout(this.inv);
     this.loadout = lo;
@@ -254,6 +256,9 @@ class Diver {
   get bestBar() { return Math.max(...this.tanks.map(t => t.bar)); }
   get stages() { return this.tanks.length - 1; }
   get gasDef() { return GASES[this.tanks[this.active].gas] || GASES.air; }
+  get ccrCo2Rate() {
+    return this.ccrOn && !this.outOfGas ? CCR_CO2_MAX_RATE * smooth(CCR_CO2_HEART_START, CCR_CO2_HEART_FULL, this.heart) : 0;
+  }
   // 游戏的减压模型按氮估算。深混循环模式用较轻的等效惰性负荷模拟深渊往返。
   get decoInert() {
     const gas = this.gasDef;
@@ -394,29 +399,44 @@ class Diver {
     acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
     acc *= 1 - 0.25 * this.vertigo;   // 眩晕恶心，使不上劲
     // 握绳：只能沿绳移动，并被拉向绳子
+    let lineTan = null, lineAlong = 0;
     if (this.onLine && this.lineInfo) {
       const s = this.lineInfo.seg;
       const tan = new THREE.Vector3().subVectors(s.b, s.a).normalize();
       const fd = fwd.dot(tan);
       const along = Math.abs(fd) > 0.2 ? Math.sign(fd) * inp.f : thrust.dot(tan);
       thrust.copy(tan).multiplyScalar(along);
-      const target = this.lineInfo.point.clone(); target.y += 0.42;
-      const pull = target.sub(this.pos);
+      // 手握在绳上，身体在绳子上方约 0.42 m。这个偏移只能垂直于绳子：
+      // 以前直接往上抬 0.42 m，绳子一倾斜（竖井里的绳最明显）这段偏移就有沿绳的分量，会推着人顺绳一直往上走
+      const off = new THREE.Vector3(0, 0.42, 0);
+      off.addScaledVector(tan, -off.dot(tan));
+      if (off.lengthSq() < 0.15 * 0.15) {   // 近乎竖直的绳：保持在绳子旁边当前这一侧
+        off.subVectors(this.pos, this.lineInfo.point); off.addScaledVector(tan, -off.dot(tan));
+        if (off.lengthSq() < 1e-4) off.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      }
+      off.setLength(0.42);
+      const pull = this.lineInfo.point.clone().add(off).sub(this.pos);
+      pull.addScaledVector(tan, -pull.dot(tan));   // 只往绳子拉，不沿绳推
       this.vel.addScaledVector(pull, Math.min(1, dt * 5));
       const perp = this.vel.clone().sub(tan.clone().multiplyScalar(this.vel.dot(tan)));
       this.vel.addScaledVector(perp, -Math.min(1, dt * 3));
       acc *= 0.85;
+      lineTan = tan; lineAlong = along;
     }
     this.vel.addScaledVector(thrust, acc * dt);
     // ---- 浮力（随水压变化） ----
     let lift = 0;
-    if (SETTINGS.buoyancy === 'real') {
+    if (buoyReal()) {
       if (inp.inflate) { const add = 1.6 * dt; this.bcd += add * P; this.gas -= add * P; }
       if (inp.deflate) this.bcd = Math.max(0, this.bcd - 2.2 * dt * P);
       lift = (this.bcd + 4.2) / P - 4.6;
       this.vel.y += clamp(lift, -9, 9) * 0.05 * dt;
     }
     this.lift = lift;
+    // 握着绳不推不拉时，手攥住绳子：沿绳方向不会自己滑动（浮力不平衡也不会顺着竖井里的绳上浮或下沉）
+    if (lineTan && Math.abs(lineAlong) < 0.05) {
+      this.vel.addScaledVector(lineTan, -this.vel.dot(lineTan) * Math.min(1, dt * 8));
+    }
     // 阻力
     this.vel.multiplyScalar(Math.exp(-(1.8 + 1.6 * (inp.squeeze || 0)) * dt));
     const prevPos = this.pos.clone();
@@ -522,7 +542,7 @@ class Diver {
     const abyssCo2 = smooth(92, 145, nd) * 0.020 * gas.densF;
     const co2In = (gasDens * (0.011 + 0.072 * this.exert + 0.045 * this.stress + (boost ? 0.048 : 0) + sqAmt * 0.032) + abyssCo2) * (1 + 0.7 * overK);
     const co2Out = (0.030 + (this.calm ? 0.082 : 0) + (this.exert < 0.14 ? 0.022 : 0)) * (1 - 0.56 * gasDens);
-    this.co2 = clamp(this.co2 + (co2In - co2Out) * dt, 0, 1);
+    this.co2 = clamp(this.co2 + (co2In + this.ccrCo2Rate - co2Out) * dt, 0, 1);
     if (this.co2 > 0.92) this.co2Hold += dt;
     else this.co2Hold = Math.max(0, this.co2Hold - dt * 2.5);
     const targetHalluc = clamp(smooth(0.42, 1.48, this.narc) * 0.90 + smooth(0.35, 0.95, this.co2) * 0.42, 0, 1);

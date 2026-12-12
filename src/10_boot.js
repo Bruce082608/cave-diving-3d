@@ -79,7 +79,7 @@ const SETTINGS = Object.assign({
   quality: 'high',        // low / medium / high
   fps: 'auto',           // auto / 30 / 60
   sens: 1.0,
-  lookSmoothing: true,
+  lookSmoothing: false,
   invertY: false,
   master: 0.9, music: 0.55, sfx: 0.9,
   musicSource: 'file',    // file（内置曲目）/ synth
@@ -87,10 +87,24 @@ const SETTINGS = Object.assign({
   buoyancy: 'real',       // real / easy
   allowMap: true,
   showHud: true,
+  observeNoclip: true,    // 自由观察模式：穿墙（无碰撞）
+  observeFlood: false,    // 自由观察模式：全局照明（整个洞穴均匀照亮）
   fov: 75,
 }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
+
+// ---------- 难度：三档用同一个洞、同一套物理与耗气，只区分能拿到多少信息与辅助（每个存档位单独记录） ----------
+const DIFFICULTIES = {
+  casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, decoSkip: true, lockBuoy: false,
+    desc: '水下随时看草图（只显示到过的地方），可以在草图上设目的地，屏幕上有箭头一路指引。', buoy: 'easy' },
+  normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, decoSkip: true, lockBuoy: false,
+    desc: '水下随时看草图，没有导航，靠引导绳、罗盘和记忆认路。', buoy: 'real' },
+  real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, decoSkip: false, lockBuoy: true,
+    desc: '水下不能看地图，只有回到岸上才能看。握绳时只有摸到绳上的线箭头才知道出口方向；只留潜水电脑会报的警，浮力固定写实，减压要按住 T 慢慢等。', buoy: 'real' },
+};
+const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
+const buoyReal = () => DIFF().lockBuoy || SETTINGS.buoyancy === 'real';
 
 // ---------- 触屏检测（?touch=1 / ?touch=0 可强制） ----------
 const TOUCH_DEVICE = matchMedia('(pointer: coarse)').matches
@@ -111,10 +125,13 @@ const QUALITY = {
 const Q = () => QUALITY[SETTINGS.quality] || QUALITY.high;
 
 // ---------- 背景音乐（内嵌 MP3；解码失败时自动改用合成音乐） ----------
-// 三段都切自同一首曲子：平静 = 4:58–7:51，紧张 = 0:12–1:43 的密集鼓点，死亡 = 1:43–1:59
+// 四段切自《The Rescue》原声里的两首曲子：
+//   The Rescue：紧张 = 0:12–1:43 的密集鼓点，自由观察 = 8:20–11:25
+//   Practicing the Plan：平静 = 1:23–4:31（循环），死亡 = 5:22–5:57（只播一次）
 const MUSIC_TRACKS = {
-  title: 'The Rescue (From "The Rescue" / Score)', author: 'Daniel Pemberton', album: 'The Rescue (Original Motion Picture Soundtrack)',
-  calm:  { range: '4:58 – 7:51', note: '平静探索' },
-  tense: { range: '0:12 – 1:43', note: '密集鼓点：高心率、氮醉 / 碳醉、幻觉幻听、濒死、迷路、低气量等' },
-  death: { range: '1:43 – 1:59', note: '死亡' },
+  author: 'Daniel Pemberton', album: 'The Rescue (Original Motion Picture Soundtrack)',
+  calm:  { title: 'Practicing the Plan', range: '1:23 – 4:31', note: '平静探索（无缝循环）' },
+  tense: { title: 'The Rescue (From "The Rescue" / Score)', range: '0:12 – 1:43', note: '密集鼓点：高心率、氮醉 / 碳醉、幻觉幻听、濒死、迷路、低气量等' },
+  death: { title: 'Practicing the Plan', range: '5:22 – 5:57', note: '死亡（只播一次）' },
+  free:  { title: 'The Rescue (From "The Rescue" / Score)', range: '8:20 – 11:25', note: '自由观察模式' },
 };

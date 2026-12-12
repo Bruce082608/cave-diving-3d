@@ -91,7 +91,8 @@ class AbyssFish {
             * smoothstep(0.35, 0.67, abs(n.z));
           float eye = 1.0 - smoothstep(0.07, 0.18, length(vec2(vLocal.x - 3.54, vLocal.y - 0.15)));
           vec3 base = vec3(0.071, 0.098, 0.112) * skin;
-          vec3 lit = (base * lam + shine * vec3(0.065, 0.096, 0.115)) * uLCol * (cone + 0.012) / (d * d + 1.0);
+          vec3 lit = (base * lam + shine * vec3(0.065, 0.096, 0.115)) * uLCol * (cone + 0.012) / (d * d + 1.0)
+            + base * cdFloodL(n, vWorld) * 2.5;
           float near = exp(-length(vWorld - cameraPosition) * 0.053);
           vec3 organs = vec3(0.026, 0.089, 0.105) * (0.055 * streak + 0.14 * eye) * near;
           gl_FragColor = vec4(cdWater(lit + organs, vWorld), 1.0);

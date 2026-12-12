@@ -1,6 +1,10 @@
-"""重新生成游戏音乐：python tools/make_music.py "<The Rescue.flac 路径>"  然后  node tools/embed_music.js && node build.js
-需要 ffmpeg（含 libmp3lame、soxr）与 numpy / scipy。
-把 The Rescue 切成 平静 / 紧张 / 死亡 三段：响度拉平 + 小节对齐的无缝循环 + 限幅。
+"""重新生成游戏音乐：
+    python tools/make_music.py "<The Rescue.flac 路径>" "<Practicing the Plan.flac 路径>"
+    然后  node tools/embed_music.js && node build.js
+需要 ffmpeg（含 libmp3lame、soxr）与 numpy / scipy。两首都出自 Daniel Pemberton《The Rescue》原声，同为 75 BPM（每小节 3.2 s）。
+  The Rescue          → 紧张（0:12–1:43 密集鼓点）、自由观察（8:20–11:25）
+  Practicing the Plan → 平静（1:23–4:31，无缝循环）、死亡（5:22–5:57，只播一次，保留原曲的自然收尾）
+做法：响度拉平 + 小节对齐的无缝循环 + 限幅，所有段统一到 -17 LUFS。
 每个输出文件结构： [前奏 pre] + [循环体 body(长 L)] + [循环体开头的复制 head(H)]
 游戏里第 N+1 次循环在第 N 次播到 pre+L 时以 offset=pre 起播；两者此刻播放的是完全相同的采样（head 复制），
 因此短交叉淡化即可做到采样级无缝，而且与 MP3 编码器前置延迟无关。
@@ -12,13 +16,19 @@ from scipy.ndimage import minimum_filter1d, gaussian_filter1d
 
 SR = 44100
 import tempfile
-FLAC = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser(r'~/Music/Daniel Pemberton - The Rescue (From _The Rescue__Score).flac')
+FLAC_RESCUE = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser(r'~/Music/Daniel Pemberton - The Rescue (From _The Rescue__Score).flac')
+FLAC_PLAN = sys.argv[2] if len(sys.argv) > 2 else os.path.expanduser(r'~/Documents/Codex/2026-12-12/new-chat-3/outputs/Daniel Pemberton - Practicing the Plan.flac')
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'music')
 TMP = tempfile.mkdtemp()
-raw = os.path.join(TMP, 'full44.raw')
-# 原文件结尾（10:40 以后）有损坏帧，ffmpeg 会报错但前面的音频完整
-subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', FLAC, '-vn', '-ac', '2', '-ar', str(SR), '-f', 'f32le', raw])
-src = np.fromfile(raw, dtype=np.float32).reshape(-1, 2).astype(np.float64)
+def load(path, tag):
+    raw = os.path.join(TMP, tag + '.raw')
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', path, '-vn', '-ac', '2', '-ar', str(SR), '-f', 'f32le', raw])
+    a = np.fromfile(raw, dtype=np.float32).reshape(-1, 2).astype(np.float64)
+    os.remove(raw)
+    return a
+# The Rescue 结尾（10:40 以后）有损坏帧，ffmpeg 会报错但前面的音频完整
+RESCUE = load(FLAC_RESCUE, 'rescue')
+PLAN = load(FLAC_PLAN, 'plan')
 S = lambda t: int(round(t * SR))
 
 # ---------- K 加权（BS.1770） ----------
@@ -100,7 +110,19 @@ def eqpow(n):
     u = (np.arange(n) + 0.5) / n
     return np.sin(u * np.pi / 2), np.cos(u * np.pi / 2)   # fade-in, fade-out
 
-def build(name, pre_t, s_t, e_t, X, target=-17.0, H=2.0, k=0.8):
+def encode(name, out):
+    f32 = os.path.join(TMP, name + '.f32'); out.tofile(f32)
+    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', f32,
+                    '-af', 'aresample=32000:resampler=soxr:precision=28', '-c:a', 'libmp3lame', '-b:a', '96k', '-joint_stereo', '1',
+                    '-map_metadata', '-1', '-id3v2_version', '0', '-write_xing', '1', os.path.join(OUT, name + '.mp3')], check=True)
+    os.remove(f32)
+
+def short_term_report(out):
+    st = block_power(out.astype(np.float64), 3.0)
+    Ls = -0.691 + 10 * np.log10(st + 1e-12)
+    print('   short-term LUFS every 4 s:', ' '.join(f'{v:.0f}' for v in Ls[::40]))
+
+def build(name, src, pre_t, s_t, e_t, X, target=-17.0, H=2.0, k=0.8):
     s, e = S(s_t), S(e_t)
     L = e - s; P = s - S(pre_t); nx = S(X)
     # 1) 原始循环体：body[i] = src[s+i]；末尾 X 秒与 [s-X, s) 等功率交叉
@@ -137,26 +159,47 @@ def build(name, pre_t, s_t, e_t, X, target=-17.0, H=2.0, k=0.8):
     # 前奏末尾用第一份 body 开头的限幅结果衔接（两份几乎相同，限幅只在极少数峰值处起作用）
     out = np.concatenate([pre_o, body_o, body_o[:S(H)]])
     # 前奏最开头 15 ms 淡入（防止从中间切进来时的爆音）
-    nf = S(0.015); out[:nf] *= np.linspace(0, 1, nf)[:, None]
+    if P > 0: nf = S(0.015); out[:nf] *= np.linspace(0, 1, nf)[:, None]   # 无前奏时开头就是循环体，不能动（要与 head 复制一致）
     out = np.clip(out, -1, 1).astype(np.float32)
     raw_li = integrated_lufs(src[s:e])
     print(f'{name}: pre {P/SR:.3f}s body {L/SR:.3f}s ({(L/SR)/3.2:.2f} bars) X {X}s | raw {raw_li:.1f} LUFS -> {integrated_lufs(out[P:P+L].astype(np.float64)):.1f} | '
           f'gain range {gb.min()-gb.max():+.1f}..0 dB (rel) | limiter max {20*np.log10(1-red+1e-9):.1f} dB | peak {20*np.log10(np.abs(out).max()):.1f} dBFS')
-    # 每 2 秒的短时响度（检查是否平整）
-    st = block_power(out.astype(np.float64), 3.0)
-    Ls = -0.691 + 10 * np.log10(st + 1e-12)
-    print('   short-term LUFS every 4 s:', ' '.join(f'{v:.0f}' for v in Ls[::40]))
-    f32 = os.path.join(TMP, name + '.f32'); out.tofile(f32)
-    subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', f32,
-                    '-af', 'aresample=32000:resampler=soxr:precision=28', '-c:a', 'libmp3lame', '-b:a', '96k', '-joint_stereo', '1',
-                    '-map_metadata', '-1', '-id3v2_version', '0', '-write_xing', '1', os.path.join(OUT, name + '.mp3')], check=True)
+    short_term_report(out)
+    encode(name, out)
     return {'pre': P / SR, 'len': L / SR, 'head': S(H) / SR}
 
+def build_once(name, src, a_t, b_t, hold_t, target=-17.0, k=0.5, maxboost=10.0, fade_in=0.05, fade_out=1.0):
+    """不循环的一段（死亡）：轻度响度拉平（保留鼓击的起伏），hold_t 之后增益冻结 → 原曲的自然收尾不被拉高。
+    以 [a_t, hold_t+4) 的门限积分响度归一到 target，与循环段一致。"""
+    seg = src[S(a_t):S(b_t)].copy()
+    g = gain_curve(seg, k=k, maxboost=maxboost)
+    ih = int(round((hold_t - a_t) / HOP))
+    g[ih:] = g[ih]
+    seg_l = apply_gain(seg, g)
+    li = integrated_lufs(seg_l[:S(hold_t - a_t + 4.0)])
+    seg_l *= 10 ** ((target - li) / 20)
+    out, red = limiter(seg_l)
+    ni, no = S(fade_in), S(fade_out)
+    out[:ni] *= np.linspace(0, 1, ni)[:, None]
+    out[-no:] *= np.linspace(1, 0, no)[:, None]
+    out = np.clip(out, -1, 1).astype(np.float32)
+    print(f'{name}: once {len(out)/SR:.3f}s | raw {integrated_lufs(src[S(a_t):S(hold_t + 4.0)]):.1f} LUFS -> {integrated_lufs(out[:S(hold_t - a_t + 4.0)].astype(np.float64)):.1f} | '
+          f'gain range {g.min()-g.max():+.1f}..0 dB (rel) | limiter max {20*np.log10(1-red+1e-9):.1f} dB | peak {20*np.log10(np.abs(out).max()):.1f} dBFS')
+    short_term_report(out)
+    encode(name, out)
+    return {'pre': 0.0, 'len': len(out) / SR, 'head': 0.0, 'once': True}
+
 meta = {}
-G0 = 13.26  # 75 BPM 网格（每小节 3.2 s）上的小节线
-meta['tense'] = build('tense', pre_t=12.03, s_t=13.23, e_t=13.23 + 28 * 3.2, X=0.05)
-meta['calm'] = build('calm', pre_t=G0 + 89 * 3.2, s_t=G0 + 95 * 3.2, e_t=G0 + 143 * 3.2, X=3.2)
-meta['death'] = build('death', pre_t=102.86, s_t=G0 + 29 * 3.2, e_t=G0 + 33 * 3.2, X=3.2)
+G0 = 13.26  # The Rescue：75 BPM 网格（每小节 3.2 s）上的小节线
+meta['tense'] = build('tense', RESCUE, pre_t=12.03, s_t=13.23, e_t=13.23 + 28 * 3.2, X=0.05)
+# Practicing the Plan 同样是 75 BPM，拍点在 0.383 + n·0.8 s。1:26.78 的段落进入与 4:29.18 的重音和声/音色最接近（两拍色度相似度 0.93/0.92），
+# 两者相隔 57 小节 → 循环体 57 小节；接缝的 1.6 s 等功率交叉就放在这两拍上。首次从 1:23 起播（前奏 5.4 s），之后 4:30.78 → 1:28.38 循环。
+P0 = 0.383
+meta['calm'] = build('calm', PLAN, pre_t=83.0, s_t=P0 + 110 * 0.8, e_t=P0 + 110 * 0.8 + 57 * 3.2, X=1.6)
+# 死亡：5:22 – 5:57（原曲结尾），只播一次；最后一记重击（5:40.5）之后增益冻结，保留自然淡出
+meta['death'] = build_once('death', PLAN, a_t=322.0, b_t=357.0, hold_t=340.6)
+# 自由观察模式：8:20.2 – 11:24.7（这一段是自由节奏，没有固定拍子；首尾按和声/音色相似度选点，5 秒等功率交叉）
+meta['free'] = build('free', RESCUE, pre_t=500.2, s_t=500.2, e_t=684.7, X=5.0)
 json.dump(meta, open(os.path.join(OUT, 'loops.json'), 'w'), indent=1)
 print(json.dumps(meta))
 

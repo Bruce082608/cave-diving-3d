@@ -86,6 +86,7 @@ const U = {
   uLCol: { value: new THREE.Vector3() },
   uScat: { value: 0.03 },
   uFogDen: { value: 0.028 },
+  uAbyssDark: { value: 0 },
   uSiltScat: { value: 0 },   // 淤泥带来的额外散射（带泥色）
   uTurb: { value: 0 },       // 淤泥的消光系数：灯光和视线都穿不透
   uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
@@ -94,6 +95,7 @@ const U = {
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
+  uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
 
@@ -102,10 +104,22 @@ uniform float uTime;
 uniform vec4 uCen[6];
 uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
 uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
+uniform float uAbyssDark;
 uniform float uSiltScat; uniform float uTurb;
 const vec3 CD_SILT_TINT = vec3(0.95, 0.70, 0.45);
+const float CD_ABYSS_HORIZON = 36.0;
 uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
+uniform float uFlood;
 const vec3 CD_SUN = vec3(0.3523, 0.8858, 0.3020);
+// 全局照明：洞里处处有一层均匀的补光（上亮下暗的半球光 + 跟着视线的正面光），远处融进浅青色水雾
+const vec3 CD_FLOOD_COL = vec3(0.92, 0.98, 1.0);
+const vec3 CD_FLOOD_FOG = vec3(0.05, 0.095, 0.105);
+const float CD_FLOOD_FAR = 118.0;   // 略小于区块剔除距离（120 m），远处的岩壁先融进雾里，不会突然消失
+vec3 cdFloodL(vec3 wn, vec3 wp){
+  if (uFlood <= 0.0 || wp.y > 0.3) return vec3(0.0);
+  float face = max(dot(wn, normalize(cameraPosition - wp)), 0.0);
+  return CD_FLOOD_COL * uFlood * (0.22 + 0.32 * (wn.y * 0.5 + 0.5) + 0.62 * face);
+}
 float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(cdH2(i), cdH2(i + vec2(1.0, 0.0)), f.x), mix(cdH2(i + vec2(0.0, 1.0)), cdH2(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -225,6 +239,7 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   }
   return acc;
 }
+float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
 vec3 cdWater(vec3 col, vec3 wp, float worldDay){
   vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
   if (ro.y > 0.0) {
@@ -237,12 +252,20 @@ vec3 cdWater(vec3 col, vec3 wp, float worldDay){
     }
     return mix(col, vec3(0.62, 0.7, 0.78), 1.0 - exp(-aird * 0.0025));
   }
-  col *= exp(-uAbsorb * dist);
+  col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
   float day = mix(uCamDay, worldDay, 0.65);
   vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
   float f = 1.0 - exp(-dist * uFogDen);
+  if (uFlood > 0.0) {
+    fogC = mix(fogC, max(fogC, CD_FLOOD_FOG), uFlood);
+    f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
+  }
   col = mix(col, fogC, f);
-  col += cdScatter(ro, rd, min(dist, 55.0));
+  // 从裂隙开始，远景须在区块裁剪距离之前融进同一片水体散射。
+  if (uAbyssDark > 0.0) {
+    col *= 1.0 - smoothstep(mix(75.0, 11.0, uAbyssDark), mix(100.0, CD_ABYSS_HORIZON, uAbyssDark), dist);
+  }
+  col += cdScatter(ro, rd, min(dist, cdScatterRange()));
   return col;
 }
 vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
@@ -268,6 +291,7 @@ function patchMaterial(mat, opts = {}) {
   if (opts.tri) mat.defines.CD_TRI = '';
   if (opts.caustic !== false) mat.defines.CD_CAUSTIC = '';
   if (opts.hand) mat.defines.CD_HAND = '';
+  if (opts.near) mat.defines.CD_NEAR = '';
   if (opts.silt != null) mat.defines.CD_SILT_AMT = opts.silt.toFixed(2);
   else mat.defines.CD_SILT_AMT = '1.0';
   mat.onBeforeCompile = (shader) => {
@@ -359,6 +383,16 @@ function patchMaterial(mat, opts = {}) {
               reflectedLight.indirectDiffuse += diffuseColor.rgb * uGlowCol * gAtt * 0.32;
             }
           }
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(wnH, vCdW) * 0.6;
+        }
+        #endif
+        #ifdef CD_NEAR
+        {
+          // 绳上的小牌、箭头这类小物件：自动曝光按远处岩壁测光，手电贴近照时会过曝成一团白光。
+          // 离灯 1.6 m 以内按距离平方压低直射光（最多压到 1/4），近看也保持原本的颜色和质感
+          vec3 nl = vCdW - uLPos;
+          float nk = clamp(dot(nl, nl) / 2.56, 0.25, 1.0);
+          reflectedLight.directDiffuse *= nk; reflectedLight.directSpecular *= nk;
         }
         #endif
         float day = cdDay(vCdW);
@@ -378,6 +412,9 @@ function patchMaterial(mat, opts = {}) {
             #endif
             reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayCol * day * (lam + caus * 2.4) * 0.85;
           }
+          #ifndef CD_HAND
+          if (uFlood > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(normalize((vec4(normal, 0.0) * viewMatrix).xyz), vCdW);
+          #endif
         }`)
       .replace('#include <fog_fragment>', '#ifdef CD_HAND\n gl_FragColor.rgb *= exp(-uAbsorb * length(vCdW - cameraPosition));\n#else\n gl_FragColor.rgb = cdWater(gl_FragColor.rgb, vCdW, day);\n#endif');
   };
@@ -392,6 +429,32 @@ function waterShader(params) {
     uniforms: Object.assign({}, U, params.uniforms || {}),
     fragmentShader: WATER_GLSL + params.fragmentShader,
   }));
+}
+
+function buildAbyssBackdrop() {
+  const material = waterShader({
+    depthWrite: false,
+    uniforms: { uInvProjection: { value: camera.projectionMatrixInverse } },
+    vertexShader: `
+      uniform mat4 uInvProjection;
+      varying vec3 vViewRay;
+      void main(){
+        vViewRay = (uInvProjection * vec4(position.xy, 1.0, 1.0)).xyz;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vViewRay;
+      void main(){
+        vec3 rd = normalize((vec4(vViewRay, 0.0) * viewMatrix).xyz);
+        gl_FragColor = vec4(cdScatter(cameraPosition, rd, cdScatterRange()), 1.0);
+      }`,
+  });
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  backdrop.frustumCulled = false;
+  backdrop.renderOrder = 10; // 只给不透明场景留下的空像素补上同一束水体散射
+  backdrop.visible = false;
+  ALL_PATCHED.push(material);
+  return backdrop;
 }
 
 const ALL_PATCHED = [];

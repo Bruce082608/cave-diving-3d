@@ -1,5 +1,5 @@
 // =====================================================================
-//  成就：每个存档独立记录；隐藏成就达成后才显示条目详情
+//  成就：每个存档独立记录
 // =====================================================================
 const ACHIEVEMENTS = {
   firstDive: { name: '初次下潜', detail: '完成入水，开始第一次潜水。' },
@@ -9,9 +9,13 @@ const ACHIEVEMENTS = {
   stageTank: { name: '水下补给站', detail: '将一只有余气的侧挂瓶系在引导绳上。' },
   stagedPickup: { name: '分段远征', detail: '取回早先一次下潜留下的有余气侧挂瓶。' },
   hundredMeters: { name: '百米之下', detail: '在水下到达 100 米深。' },
-  abyssEmissary: { name: '深渊使者', detail: '首次抵达永寂深渊的岩底。', hidden: true },
+  abyssEmissary: { name: '到达整个地图的最深处', detail: '抵达约 301 米深的永寂深渊岩底。' },
 };
 const ACHIEVEMENT_IDS = Object.keys(ACHIEVEMENTS);
+
+function hasAllAchievements(earned) {
+  return ACHIEVEMENT_IDS.every(id => earned.has(id));
+}
 
 function restoreAchievements(save, world) {
   const known = Array.isArray(save.achievements) ? save.achievements : [];
@@ -32,14 +36,19 @@ function restoreAchievements(save, world) {
 }
 
 function earnAchievement(id) {
-  if (game.achievements.has(id)) return false;
+  if (game.observer || game.achievements.has(id)) return false;
   game.achievements.add(id);
+  achievementNotice('成就解锁 · ' + ACHIEVEMENTS[id].name);
+  if (hasAllAchievements(game.achievements)) achievementNotice('全成就达成 · 主菜单已解锁自由观察模式');
+  return true;
+}
+
+function achievementNotice(text) {
   const notice = document.createElement('div');
   notice.className = 'achievementNotice';
-  notice.textContent = '成就解锁 · ' + ACHIEVEMENTS[id].name;
+  notice.textContent = text;
   $('achievementNotices').appendChild(notice);
   setTimeout(() => notice.remove(), 6500);
-  return true;
 }
 
 function achievementsHTML(earned) {
@@ -49,12 +58,12 @@ function achievementsHTML(earned) {
     <ul class="achievementList">
       ${ACHIEVEMENT_IDS.map(id => {
         const a = ACHIEVEMENTS[id], unlocked = earned.has(id);
-        const secret = a.hidden && !unlocked;
         return `<li class="${unlocked ? 'unlocked' : ''}">
-          <div><b>${secret ? '隐藏成就' : a.name}</b><span>${secret ? '达成后显示详情' : a.detail}</span></div>
+          <div><b>${a.name}</b><span>${a.detail}</span></div>
           <small>${unlocked ? '已解锁' : '未解锁'}</small>
         </li>`;
       }).join('')}
     </ul>
+    <p class="achievementReward">${hasAllAchievements(earned) ? '自由观察模式已解锁，可从主菜单进入。' : '集齐全部成就后，主菜单将解锁自由观察模式。'}</p>
   </div>`;
 }
