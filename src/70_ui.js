@@ -14,6 +14,15 @@ const UI = {
   toastEl: $('toasts'),
   last: {},
   toast(text, cls = '', ms = 4200) {
+    if (!wristMode()) this.showToast(text, cls, ms);
+  },
+  discovery(title, detail, detailMs = 4200) {
+    if (!DIFF().placeNames) return;
+    this.showToast(title, 'big', 5500);
+    if (detail) this.showToast(detail, '', detailMs);
+  },
+  showToast(text, cls, ms) {
+    if (game.state === 'dying' || game.state === 'dead') return;
     const d = document.createElement('div');
     d.className = 'toast ' + cls; d.textContent = text;
     this.toastEl.appendChild(d);
@@ -943,9 +952,10 @@ const KEY_TABLE = `<table class="keys">
 <tr><td><kbd>N</kbd></td><td>更换通用电池（手电与水下推进器共用，没备用电池时也可在两者间互换）</td></tr>
 <tr><td><kbd>U</kbd></td><td>水下推进器 展开 / 收起（携带时生效；推进时不增加耗气）</td></tr>
 <tr><td>按住 <kbd>V</kbd></td><td>停下来控制呼吸，平复心率</td></tr>
-<tr><td><kbd>T</kbd></td><td>减压停留（屏幕中下方会出现减压卡）：休闲 / 正常按一下，几秒钟内快进完这一站；完全拟真按住时间加快 5 倍</td></tr>
+<tr><td><kbd>T</kbd></td><td>减压停留时，休闲和正常模式按一下快进。完全拟真模式查看腕表，停稳后按住可加速 5 倍。</td></tr>
 <tr><td><kbd>M</kbd></td><td>打开或关闭地图。按 3 切换 2D / 3D，拖动平移或旋转，滚轮缩放。休闲模式可设导航目的地。完全拟真水下不能看图。</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>打开 / 关闭格子背包（可拖动装备整理或使用）</td></tr>
+<tr><td><kbd>鼠标左键</kbd></td><td>完全拟真模式下按住抬起左腕，松开放下。触屏按住「看表」。</td></tr>
 <tr><td><kbd>H</kbd></td><td>显示 / 隐藏本次下潜的 HUD</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>暂停</td></tr>
 </table>`;
@@ -957,7 +967,8 @@ const TOUCH_TABLE = `<table>
 <tr><td>交互</td><td>握住 / 松开引导绳 · 出水 · 取瓶 · 搜寻遗体（按钮发亮时可用）</td></tr>
 <tr><td>充气 / 放气</td><td>按住：浮力背心（写实浮力模式）</td></tr>
 <tr><td>稳呼吸</td><td>按住：停下来控制呼吸，平复心率</td></tr>
-<tr><td>⏩</td><td>减压卡（到达减压站时出现在屏幕中下方）：休闲 / 正常点一下卡片，几秒钟内快进完这一站；完全拟真按住卡片时间加快 5 倍</td></tr>
+<tr><td>看表</td><td>完全拟真模式按住抬腕，松开放下。</td></tr>
+<tr><td>⏩</td><td>休闲和正常模式点一下减压卡快进。完全拟真模式停稳后按住「×5」加速。</td></tr>
 <tr><td>底部快捷栏</td><td>点按使用，金色表示正在使用。打开背包，拖动装备到快捷格，或拖动两个格子互换位置。</td></tr>
 <tr><td>顶部按钮</td><td>主灯/推进器灯 · 备用灯 · 线轴布线 · 荧光棒 · 换气（切换气瓶）· 系瓶（把侧挂瓶系在引导绳上留给下一潜）· 通用电池（主灯与推进器通用）· 推进器 · 潜水板草图 · 格子背包 · 暂停</td></tr>
 </table>
@@ -969,7 +980,7 @@ ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
 三档用同一个洞穴、同一套物理与生理，耗气也完全一样，只区分水下能拿到多少信息与辅助：<br>
 <b>休闲</b>：在草图上点选已发现地点、游过的轨迹或「最近出口」，关图后跟随箭头。可以标记当前位置或保存目的地，点编号回访或删除。标记保留到本次下潜结束。<br>
 <b>正常</b>：水下随时看草图，没有导航。<br>
-<b>完全拟真</b>：水下不能看地图，只有回到岸上才能看；握绳时只有手滑过绳上的线箭头才知道出口方向；地名和新发现照常播报，其余只留潜水电脑会报的警；浮力固定写实；减压要按住 ${K('T')} 慢慢等。<br>
+<b>完全拟真</b>：水下不能看地图，只有回到岸上才能看；握绳时只有手滑过绳上的线箭头才知道出口方向；首次发现地点会播报名称，水下关闭操作提示和文字警告，警报只保留潜水电脑的声音；浮力固定写实；减压要按住 ${K('T')} 慢慢等。<br>
 <b>自由观察</b>：在完整地图点选地点或洞道，关图后跟随箭头。开启穿墙时直线导航，关闭后沿洞道指引。可标记当前位置或保存目的地，点编号回访或删除。退出观察后标记清除。<br>
 难度在新建存档时选定，之后不能更改（每个存档单独记录；「重随新图」等于从头建档，可以重选）。
 <h3>气体</h3>

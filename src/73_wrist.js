@@ -1,0 +1,226 @@
+// 完全拟真专用。表面和教学示意共用同一份布局与读数。
+function wristMode() { return !game.observer && DIFF().id === 'real'; }
+
+function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = false) {
+  const white = '#edfff6', blue = '#72eaff', dim = '#a2c4c9', gold = '#ffc46a';
+  const red = blink ? '#ff5443' : '#ff9577', mint = '#66f5bd';
+  const text = (s, x, y, size, color = white, align = 'left', width = 620, bold = 600) => {
+    g.font = bold + ' ' + size + 'px ' + HUDF.num + ',' + HUDF.cjk;
+    g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, width);
+  };
+  const bar = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const line = '#285058', mid = 'center', right = 'right';
+  const deco = d.ceil > .05 || d.plan.firstStop > 0;
+  const gasColor = p.bar < 50 ? red : p.bar <= p.turn ? gold : mint;
+  const mins = m => m >= 99 ? '99+' : Math.max(0, Math.floor(m)) + '′';
+  g.textBaseline = 'alphabetic';
+  bar(0, 0, 624, 384, '#020c11');
+  bar(0, 0, 624, 44, '#0e3039');
+  text((d.ccrOn ? 'CCR ' : '') + d.gas.mix, 14, 31, 26, d.gasBad ? red : blue, 'left', 168);
+  text(warp ? '×5' : d.lift == null ? 'DIVE' : 'BCD  ' + (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L', 305, 31, 23, dim, mid, 250);
+  text('♥ ' + Math.round(d.heart), 518, 31, 26, d.heart >= 125 ? red : '#ff9692', right);
+  text(d.temp.toFixed(1) + '°C', 610, 31, 23, white, right, 84);
+  bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
+  text('深度  m', 112, 76, 23, blue, mid);
+  text('瓶压  bar', 320, 76, 23, gasColor, mid);
+  text('潜水时间', 522, 76, 23, blue, mid);
+  text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
+  if (d.narc > .95 && blink) {
+    g.globalAlpha = Math.min(.32, (d.narc - .95) * .42);
+    text((d.depth + .9).toFixed(1), 117, 148, 80, '#dcabff', mid, 188);
+    g.globalAlpha = 1;
+  }
+  text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
+  text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
+  text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
+  text(p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
+  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 ? red : dim, mid, 182);
+  // 瓶压色带与返程刻度
+  const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
+  bar(14, 202, 596, 10, '#16323b');
+  bar(14, 202, px(p.bar) - 14, 10, gasColor);
+  bar(px(50) - 2, 199, 4, 16, '#ff6454'); bar(px(p.turn) - 2, 197, 4, 20, gold);
+  if (deco) {
+    text('停留', 14, 260, 25, gold);
+    text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
+    text('天花板 ' + d.ceil.toFixed(1) + 'm', 284, 260, 25, d.violation > .4 ? red : white, 'left', 169);
+    text('出水 ' + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
+  } else {
+    text('免减压', 14, 260, 26, blue);
+    text(mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
+    text('返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
+    text('GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right);
+  }
+  bar(14, 278, 596, 2, line);
+  text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
+  text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
+  text(d.gas.range, 610, 315, 24, dim, right, 280);
+  bar(0, 332, 624, 52, '#0c242d');
+  if (tanks?.length > 1) {
+    const w = 610 / tanks.length;
+    tanks.forEach((t, i) => text(t.short + ' ' + Math.round(Math.max(0, t.bar)), 7 + w * (i + .5), 368, 26,
+      t.bar < 50 ? red : t.name === p.name ? mint : dim, mid, w - 8));
+  } else {
+    text(p.name, 14, 368, 26, mint, 'left', 161);
+    text(deco ? '返程 ' + Math.round(p.turn) + ' bar' : '升速', 310, 368, 23, dim, mid, 193);
+    for (let i = 0; i < 6; i++) bar(433 + 30 * i, 350, 24, 16, d.ascRate > 2 + 2 * i ? (i > 4 ? red : i > 2 ? gold : mint) : '#31505b');
+  }
+}
+
+function buildWristDisplay(arm) {
+  const T = THREE, V = T.Vector3, mats = DiverHands.wristMaterials();
+  const face = document.createElement('canvas');
+  face.width = 936; face.height = 576;
+  const ctx = face.getContext('2d', { alpha: false });
+  ctx.scale(1.5, 1.5);
+  const map = new T.CanvasTexture(face);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const body = new T.Group(), forearm = arm.forearm;
+  const dir = forearm.tanAtDist(.105).negate();
+  // 表壳贴在前臂上侧，握持时左右肘保持对称。
+  const z = new V(-.50, .87, .06).projectOnPlane(dir).normalize();
+  const y = new V().crossVectors(z, dir).normalize();
+  const basis = new T.Matrix4().makeBasis(dir, y, z);
+  body.quaternion.setFromRotationMatrix(basis);
+  body.position.copy(forearm.pointAtDist(.105));
+  forearm.group.add(body);
+  const add = (geo, mat, x, y, z) => {
+    const m = new T.Mesh(geo, mat);
+    m.position.set(x, y, z); m.layers.set(1); body.add(m);
+    return m;
+  };
+  const box = (w, h, d, m, x, y, z) => add(new T.BoxGeometry(w, h, d), m, x, y, z);
+  for (const sign of [-1, 1]) {
+    const strap = add(new T.CylinderGeometry(.044, .044, .018, 36, 1, true), mats.cuffStrap, sign * .039, 0, 0);
+    strap.rotation.z = Math.PI / 2;
+    for (const edge of [-.008, .008]) add(new T.TorusGeometry(.044, .0015, 6, 36), mats.bungee, sign * .039 + edge, 0, 0).rotation.y = Math.PI / 2;
+  }
+  // 铣角外壳、内沿、侧键和四颗内六角固定螺钉
+  const shell = (w, h, depth, z, mat) => {
+    const shape = new T.Shape(), x = w / 2, y = h / 2, r = .006;
+    shape.moveTo(-x + r, -y);
+    for (const [u, v] of [[x-r,-y],[x,-y+r],[x,y-r],[x-r,y],[-x+r,y],[-x,y-r],[-x,-y+r]]) shape.lineTo(u,v);
+    shape.closePath();
+    add(new T.ExtrudeGeometry(shape, {depth, bevelThickness:.0014, bevelSize:.0014, bevelSegments:2}), mat, 0, 0, z);
+  };
+  shell(.139, .092, .018, .034, mats.compBody);
+  shell(.133, .087, .003, .052, mats.bungee);
+  for (const s of [-1, 1]) {
+    for (const t of [-1, 1]) {
+      add(new T.CylinderGeometry(.0024, .0024, .001, 12), mats.steel, s*.063, t*.038, .0565).rotation.x = Math.PI/2;
+      add(new T.CircleGeometry(.0013, 6), mats.bungee, s*.063, t*.038, .0572);
+      box(.005, .019, .010, s === 1 && t === 1 ? mats.amberTab : mats.compBezel, s*.071, t*.020, .044);
+    }
+    box(.048, .0012, .001, mats.seamLine, 0, s*.040, .056);
+  }
+  const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
+  body.layers.set(1);
+  body.updateMatrix(); screen.updateMatrix();
+  const anchor = body.matrix.clone().multiply(screen.matrix);
+  const pivot = forearm.pointAtDist(0);
+  // 窄视野下手臂末端仍可能入镜，延长肘部袖筒。
+  const end = forearm.pointAtDist(forearm.totalLen), tangent = forearm.tanAtDist(forearm.totalLen);
+  const sleeve = new T.Mesh(new T.CylinderGeometry(.073, .062, .32, 32, 1, true), mats.sleeve);
+  sleeve.position.copy(end).addScaledVector(tangent, .14);
+  sleeve.quaternion.setFromUnitVectors(new V(0,1,0), tangent);
+  sleeve.layers.set(1);
+  forearm.group.add(sleeve);
+  // 看表时手背朝向镜头，四指松握。旋转中心固定在袖口。
+  const wrist = pivot.clone().applyMatrix4(arm.gripFrame.matrix.clone().invert());
+  const free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
+    .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
+  free.slerp(arm.gripFrame.quaternion, .50);
+  return {body, sleeve, ctx, map, anchor, inverse:anchor.clone().invert(), pivot, wrist, free};
+}
+
+// 左手和袖筒只用一份模型。用表面中心做姿态基准，松开后精确回到推进器握把。
+const Wrist = (() => {
+  const arm = dpvRig.userData.hands.find(h => h.side < 0);
+  const right = dpvRig.userData.hands.find(h => h.side > 0);
+  const root = new THREE.Group();
+  root.matrixAutoUpdate = false;
+  root.visible = false; camera.add(root);
+  const pose = new THREE.Matrix4();
+  const pos = new THREE.Vector3(), scale = new THREE.Vector3(), rot = new THREE.Quaternion();
+  const dockPos = new THREE.Vector3(), dockScale = new THREE.Vector3(), dockRot = new THREE.Quaternion();
+  const angles = new THREE.Euler(0, 0, 0, 'ZXY');
+  let display, progress = 0, screenTimer = 0;
+  // 放下时整条左臂归还给推进器，连同握把一起进出画面。
+  function setRaisedRig(on) {
+    if (root.visible === on) return;
+    root.visible = display.sleeve.visible = on;
+    if (on) root.add(arm.forearmGroup, arm.handGroup);
+    else {
+      dpvRig.add(arm.forearmGroup);
+      arm.gripFrame.add(arm.handGroup);
+      arm.handGroup.position.set(0,0,0);
+      arm.handGroup.quaternion.identity();
+    }
+  }
+  function equip(on) {
+    if (on && !display) {
+      display = buildWristDisplay(arm);
+      display.sleeve.visible = false;
+    }
+    if (display) display.body.visible = on;
+    arm.compass.group.visible = handLight.userData.computerMount.visible = right.computerMount.visible = !on;
+  }
+  function reset() {
+    progress = screenTimer = 0;
+    game.keys.Wrist = false;
+    document.body.classList.remove('reading-wrist');
+    post.mComp.uniforms.uWatch.value.z = 0;
+    setRaisedRig(false);
+    equip(wristMode());
+  }
+  function update(dt) {
+    const active = wristMode() && (game.state === 'diving' || game.state === 'dying' || !!cine);
+    if (active !== !!display?.body.visible) equip(active);
+    const held = active && game.state === 'diving' && game.keys.Wrist;
+    progress = active ? clamp(progress + (held ? 1 : -1) * dt / .36, 0, 1) : 0;
+    setRaisedRig(progress > 0);
+    // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
+    if (active && (dpvRig.visible || root.visible)) {
+      screenTimer -= dt;
+      if (screenTimer <= 0) {
+        drawWristFace(display.ctx, readDiveInstruments(game.diver), (game.t * 2 | 0) % 2 === 0, game.timeWarp);
+        display.map.needsUpdate = true;
+        screenTimer = .1;
+      }
+    } else screenTimer = 0;
+    const t = smooth(0, 1, progress);
+    document.body.classList.toggle('reading-wrist', t > .38);
+    const mask = post.mComp.uniforms.uWatch.value;
+    if (!root.visible) { mask.z = 0; return; }
+
+    const aspect = camera.aspect, f = Math.tan(camera.fov * Math.PI / 360);
+    // 手电模式从画面下方抬臂。双持时先向左脱离握把，再向内转腕。
+    const dock = smooth(.5, .94, getDpvBlend());
+    const grip = dock * (1 - t);
+    const reach = lerp(t, 1, dock);
+    const distance = lerp(.33, .17, reach);
+    const w = lerp(Math.min(.286, aspect * .25), Math.min(IS_TOUCH ? .75 : .64, aspect * .70), reach);
+    const sway = Math.sin(game.t * 2.5) * .001;
+    pos.set(lerp(-.60, IS_TOUCH ? -.20 : -.14, reach) * aspect, lerp(-1.62, IS_TOUCH ? -.06 : -.02, reach) + sway, 0).multiplyScalar(distance * f);
+    pos.z = -distance;
+    rot.setFromEuler(angles.set(lerp(-.36, -.05, reach), lerp(.48, .135, reach), lerp(.24, .012, reach)));
+    scale.setScalar(2 * distance * f * w / .117);
+    arm.handGroup.quaternion.copy(display.free).slerp(arm.gripFrame.quaternion, grip);
+    arm.handGroup.position.copy(display.wrist).applyQuaternion(arm.handGroup.quaternion).negate().add(display.pivot);
+    if (grip > 0) {
+      dpvRig.updateMatrix();
+      pose.multiplyMatrices(dpvRig.matrix, display.anchor).decompose(dockPos, dockRot, dockScale);
+      pos.lerp(dockPos, grip); rot.slerp(dockRot, grip); scale.lerp(dockScale, grip);
+      const arc = dock * Math.sin(Math.PI * t) * gearScale();
+      pos.x -= .12 * arc;
+      pos.z += .035 * arc;
+    }
+    root.matrix.compose(pos, rot, scale).multiply(display.inverse);
+    root.matrixWorldNeedsUpdate = true;
+    const radius = .084 * scale.x / (-pos.z * f * 2);
+    mask.set(.5 - pos.x / (2 * pos.z * f * aspect), .5 - pos.y / (2 * pos.z * f), radius);
+    if (!dpvRig.visible || progress > .1) { arm.setTriggerPull(0); arm.setSwitchPulse(0); }
+  }
+  return {update, reset, get raised() { return progress >= .9; }};
+})();

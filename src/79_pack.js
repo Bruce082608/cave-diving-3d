@@ -96,6 +96,7 @@ function bindPackTips(root, dive) {
     const type = el.dataset.type || el.dataset.supply;
     const def = PACK_ITEMS[type];
     el.removeAttribute('title');
+    if (dive && wristMode()) return;
     const show = () => {
       if (!el.isConnected || packDrag.started) return;
       let html = el.dataset.tip;

@@ -1,0 +1,90 @@
+// 仅记录本次下潜。以游戏内时间为横轴，减压快进也按实际经过的潜水时间绘制。
+const DiveLog = (() => {
+  let samples, interval, peakRate, peakViolation;
+  function reset() {
+    samples = [[0, 0]];
+    interval = 3;
+    peakRate = peakViolation = 0;
+  }
+  function sample(d) {
+    peakRate = Math.max(peakRate, d.ascRate);
+    peakViolation = Math.max(peakViolation, d.violation);
+    if (d.diveTime - samples.at(-1)[0] < interval) return;
+    samples.push([d.diveTime, d.depth]);
+    if (samples.length >= 1200) {
+      samples = samples.filter((_, i) => i % 2 === 0);
+      interval *= 2;
+    }
+  }
+
+  // 死因由 Diver.update 或出水判定给出，措辞和建议使用当时的装备、暴露与减压数据。
+  function explain(cause, d) {
+    const tank = d.tanks[d.active], gas = d.gasDef;
+    const swap = IS_TOUCH ? '点「换气」' : '按 X ';
+    const gauge = wristMode() ? '抬腕查看' : '查看';
+    switch (cause) {
+      case 'drown': {
+        const spare = d.tanks[d.bestTankFor(d.depth, d.active)];
+        return ['断气溺亡', spare
+          ? `${tank.name}已经吸空。${spare.name} 还剩 ${Math.round(spare.bar)} bar，但你没能及时换气。`
+          : `${tank.name}已经吸空，随身没有适合当前深度的备用气源。`,
+          spare ? `听到低压报警后，先${gauge}瓶压和气体，再${swap}换到备用瓶。`
+            : '瓶压降到返程刻度时就沿绳返回。下次缩短探索距离，给回程和减压留足气量。'];
+      }
+      case 'dcs':
+        return ['减压病', peakViolation > .4
+          ? `上浮时一度比减压天花板浅了 ${peakViolation.toFixed(1)} m，减压损伤持续累积。`
+          : `本次上浮速度最高达到 ${peakRate.toFixed(1)} m/min，上浮过快导致减压损伤。`,
+          `留意升速和减压天花板。${buoyReal() ? '浮力过大时用 ' + K('Z') + ' 放气。' : ''}在电脑指定的深度完成每一站停留。`];
+      case 'dcs_surface':
+        return ['出水时减压病发作', d.ceil > .3
+          ? `出水时，减压天花板仍在水下 ${d.ceil.toFixed(1)} m。未完成的停留导致了严重减压病。`
+          : '上浮途中已经积累了严重的减压损伤，出水时没能恢复。',
+          '把减压用气算进返程计划。抵达天坑后先看停留倒计时，等减压天花板归零再出水。'];
+      case 'cns':
+        return ['氧中毒', `中枢神经氧暴露（CNS）达到 ${Math.floor(d.cns)}%，抽搐让你失去了呼吸能力。`,
+          '留意 PO₂ 和 CNS 两项读数。按深度选择游戏内的气体，缩短高氧分压下的停留时间。'];
+      case 'hypoxia':
+        return ['缺氧昏迷', `你在浅水区仍在使用 ${gas.mix}。水深已低于这种气体的适用范围（${gas.range}），供氧不足。`,
+          `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
+      case 'co2':
+        return ['二氧化碳中毒', `失去意识时，CO₂ 积聚指数达到 ${Math.round(d.co2 * 100)}%，超过了角色能承受的限度。`,
+          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('V')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
+      default: return ['潜水遇难', '潜水电脑停止了记录。', '下次出发前检查气源，沿引导绳规划回程。'];
+    }
+  }
+
+  function profile(d) {
+    const y = depth => 4 + 52 * depth / Math.max(1, d.maxDepth, d.depth);
+    const points = samples.map(([t, depth]) => (t * 500 / Math.max(.01, d.diveTime)).toFixed(1) + ',' + y(depth).toFixed(1));
+    const end = y(d.depth);
+    const line = 'M' + points.join(' L') + ' L500,' + end;
+    return `<svg class="depthTrace" viewBox="0 0 500 60" preserveAspectRatio="none" aria-hidden="true">
+      <defs><linearGradient id="logFill" x2="0" y2="1"><stop stop-color="#65c6cf" stop-opacity=".26"/><stop offset="1" stop-color="#65c6cf" stop-opacity=".02"/></linearGradient></defs>
+      <path d="M0 4H500 M0 30H500 M0 56H500" stroke="#9ed8d5" opacity=".24" stroke-dasharray="3 5"/>
+      <path d="${line} V60H0Z" fill="url(#logFill)"/>
+      <path d="${line}" fill="none" stroke="#91d9db" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="500" cy="${end}" r="8" fill="#ff815d" opacity=".24"/><circle cx="500" cy="${end}" r="3.6" fill="#ff9675"/>
+    </svg>`;
+  }
+
+  function finish(cause, d) {
+    const [title, text, advice] = explain(cause, d);
+    const pad = n => String(Math.floor(n)).padStart(2, '0');
+    const row = (name, value, unit = '') => `<div><dt>${name}</dt><dd>${value}<small>${unit}</small></dd></div>`;
+    return `<header class="lossHeader">
+      <svg width="66" height="22" viewBox="0 0 66 22" fill="none" aria-hidden="true"><path d="M0 12h9l3-4 4 5 4-12 4 19 4-10 3 2h35" stroke="currentColor" stroke-width="1.6"/></svg>
+      生命信号中断 <span>第 ${game.dives} 次下潜</span></header>
+      <h2 id="deathTitle">${title}</h2>
+      <p class="lossReason">${text}</p>
+      <figure class="lossTrace"><figcaption>深度记录 <span>最深 ${d.maxDepth.toFixed(1)} m</span></figcaption>${profile(d)}</figure>
+      <dl class="lossStats">
+        ${row('最后深度', d.depth.toFixed(1),'m')}
+        ${row('潜水时间', pad(d.diveTime / 60) + ':' + pad(d.diveTime % 60))}
+        ${row('最后瓶压', Math.round(d.bar),'bar')}
+        ${row('距出口（直线）', Math.round(nearestCenoteDist(d.pos)),'m')}
+      </dl>
+      <section class="lossAdvice"><h3>下一潜建议</h3><p>${advice}</p></section>`;
+  }
+  return {reset, sample, finish};
+})();

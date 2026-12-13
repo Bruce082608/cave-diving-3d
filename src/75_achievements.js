@@ -44,6 +44,7 @@ function earnAchievement(id) {
 }
 
 function achievementNotice(text) {
+  if (wristMode()) return;
   const notice = document.createElement('div');
   notice.className = 'achievementNotice';
   notice.textContent = text;

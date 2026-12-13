@@ -68,16 +68,18 @@ const QuickBar = (() => {
       }
       const [active, dim, remaining] = state(key,d);
       if (remaining != null) {
-        const level = clamp(remaining,0,1);
+        // 完全拟真的快捷格只标识气种，余压从左腕读取。
+        const hidePressure = bar === hud && wristMode() && (key === 'back' || tankTypes[key]);
+        const level = hidePressure ? 0 : clamp(remaining,0,1);
         const meter = b.querySelector('.quickFill');
-        const scale = `scaleY(${level.toFixed(3)})`;
+        const scale = hidePressure ? 'scaleY(0)' : `scaleY(${level.toFixed(3)})`;
         if (meter.dataset.scale !== scale) {
           meter.dataset.scale = scale;
           meter.style.transform = scale;
           meter.setAttribute('fill', key === 'bat' || level > .35 ? '#76e4cd' : level > .15 ? '#ffb44e' : '#ff6554');
           // 极低余量时填充可能不足一像素，轮廓仍然可见。
           const shell = meter.ownerSVGElement;
-          shell.setAttribute('stroke', key !== 'bat' && level <= .15 && !dim ? '#ff7969' : '#d3e0dd');
+          shell.setAttribute('stroke', !hidePressure && key !== 'bat' && level <= .15 && !dim ? '#ff7969' : '#d3e0dd');
         }
       }
       b.classList.toggle('equipped', active);

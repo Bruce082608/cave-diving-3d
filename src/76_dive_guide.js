@@ -1,6 +1,5 @@
 // ---------- 首潜引导 ----------
 const DIVE_GUIDE_KEY = 'wuguang_cave_guide_seen_v1';
-const FIRST_INSTRUMENT_STEP = 2;
 const GUIDE_INSTRUMENTS = [
   {
     title: '潜水电脑 · 深度、时间和身体状态',
@@ -33,7 +32,6 @@ const GUIDE_INSTRUMENTS = [
     note: IS_TOUCH ? '到达停留深度并稳住后，按住 <kbd>⏩</kbd> 快进。回到天坑水面可点 <kbd>出水</kbd> 补给。' : '到达停留深度并稳住后，按住 <kbd>T</kbd> 快进。回到天坑水面按 <kbd>E</kbd> 出水补给。',
   },
 ];
-const DIVE_GUIDE_LENGTH = FIRST_INSTRUMENT_STEP + GUIDE_INSTRUMENTS.length;
 
 const DiveGuide = {
   seen: localStorage.getItem(DIVE_GUIDE_KEY) === '1',
@@ -45,6 +43,8 @@ const DiveGuide = {
 
   prepare(enabled) {
     this.readoutsOnly = false;
+    this.savedStep = -1;
+    this.looked = this.inReach = false;
     this.readout = null;
     this.step = enabled ? 0 : -1;
     if (!enabled) this.markSeen();
@@ -57,11 +57,13 @@ const DiveGuide = {
     if (line) this.target.copy(line.pts[line.edge.a === node.id ? 0 : line.pts.length - 1]);
     this.hasTarget = !!line;
     this.swimDist = 0;
+    $('guideTrack').style.setProperty('--swum', '0%');
     this.render();
   },
   openReadouts() {
+    if (!this.readoutsOnly) this.savedStep = this.step;
     this.readoutsOnly = true;
-    this.step = FIRST_INSTRUMENT_STEP;
+    this.step = 0;
     this.render();
   },
   markSeen() {
@@ -70,23 +72,34 @@ const DiveGuide = {
     try { localStorage.setItem(DIVE_GUIDE_KEY, '1'); } catch { /* 本页继续沿用内存中的选择。 */ }
   },
   finish() {
+    if (this.readoutsOnly && this.savedStep >= 0) {
+      this.step = this.savedStep;
+      this.readoutsOnly = false;
+      this.render();
+      return;
+    }
     if (!this.readoutsOnly) this.markSeen();
     this.clear();
   },
   clear() {
+    this.savedStep = -1; this.readoutsOnly = false;
     this.step = -1;
     this.readout = null;
     this.sync();
   },
-  get firstStep() { return this.readoutsOnly ? FIRST_INSTRUMENT_STEP : 0; },
-  get liveReadout() { return this.active && this.readout && this.readout.face !== 'deco'; },
+  get practice() { return !this.readoutsOnly && this.step >= 0; },
+  get needsGrip() { return this.practice && this.step === 1 && this.inReach; },
+  get needsRelease() { return this.practice && this.step === 2 && game.diver.onLine; },
+  get liveReadout() { return this.active && this.readout && this.readout.face !== 'deco' && !wristMode(); },
   previous() {
-    if (this.active && this.step > this.firstStep) { this.step--; this.render(); }
+    if (this.active && this.readoutsOnly && this.step > 0) { this.step--; this.render(); }
   },
   next() {
-    if (!this.active) return;
-    if (this.step === DIVE_GUIDE_LENGTH - 1) this.finish();
-    else { this.step++; this.render(); }
+    if (!this.active || this.needsRelease) return;
+    if (this.step === this.count - 1) { this.finish(); return; }
+    this.step++;
+    if (this.practice && this.step === 2 && !game.diver.onLine) this.step++;
+    this.render();
   },
   handleKey(e) {
     if (!this.active) return false;
@@ -100,30 +113,48 @@ const DiveGuide = {
     if (!e.repeat) {
       if (e.code === 'Backspace') this.finish();
       else if (e.code === 'ArrowLeft') this.previous();
-      else this.next();
+      else if (!this.action) this.next();
     }
     return true;
   },
+  get count() { return this.readoutsOnly ? GUIDE_INSTRUMENTS.length : 5; },
+  lesson() {
+    const key = (pc, touch) => '<kbd>' + (IS_TOUCH ? touch : pc) + '</kbd>';
+    const interact = key('E', '抓绳');
+    switch (this.step) {
+      case 0: return ['向前游 1 米', key('W', '左摇杆 ↑') + (IS_TOUCH ? ' 向前推，右侧滑动看方向' : ' 按住前进，移动鼠标转向'), true];
+      case 1:
+        if (this.inReach) return ['抓住引导绳', '现在按 ' + interact + ' 抓绳', true];
+        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
+      case 2: return ['已抓牢，试着松开', '再按一次 ' + key('E', '松绳') + ' 恢复自由游动', true];
+      case 3:
+        if (wristMode()) return this.looked
+          ? ['左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
+          : ['抬起左腕', '按住 ' + key('鼠标左键', '看表') + ' 查看潜水电脑', true];
+        return [IS_TOUCH ? '看左上角的深度' : '看左下角的深度', '大数字是水深，单位是米。', false, 'computer'];
+      case 4: return wristMode()
+        ? ['记住返程刻度', '瓶压降到黄色刻度时，沿引导绳返回。']
+        : [IS_TOUCH ? '看右上角的压力表' : '看右下角的压力表', '指针到橙色区时，沿引导绳返回。', false, 'pressure'];
+    }
+  },
   render() {
-    const steps = [
-      ['先试着游几下', IS_TOUCH
-        ? '<kbd>左下摇杆</kbd> 游动，拖动右半屏环顾。<kbd>上浮</kbd> / <kbd>下潜</kbd> 控制深度，<kbd>主灯</kbd> 开关照明。'
-        : '<kbd>W A S D</kbd> 游动，鼠标环顾。<kbd>空格</kbd> / <kbd>C</kbd> 上浮 / 下潜，<kbd>F</kbd> 开关主灯。'],
-      ['靠近主绳并抓住它', (this.hasTarget ? '游向「主绳」标记。' : '找井底的白色引导绳。') + (IS_TOUCH
-        ? '点 <kbd>抓绳</kbd>，箭头指向出口。离开主线前用 <kbd>线轴</kbd> 布线。'
-        : '靠近按 <kbd>E</kbd> 抓绳，箭头指向出口。离开主线前按 <kbd>R</kbd> 布线。')],
-    ];
-    const readout = this.readout = GUIDE_INSTRUMENTS[this.step - FIRST_INSTRUMENT_STEP] || null;
-    const [title, copy] = readout ? [readout.title, ''] : steps[this.step];
-    $('guideProgress').textContent = `${this.step - this.firstStep + 1} / ${DIVE_GUIDE_LENGTH - this.firstStep}`;
+    const readout = this.readout = this.readoutsOnly ? GUIDE_INSTRUMENTS[this.step] : null;
+    const [title, copy, action, focus] = readout ? [readout.title, ''] : this.lesson();
+    this.action = !!action;
+    this.focus = focus;
+    $('guideProgress').textContent = (this.step + 1) + ' / ' + this.count;
     $('guideTitle').textContent = title;
     $('guideCopy').innerHTML = copy;
     $('guideCopy').classList.toggle('hidden', !!readout);
-    $('guidePrev').classList.toggle('hidden', this.step === this.firstStep);
-    $('guidePrev').innerHTML = '上一步' + (IS_TOUCH ? '' : ' <kbd>←</kbd>');
-    const last = this.step === DIVE_GUIDE_LENGTH - 1;
-    $('guideNext').innerHTML = (last ? (this.readoutsOnly ? '返回潜水' : '开始探索') : '下一步') + (IS_TOUCH ? '' : ' <kbd>回车</kbd>');
-    $('guideSkip').innerHTML = (this.readoutsOnly ? '关闭说明' : '跳过引导') + (IS_TOUCH ? '' : ' <kbd>退格</kbd>');
+    $('guideTrack').innerHTML = Array.from({length:this.count}, (_, i) =>
+      '<i class="' + (i < this.step ? 'done' : i === this.step ? 'now' : '') + '"></i>').join('');
+    $('guidePrev').classList.toggle('hidden', !readout || this.step === 0);
+    $('guidePrev').innerHTML = '上一页' + (IS_TOUCH ? '' : ' <kbd>←</kbd>');
+    const last = this.step === this.count - 1;
+    $('guideNext').classList.toggle('hidden', this.action);
+    $('guideNext').innerHTML = (last ? (readout ? '返回潜水' : '开始探索') : '下一步') + (IS_TOUCH ? '' : ' <kbd>回车</kbd>');
+    $('guideSkip').classList.toggle('hidden', last);
+    $('guideSkip').innerHTML = (readout ? '关闭' : '跳过教程') + (IS_TOUCH ? '' : ' <kbd>退格</kbd>');
     $('guideInstrument').classList.toggle('hidden', !readout);
     if (readout) this.renderReadout(readout);
     this.sync();
@@ -131,8 +162,17 @@ const DiveGuide = {
   },
   renderReadout({face, rows, note}) {
     const stage = $('guideInstrument');
-    stage.dataset.face = face;
-    $('guideInstrumentCaption').textContent = face === 'deco' ? '减压停留示例' : '当前读数';
+    stage.dataset.face = wristMode() ? 'wrist' : face;
+    if (wristMode()) {
+      const sample = [
+        ['深度与时间', '左侧是当前水深，右侧是已潜时间。', [1,12,98,37]],
+        ['瓶压', '中间是当前气瓶的余压，黄线标出返程压力。', [35,12,33,44]],
+        ['减压停留', '示例中下一站在 6 米，需停留 2 分钟。', [1,56,45,16]],
+      ];
+      rows = [sample[this.step]];
+      note = IS_TOUCH ? '按住「看表」查看实际读数。' : '按住鼠标左键查看实际读数。';
+    }
+    $('guideInstrumentCaption').textContent = wristMode() ? '左腕电脑示例' : face === 'deco' ? '减压停留示例' : '当前读数';
     $('guideInstrumentMarks').innerHTML = rows.map(([, , box], i) => {
       if (!box) return '';
       const [x, y, w, h] = box;
@@ -146,13 +186,19 @@ const DiveGuide = {
   drawReadout({ computer, pressure }, blink) {
     const ctx = $('guideInstrumentCanvas').getContext('2d');
     if (!ctx) return;
-    if (this.readout.face === 'pressure') { UI.drawSPG(pressure, ctx); return; }
+    if (!wristMode() && this.readout.face === 'pressure') { UI.drawSPG(pressure, ctx); return; }
     const display = this.readout.face === 'deco' ? {
       ...computer, gas: GASES.air, gasBad: false, ccrOn: false, depth: 6, maxDepth: 28, diveTime: 900,
       temp: 20, heart: 78, po2: 0.34, cns: 4, narc: 0, co2: 0, ascRate: 0,
       ceil: 5.1, violation: 0, plan: { firstStop: 6, firstTime: 2, tts: 5 },
     } : computer;
-    UI.drawComputer(display, blink, ctx);
+    if (wristMode()) {
+      ctx.canvas.width = 624; ctx.canvas.height = 384;
+      const sample = { ...display, gas:GASES.air, ccrOn:false, gasBad:false, narc:0, co2:0, depth:6, maxDepth:28,
+        diveTime:900, temp:20, heart:78, po2:.34, cns:4, ascRate:0, violation:0, ndl:32,
+        ceil:this.step === 2 ? 5.1 : 0, plan:{ firstStop:this.step === 2 ? 6 : 0, firstTime:2, tts:5 } };
+      drawWristFace(ctx, { computer:sample, pressure:{bar:180, startBar:START_BAR, turn:START_BAR*2/3, remainMin:38, name:'主背瓶'} }, false);
+    } else UI.drawComputer(display, blink, ctx);
   },
   sync() {
     this.active = this.step >= 0 && game.state === 'diving' && !game.paused &&
@@ -160,23 +206,43 @@ const DiveGuide = {
     $('diveGuide').classList.toggle('hidden', !this.active);
     $('diveGuide').classList.toggle('instrument', this.active && !!this.readout);
     document.body.classList.toggle('guide-open', this.active);
-    if (this.active && this.readout) document.body.dataset.guideInstrument = this.readout.face;
+    if (this.active && (this.readout || this.focus)) document.body.dataset.guideInstrument = this.readout?.face || this.focus;
     else delete document.body.dataset.guideInstrument;
-    const showRope = this.active && this.step === 1 && this.hasTarget;
+    const showRope = this.active && this.practice && this.step === 1 && this.hasTarget && !this.inReach;
+    $('diveGuide').classList.toggle('swimming', this.practice && this.step === 0);
+    $('tAct').classList.toggle('guideKey', this.active && this.practice && (this.step === 2 || (this.step === 1 && this.inReach)));
+    $('tWrist').classList.toggle('guideKey', this.active && this.practice && this.step === 3 && wristMode());
     $('guideRope').classList.toggle('hidden', !showRope);
     if (showRope) this.panelBounds = $('diveGuide').getBoundingClientRect();
   },
-  updateSwim(inp, distance) {
-    if (!this.active || this.step !== 0) return;
-    if (Math.abs(inp.f) + Math.abs(inp.s) + Math.abs(inp.u) <= 0.2) return;
-    this.swimDist += distance;
-    if (this.swimDist > 1) this.next();
+  updatePractice(inp, distance, nearLine) {
+    if (!this.active || !this.practice) return;
+    const d = game.diver;
+    if (this.step === 0 && inp.f > .2) {
+      this.swimDist += distance;
+      $('guideTrack').style.setProperty('--swum', Math.min(100, Math.round(this.swimDist * 100)) + '%');
+      if (this.swimDist >= 1) this.next();
+    }
+    if (this.step === 1) {
+      const reach = !!nearLine && nearLine.dist < 1.6 && !atSurfaceCenote();
+      if (reach !== this.inReach) { this.inReach = reach; this.render(); }
+    }
+    if (this.step === 2 && !d.onLine) this.next();
+    if (this.step === 3 && wristMode()) {
+      if (!this.looked && Wrist.raised) { this.looked = true; this.render(); }
+      if (this.looked && !game.keys.Wrist) this.next();
+    }
   },
   grabbedLine() {
-    if (this.active && this.step === 1) this.next();
+    if (this.active && this.practice && this.step < 2) {
+      this.step = 2;
+      this.render();
+      return true;
+    }
+    return false;
   },
   updateMarker() {
-    if (!this.active || this.step !== 1 || !this.hasTarget) return;
+    if (!this.active || !this.practice || this.step !== 1 || !this.hasTarget || this.inReach) return;
     const marker = $('guideRope'), v = this.view;
     v.subVectors(this.target, camera.position).applyQuaternion(this.inverseCamera.copy(camera.quaternion).invert());
     const distance = v.length();

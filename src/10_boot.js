@@ -101,7 +101,7 @@ const DIFFICULTIES = {
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, decoSkip: true, lockBuoy: false,
     desc: '水下随时看草图，没有导航，靠引导绳、罗盘和记忆认路。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, decoSkip: false, lockBuoy: true,
-    desc: '水下不能看地图，只有回到岸上才能看。握绳时只有摸到绳上的线箭头才知道出口方向；只留潜水电脑会报的警，浮力固定写实，减压要按住 T 慢慢等。', buoy: 'real' },
+    desc: '按住鼠标左键抬腕看表。水下保留新地点播报，无地图或操作提示，只有潜水电脑发出警报。浮力固定写实。', buoy: 'real' },
 };
 const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
 const buoyReal = () => DIFF().lockBuoy || SETTINGS.buoyancy === 'real';

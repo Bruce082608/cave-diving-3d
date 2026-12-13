@@ -527,13 +527,14 @@ class Post {
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
         uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
-        uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
+        uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
       },
       fragmentShader: /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
         uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
         uniform vec2 uRes;
+        uniform vec3 uWatch;
         varying vec2 vUv;
         vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -570,7 +571,8 @@ class Post {
           wob += vec2(sin(uv.y * 5.2 + t * 0.75 + cos(uv.x * 3.1 - t * 0.4)), cos(uv.x * 4.4 - t * 0.62 + sin(uv.y * 3.5 + t * 0.5))) * (nPow * 0.0095 + uCo2 * 0.0055);
           wob += vec2(sin(uv.y * 70.0 + t * 3.0 + sin(uv.x * 23.0 + t * 1.7) * 2.0), cos(uv.x * 60.0 - t * 2.4 + sin(uv.y * 19.0) * 2.0)) * uHaloD * 0.011;
           uv = clamp(uv + wob, 0.002, 0.998);
-          float ca = 0.0018 + r2 * (0.011 + uNarc * 0.018 + uCo2 * 0.012) + uNarc * 0.0065 + uHaloD * 0.004;
+          float lens = uWatch.z > 0.0 ? smoothstep(uWatch.z, uWatch.z * 1.32, length((uv - uWatch.xy) * vec2(uAspect, 1.0))) : 1.0;
+          float ca = 0.0018 * lens + r2 * (0.011 * lens + uNarc * 0.018 + uCo2 * 0.012) + uNarc * 0.0065 + uHaloD * 0.004;
           vec3 col;
           col.r = texture2D(tScene, clamp(uv + c * ca, 0.001, 0.999)).r;
           col.g = texture2D(tScene, uv).g;

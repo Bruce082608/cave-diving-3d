@@ -363,16 +363,77 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 .pauseCard h2{margin-bottom:14px}
 
 /* 死亡 */
-#death{background:radial-gradient(ellipse at 50% 45%,rgba(46,6,3,.6),rgba(0,0,0,.92) 75%)}
-#deathCard{width:min(520px,92vw);border-color:rgba(255,85,68,.22);background:linear-gradient(180deg,rgba(28,10,9,.95),rgba(8,5,5,.97))}
-#deathCard h2{font-size:32px;color:#ffc2b8;letter-spacing:.2em;margin-bottom:12px}
-#deathCard .cause{font-size:15px;line-height:1.85;color:rgba(255,236,230,.86);margin:0;text-wrap:pretty}
-#deathCard .log{border-color:rgba(255,120,100,.16)}
-#deathCard .log > div{border-color:rgba(255,120,100,.16)}
+#death{z-index:36;background:#02080c;display:flex;overflow:auto;align-items:flex-start;box-sizing:border-box;scrollbar-width:thin;
+  padding:max(28px,env(safe-area-inset-top)) 6vw max(28px,env(safe-area-inset-bottom)) max(9vw,env(safe-area-inset-left));animation:lossFade 1.4s ease-out}
+#lastDive,#death::before{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#lastDive{object-fit:cover;object-position:74% 48%;animation:lossDrift 23s ease-in-out infinite alternate}
+#death::before{content:'';z-index:1;background:linear-gradient(90deg,#02090df5,#020b11ce 30%,transparent 68%),
+  radial-gradient(ellipse at 69% 38%,transparent 25%,#01060899 92%),linear-gradient(0deg,#00080cbd,transparent 40%)}
+#deathCard{position:relative;z-index:2;margin:auto 0;padding:0;width:min(520px,47vw);max-width:none;max-height:none;overflow:visible;
+  background:none;border:none;box-shadow:none;outline:none;animation:lossEnter 1.5s var(--ease) both}
+.lossHeader{display:flex;align-items:center;gap:13px;letter-spacing:.18em;font-size:13px;color:#ff9c85;font-weight:600}
+.lossHeader span{margin-left:auto;color:#93afb5;font:13px var(--f-sans);letter-spacing:.1em}
+#deathCard h2{margin:16px 0 10px;color:#f3f1e5;letter-spacing:.08em;line-height:1.2;font-size:clamp(36px,4vw,56px);text-shadow:0 2px 20px #05191a}
+#deathCard p{margin:0;line-height:1.75;text-wrap:pretty;color:#d0dcda}
+#deathCard .lossReason{font-size:16px;color:#c2d2d2}
+.lossTrace{margin:28px 0 16px}
+.lossTrace figcaption{display:flex;justify-content:space-between;color:#91b3bb;font-size:12px;letter-spacing:.08em}
+.depthTrace{display:block;overflow:visible;width:100%;height:clamp(42px,7vh,74px);margin-top:9px}
+.lossStats{margin:0;display:flex;justify-content:space-between;gap:10px}
+.lossStats dt{font-size:12px;color:#99b5bc;letter-spacing:.05em}
+.lossStats dd{margin:2px 0 0;font:400 clamp(23px,2.2vw,32px)/1.15 var(--f-num);font-variant-numeric:tabular-nums;color:#e1eeea}
+.lossStats small{font-size:14px;color:#a6c5c7;margin-left:5px}
+.lossAdvice{margin:28px 0 16px;padding:0 0 0 17px;border-left:2px solid #ddb969}
+#deathCard h3{margin:0 0 4px;color:var(--beam);font-size:13px;letter-spacing:.12em}
+#deathCard h3::before{display:none}
+#deathCard .lossNote{color:#8ba6ad;font-size:12px}
+#deathCard .row{border:0;padding:12px 0 0;justify-content:flex-start;gap:14px;color:#b6cace}
+#deathCard select{min-width:0;flex:1}
+#deathCard .btnRow{margin-top:18px;flex-wrap:nowrap}
+#deathCard button{border-radius:4px;padding:10px 19px}
+#btnDeathMenu{flex:none}
+@keyframes lossFade{from{opacity:0}}
+@keyframes lossEnter{0%,20%{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes lossDrift{to{transform:scale(1.045) translateY(-.8%)}}
+@media(prefers-reduced-motion:reduce){#death,#deathCard,#lastDive{animation:none}}
+@media(max-width:960px){#death{padding-left:max(5vw,env(safe-area-inset-left))}#deathCard{width:54vw}}
+@media(max-height:710px){
+  #deathCard h2{font-size:34px;margin:7px 0}
+  #deathCard .lossReason{font-size:14px}
+  .lossTrace,.lossAdvice{margin:14px 0}
+  #deathCard button{padding:7px 12px}
+  #deathCard .btnRow{margin-top:12px}
+}
+@media(max-height:510px) and (min-width:681px){
+  #death{padding-block:12px}
+  #deathCard{font-size:13px;width:min(58vw,580px)}
+  .lossTrace,#deathCard .lossNote{display:none}
+  #deathCard:not(:has(#retryCen)) .lossTrace{display:block;margin:6px 0}
+  .depthTrace{height:30px;margin-top:3px}
+  .lossStats{margin-top:10px}
+  .lossAdvice{margin:10px 0}
+  #deathCard .row{padding:0}
+  #deathCard .btnRow{margin-top:8px}
+}
+@media(max-width:680px){
+  #death{padding:clamp(120px,24vh,230px) 6vw max(24px,env(safe-area-inset-bottom))}
+  #deathCard{width:100%;font-size:13px}
+  #lastDive{height:52vh;object-position:74% 48%}
+  #death::before{background:linear-gradient(0deg,#02080c 48%,#02080cea 60%,transparent 82%)}
+  #deathCard h2{font-size:30px;margin:10px 0}
+  #deathCard .lossReason{font-size:14px}
+  .lossTrace,.lossAdvice{margin:16px 0}
+  .depthTrace{height:40px}
+  #deathCard button{font-size:13px;padding:9px}
+  .lossStats small{font-size:12px;margin-left:2px}
+  .lossStats dt,.lossHeader,.lossHeader span{font-size:11px;letter-spacing:0}
+  .lossStats dd{font-size:20px}
+  .lossHeader{gap:8px}
+}
 
 /* 出水：左边是写字板潜水日志，右边是下一潜的装备 */
-#surfaceCard{width:min(1120px,95vw);max-width:none;max-height:92vh;padding:0;background:none;border:0;box-shadow:none;overflow:auto}
-.surfWrap{display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:18px;align-items:start}
+#surfaceCard{width:min(1680px,96vw,max(1250px,calc(185dvh - 260px)));max-width:none;max-height:94dvh;padding:0;background:none;border:0;box-shadow:none;overflow:auto}
+.surfWrap{display:grid;grid-template-columns:clamp(315px,29vw,370px) minmax(0,1fr);gap:18px;align-items:start}
 .slate{position:relative;box-sizing:border-box;padding:28px 28px 24px;border-radius:12px;color:#272a28;
   background:linear-gradient(118deg,rgba(255,255,255,.42),rgba(255,255,255,0) 38%),
              repeating-linear-gradient(-28deg,rgba(60,60,50,.025) 0 2px,transparent 2px 9px),#dcd8c9;
@@ -392,18 +453,23 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
   box-shadow:0 20px 60px rgba(0,0,0,.55)}
 .surfActions .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0;border:0}
 .surfActions .btnRow{margin-top:14px}
-.surfActions .btnRow button{flex:1 1 auto}
+.surfActions .btnRow button{flex:1 1 auto;padding-inline:8px}
 /* 写字板上的警示：.card p 的浅色字会盖过这里，选择器要更具体；深红褐字 + 实色底 + 左侧红条 */
 .slate p.dcsNote{margin:12px 0 8px;padding:10px 13px 10px 14px;border-radius:6px;font-size:13.5px;line-height:1.65;color:#3d1704;
   background:#efc48c;border:1px solid #b9671f;border-left:5px solid #a3241a;box-shadow:0 1px 0 rgba(255,255,255,.35) inset}
 .slate p.dcsNote b{display:block;margin-bottom:2px;font-size:14px;letter-spacing:.08em;color:#8a160e}
 .slate p.dcsNote b::before{content:'⚠ '}
-.surfGear{box-sizing:border-box;background:linear-gradient(180deg,rgba(13,30,34,.95),rgba(5,13,16,.97));border:1px solid var(--hair);border-radius:14px;
+.surfGear{min-width:0;box-sizing:border-box;background:linear-gradient(180deg,rgba(13,30,34,.95),rgba(5,13,16,.97));border:1px solid var(--hair);border-radius:14px;
   padding:24px 26px 22px;box-shadow:0 34px 90px rgba(0,0,0,.65),inset 0 1px 0 rgba(236,230,210,.07)}
-.surfGear h2{font-family:var(--f-serif);font-weight:600;font-size:21px;letter-spacing:.12em;margin:0 0 4px;color:#f4efdf}
+.surfGear h2{font-family:var(--f-serif);font-weight:600;font-size:clamp(21px,1.5vw,28px);letter-spacing:.12em;margin:0 0 4px;color:#f4efdf}
 
 /* ---------- HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+body.wrist-mode :is(#computer,#spg,#warn,#decoCard:not(.wristWarp),#prompt,#desktopShortcuts,#info,#status,#achievementNotices,#btnPGauges,.quickHelp){display:none!important}
+body.wrist-mode #quickHud :is(kbd,span){display:none}
+body.wrist-mode #quickHud .quickSlot{height:40px;background:#06121780;border-color:#bfdfda33;box-shadow:none}
+body.wrist-mode #quickHud .quickSlot.equipped{border-color:var(--beam)}
+body.wrist-mode #quickHud svg{margin:0}
 #computer{position:absolute;left:22px;bottom:20px;width:340px;height:200px}
 #spg{position:absolute;right:22px;bottom:18px;width:190px;height:190px}
 #compass{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:560px;height:48px}
@@ -509,7 +575,26 @@ body.observing:not(.touch) #toasts{top:104px}               /* 提示条下方�
 #guideTitle{font-family:var(--f-serif);font-size:17px;line-height:1.25;margin:0}
 #guideProgress{color:var(--beam);font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
 #guideCopy{margin:6px 0 9px;font-size:13px;line-height:1.55}
-#guideCopy kbd{font-size:inherit;padding:0 4px}
+#guideTrack{display:flex;gap:4px;margin:10px 0}
+#guideTrack i{height:3px;background:#304148;flex:1;border-radius:2px}
+#guideTrack .done{background:#73d9bd}
+#guideTrack .now{background:var(--beam)}
+#diveGuide.swimming .now{background:linear-gradient(90deg,#73d9bd var(--swum),var(--beam) var(--swum))}
+#guideCopy kbd{font-size:inherit;padding:2px 7px;color:#102024;background:var(--beam);border-color:var(--beam);font-weight:700}
+#guideCopy{font-size:15px;color:#e4f0ee;margin:11px 0}
+#guideSkip{background:none;border:0;color:#a0b4bb;padding:3px 0}
+#guideNext{margin-left:auto}
+body.guide-open #desktopShortcuts{display:none}
+#touchUI .guideKey{box-shadow:0 0 0 2px var(--beam),0 0 14px #f5ce7466;color:var(--beam)}
+[data-face="wrist"] .guideInstrumentFace canvas{aspect-ratio:13/8}
+body.wrist-mode.touch #diveGuide:not(.instrument){left:auto;right:11%;top:116px;bottom:auto;transform:none;width:min(36vw,295px)}
+body.reading-wrist :is(#desktopShortcuts,#prompt,#lineDir){visibility:hidden}
+body.reading-wrist.touch :is(#tGear,#status,#tStick.idle,#quickHud){visibility:hidden}
+body.reading-wrist.touch #diveGuide:not(.instrument){width:26vw;right:9%;top:86px}
+body.reading-wrist.touch #diveGuide:not(.instrument) #guideTrack{display:none}
+body.wrist-mode.touch #decoCard.wristWarp{left:auto;right:12px;top:84px;bottom:auto;transform:none;width:auto}
+@media(max-height:640px){body.reading-wrist:not(.touch) #diveGuide:not(.instrument){top:16px;width:min(31vw,320px)}}
+body.touch #guideTrack{margin:6px 0}
 .guideActions{display:flex;justify-content:space-between;gap:6px}
 .guideActions button{pointer-events:auto;cursor:pointer;padding:4px 8px;font-size:12px;letter-spacing:0}
 .guideActions kbd{padding:0 3px;font-size:11px;opacity:.8}
@@ -663,7 +748,11 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
   .card{padding:16px 22px;max-height:92vh;font-size:13px;line-height:1.6}
   .card h2{font-size:20px;margin-bottom:10px}
   .lineList > button{padding:6px 18px 6px 0;font-size:15px}
-  .surfWrap{grid-template-columns:1fr}
+  #loading h1{font-size:30px}
+  #loading .sub{margin-bottom:30px}
+}
+@media (max-height:540px),(min-width:681px) and (max-width:1000px){
+  .surfWrap{grid-template-columns:minmax(0,1fr)}
   /* 手机横屏：写字板和“再次下潜”并排，日志排两列，一屏内就能看到按钮 */
   .surfLeft{position:static;display:grid;grid-template-columns:minmax(0,1fr) 210px;align-items:start;gap:12px}
   .slate{padding:16px 18px 14px}
@@ -677,11 +766,9 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
   .surfActions .row{flex-direction:column;align-items:stretch;gap:6px}
   .surfActions .btnRow{flex-direction:column;margin-top:10px;gap:8px}
   .surfGear{padding:16px 18px}
-  #loading h1{font-size:30px}
-  #loading .sub{margin-bottom:30px}
 }
-@media (max-width:820px){
-  .surfWrap{grid-template-columns:1fr}
+@media (max-width:680px) and (min-height:541px){
+  .surfWrap{grid-template-columns:minmax(0,1fr)}
   .surfLeft{position:static}
 }
 @media (max-width:520px){
@@ -1145,6 +1232,56 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
  .packModal{padding-bottom:7px;max-width:max(500px,calc(193dvh - 230px + var(--rail)))}
 }
 @media(max-width:550px){.quickEditor{flex-direction:column;gap:5px}.quickHelp{flex-direction:row;gap:10px;align-items:center}}
+/* 出水整备：日志保持原宽，余下视口优先留给人物、背包和快捷装备。 */
+#surfacePackBox{container-name:surfaceGear}
+@media(max-width:520px){.surfGear{padding:15px 12px}}
+.surfGear .supplyGrab.disabled{opacity:.76}
+@media(min-width:1001px) and (max-height:750px){
+  .surfGear{padding-block:12px}
+  .surfGear .pack{margin-top:7px}
+  .surfGear .quickEditor{margin-top:7px;padding-top:7px}
+  .slate{padding-block:18px}
+  .slateLog > div{min-height:32px}
+  @container surfaceGear (max-width:734px){
+    .surfGear .supplyCtl{padding:0 2px}
+    .surfGear .supplyTray{margin-top:8px;padding-top:8px;gap:4px}
+    .surfGear .supplyCard{padding:3px 7px}
+    .surfGear .supplyGrab svg{height:26px}
+  }
+}
+@container surfaceGear (min-width:735px){
+  .surfGear .packHead{font-size:clamp(15px,3.65cqw,20px);line-height:1.4}
+  .surfGear .packHead b{font-size:1.18em}
+  .surfGear .rigName{font-size:clamp(11px,2.7cqw,17px)}
+  .surfGear .rigBack .rigName{font-size:clamp(12px,3.15cqw,20px)}
+  .surfGear .diverRig [data-side]{font-size:clamp(10px,2.55cqw,16px)}
+  .surfGear .diverRig [data-side] strong{font-size:clamp(12px,3.1cqw,19px)}
+  .surfGear .rigAux button{font-size:clamp(10px,2.3cqw,14px)}
+  .surfGear .packItem .piLabel{font-size:clamp(12px,calc(var(--item-cell)*.17),19px)}
+  .surfGear .packItem .piSub{font-size:clamp(11px,calc(var(--item-cell)*.15),17px)}
+  .surfGear .packItem[data-w="2"] svg{width:min(110px,calc(var(--item-cell)*.94))}
+  .surfGear .packItem[data-h="2"][data-w="1"] svg{width:52%}
+  .surfGear .packItem[data-h="1"] svg{width:52%}
+  .surfGear .piRm{width:22px;height:22px;font:18px/21px var(--f-sans)}
+  .surfGear .supplyTray{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .surfGear .supplyCard{padding:5px;gap:4px}
+  .surfGear .supplyGrab{gap:4px}
+  .surfGear .supplyTxt b{font-size:clamp(13px,1.45cqw,17px)}
+  .surfGear .supplyCtl button{font-size:16px;width:clamp(22px,2.9cqw,36px);height:clamp(26px,2.9cqw,36px)}
+  .surfGear .supplyCtl span{font-size:clamp(16px,1.65cqw,21px)}
+  .surfGear .quickBar{width:64%;gap:7px}
+  .surfGear .quickSlot{height:clamp(62px,7cqw,86px);font-size:clamp(13px,1.45cqw,17px)}
+  .surfGear .quickSlot svg{width:clamp(32px,4cqw,50px);height:55%}
+  .surfGear .quickSlot kbd{font-size:clamp(14px,1.45cqw,17px)}
+  .surfGear .quickHelp{font-size:clamp(13px,1.4cqw,16px)}
+  .surfGear .quickHelp b{font-size:1.2em}
+}
+@container surfaceGear (min-width:980px){
+  .surfGear .supplyTray{gap:10px}
+  .surfGear .supplyCard{padding:8px 10px}
+  .surfGear .supplyGrab svg{width:3.4cqw;height:3.4cqw}
+  .surfGear .quickEditor{gap:3cqw}
+}
 </style>
 </head>
 <body>
@@ -1172,7 +1309,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
     <div><kbd>X / K</kbd><span>换气 / 挂瓶</span></div>
     <div><kbd>R / G</kbd><span>布线 / 荧光棒</span></div>
     <div><kbd>N / U</kbd><span>换电池 / 推进器</span></div>
-    <div><kbd>Tab / M</kbd><span>背包 / 草图</span></div>
+    <div class="mapKey"><kbd>Tab / M</kbd><span>背包 / 草图</span></div>
     <div><kbd>Q / Z</kbd><span>充气 / 放气</span></div>
     <div><kbd>V / T</kbd><span>稳呼吸 / 加快减压</span></div>
     <div><kbd>Esc</kbd><span>暂停</span></div>
@@ -1181,6 +1318,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 <section id="diveGuide" class="hidden" aria-labelledby="guideTitle">
   <div role="status" aria-live="polite">
     <header><h2 id="guideTitle"></h2><span id="guideProgress"></span></header>
+    <div id="guideTrack" aria-hidden="true"></div>
     <p id="guideCopy"></p>
   </div>
   <div id="guideInstrument" class="hidden">
@@ -1213,6 +1351,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
     <button class="tb" data-tap="KeyB" id="tBackup">备用灯</button>
     <button class="tb" data-tap="KeyR" id="tReel">线轴</button>
     <button class="tb" data-tap="KeyG" id="tGlow">荧光棒</button>
+    <button class="tb hidden" data-hold="Wrist" id="tWrist">看表</button>
     <button class="tb" data-tap="KeyM" id="tMap">草图</button>
     <button class="tb" data-tap="KeyN" id="tClip">穿墙</button>
     <button class="tb" data-tap="KeyL" id="tFlood">照明</button>
@@ -1343,7 +1482,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 </div></div>
 
 <div id="surface" class="ov panel hidden"><div class="card" id="surfaceCard"></div></div>
-<div id="death" class="ov panel hidden"><div class="card" id="deathCard"></div></div>
+<div id="death" class="ov hidden" role="dialog" aria-modal="true" aria-labelledby="deathTitle"><canvas id="lastDive" aria-hidden="true"></canvas><article class="card" id="deathCard" tabindex="-1"></article></div>
 <div id="fade"></div>
 <div id="wet"></div>
 <div id="skipHint" class="hidden"></div>

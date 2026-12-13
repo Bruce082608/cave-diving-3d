@@ -531,6 +531,10 @@ function dpvTriggerSwitchAnim() {
   dpvSwitchPulse = 1;
 }
 
+function resetDpvPose() {
+  dpvBlend = dpvTrigVis = dpvTuck = dpvSwitchPulse = 0;
+}
+
 function getDpvBlend() {
   return dpvBlend;
 }
@@ -619,7 +623,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
   if (beamOn) dpvRig.userData.headSpill.material.color.setRGB(0.28 * (d.dpvDim || 1), 0.34 * (d.dpvDim || 1), 0.38 * (d.dpvDim || 1));
   else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
-  if (dpvRig.userData.diveComp) {
+  if (!wristMode()) {
     dpvRig.userData.diveComp.update({
       depth: d.depth,
       diveTime: d.diveTime,
@@ -630,7 +634,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
       po2: d.po2,
     });
   }
-  if (dpvRig.userData.leftCompass) {
+  if (dpvRig.userData.leftCompass.group.visible) {
     dpvRig.userData.leftCompass.setHeading(d.yaw);
   }
 
