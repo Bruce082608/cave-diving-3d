@@ -464,7 +464,7 @@ const dpvRig = new THREE.Group();
   }
 
   // ==================== 6. 双手对称握把支架、人体工学握把与扳机 ====================
-  const triggers = [], indexFingers = [];
+  const triggers = [], hands = [];
   for (const side of [-1, 1]) {
     // 导流罩侧耳连接座
     addM(hullGroup, new THREE.BoxGeometry(0.020, 0.026, 0.034), mAnodGun, m => {
@@ -499,7 +499,7 @@ const dpvRig = new THREE.Group();
 
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
     const handRig = DiverHands.buildDpvHandRig({ side, gripFrame, dpvRig });
-    indexFingers.push({ pivot: handRig.indexPivot, side, rig: handRig });
+    hands.push(handRig);
     if (side === 1) {
       dpvRig.userData.wristScreen = handRig.wristScreen;
       dpvRig.userData.diveComp = handRig.diveComp;
@@ -509,11 +509,11 @@ const dpvRig = new THREE.Group();
   }
   dpvRig.userData.leftTrigger = triggers[0];
   dpvRig.userData.rightTrigger = triggers[1];
-  dpvRig.userData.indexFingers = indexFingers;
+  dpvRig.userData.hands = hands;
 
   // 默认挂载位置与状态初始化（紧凑比例与偏下前移位置，留出开阔洞穴前方视野）
-  dpvRig.scale.setScalar(0.76);
-  dpvRig.userData.base = new THREE.Vector3(0, -0.30, -0.58);
+  dpvRig.scale.setScalar(0.88);
+  dpvRig.userData.base = new THREE.Vector3(0, -0.212, -0.55);
   dpvRig.position.copy(dpvRig.userData.base);
   dpvRig.visible = false;
   dpvRig.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.layers.set(1); });
@@ -540,19 +540,25 @@ function getDpvHeadlightWorldPos(out) {
   return out.copy(dpvRig.userData.headlightLocalPos).applyMatrix4(dpvRig.matrixWorld);
 }
 
+// 根据垂直视角调整装备在相机空间中的占比，竖屏时额外给双手留出横向空间。
+function gearScale() {
+  return Math.tan(camera.fov * Math.PI / 360) / Math.tan(75 * Math.PI / 360);
+}
+
 function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   dpvBlend = clamp(dpvBlend + (wantDpv ? 1 : -1) * dt * 3.4, 0, 1);
   dpvSwitchPulse = Math.max(0, dpvSwitchPulse - dt * 5.5);
 
   const visibleBase = game.state === 'diving' || game.state === 'dying' || !!cine;
-  dpvRig.visible = visibleBase && dpvBlend > 0.04;
-  handLight.visible = visibleBase && dpvBlend < 0.85;
+  dpvRig.visible = visibleBase && dpvBlend >= .5;
+  handLight.visible = visibleBase && dpvBlend < .5;
 
   if (!dpvRig.visible) return;
 
   // 平滑出场 / 收起插值
-  const smoothB = dpvBlend * dpvBlend * (3 - 2 * dpvBlend);
-  const stowDrop = Math.max(0, 1 - smoothB) * 0.34;
+  // 前半段收回手电，后半段抬起推进器，避免同时露出两只右手。
+  const smoothB = smooth(.5, 1, dpvBlend);
+  const stowDrop = (1 - smoothB) * .43;
   const climbDrop = cine ? (cine.drop || 0) : 0;
 
   // 推进状态：按住 Shift 且有电时高速转动，常规游动时水流被动微转
@@ -565,11 +571,9 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   dpvTrigVis = damp(dpvTrigVis, propelling ? 1 : 0, 14, dt);
   dpvRig.userData.leftTrigger.rotation.x = -0.34 * dpvTrigVis;
   dpvRig.userData.rightTrigger.rotation.x = -0.34 * dpvTrigVis;
-  for (const f of dpvRig.userData.indexFingers) {
-    if (f.rig) f.rig.setTriggerPull(dpvTrigVis);
-  }
-  if (dpvRig.userData.indexFingers[0] && dpvRig.userData.indexFingers[0].rig) {
-    dpvRig.userData.indexFingers[0].rig.setSwitchPulse(dpvSwitchPulse);
+  for (const hand of dpvRig.userData.hands) {
+    hand.setTriggerPull(dpvTrigVis);
+    if (hand.side < 0) hand.setSwitchPulse(dpvSwitchPulse);
   }
   dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis);
   dpvRig.userData.lightSwitch.position.z = dpvRig.userData.lightSwitchBaseZ - dpvSwitchPulse * 0.0045;
@@ -602,9 +606,11 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   const vib = propelling ? Math.sin(game.t * 68) * 0.0011 : 0;
   const vibY = propelling ? Math.cos(game.t * 53) * 0.0009 : 0;
   const b = dpvRig.userData.base;
+  const view = gearScale();
+  dpvRig.scale.setScalar(.88 * view * Math.min(1, camera.aspect / .80));
   dpvRig.position.set(
     b.x + Math.sin(dpvSway * 0.5) * 0.003 * kick + vib,
-    b.y + Math.sin(dpvSway) * 0.0045 * kick + vibY - stowDrop - climbDrop * 0.22 + dpvTuck * 0.065,
+    b.y * view + Math.sin(dpvSway) * 0.0045 * kick + vibY - stowDrop * view - climbDrop * 0.22 + dpvTuck * 0.065,
     b.z - 0.025 * dpvTrigVis + stowDrop * 0.25 + dpvTuck * 0.12
   );
 

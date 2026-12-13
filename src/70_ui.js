@@ -437,6 +437,7 @@ const UI = {
     for (const t of game.world.tunnels) drawSeenRibbon(t.pts, 0.22, 1.35);
     for (const bp of game.world.bypasses || []) drawSeenRibbon(bp.pts, 0.26, 1.25);
     for (const sp of game.world.spurs || []) drawSeenRibbon(sp.pts || sp, 0.22, 1.15);
+    if (reveal) for (const n of game.world.nodes) if (n.shaftPts) drawSeenRibbon(n.shaftPts, .25, 1.35);
 
     // 轨迹（铅笔线）
     g.strokeStyle = 'rgba(40,40,44,0.55)'; g.lineWidth = 1.4; g.lineJoin = 'round';
@@ -444,18 +445,6 @@ const UI = {
       g.beginPath();
       tr.forEach((q, i) => { const x = tx(q[0]), z = tz(q[2]); i ? g.lineTo(x, z) : g.moveTo(x, z); });
       g.stroke();
-    }
-    // 导航路线（休闲模式）
-    if (Nav.path && Nav.enabled()) {
-      g.save();
-      g.strokeStyle = 'rgba(214,52,32,0.85)'; g.lineWidth = 3.2; g.setLineDash([9, 6]); g.lineCap = 'round';
-      g.beginPath(); Nav.path.forEach((q, i) => i ? g.lineTo(tx(q.x), tz(q.z)) : g.moveTo(tx(q.x), tz(q.z))); g.stroke();
-      g.setLineDash([]);
-      const e = Nav.path[Nav.path.length - 1], ex0 = tx(e.x), ez0 = tz(e.z);
-      g.fillStyle = '#d63420'; g.strokeStyle = '#3a0c06'; g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(ex0, ez0); g.lineTo(ex0, ez0 - 22); g.stroke();
-      g.beginPath(); g.moveTo(ex0, ez0 - 22); g.lineTo(ex0 + 13, ez0 - 17); g.lineTo(ex0, ez0 - 12); g.closePath(); g.fill();
-      g.restore();
     }
     // 永久引导绳（只画到过的部分）
     g.setLineDash([6, 4]); g.strokeStyle = 'rgba(20,20,20,0.78)'; g.lineWidth = 1.6;
@@ -515,6 +504,7 @@ const UI = {
     g.save(); g.translate(tx(p.x), tz(p.z)); g.rotate(-game.diver.yaw);
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(0, -12); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
     g.restore();
+    Nav.drawMapRoute(g);
     // 比例尺与北向
     g.fillStyle = '#333'; g.font = '13px Consolas,monospace'; g.textAlign = 'left';
     const len = 50 * sc;
@@ -554,7 +544,7 @@ const UI = {
       const k = (camDist / zEff) * sc;
       return { x: width / 2 + rx * k, y: height / 2 - vy * k, vz, k, fog: clamp((zEff - 300) / 1700, 0, 0.58) };
     };
-    if (cv.id === 'mapCanvas') this.mapProj = (x, y, z) => { const q = proj(x, y, z); return q ? { x: q.x, y: q.y } : null; };   // 供导航选点
+    if (cv.id === 'mapCanvas') this.mapProj = proj; // 保留透视比例供线段选点
 
     // 1) 水面网格 (y = 0) 与盐跃层深度参考环 (y = -24)
     const gridStep = 50;
@@ -707,30 +697,6 @@ const UI = {
       }
     }
 
-    // 2d') 导航路线（休闲模式）
-    if (Nav.path && Nav.enabled() && cv.id === 'mapCanvas') {
-      const np = Nav.path;
-      for (let i = 0; i < np.length - 1; i++) {
-        const pa = proj(np[i].x, np[i].y, np[i].z), pb = proj(np[i + 1].x, np[i + 1].y, np[i + 1].z);
-        if (!pa || !pb || !inView(pa, pb)) continue;
-        items.push({
-          z: (pa.vz + pb.vz) * 0.5 + 2,
-          draw: () => {
-            g.setLineDash([8, 5]); g.strokeStyle = 'rgba(255,96,70,0.95)'; g.lineWidth = 3;
-            g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pb.x, pb.y); g.stroke(); g.setLineDash([]);
-          },
-        });
-      }
-      const e = np[np.length - 1], pe = proj(e.x, e.y, e.z);
-      if (pe) items.push({
-        z: pe.vz + 6,
-        draw: () => {
-          g.fillStyle = '#ff6046'; g.strokeStyle = '#fff'; g.lineWidth = 1.3;
-          g.beginPath(); g.moveTo(pe.x, pe.y); g.lineTo(pe.x, pe.y - 22); g.stroke();
-          g.beginPath(); g.moveTo(pe.x, pe.y - 22); g.lineTo(pe.x + 13, pe.y - 17); g.lineTo(pe.x, pe.y - 12); g.closePath(); g.fill();
-        },
-      });
-    }
 
     // 2e) 发现过的极限窄洞（亮红色虚线）
     for (const sq of game.world.squeezes || []) {
@@ -900,6 +866,7 @@ const UI = {
 
     items.sort((a, b) => a.z - b.z);
     for (let i = 0; i < items.length; i++) items[i].draw();
+    Nav.drawMapRoute(g);
     // 3) 3D 界面覆盖层：左侧深度色标 + 右上角 3D 坐标轴指南针 + 底部图例
     // 3a) 深度色标（0 ~ 145 m）
     const bx = 30, by = 82, bw = 14, bh = 270;
@@ -970,13 +937,14 @@ const KEY_TABLE = `<table class="keys">
 <tr><td><kbd>R</kbd></td><td>线轴：开始 / 停止布线</td></tr>
 <tr><td><kbd>G</kbd></td><td>丢下荧光棒（标记位置）</td></tr>
 <tr><td><kbd>X</kbd></td><td>换气：当前气体不适合所在深度时，直接换到身上适合的气瓶；否则按顺序换下一个</td></tr>
-<tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>直接选第几个气瓶（1 = 主背瓶）</td></tr>
+<tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>使用对应快捷格。默认 1 收放推进器，2 切回手持主灯或开关主灯。打开背包，拖入装备绑定，拖动格子互换位置。</td></tr>
+<tr><td><kbd>Alt</kbd> + <kbd>1</kbd>–<kbd>6</kbd></td><td>按编号选择气瓶（1 = 主背瓶）</td></tr>
 <tr><td><kbd>K</kbd></td><td>把侧挂瓶系在附近的引导绳上。携带多个瓶时先选要挂的瓶，下次按 E 取回。</td></tr>
 <tr><td><kbd>N</kbd></td><td>更换通用电池（手电与水下推进器共用，没备用电池时也可在两者间互换）</td></tr>
 <tr><td><kbd>U</kbd></td><td>水下推进器 展开 / 收起（携带时生效；推进时不增加耗气）</td></tr>
 <tr><td>按住 <kbd>V</kbd></td><td>停下来控制呼吸，平复心率</td></tr>
 <tr><td><kbd>T</kbd></td><td>减压停留（屏幕中下方会出现减压卡）：休闲 / 正常按一下，几秒钟内快进完这一站；完全拟真按住时间加快 5 倍</td></tr>
-<tr><td><kbd>M</kbd></td><td>潜水板草图（支持一键切换 2D 平面 / 3D 立体地形图，拖动平移/旋转与滚轮缩放；休闲模式可点击设导航目的地；完全拟真水下不能看）</td></tr>
+<tr><td><kbd>M</kbd></td><td>打开或关闭地图。按 3 切换 2D / 3D，拖动平移或旋转，滚轮缩放。休闲模式可设导航目的地。完全拟真水下不能看图。</td></tr>
 <tr><td><kbd>Tab</kbd></td><td>打开 / 关闭格子背包（可拖动装备整理或使用）</td></tr>
 <tr><td><kbd>H</kbd></td><td>显示 / 隐藏本次下潜的 HUD</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>暂停</td></tr>
@@ -990,6 +958,7 @@ const TOUCH_TABLE = `<table>
 <tr><td>充气 / 放气</td><td>按住：浮力背心（写实浮力模式）</td></tr>
 <tr><td>稳呼吸</td><td>按住：停下来控制呼吸，平复心率</td></tr>
 <tr><td>⏩</td><td>减压卡（到达减压站时出现在屏幕中下方）：休闲 / 正常点一下卡片，几秒钟内快进完这一站；完全拟真按住卡片时间加快 5 倍</td></tr>
+<tr><td>底部快捷栏</td><td>点按使用，金色表示正在使用。打开背包，拖动装备到快捷格，或拖动两个格子互换位置。</td></tr>
 <tr><td>顶部按钮</td><td>主灯/推进器灯 · 备用灯 · 线轴布线 · 荧光棒 · 换气（切换气瓶）· 系瓶（把侧挂瓶系在引导绳上留给下一潜）· 通用电池（主灯与推进器通用）· 推进器 · 潜水板草图 · 格子背包 · 暂停</td></tr>
 </table>
 <p class="note">建议横屏、全屏游玩。画面卡顿时在设置里把画质调到"低"。</p>`;
@@ -998,9 +967,10 @@ function helpHTML() { return `
 ${IS_TOUCH ? TOUCH_TABLE : KEY_TABLE}
 <h3>难度（当前：${DIFF().name}）</h3>
 三档用同一个洞穴、同一套物理与生理，耗气也完全一样，只区分水下能拿到多少信息与辅助：<br>
-<b>休闲</b>：水下随时看草图（只显示到过的地方），可以在草图上点选目的地或「最近出口」，沿你游过的路线导航，屏幕上有箭头一路指引。<br>
+<b>休闲</b>：在草图上点选已发现地点、游过的轨迹或「最近出口」，关图后跟随箭头。可以标记当前位置或保存目的地，点编号回访或删除。标记保留到本次下潜结束。<br>
 <b>正常</b>：水下随时看草图，没有导航。<br>
 <b>完全拟真</b>：水下不能看地图，只有回到岸上才能看；握绳时只有手滑过绳上的线箭头才知道出口方向；地名和新发现照常播报，其余只留潜水电脑会报的警；浮力固定写实；减压要按住 ${K('T')} 慢慢等。<br>
+<b>自由观察</b>：在完整地图点选地点或洞道，关图后跟随箭头。开启穿墙时直线导航，关闭后沿洞道指引。可标记当前位置或保存目的地，点编号回访或删除。退出观察后标记清除。<br>
 难度在新建存档时选定，之后不能更改（每个存档单独记录；「重随新图」等于从头建档，可以重选）。
 <h3>气体</h3>
 默认携带主背瓶（2×12 L，${START_BAR} bar），不占背包格。越深，每口气消耗的气体越多（10 m 是水面的 2 倍，30 m 是 4 倍）。用力游、紧张、心率高都会加快呼吸。

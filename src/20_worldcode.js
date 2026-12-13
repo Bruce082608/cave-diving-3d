@@ -162,7 +162,32 @@ function WORLD_CODE() {
         rr = Math.min(rx, ry * 1.6, rz);
         const fk = P[o + 10];
         if (fk > 0) {
-          const fy = y - (P[o + 2] - ry * fk);
+          // 椭球空出的 r0、r1 存地貌和走向。只在原洞厅内部下切，保留通道核心。
+          let fy = dy + ry * fk;
+          const relief = P[o + 7];
+          if (relief && k0 < 1.3) {
+            const u = (P[o + 8] < 0 ? dz / rz : dx / rx);
+            const v = (P[o + 8] < 0 ? dx / rx : dz / rz);
+            const phase = Math.abs(P[o + 8]);
+            if (fy < ry * .55) {
+              const bank = u + .13 * Math.sin(5 * v + phase);
+              let cut;
+              if (relief === 1) { // 曲折断层，沿水流切出窄谷
+                cut = clamp((.24 - Math.abs(bank)) * 7, 0, 1);
+              } else if (relief === 2) { // 两级不对称石灰阶地
+                cut = .5 * (clamp(2 - 9 * bank, 0, 1) + clamp(-1 - 10 * bank, 0, 1));
+              } else { // 环形溶蚀盆地
+                const r2 = bank * bank + v * v;
+                cut = .45 * clamp((.44 - r2) * 7, 0, 1) + .55 * clamp((.16 - r2) * 12, 0, 1);
+              }
+              fy += cut * ry * .35;
+            }
+            // 穹顶的平行肋纹与柱状岩壁的纵沟。高处才收拢，避免压低洞口。
+            if (dy > ry * .35 && ry > 5) {
+              const flute = relief === 2 ? Math.sin(dy * 1.65 + u + phase) : Math.sin(14 * u + 2 * v + phase);
+              ins -= (.5 + .5 * flute) * Math.min(2.7, ry * .22) * clamp((dy / ry - .35) * 3, 0, 1);
+            }
+          }
           const k = 2.0, h = Math.max(k - Math.abs(ins - fy), 0) / k;
           ins = Math.min(ins, fy) - h * h * k * 0.25;
         }

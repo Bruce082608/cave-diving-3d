@@ -80,6 +80,25 @@ function makePrimSpatial(prims) {
   return { openApprox, sync };
 }
 
+// 独立随机流，改变地貌时不会重排已有洞口、窄洞或存档中的地点编号。
+function addRoomPrimitive(prims, n, seed) {
+  const rand = mulberry32(seed ^ Math.imul(n.id + 1, 0x45d9f3b));
+  let relief = 0, phase = 0;
+  if (['hall', 'chamber', 'grotto'].includes(n.type)) {
+    const name = n.name;
+    n.formation = /大教堂|回廊|穹顶|长廊|钟楼/.test(name) ? 'arch'
+      : /巨人|石林|黑曜|悬崖|王座|祭坛|叠石/.test(name) ? 'organ'
+      : /永夜|水晶|冰柱|幽蓝|琥珀|雪花|星空|地心|琉璃|幽晶/.test(name) ? 'crystal'
+      : /风铃|帷幔|天幕|银幕|石瀑|羽毛/.test(name) ? 'drape'
+      : /珍珠|白瓷|叠水|镜湖|云梯|骨白/.test(name) ? 'pool'
+      : ['drape','crystal','organ','pool','arch'][Math.floor(rand() * 5)];
+    relief = { arch:1, organ:2, drape:1, pool:2, crystal:3 }[n.formation];
+    phase = (rand() < .5 ? 1 : -1) * (.1 + rand() * 6);
+    n.crosswise = phase < 0;
+  }
+  prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, relief, phase, 1, n.fk, 0);
+}
+
 function generateWorld(seed, W) {
   const rnd = mulberry32(seed * 7919 + 13);
   const R = (a, b) => a + (b - a) * rnd();
@@ -489,7 +508,7 @@ function generateWorld(seed, W) {
       const c = n.cen;
       prims.push(2, c.x, c.bottom, c.z, 0, 0, 0, c.R, c.bell, c.mound, 0, 0);
     } else {
-      prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, 0, 0, 1, n.fk, 0);
+      addRoomPrimitive(prims, n, seed);
     }
     if (n.type === 'abyss') {   // 无底竖井直插 -128 m 极渊井底
       n.shaftBottom = -128;
@@ -826,7 +845,7 @@ function buildExtremes(seed, nodes, tunnels, prims, sp) {
   const addGrotto = (x, y, z, rx, ry, rz, name) => {
     const n = { x, y, z, type: 'grotto', tier: y > -26 ? 0 : y > -56 ? 1 : y > -94 ? 2 : 3, rx, ry, rz, fk: 0.5, name, adj: [], id: nodes.length };
     nodes.push(n);
-    prims.push(1, x, y, z, rx, ry, rz, 0, 0, 1, 0.5, 0);
+    addRoomPrimitive(prims, n, seed);
     sp.sync();
     return n;
   };

@@ -360,7 +360,8 @@ function patchMaterial(mat, opts = {}) {
           vec3 wnH = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
           vec3 NH = normalize(normal);
           vec3 VH = normalize(vViewPosition);
-          float lamFwd = 0.32 + 0.68 * max(dot(wnH, uLDir), 0.0);
+          float lamFwd = 0.23 + 0.39 * max(dot(wnH, uLDir), 0.0)
+            + 0.34 * max(dot(NH, normalize(vec3(-0.42, 0.69, 0.58))), 0.0);
           float lamTop = 0.58 + 0.42 * clamp(NH.y * 0.5 + 0.5, 0.0, 1.0);
           float siltBoost = 1.0 + uSiltScat * 60.0;
           reflectedLight.indirectDiffuse += diffuseColor.rgb * uLCol * 0.052 * lamFwd * lamTop * siltBoost;

@@ -1,6 +1,5 @@
 // =====================================================================
-//  休闲模式导航：在潜水板草图上选目的地 → 沿你游过的路线（游动轨迹 + 到过的引导绳 + 自己布的线）寻路
-//  → 屏幕上的箭头一路指引。只用你到过的地方（不剧透没去过的洞）；轨迹之间的捷径都要视线畅通（不穿岩壁）。
+//  休闲模式只走已探索的轨迹和绳路。自由观察独立使用完整洞道或直线导航。
 // =====================================================================
 const NAV_LOOK = 6;      // 箭头指向路线上前方约 6 m 的点（而不是直线指向终点，免得指进岩壁）
 const NAV_ARRIVE = 3.5;
@@ -11,15 +10,24 @@ const Nav = {
   prog: 0, remain: 0, replanT: 0,
   tgt: new THREE.Vector3(), _v: new THREE.Vector3(),
   shown: false,
+  divePins: { pins: [], pinId: 0 },
+  get pinStore() { return game.observer || this.divePins; },
+  resetSession() {
+    this.divePins = { pins: [], pinId: 0 };
+    this.clear();
+  },
 
-  enabled() { return DIFF().nav && !game.observer; },
+  enabled() { return !!game.observer || DIFF().nav; },
+  direct() { return !!game.observer && SETTINGS.observeNoclip; },
   clear() { this.dest = null; this.path = null; this.prog = 0; this.hideMark(); this.syncMapBar(); },
 
   // ---------- 路线图 ----------
   graph() {
+    const ob = game.observer;
+    if (ob?.navGraph) return ob.navGraph;
     let n = 0; for (const t of game.trails) n += t.length;
     const key = n + ':' + game.trails.length + ':' + game.lines.length + ':' + game.lines.reduce((s, l) => s + (l.permanent ? 0 : l.pts.length), 0) + ':' + game.explore.cells.size;
-    if (this.g && this.gKey === key) return this.g;
+    if (!ob && this.g && this.gKey === key) return this.g;
     const C = 5, P = [], E = [], H = new Map();
     const cell = (v) => Math.floor(v / C);
     const hk = (ix, iy, iz) => (ix + 600) + (iy + 600) * 1200 + (iz + 600) * 1440000;
@@ -49,6 +57,38 @@ const Nav = {
         px = x; py = y; pz = z;
       }
     };
+    // 观察模式使用独立的完整水网，既不读取也不写入潜水探索记录。
+    if (ob) {
+      for (const pts of this.waterways()) poly(pts.map(p => [p.x,p.y,p.z]));
+      // 窄洞折线在喇叭口结束。补齐入口到竖井底、出口到密室中心的水路。
+      const join = (a,b) => {
+        if (a && b && this.clearLine(new THREE.Vector3().copy(a),new THREE.Vector3().copy(b),.15)) {
+          poly([[a.x,a.y,a.z],[b.x,b.y,b.z]]);
+        }
+      };
+      for (const sq of game.world.squeezes) {
+        const end = game.world.nodes[sq.to];
+        if (end && !end.mouth) join(sq.pts.at(-1),end);
+        const start = sq.pts[0];
+        if (sq.kind === 'needle') join(game.world.nodes.find(n=>n.shaftPts)?.shaftPts.at(-1),start);
+        if (sq.kind === 'hiddenAbyss') join(game.world.nodes.find(n=>n.earthHall),start);
+        if (sq.kind === 'fissure') {
+          for (const n of game.world.nodes) {
+            if (Math.hypot(n.x-start.x,n.y-start.y,n.z-start.z) < 12) join(n,start);
+          }
+        }
+      }
+      for (const node of game.world.nodes) {
+        if (node.cen) {
+          const e = this.exitPoint(node.cen);
+          poly([[node.x,node.y,node.z],[node.x,e.y,node.z],[e.x,e.y,e.z]]);
+        } else if (node.mouth) {
+          poly([[node.mouth.x,node.mouth.y,node.mouth.z],[node.x,node.y,node.z],[node.x,node.floorY+2,node.z]]);
+        }
+      }
+      ob.navGraph = { P, E, forNear, los:new Map() };
+      return ob.navGraph;
+    }
     for (const t of game.trails) if (t.length > 1) poly(t.filter(q => q[1] < -0.3));
     const ex = game.explore;
     for (const l of game.lines) {
@@ -99,6 +139,15 @@ const Nav = {
     }
     if (!cand.length) return -1;
     if (needLos) for (const c of cand) if (c.d2 < 30 * 30 && this.clearLine(p, P[c.i], 0.12)) return c.i;
+    if (game.observer && needLos) {
+      // 洞厅中心可能远离最近的通道，不能隔墙接到另一层。
+      let best = -1, limit = 120 ** 2;
+      for (let i=0;i<P.length;i++) {
+        const d2 = P[i].distanceToSquared(p);
+        if (d2 < limit && this.clearLine(p,P[i],.12)) { best=i; limit=d2; }
+      }
+      return best;
+    }
     return cand[0].i;
   },
   astar(g, s, t) {
@@ -140,18 +189,30 @@ const Nav = {
 
   // ---------- 规划 ----------
   route(from, dest) {
+    const end = new THREE.Vector3(dest.x, dest.y, dest.z);
+    if (this.direct() || (game.observer && this.clearLine(from,end,.25))) {
+      return { pts:[from.clone(),end], cost:from.distanceTo(end) };
+    }
     const g = this.graph();
     if (!g.P.length) return null;
-    const s = this.attach(g, from), t = this.attach(g, this._v.set(dest.x, dest.y, dest.z), false);
+    const s = this.attach(g, from), t = this.attach(g, end, !!game.observer);
     if (s < 0 || t < 0) return null;
     const r = s === t ? { ids: [s], cost: 0 } : this.astar(g, s, t);
     if (!r) return null;
     const pts = [from.clone(), ...r.ids.map(i => g.P[i].clone())];
-    const end = new THREE.Vector3(dest.x, dest.y, dest.z);
-    if (this.clearLine(pts[pts.length - 1], end, 0.15)) pts.push(end);
-    return { pts: this.smooth(pts), cost: r.cost + from.distanceTo(g.P[s]) };
+    if (game.observer || this.clearLine(pts[pts.length - 1], end, .15)) pts.push(end);
+    const path = this.smooth(pts);
+    const cost = game.observer ? path.reduce((sum,p,i) => i ? sum+p.distanceTo(path[i-1]) : 0, 0) : r.cost + from.distanceTo(g.P[s]);
+    return { pts:path, cost };
   },
   plan(from) {
+    this.straight = this.direct();
+    // 刚入水时可能还没有第二个轨迹点，仍可标记脚下并在地图上选中它。
+    if (this.dest.id && from.distanceToSquared(this.dest) < 1) {
+      this.path = [from.clone(), new THREE.Vector3().copy(this.dest)];
+      this.prog = 0;
+      return true;
+    }
     const r = this.route(from, this.dest);
     this.replanT = 1.5;
     if (!r) { this.path = null; return false; }
@@ -161,7 +222,15 @@ const Nav = {
   setDest(dest, quiet = false) {
     this.dest = dest;
     const ok = this.plan(game.diver.pos);
-    if (!ok) { UI.toast('找不到通往那里的已知路线 —— 只能沿你游过的地方导航', 'warn', 4000); this.dest = null; this.syncMapBar(); return false; }
+    if (!ok) {
+      if (!game.observer) {
+        UI.toast('找不到通往那里的已知路线 —— 只能沿你游过的地方导航', 'warn', 4000);
+        if (!dest.id) this.dest = null;
+      }
+      this.syncMapBar();
+      if (game.mapOpen) UI.drawMap(game);
+      return false;
+    }
     this.measure(game.diver.pos);
     if (!quiet) UI.toast('导航：' + dest.name + ' · 约 ' + Math.round(this.remain) + ' m', '', 3200);
     this.syncMapBar();
@@ -176,20 +245,139 @@ const Nav = {
     const from = game.diver.pos;
     let best = null;
     for (const c of game.world.cenotes) {
-      if (!game.discovered.has(c.id)) continue;
+      if (!game.observer && !game.discovered.has(c.id)) continue;
       const e = this.exitPoint(c);
       const r = this.route(from, e);
       if (r && (!best || r.cost < best.cost)) best = { cost: r.cost, dest: { ...e, name: c.name + '（出口）', exit: true } };
     }
-    if (!best) { UI.toast('找不到通往出口的已知路线', 'warn', 3500); return; }
+    if (!best) { UI.toast(game.observer ? '暂时找不到可达出口，开启穿墙可直达' : '找不到通往出口的已知路线', 'warn', 3500); return; }
     this.setDest(best.dest);
   },
+  *waterways() {
+    const w = game.world;
+    for (const list of [w.tunnels,w.bypasses,w.spurs,w.squeezes]) for (const path of list) yield path.pts;
+    for (const n of w.nodes) if (n.shaftPts) yield [n,...n.shaftPts];
+  },
+  // 以显示像素为命中半径。选中深层地点不受当前深度限制。
+  pickObserver(mx,my,scale) {
+    const proj = UI.mapProj, radius = (IS_TOUCH ? 13 : 9)*scale;
+    const dist = p => {
+      const q = proj(p.x,p.y,p.z);
+      return q ? Math.hypot(q.x-mx,q.y-my) : Infinity;
+    };
+    let best = null, limit = radius;
+    for (const n of game.world.nodes) {
+      if (!n.name) continue;
+      const mark = n.mouth ? {x:n.x, y:n.floorY, z:n.z} : n;
+      const d = n.cen ? Math.min(dist(n),dist({x:n.x,y:0,z:n.z})) : dist(mark);
+      if (d >= limit) continue;
+      const p = n.cen ? this.exitPoint(n.cen) : n;
+      best = {x:p.x, y:n.mouth ? n.floorY+2 : p.y, z:p.z, name:n.name+(n.cen?'（出口）':''), exit:!!n.cen};
+      limit = d;
+    }
+    if (best) return best;
+    // 按线段投影选点，3D 下用透视比例还原插值，放大后也能点中两节点之间的位置。
+    for (const pts of this.waterways()) {
+      let a = proj(pts[0].x,pts[0].y,pts[0].z);
+      for (let i=1;i<pts.length;i++) {
+        const p = pts[i-1], q = pts[i], b = proj(q.x,q.y,q.z);
+        if (a && b) {
+          const dx=b.x-a.x, dy=b.y-a.y;
+          const u=clamp(((mx-a.x)*dx+(my-a.y)*dy)/(dx*dx+dy*dy || 1),0,1);
+          const d=Math.hypot(a.x+dx*u-mx,a.y+dy*u-my);
+          if (d < limit) {
+            const t = a.k ? u*a.k / ((1-u)*b.k+u*a.k) : u;
+            const y = lerp(p.y,q.y,t);
+            best = {x:lerp(p.x,q.x,t),y,z:lerp(p.z,q.z,t),name:`洞道 · ${Math.round(-y)} m 深`};
+            limit=d;
+          }
+        }
+        a=b;
+      }
+    }
+    return best;
+  },
+  togglePin() {
+    if (!this.enabled() || !game.mapOpen || game.state !== 'diving') return;
+    const store = this.pinStore;
+    const here = game.diver.pos;
+    const pin = this.dest;
+    if (pin?.id) {
+      store.pins.splice(store.pins.indexOf(pin),1);
+      this.clear();
+    } else {
+      const point = pin || {x:here.x,y:here.y,z:here.z,name:`${Math.round(-here.y)} m 深`};
+      let saved = store.pins.find(p => Math.hypot(p.x-point.x,p.y-point.y,p.z-point.z) < 1);
+      if (!saved) {
+        const id = ++store.pinId;
+        saved = {...point,id,name:`#${id} ${point.name}`};
+        store.pins.push(saved);
+      }
+      this.dest = saved;
+      this.plan(here); this.measure(here);
+      this.syncMapBar();
+    }
+    audio.click(.1);
+    UI.drawMap(game);
+  },
+  drawMapRoute(g) {
+    const cv = g.canvas;
+    if (!this.enabled() || game.state !== 'diving' || cv.id !== 'mapCanvas' || !cv.clientWidth) return;
+    const scale = cv.width/cv.clientWidth;
+    if (this.path) {
+      g.save(); g.lineJoin='round'; g.lineCap='round'; g.beginPath();
+      let pen=false;
+      for (const p of this.path) {
+        const q=UI.mapProj(p.x,p.y,p.z);
+        if (!q) { pen=false; continue; }
+        if (pen) g.lineTo(q.x,q.y); else g.moveTo(q.x,q.y);
+        pen=true;
+      }
+      g.strokeStyle='#351819cc'; g.lineWidth=4*scale; g.stroke();
+      g.strokeStyle='#ff8059'; g.lineWidth=2.4*scale; g.setLineDash([6*scale,4*scale]); g.stroke();
+      g.restore();
+    }
+    const pins = this.pinStore.pins.filter(pin => pin !== this.dest);
+    if (this.dest) pins.push(this.dest);
+    for (const pin of pins) {
+      const q=UI.mapProj(pin.x,pin.y,pin.z);
+      if (!q) continue;
+      g.save(); g.translate(q.x,q.y); g.scale(scale,scale);
+      g.fillStyle = this.dest===pin ? '#ba3825' : '#006b71';
+      g.lineWidth=1.5; g.strokeStyle='#fff5d9';
+      g.beginPath(); g.moveTo(0,0); g.lineTo(-7,-9); g.arc(0,-14,9,2.55,Math.PI*2+.59); g.closePath(); g.fill(); g.stroke();
+      if (pin.id) {
+        g.font='bold 11px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#fff'; g.fillText(pin.id,0,-14,15);
+      } else {
+        g.fillStyle='#fff'; g.beginPath(); g.arc(0,-14,3,0,Math.PI*2); g.fill();
+      }
+      g.restore();
+    }
+  },
+
   // 草图上点选：已发现的地点优先，其次是你游过的路线点
   pickAt(clientX, clientY) {
     if (!this.enabled() || !UI.mapProj) return;
     const cv = $('mapCanvas'), r = cv.getBoundingClientRect();
     if (r.width <= 0) return;
     const mx = (clientX - r.left) * cv.width / r.width, my = (clientY - r.top) * cv.height / r.height;
+    // 编号标记的选取优先于下方洞道，命中范围跟随画布显示尺寸。
+    const scale = cv.width / r.width;
+    let selected = null, limit = (IS_TOUCH ? 13 : 9)*scale;
+    for (const pin of this.pinStore.pins) {
+      const q = UI.mapProj(pin.x,pin.y,pin.z);
+      if (!q) continue;
+      const d = Math.min(Math.hypot(q.x-mx,q.y-my), Math.hypot(q.x-mx,q.y-my-14*scale));
+      if (d < limit) { selected=pin; limit=d; }
+    }
+    if (selected) { audio.click(.1); this.setDest(selected); return; }
+    if (game.observer) {
+      const dest = this.pickObserver(mx,my,scale);
+      if (!dest) { $('mapNavInfo').textContent = '请点选洞道、地点或编号标记'; return; }
+      audio.click(.1);
+      this.setDest(dest);
+      return;
+    }
     const proj = UI.mapProj, is2 = UI.mapMode !== '3d', py = game.diver.pos.y;
     const score = (x, y, z) => { const q = proj(x, y, z); if (!q) return Infinity; return (q.x - mx) ** 2 + (q.y - my) ** 2 + (is2 ? (Math.abs(y - py) * 0.6) ** 2 : 0); };
     let best = null, bd = 24 * 24;
@@ -243,16 +431,21 @@ const Nav = {
     if (!this.dest) return;
     if (!this.enabled()) { this.hideMark(); return; }
     const p = d.pos;
+    if (game.mapOpen) { this.hideMark(); return; }
+    if (game.observer) {
+      if (this.straight !== this.direct()) this.plan(p);
+      if (this.straight && this.path) this.path[0].copy(p);
+    }
     const end = this.path ? this.path[this.path.length - 1] : null;
     if (end && (p.distanceTo(end) < NAV_ARRIVE || Math.hypot(p.x - this.dest.x, p.y - this.dest.y, p.z - this.dest.z) < NAV_ARRIVE)) {
-      UI.toast(this.dest.exit ? '已到出口 · ' + this.dest.name.replace('（出口）', '') + ' —— 注意减压，慢慢上浮' : '已到达 · ' + this.dest.name, '', 4500);
+      UI.toast(this.dest.exit && !game.observer ? '已到出口 · ' + this.dest.name.replace('（出口）', '') + ' —— 注意减压，慢慢上浮' : '已到达 · ' + this.dest.name, '', 4500);
       audio.beep(1500, 2, 0.04);
       this.clear();
       return;
     }
     this.replanT -= dt;
     const off = this.measure(p);
-    if ((!this.path || off > 9) && this.replanT <= 0) { this.plan(p); this.measure(p); }
+    if ((!this.path || off > (game.observer ? 4 : 9)) && this.replanT <= 0) { this.plan(p); this.measure(p); }
     this.drawMark(p);
   },
   hideMark() { if (this.shown) { $('navMark').classList.add('hidden'); this.shown = false; } },
@@ -276,7 +469,7 @@ const Nav = {
     el.classList.toggle('on', onScreen);
     const arr = el.firstElementChild;
     arr.style.transform = `rotate(${Math.round(rot)}deg)`;
-    const dy = this.tgt.y - p.y;
+    const dy = (this.direct() ? this.dest.y : this.tgt.y) - p.y;
     const vert = dy > 2.5 ? ' · 往上' : dy < -2.5 ? ' · 往下' : '';
     const txt = `<b>${this.dest.name}</b><span>${Math.round(this.remain)} m${vert}</span>`;
     if (el._txt !== txt) { el.lastElementChild.innerHTML = txt; el._txt = txt; }
@@ -288,8 +481,14 @@ const Nav = {
     if (!bar) return;
     const on = this.enabled() && game.state === 'diving';
     bar.classList.toggle('hidden', !on);
+    $('mapView').classList.toggle('hasNav', on);
     if (!on) return;
     $('btnNavClear').classList.toggle('hidden', !this.dest);
-    $('mapNavInfo').textContent = this.dest ? '导航：' + this.dest.name + ' · 约 ' + Math.round(this.remain) + ' m' : '点击草图上的轨迹或地点，设为目的地';
+    $('btnNavPin').textContent = this.dest?.id ? '删除标记' : this.dest ? '保存标记' : '标记当前位置';
+    const mode = this.direct() ? '直线' : game.observer ? '沿洞道' : '沿已知路线';
+    const hint = game.observer ? '点选洞道或地点导航' : '点选轨迹或已发现地点导航';
+    const missing = game.observer ? '未找到通路，可开启穿墙' : '找不到已知路线';
+    $('mapNavInfo').textContent = !this.dest ? hint : this.path
+      ? `${this.dest.name} · ${mode} ${Math.round(this.remain)} m` : missing;
   },
 };

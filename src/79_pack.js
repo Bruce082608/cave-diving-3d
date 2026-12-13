@@ -179,6 +179,9 @@ function diverDiagram(scope) {
 function rigLevel(value) {
   return value < 15 ? 'critical' : value < 40 ? 'low' : '';
 }
+function handLampSVG() {
+  return `<svg viewBox="0 0 40 40" fill="none" stroke="#cae6e5" stroke-width="2" stroke-linejoin="round"><path d="M4 15H20L26 10H30V30H26L20 25H4ZM9 15V25M20 15V25"/><path stroke="#f2c778" d="M33 13L39 10M33 20H40M33 27L39 30"/></svg>`;
+}
 function rigHTML(d, scope = 'dive') {
   const preview = scope !== 'dive';
   // 隐藏的菜单和潜水面板会同时留在 DOM 中。预览不注册潜水操作。
@@ -195,7 +198,7 @@ function rigHTML(d, scope = 'dive') {
       ${tankSVG(t.gas)}<span style="color:${gas.color}">${gas.short}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
   }).join('');
   const mask = d.ccrOn ? packItemSVG('ccr') : `<svg viewBox="0 0 48 48" fill="#163337" stroke="#a8d5ce" stroke-width="2"><path d="M4 12Q24 5 44 12L41 25 30 28 24 22 18 28 7 25Z"/><circle cx="24" cy="36" r="6"/><path d="M30 36H45M17 15L10 18"/></svg>`;
-  const lamp = `<svg viewBox="0 0 40 40" fill="none" stroke="#cae6e5" stroke-width="2" stroke-linejoin="round"><path d="M4 15H20L26 10H30V30H26L20 25H4ZM9 15V25M20 15V25"/><path stroke="#f2c778" d="M33 13L39 10M33 20H40M33 27L39 30"/></svg>`;
+  const lamp = handLampSVG();
   return `<section class="diverRig">
     ${diverDiagram(scope)}
     <button class="rigSlot rigMask dropZone" data-drop="use" data-accepts="ccr" aria-pressed="${d.ccrOn}"

@@ -81,7 +81,7 @@ function stalactiteGeo(low) {
   }
   pts.push(new THREE.Vector2(0.0001, -1.01));
   pts.unshift(new THREE.Vector2(0.0001, 0.15), new THREE.Vector2(1.25, 0.05));
-  return jitterGeo(new THREE.LatheGeometry(pts, low ? 6 : 10), 0.22, 3.1, 1.7);
+  return jitterGeo(new THREE.LatheGeometry(pts.reverse(), low ? 6 : 10), 0.22, 3.1, 1.7);
 }
 function stalagmiteGeo(low) {
   const pts = [new THREE.Vector2(0.0001, -0.2), new THREE.Vector2(1.3, -0.15)];
@@ -117,17 +117,65 @@ function boulderGeo(low) {
   return g;
 }
 
-function buildDecor(world, rockMat, specMat, group) {
+// 每个空间批次复用一套剖面，轮廓随沉积区改变，不增加实例批次数。
+function karstVariants(low) {
+  const calcite = (profile, flutes, phase) => {
+    const g = new THREE.LatheGeometry(profile.map(([y,r]) => new THREE.Vector2(r,y)), low?9:16);
+    const p = g.attributes.position;
+    for (let i=0;i<p.count;i++) {
+      const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.atan2(x,z);
+      const ribs = 1+.18*Math.cos(flutes*a+y*1.2)+.09*Math.sin(3*a+phase);
+      p.setXYZ(i,x*ribs + .18*Math.sin(y*3+phase),y,z*ribs*.82);
+    }
+    return jitterGeo(g,.12,2.6,phase);
+  };
+  const block = (flat,seed) => {
+    const g = new THREE.IcosahedronGeometry(1,low?0:1), p = g.attributes.position;
+    for (let i=0;i<p.count;i++) {
+      const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
+      const split = Math.min(.6,Math.max(-.7,y+.21*x)) + .1*WF.N3(x*3,seed,z*3);
+      p.setXYZ(i,x+.17*y,split*(flat ? .62 : 1.14),z*(flat ? 1.08 : .77));
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  return {
+    tite:[stalactiteGeo(low),
+      calcite([[-1,.01],[-.97,.115],[-.56,.14],[-.35,.21],[-.22,.42],[-.12,.46],[0,.9],[.13,1.5]],4,2),
+      calcite([[-1,.01],[-.93,.21],[-.8,.24],[-.64,.5],[-.53,.41],[-.44,.69],[-.29,.64],[-.12,.93],[.1,1.4]],6,7)],
+    mite:[stalagmiteGeo(low),
+      calcite([[-.2,1.45],[.08,1],[.24,.86],[.31,.9],[.48,.53],[.74,.44],[.85,.58],[.96,.38],[1,.001]],5,9),
+      calcite([[-.18,1.2],[.15,.96],[.31,.72],[.45,.81],[.53,.62],[.59,.69],[.72,.49],[.92,.27],[1,.001]],4,3)],
+    col:[columnGeo(low),calcite([[-.05,1.7],[.1,1],[.23,.82],[.51,.56],[.74,.65],[.92,.99],[1.06,1.48]],7,4)],
+    rock:[boulderGeo(low),block(true,6),block(false,8)],
+  };
+}
+
+function buildDecor(world, rockMat, specMat, group, lines, laid) {
   const rnd = mulberry32(world.seed + 99);
   const R = (a, b) => a + (b - a) * rnd();
   const low = SETTINGS.quality === 'low';
-  const geos = { tite: stalactiteGeo(low), mite: stalagmiteGeo(low), col: columnGeo(low), rock: boulderGeo(low) };
+  const geos = karstVariants(low);
+  const clear = karstClearance(world,lines,laid);
+  const landmarks = buildKarst(world,group,clear,low);
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
   const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
   // 横跨多个洞室的实例批次无法有效剔除，改成按位置分批。
   const batches = new Map(), cellSize = 26;
   const collect = (lists) => {
     for (const [type, items] of Object.entries(lists)) for (const it of items) {
+      // 清掉可能穿过绳路的散石和尖柱，也给洞珠、化石留出空隙。
+      a.set(it.x,it.y,it.z); b.copy(a);
+      if (type !== 'rock') b.y += it.sy * (type === 'tite' ? -1 : 1);
+      const width = Math.max(it.sx,it.sz);
+      if (!clear(a,b,width+it.sy*Math.abs(it.tilt||0))) continue;
+      if (Colliders.resolve(a.clone(),Math.min(width,.55))) continue;
+      if (type === 'rock') Colliders.add(it.x,it.y,it.z,it.x,it.y,it.z,it.sy*.75);
+      else if (type === 'col' || width > (type === 'mite' ? .12 : .09)) {
+        b.lerp(a,type==='col'?0:.16);
+        Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,width*.72);
+      }
       const key = type + ',' + Math.floor(it.x / cellSize) + ',' + Math.floor(it.y / cellSize) + ',' + Math.floor(it.z / cellSize);
       let batch = batches.get(key);
       if (!batch) { batch = { type, items: [] }; batches.set(key, batch); }
@@ -144,7 +192,9 @@ function buildDecor(world, rockMat, specMat, group) {
       if (it.tilt) q.multiply(tilt.setFromAxisAngle(xAxis, it.tilt));
       m4.compose(v.set(it.x, it.y, it.z), q, s.set(it.sx, it.sy, it.sz));
       im.setMatrixAt(i, m4);
-      color.setRGB(it.c, it.c * 0.97, it.c * 0.9);
+      const vein = WF.N3(it.x*.042,it.y*.09,it.z*.042);
+      const rust = Math.max(0,vein), blue = Math.max(0,-vein);
+      color.setRGB(it.c*(1-.25*blue),it.c*(.97-.25*rust),it.c*(.91-.48*rust+.2*blue));
       im.setColorAt(i, color);
     });
     im.instanceMatrix.needsUpdate = true;
@@ -169,12 +219,10 @@ function buildDecor(world, rockMat, specMat, group) {
           if (gap < 5.5 && floor != null && rnd() < 0.22 * density) {
             const rad = R(0.25, 0.9) * Math.min(1, gap / 3);
             L.col.push({ x, y: floor - 0.2, z, sx: rad, sy: gap + 0.35, sz: rad, rot: R(0, 6.3), c: R(0.85, 1) });
-            Colliders.add(x, floor, z, x, ceil, z, rad * 0.75);
           } else {
             const len = Math.min(gap * 0.42, Math.pow(rnd(), 2.2) * 3.8 + 0.18);
             const rad = len * R(0.06, 0.14) + 0.025;
             L.tite.push({ x, y: ceil + 0.06, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.8, 1), tilt: R(-0.08, 0.08) });
-            if (rad > 0.09) Colliders.add(x, ceil, z, x, ceil - len * 0.8, z, rad * 0.7);
           }
         }
       }
@@ -184,7 +232,6 @@ function buildDecor(world, rockMat, specMat, group) {
           const len = Math.min(gap * 0.35, Math.pow(rnd(), 1.6) * 2.4 + 0.15);
           const rad = len * R(0.16, 0.3) + 0.04;
           L.mite.push({ x, y: floor - 0.05, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.78, 0.98) });
-          if (rad > 0.12) Colliders.add(x, floor, z, x, floor + len * 0.85, z, rad * 0.7);
         }
       }
     }
@@ -193,7 +240,7 @@ function buildDecor(world, rockMat, specMat, group) {
   const merge = (A, B) => { for (const k in B) A[k].push(...B[k]); return A; };
   for (const n of world.nodes) {
     if (n.type === 'cenote') continue;
-    const cnt = n.type === 'hall' ? 520 : n.type === 'chamber' ? 170 : n.type === 'abyss' ? 120 : n.type === 'grotto' ? 150 : 26;
+    const cnt = n.type === 'hall' ? 340 : n.type === 'chamber' ? 105 : n.type === 'abyss' ? 120 : n.type === 'grotto' ? 39 : 26;
     const L = decorate(n.x, n.y, n.z, n.rx * 0.95, n.rz * 0.95, n.ry, cnt, 1);
     // 落石堆
     const nr = n.type === 'hall' ? 45 : n.type === 'chamber' ? 14 : n.type === 'grotto' ? 1 : 3;
@@ -202,9 +249,8 @@ function buildDecor(world, rockMat, specMat, group) {
       const x = n.x + Math.cos(a) * n.rx * rr, z = n.z + Math.sin(a) * n.rz * rr;
       const fl = marchY(x, n.y, z, -1, 25);
       if (fl == null) continue;
-      const sz = Math.pow(rnd(), 1.8) * 2.6 + 0.35;
+      const sz = Math.pow(rnd(),1.8) * (n.type==='hall'?1.6:n.type==='chamber'?1.28:.75) + .26;
       L.rock.push({ x, y: fl + sz * 0.25, z, sx: sz * R(0.8, 1.3), sy: sz, sz: sz * R(0.8, 1.3), rot: R(0, 6.3), c: R(0.7, 0.95), tilt: R(-0.3, 0.3) });
-      Colliders.add(x, fl + sz * 0.25, z, x, fl + sz * 0.25, z, sz * 0.75);
     }
     collect(L);
   }
@@ -229,12 +275,16 @@ function buildDecor(world, rockMat, specMat, group) {
   for (const sp of world.spurs || []) {
     if (sp.pocket) {
       const pk = sp.pocket;
-      merge(sideL, decorate(pk.x, pk.y, pk.z, pk.rx * 0.85, pk.rz * 0.85, pk.ry, 18, 0.9));
+      merge(sideL, decorate(pk.x, pk.y, pk.z, pk.rx * 0.85, pk.rz * 0.85, pk.ry, 8, 0.65));
     }
   }
   collect(sideL);
-  for (const { type, items } of batches.values()) makeInst(geos[type], type === 'rock' ? rockMat : specMat, items);
-  return total;
+  const choose = mulberry32(world.seed ^ 0x3ace);
+  for (const { type, items } of batches.values()) {
+    const pool = geos[type];
+    makeInst(pool[Math.floor(choose()*pool.length)],type==='rock'?rockMat:specMat,items);
+  }
+  return total + landmarks;
 }
 
 // ---------- 引导绳渲染 ----------
@@ -1001,138 +1051,6 @@ class Silt {
       }
     }
     this.gTex.needsUpdate = true;
-  }
-}
-
-// ---------- 鱼 ----------
-function fishGeo() {
-  const body = new THREE.SphereGeometry(1, 10, 6);
-  body.scale(0.5, 0.18, 0.08);
-  const tail = new THREE.BufferGeometry();
-  tail.setAttribute('position', new THREE.Float32BufferAttribute([-0.45, 0, 0, -0.75, 0.14, 0, -0.75, -0.14, 0, -0.45, 0, 0, -0.75, -0.14, 0, -0.75, 0.14, 0], 3));
-  tail.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -1], 3));
-  tail.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(12).fill(0), 2));
-  const b2 = body.toNonIndexed();
-  return mergeGeos([b2, tail]);
-}
-class Fish {
-  constructor(world) {
-    this.f = [];
-    const rnd = mulberry32(world.seed + 31);
-    for (const c of world.cenotes) {
-      const n = 26;
-      for (let i = 0; i < n; i++) this.f.push({ home: new THREE.Vector3(c.x, -6, c.z), rad: c.R * 0.7, a: rnd() * 6.28, h: -3 - rnd() * 9, sp: 0.25 + rnd() * 0.2, r: c.R * (0.3 + rnd() * 0.5),
-        p: new THREE.Vector3(c.x, -6, c.z), v: new THREE.Vector3(), cave: false, size: 0.07 + rnd() * 0.05, ph: rnd() * 6.28, c: 0.9 });
-    }
-    for (const n of world.nodes) {
-      if (n.type === 'chamber' && rnd() < 0.5) {
-        for (let i = 0; i < 3; i++) this.f.push({ home: new THREE.Vector3(n.x, n.y - n.ry * 0.3, n.z), rad: n.rx * 0.5, a: rnd() * 6.28, h: n.y - n.ry * 0.4 + rnd() * 2, sp: 0.08 + rnd() * 0.06,
-          r: n.rx * (0.2 + rnd() * 0.4), p: new THREE.Vector3(n.x, n.y, n.z), v: new THREE.Vector3(), cave: true, size: 0.05 + rnd() * 0.03, ph: rnd() * 6.28, c: 1.4 });
-      }
-    }
-    // 预留几条“路过”的小鱼：潜水中偶尔从前方横穿光束，然后离开
-    this.visitors = [];
-    for (let i = 0; i < 8; i++) { const f = { visitor: true, on: false, p: new THREE.Vector3(0, -500, 0), v: new THREE.Vector3(), q: new THREE.Quaternion(), size: 0.07, ph: rnd() * 6.28, k: 0, t: 0, ttl: 0 }; this.f.push(f); this.visitors.push(f); }
-    this.nextVisit = 25 + rnd() * 25;
-    this.mat = waterShader({
-      vertexShader: `attribute float aPh; varying vec3 vW; varying vec3 vN; uniform float uTime;
-        void main(){ vec3 p = position; p.z += sin(uTime * 9.0 + aPh + p.x * 5.0) * 0.08 * smoothstep(0.3, -0.7, p.x);
-          vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: `varying vec3 vW; varying vec3 vN;
-        void main(){ vec3 n = normalize(vN); vec3 v = normalize(cameraPosition - vW);
-          vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
-          float lam = max(dot(n, -lv / ld), 0.0) * 0.7 + 0.3;
-          vec3 L = uLCol * (sp + 0.02) / (ld * ld + 0.5) * lam * 0.5 + uDayCol * cdDay(vW) * (0.4 + 0.6 * max(n.y, 0.0)) + cdFloodL(n, vW);
-          float spec = pow(max(dot(reflect(lv / ld, n), v), 0.0), 30.0) * sp;
-          vec3 col = vec3(0.75, 0.78, 0.8) * L + uLCol * spec / (ld * ld + 0.5) * 0.5;
-          gl_FragColor = vec4(cdWater(col, vW), 1.0); }`,
-    });
-    const g = fishGeo();
-    g.setAttribute('aPh', new THREE.InstancedBufferAttribute(new Float32Array(this.f.map(f => f.ph)), 1));
-    this.mesh = new THREE.InstancedMesh(g, this.mat, this.f.length);
-    this.mesh.frustumCulled = false;
-    this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.s = new THREE.Vector3(); this.tmp = new THREE.Vector3(); this.up = new THREE.Vector3(0, 1, 0);
-    this.look = new THREE.Matrix4();
-    // 远处（未更新）的鱼先放在各自的位置上，否则默认的单位矩阵会把它们都堆在原点（第一个天坑的水面中央）
-    this.f.forEach((f, i) => this.mesh.setMatrixAt(i, this.m4.compose(f.p, this.q, this.s.setScalar(f.visitor ? 0 : f.size))));
-  }
-  updateVisitors(dt, player, fwd) {
-    this.nextVisit -= dt;
-    if (this.nextVisit <= 0) {
-      this.nextVisit = 35 + Math.random() * 55;
-      const side = this.tmp.set(-fwd.z, 0, fwd.x).normalize().clone(), sgn = Math.random() < 0.5 ? -1 : 1;
-      const fh = fwd.clone().setY(0); if (fh.lengthSq() < 1e-4) fh.set(1, 0, 0); fh.normalize();
-      // 随机找一条从视线前方 2~5 m 处穿过的路线（横穿光束、迎面游来或从身旁超过），整条路线都要在水里
-      const ok = (S, E) => { for (let i = 0; i <= 10; i++) { const t = i / 10; if (WF.field(S.x + (E.x - S.x) * t, S.y + (E.y - S.y) * t, S.z + (E.z - S.z) * t) < 0.4) return false; } return true; };
-      let S = null, E = null;
-      for (let i = 0; i < 16 && !S; i++) {
-        const M = player.clone().addScaledVector(fh, 2 + Math.random() * 2.5).addScaledVector(side, (Math.random() - 0.5) * 1.2);
-        M.y += (Math.random() - 0.5) * 0.8;
-        if (WF.field(M.x, M.y, M.z) < 0.7) continue;
-        const ang = i % 3 === 2 ? (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.5 : sgn * (Math.PI / 2 + (Math.random() - 0.5) * 1.2);
-        const dir = fh.clone().multiplyScalar(Math.cos(ang)).addScaledVector(side, Math.sin(ang));
-        dir.y = (Math.random() - 0.5) * 0.25; dir.normalize();
-        for (const L of [6, 4, 2.6]) {
-          const a = M.clone().addScaledVector(dir, -L), b = M.clone().addScaledVector(dir, L);
-          if (ok(a, b)) { S = a; E = b; break; }
-        }
-      }
-      if (player.y < -2 && S) {
-        const n = 1 + ((Math.random() * 4) | 0); let k = 0;
-        for (const f of this.visitors) {
-          if (f.on || k >= n) continue; k++;
-          f.on = true; f.t = 0; f.k = 0; f.size = 0.075 + Math.random() * 0.06; f.sp = 0.55 + Math.random() * 0.35;
-          f.p.copy(S).add(new THREE.Vector3((Math.random() - 0.5) * 0.9, (Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.9));
-          f.goal = E.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 1.2));
-          f.ttl = S.distanceTo(E) / f.sp + 2; f.v.copy(f.goal).sub(f.p).setLength(f.sp);
-        }
-      } else this.nextVisit = 6;   // 这里太窄，过一会儿再试
-    }
-    for (const f of this.visitors) {
-      if (!f.on) continue;
-      f.t += dt;
-      const want = this.tmp.copy(f.goal).sub(f.p); const dist = want.length();
-      want.setLength(f.sp); want.y += Math.sin(f.t * 2.3 + f.ph) * 0.12; want.x += Math.sin(f.t * 1.7 + f.ph * 2) * 0.1;
-      const dp = f.p.distanceTo(player);
-      if (dp < 1.6) want.add(f.p.clone().sub(player).setLength((1.6 - dp) * 2.2));
-      f.v.lerp(want, 1 - Math.exp(-dt * 2));
-      f.p.addScaledVector(f.v, dt);
-      if (WF.field(f.p.x, f.p.y, f.p.z) < 0.4) { WF.grad(f.p.x, f.p.y, f.p.z, _g3); f.p.x += _g3[0] * 0.15; f.p.y += _g3[1] * 0.15; f.p.z += _g3[2] * 0.15; }
-      f.k = Math.min(1, f.t / 0.8, (f.ttl - f.t) / 0.8);
-      if (dist < 0.4 && f.ttl - f.t > 0.8) f.ttl = f.t + 0.8;   // 到终点后淡出，不要一下子消失
-      if (f.t >= f.ttl) { f.on = false; f.k = 0; }
-      if (f.v.lengthSq() > 1e-5) {
-        this.look.lookAt(this.tmp.set(0, 0, 0), f.v, this.up);
-        f.q.setFromRotationMatrix(this.look).multiply(new THREE.Quaternion().setFromAxisAngle(this.up, Math.PI / 2));
-      }
-    }
-  }
-  update(dt, player, fwd) {
-    const t = performance.now() / 1000;
-    if (fwd) this.updateVisitors(dt, player, fwd);
-    else for (const f of this.visitors) { f.on = false; f.k = 0; }
-    this.f.forEach((f, i) => {
-      if (f.visitor) { this.m4.compose(f.p, f.q, this.s.setScalar(f.on ? f.size * Math.max(f.k, 0) : 0)); this.mesh.setMatrixAt(i, this.m4); return; }
-      if (f.p.distanceToSquared(player) > 90 * 90) return;
-      f.a += f.sp * dt / Math.max(2, f.r) * 2;
-      const tx = f.home.x + Math.cos(f.a) * f.r, tz = f.home.z + Math.sin(f.a) * f.r;
-      const ty = f.h + Math.sin(f.a * 3 + f.ph) * 0.8;
-      this.tmp.set(tx - f.p.x, ty - f.p.y, tz - f.p.z);
-      const d = f.p.distanceTo(player);
-      if (d < 4) { const away = f.p.clone().sub(player).normalize().multiplyScalar((4 - d) * 2.5); this.tmp.add(away); }
-      f.v.lerp(this.tmp.clampLength(0, f.cave ? 0.4 : 1.6), 1 - Math.exp(-dt * 1.5));
-      f.p.addScaledVector(f.v, dt);
-      if (WF.field(f.p.x, f.p.y, f.p.z) < 0.4) { WF.grad(f.p.x, f.p.y, f.p.z, _g3); f.p.x += _g3[0] * 0.2; f.p.y += _g3[1] * 0.2; f.p.z += _g3[2] * 0.2; }
-      if (f.p.y > -0.5) f.p.y = -0.5;
-      if (f.v.lengthSq() > 1e-5) {
-        this.look.lookAt(this.tmp.set(0, 0, 0), f.v, this.up);
-        this.q.setFromRotationMatrix(this.look);
-        this.q.multiply(new THREE.Quaternion().setFromAxisAngle(this.up, Math.PI / 2));
-      }
-      this.m4.compose(f.p, this.q, this.s.setScalar(f.size * (f.cave ? 1 : 1)));
-      this.mesh.setMatrixAt(i, this.m4);
-    });
-    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
 

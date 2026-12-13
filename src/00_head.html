@@ -543,11 +543,11 @@ body[data-guide-instrument="pressure"] #spg{outline:1px solid var(--beam);border
 #guideRope.offscreen i{width:20px;height:18px;border:0;background:var(--beam);clip-path:polygon(0 0,100% 50%,0 100%,26% 50%);transform:rotate(var(--rope-angle))}
 #guideRope span{padding:1px 7px;border-radius:8px;background:#071114d9}
 #prompt.sign-reading{max-width:min(86vw,600px);box-sizing:border-box;white-space:normal;text-align:center;border-radius:10px}
-body.touch #diveGuide{top:auto;left:50%;bottom:max(38px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(48vw,380px);padding:7px 10px}
+body.touch #diveGuide{top:auto;left:50%;bottom:calc(89px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(48vw,380px);padding:7px 10px}
 body.touch #guideTitle{font-size:14px}
 body.touch #guideCopy{margin:4px 0 6px;font-size:12px;line-height:1.45}
 body.touch .guideActions button{min-height:31px}
-body.touch #diveGuide.instrument{width:min(680px,92vw);bottom:max(38px,env(safe-area-inset-bottom));max-height:calc(100dvh - 154px);gap:6px;padding:8px 10px}
+body.touch #diveGuide.instrument{width:min(680px,92vw);max-height:calc(100dvh - 205px - env(safe-area-inset-bottom));gap:6px;padding:8px 10px}
 body.touch #guideInstrument,body.touch #guideInstrument *{touch-action:pan-y}
 body.touch #guideInstrument{column-gap:10px;grid-template-columns:minmax(0,0.8fr) minmax(0,1.5fr)}
 body.touch #guideInstrument figure{max-width:min(240px,45dvh)}
@@ -557,14 +557,14 @@ body.touch #guideInstrumentRows p{display:inline;margin-inline-start:4px}
 body.touch #guideInstrumentNote{font-size:11px}
 @media(max-width:540px){body:not(.touch) #guideInstrument{grid-template-columns:minmax(0,1fr)}}
 body.touch.guide-open #toasts{top:120px}
-body.touch.guide-open #prompt{bottom:calc(156px + env(safe-area-inset-bottom))}
 
 /* ---------- 地图 ---------- */
-#mapView{position:fixed;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;align-items:center;justify-content:center;pointer-events:auto}
-#mapCanvas{width:min(82vh,92vw);height:min(82vh,92vw);border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.85),0 0 0 1px rgba(236,230,210,.14);cursor:grab;touch-action:none}
+#mapView{position:fixed;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;pointer-events:auto;box-sizing:border-box;padding:10px 0 62px}
+#mapToolbar{display:flex;align-items:center;justify-content:center;gap:8px;max-width:96vw}
+#mapCanvas{width:min(82dvh,92vw,calc(100dvh - 128px));height:auto;border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.85),0 0 0 1px rgba(236,230,210,.14);cursor:grab;touch-action:none}
 #mapCanvas.dragging{cursor:grabbing}
 #mapCanvas.mode3d{box-shadow:0 30px 90px rgba(0,0,0,.9),0 0 0 1px rgba(244,207,122,.3)}
-#mapModeBar{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;padding:4px;border-radius:10px;z-index:2;
+#mapModeBar{display:flex;flex:none;align-items:center;gap:3px;padding:4px;border-radius:10px;z-index:2;
   background:rgba(5,13,16,.92);border:1px solid var(--hair);box-shadow:0 8px 28px rgba(0,0,0,.55)}
 #mapModeBar button{padding:5px 13px;font-size:13px;border-radius:7px;background:transparent;border:1px solid transparent;color:rgba(236,230,210,.62);letter-spacing:.06em}
 #mapModeBar button:hover{color:var(--line);background:rgba(236,230,210,.07)}
@@ -572,13 +572,13 @@ body.touch.guide-open #prompt{bottom:calc(156px + env(safe-area-inset-bottom))}
 #mapModeBar .sep{width:1px;height:18px;background:var(--hair2);margin:0 4px}
 #map3dPresets{display:flex;align-items:center;gap:3px}
 .mapCtrls{position:absolute;right:20px;bottom:16px;display:flex;gap:6px;align-items:center;z-index:2}
-/* 休闲模式导航条（草图右上角） */
-#mapNav{position:absolute;top:14px;right:20px;z-index:2;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:10px;
-  background:rgba(5,13,16,.92);border:1px solid rgba(255,96,70,.45);box-shadow:0 8px 28px rgba(0,0,0,.55);max-width:min(560px,60vw)}
+/* 地图视角与导航共用上方工具栏，避免在宽屏上分散到两个角落。 */
+#mapNav{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:10px;min-width:0;z-index:2;
+  background:rgba(5,13,16,.92);border:1px solid rgba(255,96,70,.45);box-shadow:0 8px 28px rgba(0,0,0,.55)}
 #mapNavInfo{font-size:12.5px;color:#ffd2c8;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-#mapNav button{min-width:0;margin:0;padding:5px 11px;font-size:12.5px;border-radius:7px;background:rgba(236,230,210,.06);white-space:nowrap}
+#mapNav button{flex:none;min-width:0;margin:0;padding:5px 11px;font-size:12.5px;border-radius:7px;background:rgba(236,230,210,.06);white-space:nowrap}
 #mapNav button:hover{background:rgba(255,96,70,.22);border-color:rgba(255,96,70,.6)}
-body.touch #mapNav{top:max(8px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));padding:3px 3px 3px 9px}
+body.touch #mapNav{padding:3px 3px 3px 9px}
 body.touch #mapNav button{padding:4px 8px;font-size:11px}
 body.touch #mapNavInfo{font-size:11px}
 /* 导航指引：目标在画面里时是朝下的箭头标在路线上，出了画面就贴着屏幕边缘指过去 */
@@ -593,7 +593,7 @@ body.touch #mapNavInfo{font-size:11px}
 #navMark .navTxt span{font-family:var(--f-num)}
 .mapCtrls button{padding:6px 12px;font-size:13px;background:rgba(5,13,16,.92);letter-spacing:.04em}
 body.touch .mapCtrls{display:none}
-body.touch #mapModeBar{top:auto;bottom:max(44px,env(safe-area-inset-bottom));padding:3px;gap:2px}
+body.touch #mapModeBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(44px,env(safe-area-inset-bottom));padding:3px;gap:2px}
 body.touch #mapModeBar button{padding:4px 9px;font-size:11px}
 #mapHint{position:absolute;bottom:16px;left:20px;font-size:12px;color:rgba(236,230,210,.78);letter-spacing:.06em;pointer-events:none;white-space:nowrap;
   padding:5px 12px;border-radius:6px;background:rgba(5,13,16,.88);border:1px solid var(--hair)}
@@ -717,9 +717,30 @@ body.touch #status .st i{font-size:9px}
 body.touch #status .st b{font-size:11.5px}
 body.touch #status .st small{display:none}
 body.touch #lineDir{top:55%}
-body.touch #mapView{align-items:flex-start;padding-top:86px;box-sizing:border-box}
+body.touch #mapView{flex-direction:row;align-items:flex-start;padding:86px 0 0;gap:0}
+body.touch #mapToolbar{display:contents}
 body.touch #mapCanvas{width:min(calc(100vh - 116px),62vw);height:min(calc(100vh - 116px),62vw);border-radius:10px}
 body.touch #mapHint{bottom:max(22px,env(safe-area-inset-bottom));font-size:11px;letter-spacing:.06em;white-space:nowrap}
+#mapNav #btnNavPin{background:#153b3b;color:#adf2df;border-color:#87dac578}
+#mapView.hasNav #mapCanvas:not(.dragging){cursor:crosshair}
+#mapView.hasNav #mapHint{white-space:normal;max-width:calc(100vw - 325px)}
+@media (max-width:850px){
+  body:not(.touch) #mapView.hasNav #mapToolbar{flex-direction:column;gap:5px}
+  body:not(.touch) #mapView.hasNav #mapNav{max-width:94vw;box-sizing:border-box}
+  body:not(.touch) #mapView.hasNav #mapCanvas{width:min(92vw,calc(100dvh - 175px))}
+  body:not(.touch) #mapView.hasNav #mapModeBar button{padding:5px 8px}
+}
+/* 手机横屏将控件贴近地图左右两边，顶部为标记与导航。 */
+body.touch #mapView.hasNav{--map-side:min(calc(100dvh - 84px),calc(100vw - 190px));z-index:18;padding:54px 0 28px;align-items:center;background:#030b0ef5}
+body.touch .hasNav #mapNav{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;box-sizing:border-box}
+body.touch #mapView.hasNav #mapCanvas{width:var(--map-side);height:auto}
+body.touch .hasNav :is(#mapModeBar,.mapCtrls){display:flex;flex-direction:column;top:calc(50% + 13px);bottom:auto;gap:5px}
+body.touch .hasNav #mapModeBar{left:calc(50% - var(--map-side)/2 - 10px);transform:translate(-100%,-50%)}
+body.touch .hasNav .mapCtrls{left:calc(50% + var(--map-side)/2 + 10px);right:auto;transform:translateY(-50%)}
+body.touch .hasNav #map3dPresets{flex-direction:column}
+body.touch .hasNav #mapModeBar .sep{display:none}
+body.touch .hasNav :is(#mapModeBar,.mapCtrls,#mapNav) button{min-height:30px}
+body.touch #mapView.hasNav #mapHint{bottom:max(3px,env(safe-area-inset-bottom));max-width:90vw;white-space:nowrap}
 #touchUI{position:fixed;inset:0;z-index:16;pointer-events:none}
 #tLook{position:absolute;inset:0;pointer-events:auto}
 button.tb{pointer-events:auto;position:relative;min-width:0;margin:0;padding:0;text-align:center;letter-spacing:.04em;line-height:1.1;
@@ -753,7 +774,7 @@ button.tb.dim{opacity:.38}
 
 /* ---------- 背包：格子像泡棉箱里的切块，装备是带色标的铭牌 ---------- */
 :root{--pgap:6px;--ppad:8px}
-#panelCard:has(.pack){width:min(1060px,96vw,max(800px,calc(190dvh - 398px)));max-width:96vw;max-height:96dvh;padding:18px 22px 22px;background:linear-gradient(125deg,#0c2025fa,#061216fa 65%)}
+#panelCard:has(.pack){width:min(1060px,96vw,max(740px,calc(190dvh - 630px)));max-width:96vw;max-height:96dvh;padding:18px 22px 22px;background:linear-gradient(125deg,#0c2025fa,#061216fa 65%)}
 .packMenuTitle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--hair)}
 .packMenuTitle h2,.packMenuTitle #setClose{margin:0}
 .packMenuTitle h2{font-size:19px}
@@ -1059,7 +1080,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
  .rigLine strong{font-size:10px}
 }
 @media (max-height:535px) and (min-width:655px){
- #panelCard:has(.pack){width:min(98vw,calc(194dvh + 108px));max-width:98vw;padding:6px 10px}
+ #panelCard:has(.pack){width:min(98vw,max(670px,calc(194dvh - 78px)));max-width:98vw;padding:6px 10px}
  .packMenuTitle{padding-bottom:4px}
  .packMenuTitle h2{font-size:16px}
  .packMenuTitle #setClose{padding:3px 12px}
@@ -1081,6 +1102,49 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
  .pack{margin-top:8px}
  .supplyTray{margin-top:8px;padding-top:8px}
 }
+
+/* 底部快捷装备和背包内的绑定区 */
+.quickBar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;width:min(428px,100%)}
+.quickBar .quickSlot{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:58px;padding:2px 0;min-width:0;margin:0;letter-spacing:0;font:12px/1.2 var(--f-sans);white-space:nowrap;color:#dfeae4;background:linear-gradient(160deg,#14272ce8,#040e12df);border:1px solid #a5c7c44a;border-radius:8px;box-shadow:0 2px 8px #0004}
+.quickSlot svg{width:31px;height:30px;margin-left:7px}
+.quickFill{transform-box:fill-box;transform-origin:center bottom}
+.quickSlot kbd{position:absolute;left:5px;top:4px;font:600 13px/1 var(--f-num);color:#aac3c2;padding:0;margin:0;background:none;border:0;box-shadow:none}
+.quickBar .equipped{color:#fff2c9;border-color:var(--beam);background:linear-gradient(160deg,#493e21eb,#151b17ed);box-shadow:inset 0 -2px var(--beam),0 0 12px #f4cf7a21}
+.equipped kbd{color:var(--beam)}
+.quickSlot.unavailable :is(span,svg){opacity:.44;filter:grayscale(1)}
+.quickBar .quickSlot.over{background:#225249;box-shadow:inset 0 0 0 2px #88efce;border-color:#88efce}
+.quickGhost{width:48px;height:48px;background:#0d2126;border:1px solid #91d9b7;border-radius:9px}
+.quickGhost svg{width:100%;height:100%}
+#quickHud{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);pointer-events:auto}
+@media(min-width:1181px){body:not(.touch):not(.observing) #status{bottom:80px}}
+@media(max-width:1030px){body:not(.touch) #quickHud{left:calc(50% + 75px);width:clamp(288px,calc(100vw - 592px),428px)}}
+@media(max-width:880px){body:not(.touch) #computer{transform:scale(.68);transform-origin:left bottom}body:not(.touch) #spg{transform:scale(.68);transform-origin:right bottom}body:not(.touch) #quickHud{left:calc(50% + 50px);width:clamp(274px,calc(100vw - 416px),410px)}}
+.packModal{display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px;max-width:max(540px,calc(187dvh - 312px + var(--rail)))}
+.pack .quickEditor{position:sticky;bottom:0;z-index:3;background:#08181c}
+.packBody{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#56706d transparent}
+.quickEditor{flex:none;grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:22px;border-top:1px solid var(--hair);padding-top:11px;margin-top:12px}
+.quickHelp{display:flex;flex-direction:column;gap:3px;white-space:nowrap;font-size:12px;color:#a8bfb8}
+.quickHelp b{font-size:14px;letter-spacing:.1em;color:var(--beam)}
+.quickEditor .quickSlot,.diverRig [data-quick-key]{cursor:grab}
+.quickEditor .dragging,.diverRig .dragging{opacity:.42}
+body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-action:none}
+body.touch #quickHud{bottom:max(5px,env(safe-area-inset-bottom));width:clamp(240px,calc(100vw - 346px - env(safe-area-inset-right) * 2),340px);gap:3px}
+body.touch:not(.observing) #status{bottom:calc(49px + max(5px,env(safe-area-inset-bottom)))}
+body.touch:not(.observing) #prompt{bottom:calc(91px + env(safe-area-inset-bottom))}
+body.touch:not(.observing) #decoCard{bottom:calc(137px + env(safe-area-inset-bottom))}
+body.touch.guide-open:not(.observing) #prompt{bottom:calc(207px + env(safe-area-inset-bottom))}
+body.touch #quickHud .quickSlot{height:44px;font-size:10px}
+body.touch #quickHud svg{width:23px;height:23px}
+body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
+@media(max-height:670px),(max-width:900px){
+ .quickEditor{margin-top:6px;padding-top:6px;gap:12px}
+ .quickHelp{font-size:10px;gap:1px}.quickHelp b{font-size:12px}
+ .quickBar{gap:3px;width:min(354px,100%)}
+ .quickBar .quickSlot{height:46px;font-size:10px}
+ .quickSlot svg{width:24px;height:24px}.quickSlot kbd{font-size:11px;left:3px}
+ .packModal{padding-bottom:7px;max-width:max(500px,calc(193dvh - 230px + var(--rail)))}
+}
+@media(max-width:550px){.quickEditor{flex-direction:column;gap:5px}.quickHelp{flex-direction:row;gap:10px;align-items:center}}
 </style>
 </head>
 <body>
@@ -1098,6 +1162,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
   <canvas id="computer" width="340" height="200"></canvas>
   <canvas id="spg" width="190" height="190"></canvas>
   <div id="status"></div>
+  <div id="quickHud" class="quickBar hidden" aria-label="快捷装备"></div>
   <aside id="desktopShortcuts" aria-label="键鼠快捷键">
     <div><kbd>W A S D</kbd><span>移动</span></div>
     <div><kbd>空格 / C</kbd><span>上浮 / 下潜</span></div>
@@ -1177,6 +1242,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 <div id="rotateHint"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="22" y="8" width="20" height="36" rx="4"/><path d="M29 39h6"/><path d="M12 50a22 22 0 0 0 36 2"/><path d="M48 44v8h-8"/></svg>请将手机横过来<span>横屏、全屏体验最佳</span></div>
 
 <div id="mapView" class="hidden">
+  <div id="mapToolbar">
   <div id="mapModeBar">
     <button class="sm active" id="btnMap2D" title="平面草图（快捷键 3 切换）">2D 平面</button>
     <button class="sm" id="btnMap3D" title="3D 立体地形图（快捷键 3 切换）">3D 立体</button>
@@ -1187,7 +1253,13 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
       <button class="sm" id="btnMapTop" title="俯视角度">俯视</button>
     </div>
   </div>
-  <div id="mapNav" class="hidden"><span id="mapNavInfo"></span><button class="sm" id="btnNavExit">最近出口</button><button class="sm" id="btnNavClear">取消导航</button></div>
+  <div id="mapNav" class="hidden">
+    <span id="mapNavInfo" role="status"></span>
+    <button class="sm" id="btnNavPin">标记当前位置</button>
+    <button class="sm" id="btnNavExit">最近出口</button>
+    <button class="sm" id="btnNavClear">取消导航</button>
+  </div>
+  </div>
   <canvas id="mapCanvas" width="1100" height="1100"></canvas>
   <div class="mapCtrls"><button class="sm" id="btnMapZoomIn" title="放大">＋</button><button class="sm" id="btnMapZoomOut" title="缩小">－</button><button class="sm" id="btnMapCenter" title="回到当前位置">居中</button><button class="sm" id="btnMapClose">关闭</button></div>
   <div id="mapHint">潜水板草图（只记录你到过的地方） · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 2D/3D · M / Esc 关闭</div>
