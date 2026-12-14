@@ -16,18 +16,51 @@ const UI = {
   toast(text, cls = '', ms = 4200) {
     if (!wristMode()) this.showToast(text, cls, ms);
   },
-  discovery(title, detail, detailMs = 4200) {
+  discovery(name, detail, kind = '新发现') {
     if (!DIFF().placeNames) return;
-    this.showToast(title, 'big', 5500);
-    if (detail) this.showToast(detail, '', detailMs);
+    // 地名、类型和深度共用一个生命周期，避免标题被单独挤走。
+    this.showToast(name, 'discovery', 5500, kind, detail);
   },
-  showToast(text, cls, ms) {
+  showToast(text, cls, ms, kind, detail) {
     if (game.state === 'dying' || game.state === 'dead') return;
-    const d = document.createElement('div');
-    d.className = 'toast ' + cls; d.textContent = text;
-    this.toastEl.appendChild(d);
-    while (this.toastEl.children.length > 4) this.toastEl.firstChild.remove();
-    setTimeout(() => { d.style.transition = 'opacity 1s'; d.style.opacity = 0; setTimeout(() => d.remove(), 1000); }, ms);
+    const stack = this.toastEl;
+    const place = cls === 'discovery';
+    // 连按同一按键时续时。重复的地名仍可能对应不同地点。
+    const repeat = !place && Array.from(stack.children).find(el =>
+      el.dataset.kind === cls && el.textContent === text);
+    const d = repeat || document.createElement('div');
+    if (repeat) {
+      clearTimeout(d.expiry);
+      d.classList.remove('leaving');
+    } else {
+      d.dataset.kind = cls;
+      d.className = 'toast ' + cls;
+      if (place) {
+        stack.querySelector('.discovery')?.remove();
+        const label = document.createElement('small'), title = document.createElement('strong');
+        label.textContent = kind;
+        title.textContent = text;
+        d.append(label, title);
+      } else if (cls === 'warn' || cls === 'bad') {
+        d.append($('alertIcon').content.cloneNode(true));
+      }
+      if (!place || detail) {
+        const line = document.createElement('span');
+        line.textContent = place ? detail : text;
+        d.append(line);
+      }
+      stack.appendChild(d);
+      // 先移除普通回执，危急信息不会被连续操作冲掉。
+      const limit = IS_TOUCH || innerHeight < 600 ? 2 : 3;
+      while (stack.childElementCount > limit) {
+        (stack.querySelector('[data-kind=""]') || stack.querySelector('.warn') ||
+          stack.querySelector('.discovery') || stack.firstElementChild).remove();
+      }
+    }
+    d.expiry = setTimeout(() => {
+      d.classList.add('leaving');
+      d.expiry = setTimeout(() => d.remove(), 450);
+    }, ms);
   },
   setText(id, html) { if (this.last[id] !== html) { this.last[id] = html; $(id).innerHTML = html; } },
   fmtMin(m) { return m >= 99 ? '99+' : Math.floor(m) + "'"; },

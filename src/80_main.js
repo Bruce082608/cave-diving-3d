@@ -103,6 +103,7 @@ function writeSave() {
     achievements: [...game.achievements],
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
+    divelog: DiveRecords.save(), plan: DivePlanner.save(),
   };
   try {
     const slots = loadAllSlots();
@@ -282,6 +283,7 @@ async function boot() {
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
     game.achievements = restoreAchievements(save, world);
+    DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
   const packed = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
@@ -748,9 +750,9 @@ $('btnSettings').onclick = () => openPanel(settingsHTML());
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel(firstDive = false) {
   const head = firstDive
-    ? `<div class="packMenuTitle kitStep"><div class="kitStepTxt"><span class="kitStepTag">下水前准备</span><h2>先选好这次带的装备</h2>
-        <p>把气瓶、线轴、荧光棒拖进背包，或点 ＋ 添加。拿不准就用默认这套，直接下水也行。</p></div>
-        <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">装备好了，选入水点 →</button></div></div>`
+    ? `<div class="packMenuTitle kitStep"><div class="kitStepTxt"><h2>背包与装备</h2>
+        <p>已装好一套基础装备。拖入补给或用 ＋ / − 调整数量。</p></div>
+        <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
     : '<div class="packMenuTitle"><h2>背包与装备</h2><button class="sm" id="setClose">返回</button></div>';
   openPanel(head + '<div id="packBox"></div>');
   renderPack($('packBox'));
@@ -759,6 +761,8 @@ function openPackPanel(firstDive = false) {
 }
 $('btnPack').onclick = () => openPackPanel();
 $('btnHelp').onclick = () => openPanel(helpHTML());
+$('btnPlan').onclick = () => openDivePanel(DivePlanner.html());
+$('btnLog').onclick = () => openDivePanel(DiveRecords.html());
 $('btnCredits').onclick = () => openPanel(creditsHTML());
 $('btnResume').onclick = () => { goFullscreen(); resume(); };
 // 暂停菜单里打开设置/说明：先收起暂停卡片，关闭后再回到暂停菜单（避免两层叠在一起）
@@ -1018,6 +1022,7 @@ function surfaceOut(cen) {
 }
 function surfaceCard(cen, dcsNote) {
   const d = game.diver;
+  DiveRecords.end(dcsNote ? 'dcs' : 'surface', cen.name);
   game.state = 'surface';
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
@@ -1048,6 +1053,7 @@ function surfaceCard(cen, dcsNote) {
     <div class="surfActions">
       <div class="row"><span>下一潜从</span><select id="nextCen">${opts}</select></div>
       <div class="btnRow"><button id="btnRedive" class="primary">休息后再次下潜</button><button id="btnSurfMenu">保存并返回菜单</button></div>
+      <div class="btnRow"><button id="btnSurfLog" class="sm">看这一潜的日志</button><button id="btnSurfPlan" class="sm">规划下一潜</button></div>
     </div>
     </div>
     <section class="surfGear">
@@ -1061,6 +1067,8 @@ function surfaceCard(cen, dcsNote) {
   renderPack($('surfacePackBox'));
   $('nextCen').onchange = () => { game.lastCenote = parseInt($('nextCen').value, 10) || 0; };
   $('btnRedive').onclick = () => { goFullscreen(); startDive(parseInt($('nextCen').value, 10)); };
+  $('btnSurfLog').onclick = () => openDivePanel(DiveRecords.html(DiveRecords.count - 1));
+  $('btnSurfPlan').onclick = () => openDivePanel(DivePlanner.html(), () => renderPack($('surfacePackBox')));
   $('btnSurfMenu').onclick = () => { $('surface').classList.add('hidden'); game.hasSave = true; showMenu(); };
 }
 
@@ -1608,7 +1616,7 @@ function startReel() {
   d.reel.laying = true; d.reel.line = line;
   d.reel.left -= start.distanceTo(hand);
   audio.click(0.15);
-  UI.toast(near ? '线轴：系在引导绳上，开始布线' : '线轴：系在岩石上，开始布线');
+  UI.toast(near ? '已系上引导绳，开始布线' : '已系在岩石上，开始布线');
   if (game.packOpen) renderDivePack();
 }
 function stopReel() {
@@ -1631,7 +1639,7 @@ function stopReel() {
   rebuildLaidLines();
   d.syncReelInv();
   audio.click(0.15);
-  UI.toast('线轴：系好，停止布线（剩余 ' + Math.round(d.reel.left) + ' m）');
+  UI.toast('布线结束，余线 ' + Math.round(d.reel.left) + ' m');
   if (line.pts.reduce((length, p, i, pts) => i ? length + p.distanceTo(pts[i - 1]) : length, 0) >= 5
     && earnAchievement('layLine') && game.state === 'diving') writeSave();
   if (game.packOpen) renderDivePack();
@@ -1656,7 +1664,7 @@ function dropGlow(specificItem = null) {
   worldGroup.add(mesh);
   game.glowsticks.push({ mesh, pos: mesh.position, vel: d.forward(new THREE.Vector3()).multiplyScalar(0.6), settled: false, born: game.t });
   audio.click(0.08);
-  UI.toast('丢下荧光棒（剩余 ' + d.glows + '）');
+  UI.toast('已放下荧光棒，剩 ' + d.glows + ' 支');
   if (game.packOpen) renderDivePack();
 }
 function interact() {
@@ -2732,7 +2740,7 @@ function updateDiving(dt) {
           : n.tier === 3 ? '百米深渊禁区 · ' + depth + (DIFF().advice ? ' —— 别久留' : '')
           : n.type === 'grotto' ? '藏在窄洞后面的密室 · ' + depth
           : n.type === 'cenote' ? '另一个天坑出口' : depth;
-        UI.discovery('新发现 · ' + n.name, detail);
+        UI.discovery(n.name, detail);
         if (n === abyss) {
           advise('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
           saveProgress = true;
@@ -3070,7 +3078,7 @@ function updateSqueeze(dt, p, inp, keys) {
     game.discSq.add(sq.id); game.diveDisc++;
     const tail = { needle: '通往地心厅', hiddenAbyss: '下方传来低沉的回声', fissure: '几乎垂直向下', grotto: '尽头好像有个洞室', shortcut: '另一头通向别的水道' }[sq.kind] || '';
     const gap = '最窄处约 ' + Math.round(sq.gap * 100) + ' cm';
-    UI.discovery('极限窄洞 · ' + sq.name, gap + (DIFF().advice ? ' · ' + tail + ' —— 慢慢挪，别慌' : ''), 5500);
+    UI.discovery(sq.name, gap + (DIFF().advice ? ' · ' + tail + ' —— 慢慢挪，别慌' : ''), '极限窄洞');
     if (!wristMode()) audio.beep(1100, 1, 0.03);
   }
   if (k > 0.3 && inp.boost) {
@@ -3126,7 +3134,7 @@ function tankSVG(gasId) {
       <path d="M10.5 28v8M10.5 44v12" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
     </svg>`;
 }
-// 装备图标：统一用骨白描边，各自的色标与背包铭牌左侧的色条一致
+// 装备图标：统一用骨白描边，通过瓶身色标与图标区分物品
 function packItemSVG(type) {
   if (isTankItem(type)) return tankSVG(TANK_ITEM_GAS[type]);
   switch (type) {
@@ -3522,7 +3530,7 @@ function renderPack(el) {
     <div class="packLayout">
       ${rigHTML(preview, el.id)}
       <div class="packGridCol">
-        <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar"><i style="width:${used / PACK_CAP * 100}%"></i></span>
+        <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${used / PACK_CAP * 100}%"></i></span>
           <span data-tip="主背瓶与 ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">总气量 ${Math.round(totalL)} L</span></div>
         ${packGridHTML(items, 'loadout')}
       </div>
@@ -3535,7 +3543,7 @@ function renderPack(el) {
             ${packItemSVG(key)}
             <div class="supplyTxt"><b>${key === 'ccr' ? 'CCR 面罩' : it.name}</b></div>
           </div>
-          <div class="supplyCtl"><button class="sm" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
+          <div class="supplyCtl"><button class="sm" aria-label="减少${it.name}" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" aria-label="增加${it.name}" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
         </div>`;
       }).join('')}
     </div>
@@ -3708,7 +3716,7 @@ function renderDivePack(soft = false) {
       ${view ? ropeHTML(hooks) : ''}
       ${rigHTML(d)}
       <div class="packGridCol">
-        <div class="packHead"><span>背包　<b>${usedCells}/${PACK_CAP}</b></span><span class="packBar"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
+        <div class="packHead"><span>背包　<b>${usedCells}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
         ${packGridHTML(d.inv, 'dive')}
         ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
@@ -4338,7 +4346,7 @@ function toggleDpv() {
     if (d.onLine) UI.toast('水下推进器已就绪（松开引导绳后自动双手持握）');
     else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : 'Shift'} 推进 · ${K('F')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
   } else {
-    UI.toast('水下推进器：已收起（切换回手持主灯）');
+    UI.toast('推进器已收起，切回主灯');
   }
   if (game.packOpen) renderDivePack();
 }

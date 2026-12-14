@@ -5,8 +5,10 @@ const DiveLog = (() => {
     samples = [[0, 0]];
     interval = 3;
     peakRate = peakViolation = peakDeepDesc = 0;
+    DiveRecords.begin();
   }
   function sample(d) {
+    DiveRecords.tick(d);
     peakRate = Math.max(peakRate, d.ascRate);
     peakViolation = Math.max(peakViolation, d.violation);
     if (d.depth > 100) peakDeepDesc = Math.max(peakDeepDesc, -d.ascRate);
@@ -76,6 +78,7 @@ const DiveLog = (() => {
 
   function finish(cause, d) {
     const [title, text, advice] = explain(cause, d);
+    DiveRecords.end('death', title);
     const pad = n => String(Math.floor(n)).padStart(2, '0');
     const row = (name, value, unit = '') => `<div><dt>${name}</dt><dd>${value}<small>${unit}</small></dd></div>`;
     return `<header class="lossHeader">

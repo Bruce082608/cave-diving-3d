@@ -38,6 +38,23 @@ const HPNS_SAFE_RATE = 8, HPNS_FAST_RATE = 24; // 深处下降速度（m/min）�
 const HPNS_ADAPT_S = 40;                       // 身体适应新深度的时间常数（现实秒）：停住时“已适应深度”按它追上当前深度
 const HPNS_FLOOR = 0.35;                       // 完全适应后仍残留的比例
 // 手部高频细颤（约 9 Hz 与 11 Hz 叠加），seed 区分不同的轴
+// 高压神经综合征的确定性部分（不含抽动、打盹这些随机事件）。s 需要 hpns / hpnsAcute / hpnsDepth；
+// nd 深度，desc 下降速度（m/min），pN2 氮分压，dt 现实秒。潜水员每帧调用，岸上规划也用它推算。
+function hpnsTick(s, nd, desc, pN2, dt) {
+  // 慢性部分随深度增加；急性部分来自深处下降过快，停下后慢慢消退；氮分压越高，抵消越多（代价是氮醉）
+  const hpnsBase = smooth(HPNS_DEPTH0, HPNS_DEPTH1, nd);
+  const n2Guard = smooth(0, 10, pN2) * 0.85;
+  const deepK = smooth(95, 150, nd);
+  const rateK = smooth(HPNS_SAFE_RATE, HPNS_FAST_RATE, desc) * deepK * (0.6 + 0.8 * hpnsBase);
+  s.hpnsAcute = clamp(s.hpnsAcute + (rateK * 0.06 - (desc < 3 ? 0.04 : 0.015)) * dt, 0, 1);   // 停下或往上游时消退得快些
+  // 身体已适应的深度：往下时慢慢跟上（停一停就追上来），往上游立刻不再“超出”
+  if (nd > s.hpnsDepth) s.hpnsDepth += (nd - s.hpnsDepth) * Math.min(1, dt / HPNS_ADAPT_S);
+  else s.hpnsDepth = nd;
+  const unadapted = Math.max(0, hpnsBase - smooth(HPNS_DEPTH0, HPNS_DEPTH1, s.hpnsDepth));
+  const target = clamp((hpnsBase * HPNS_FLOOR + unadapted) * (1 - n2Guard) + s.hpnsAcute * (1 - 0.5 * n2Guard), 0, 1.2);
+  s.hpns = damp(s.hpns, target, target > s.hpns ? 0.9 : 0.35, dt);
+  return s.hpns;
+}
 const hpnsTremor = (t, seed) => Math.sin(t * 57.3 + seed) * 0.6 + Math.sin(t * 71.1 + seed * 2.3) * 0.4;
 const REEL_UNIT = 50;         // 每卷线轴 50 m
 const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
@@ -528,20 +545,7 @@ class Diver {
     this.vertigo = damp(this.vertigo, vT, vT > this.vertigo ? 1.6 : 0.45, dt);
 
     // ---- 高压神经综合征（HPNS）----
-    // 慢性部分随深度增加；急性部分来自深处下降过快，停下后慢慢消退；氮分压越高，抵消越多（代价是氮醉）
-    const desc = Math.max(0, -this.ascRate);
-    const hpnsBase = smooth(HPNS_DEPTH0, HPNS_DEPTH1, nd);
-    const n2Guard = smooth(0, 10, P * gas.fN2) * 0.85;
-    const deepK = smooth(95, 150, nd);
-    const rateK = smooth(HPNS_SAFE_RATE, HPNS_FAST_RATE, desc) * deepK * (0.6 + 0.8 * hpnsBase);
-    this.hpnsAcute = clamp(this.hpnsAcute + (rateK * 0.06 - (desc < 3 ? 0.04 : 0.015)) * dt, 0, 1);   // 停下或往上游时消退得快些
-    // 身体已适应的深度：往下时慢慢跟上（停一停就追上来），往上游立刻不再“超出”
-    if (nd > this.hpnsDepth) this.hpnsDepth += (nd - this.hpnsDepth) * Math.min(1, dt / HPNS_ADAPT_S);
-    else this.hpnsDepth = nd;
-    const unadapted = Math.max(0, hpnsBase - smooth(HPNS_DEPTH0, HPNS_DEPTH1, this.hpnsDepth));
-    const hpnsT = clamp((hpnsBase * HPNS_FLOOR + unadapted) * (1 - n2Guard) + this.hpnsAcute * (1 - 0.5 * n2Guard), 0, 1.2);
-    this.hpns = damp(this.hpns, hpnsT, hpnsT > this.hpns ? 0.9 : 0.35, dt);
-    const hp = this.hpns;
+    const hp = hpnsTick(this, nd, Math.max(0, -this.ascRate), P * gas.fN2, dt);
     this.tremor = smooth(0.08, 0.9, hp);
     this.fumble = smooth(0.3, 1.0, hp) * 0.7;       // 抓绳、挂瓶、系线时手抖没抓住的几率
     // 肌肉突然抽一下：身体被猛推一下
