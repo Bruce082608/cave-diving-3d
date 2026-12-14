@@ -1,0 +1,302 @@
+// =====================================================================
+//  「操作与潜水知识」面板：操作 / 潜水知识 / 难度 三个分页
+//  截图来自 HELP_IMG（src/16_help_img.js），示意图用内联 SVG 现画，数值跟随游戏常量
+// =====================================================================
+const Help = (() => {
+  let tab = 'ops';
+  const img = (k, alt) => `<img class="hShot" src="${HELP_IMG[k]}" alt="${alt}" draggable="false">`;
+  const kb = (k) => `<kbd>${K(k)}</kbd>`;
+
+  // 图文卡片：图在上，标题 + 两三句要点在下
+  const card = (shot, alt, title, lines, key = '') => `
+    <article class="hCard">
+      ${shot ? img(shot, alt) : ''}
+      <div class="hBody">
+        <h4>${key ? `<span class="hKey">${key}</span>` : ''}${title}</h4>
+        <ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>
+      </div>
+    </article>`;
+  // 没有截图的小知识卡
+  const tip = (icon, title, text) => `<div class="hTip"><i aria-hidden="true">${icon}</i><div><b>${title}</b><span>${text}</span></div></div>`;
+
+  // ---------- 操作 ----------
+  const HUD_MARKS = [
+    [1, 2.6, 76.7, '潜水电脑', '深度、潜水时间、免减压时间、PO₂ 与 CNS'],
+    [2, 87.2, 78.3, '压力表', '当前气瓶剩余 bar，绿 → 黄 → 红'],
+    [3, 66.8, 4.2, '罗盘', '你正面朝的方向'],
+    [4, 41, 10.6, '操作提示', '此刻能做什么、该按哪个键'],
+    [5, 53.2, 57.8, '线箭头', '握绳时指向最近的出口'],
+    [6, 35.8, 88.6, '状态栏', '电量、各气瓶、剩余线长、浮力'],
+    [7, 64.7, 95.2, '快捷栏', `数字键 ${kb('1')}–${kb('6')} 直接使用`],
+    [8, 84.4, 13.1, '按键速查', `${kb('H')} 可隐藏整套 HUD`],
+    [9, 12.8, 2.8, '探索进度', '已发现地点与已探索比例'],
+  ];
+  function hudFigure() {
+    return `<figure class="hHud">
+      ${img('hud', '潜水画面：握住引导绳时的界面')}
+      ${HUD_MARKS.map(([n, x, y, t]) => `<span class="hDot" style="left:${x}%;top:${y}%" title="${t}">${n}</span>`).join('')}
+    </figure>
+    <ol class="hLegend">${HUD_MARKS.map(([n, , , t, d]) => `<li><span class="hDot">${n}</span><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
+    <p class="hNote">完全拟真模式没有 ① ② 和提示类文字，潜水电脑和瓶压合并到左腕上，按住鼠标左键（触屏按住「看表」）抬腕查看。</p>`;
+  }
+
+  // 键盘示意：按功能分组上色，悬停显示说明
+  const KEY_GROUPS = {
+    move: { name: '游动', color: '#7cc8ff', keys: { W: '前进', A: '左移', S: '后退', D: '右移', Space: '上浮', C: '下潜', Shift: '冲刺 / 推进器加速' } },
+    line: { name: '引导绳', color: '#ece6d2', keys: { E: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', R: '线轴：开始 / 停止布线', G: '丢下荧光棒做记号' } },
+    light: { name: '灯具', color: '#f4cf7a', keys: { F: '主灯开关', B: '备用灯', N: '换电池（主灯与推进器通用）' } },
+    gas: { name: '气瓶', color: '#86e3a6', keys: { X: '换气：自动换到适合当前深度的气瓶', K: '把侧挂瓶系在引导绳上', Alt: 'Alt + 数字：按编号选气瓶' } },
+    body: { name: '身体', color: '#ffa86b', keys: { Q: 'BCD 充气', Z: 'BCD 放气', V: '按住：停下稳住呼吸', T: '减压站快进' } },
+    gear: { name: '装备与地图', color: '#78e0dc', keys: { Tab: '背包', M: '潜水板草图', U: '收放推进器', H: '隐藏 HUD', 1: '快捷格 1–6', 2: '', 3: '', 4: '', 5: '', 6: '' } },
+    sys: { name: '系统', color: '#a9b4ae', keys: { Esc: '暂停' } },
+  };
+  const KEY_ROWS = [
+    ['Esc', '·', '1', '2', '3', '4', '5', '6'],
+    ['Tab:w15', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
+    ['Caps:w18', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
+    ['Shift:w23', 'Z', 'X', 'C', 'V', 'B', 'N', 'M'],
+    ['Alt:w15', 'Space:w60'],
+  ];
+  function keyInfo(k) {
+    for (const g of Object.values(KEY_GROUPS)) if (k in g.keys) return g;
+    return null;
+  }
+  function keyboard() {
+    const rows = KEY_ROWS.map(r => `<div class="hRow">${r.map(c => {
+      if (c === '·') return '<span class="hGap"></span>';
+      const [k, w] = c.split(':w');
+      const g = keyInfo(k);
+      const label = k === 'Space' ? '空格' : k;
+      const desc = g && g.keys[k] ? g.keys[k] : g ? '快捷格 ' + k : '';
+      const style = [g ? '--c:' + g.color : '', w ? `flex:${w / 10} 0 0` : ''].filter(Boolean).join(';');
+      return `<span class="hCap${g ? '' : ' off'}"${style ? ` style="${style}"` : ''}${desc ? ` title="${desc}"` : ''}>${label}</span>`;
+    }).join('')}</div>`).join('');
+    const groups = Object.values(KEY_GROUPS).filter(g => g.name !== '系统').map(g => `
+      <div class="hGroup" style="--c:${g.color}"><b>${g.name}</b>${Object.entries(g.keys).filter(([, d]) => d).map(([k, d]) =>
+        `<span><kbd>${k === 'Space' ? '空格' : k === '1' ? '1–6' : k}</kbd>${d}</span>`).join('')}</div>`).join('');
+    return `<div class="hKeyboard" aria-hidden="true">${rows}</div>
+      <div class="hGroups">${groups}</div>
+      <p class="hNote">鼠标转头，朝哪看就往哪游。用触摸板时可在设置里打开「触摸板平滑」。</p>`;
+  }
+  // 触屏：画一块横屏手机，标出各区域
+  function touchLayout() {
+    const zones = [
+      ['tl', '顶部按钮', '主灯 · 备用灯 · 线轴 · 荧光棒 · 草图 · 背包'],
+      ['tr', '装备按钮', '换气 · 系瓶 · 电池 · 推进器'],
+      ['bl', '左手摇杆', '左下任意位置按下即出现，推动游动'],
+      ['br', '右手按钮', '上浮 / 下潜 · 冲刺 · 交互 · 稳呼吸'],
+      ['look', '右半屏拖动', '转头看，朝哪看就往哪游'],
+      ['bc', '底部快捷栏', '点按使用，金色表示正在使用'],
+    ];
+    return `<div class="hPhone">${zones.map(([c, t, d]) => `<div class="hZone ${c}"><b>${t}</b><span>${d}</span></div>`).join('')}</div>
+      <p class="hNote">建议横屏、全屏游玩。「交互」按钮发亮时才可用。画面卡顿时把画质调到「低」。</p>`;
+  }
+
+  function opsPane() {
+    return `
+    <h3>屏幕上都有什么</h3>
+    ${hudFigure()}
+    <h3>${IS_TOUCH ? '触屏操作' : '键位一览'}</h3>
+    ${IS_TOUCH ? touchLayout() : keyboard()}
+    <h3>常用动作，一张图看懂</h3>
+    <div class="hCards">
+      ${card('tunnel', '沿着白色引导绳游进洞道', '握住引导绳', [
+        `靠近主绳按 ${kb('E')} 抓住，再按一次松手`,
+        `握绳时 ${kb('W')} / ${kb('S')} 沿绳前后移动`,
+        '屏幕中间的线箭头指向最近的出口'], kb('E'))}
+      ${card('reel', '从主绳拉出一条金色的自布线', '线轴布线', [
+        `在引导绳旁按 ${kb('R')}，线头系在绳上`,
+        '游到哪里，金色的线就跟到哪里',
+        `再按 ${kb('R')} 系好收线，每卷 ${REEL_UNIT} m`], kb('R'))}
+      ${card('stage', '侧挂瓶系在引导绳上', '挂瓶补给', [
+        `按 ${kb('K')} 把侧挂瓶系在附近的绳上`,
+        `下一潜游到这里按 ${kb('E')} 取回`,
+        '存档会一直保留，适合分段远征'], kb('K'))}
+      ${card('pack', '背包与人物装备图', '背包与快捷栏', [
+        `${IS_TOUCH ? '点「背包」' : '按 ' + kb('Tab')} 打开 ${PACK_W}×${PACK_H} 格背包`,
+        '把物品拖到下方快捷格，拖两个格子可互换',
+        `气瓶拖到「当前呼吸」槽即可换气`], IS_TOUCH ? '' : kb('Tab'))}
+      ${card('map2d', '潜水板上的 2D 草图', '潜水板草图', [
+        `${IS_TOUCH ? '点「草图」' : '按 ' + kb('M')} 打开，只画你游过的地方`,
+        '按 3 切换 2D 平面 / 3D 立体',
+        '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('M'))}
+      ${card('deco', '屏幕中央的减压站卡片', '减压站', [
+        '卡片亮起时停在提示的深度',
+        `休闲 / 正常模式按 ${kb('T')} 快进这一站`,
+        `完全拟真需按住 ${kb('T')}，时间 ×5 慢慢等`], kb('T'))}
+    </div>`;
+  }
+
+  // ---------- 潜水知识 ----------
+  // 压力表示意：满瓶 → 返程线（用掉三分之一）→ 储备 → 警戒
+  function gaugeSvg() {
+    const full = START_BAR, turn = Math.round(START_BAR * 2 / 3), low = 50, max = 300;
+    const R = 62, cx = 80, cy = 92;
+    const ang = v => Math.PI * (1.15 - 1.3 * v / max);
+    const pt = (v, r = R) => [cx + r * Math.cos(ang(v)), cy - r * Math.sin(ang(v))];
+    const arc = (a, b, c) => { const [x0, y0] = pt(a), [x1, y1] = pt(b); return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${R} ${R} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${c}" stroke-width="9" fill="none"/>`; };
+    const lab = (v, t, c, r = R + 16) => { const [x, y] = pt(v, r); return `<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${c}" text-anchor="middle">${t}</text>`; };
+    const [nx, ny] = pt(full * 0.82, R - 14);
+    return `<svg class="hSvg" viewBox="0 0 160 128" role="img" aria-label="压力表分段示意">
+      ${arc(0, low, '#ff5544')}${arc(low, turn, '#f4cf7a')}${arc(turn, full, '#86e3a6')}
+      ${lab(low, low, '#ff8f80')}${lab(turn, turn, '#f4cf7a')}${lab(full, full, '#86e3a6')}
+      <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#ece6d2" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="4" fill="#ece6d2"/>
+      <text x="${cx}" y="${cy + 26}" fill="#8e9a90" text-anchor="middle">bar</text>
+    </svg>`;
+  }
+  // 越深越费气：耗气倍数 = 绝对压力
+  function depthCostSvg() {
+    const ds = [0, 10, 20, 30, 60, 100];
+    const w = 22, gap = 8, base = 96, scale = 7.2;
+    return `<svg class="hSvg" viewBox="0 0 ${ds.length * (w + gap) + 4} 118" role="img" aria-label="不同深度每口气的耗气倍数">
+      ${ds.map((d, i) => { const p = 1 + d / 10, h = p * scale, x = 4 + i * (w + gap);
+        return `<rect x="${x}" y="${base - h}" width="${w}" height="${h}" rx="3" fill="${d <= 30 ? '#7cc8ff' : d <= 60 ? '#f4cf7a' : '#ff8a4c'}" opacity=".85"/>
+        <text x="${x + w / 2}" y="${base - h - 4}" fill="#ece6d2" text-anchor="middle">×${p}</text>
+        <text x="${x + w / 2}" y="${base + 14}" fill="#8e9a90" text-anchor="middle">${d}m</text>`; }).join('')}
+    </svg>`;
+  }
+  // 气体适用深度：竖向深度尺
+  function gasLadder() {
+    const rows = Object.values(GASES).map(g => `
+      <div class="hGas" style="--c:${g.color}">
+        <span class="hDepth">${g.range}</span>
+        <b>${g.name}</b><span class="hMix">${g.mix}</span>
+      </div>`).join('');
+    return `<div class="hLadder">${rows}</div>`;
+  }
+
+  function knowPane() {
+    const rules = ['永远沿着引导绳', '三分之一气体原则', '不要临时起意', '轻踢，别搅泥沙', '减压站不是摆设', '慌了就停'];
+    return `
+    <ol class="hRules">${rules.map(r => `<li>${r}</li>`).join('')}</ol>
+
+    <h3>气量：三分之一原则</h3>
+    <div class="hSplit">
+      <figure class="hDiagram">${gaugeSvg()}<figcaption>压力表三段颜色</figcaption></figure>
+      <ul class="hPoints">
+        <li><b class="ok">绿色</b> 去程可用：满瓶 ${START_BAR} bar 用掉三分之一就该<b>转身</b></li>
+        <li><b class="warn">黄色</b> 留给返程和意外，不要再往里游</li>
+        <li><b class="bad">红色</b> 低于 50 bar 会报警；吸空后只能憋气约 30 秒</li>
+        <li>用力游、紧张、心率高，都会让呼吸变快、耗气变多</li>
+      </ul>
+    </div>
+    <div class="hSplit">
+      <figure class="hDiagram">${depthCostSvg()}<figcaption>每口气耗气倍数</figcaption></figure>
+      <ul class="hPoints">
+        <li>越深，每口气吸进去的气体越多</li>
+        <li>10 m 是水面的 2 倍，30 m 是 4 倍，100 m 是 11 倍</li>
+        <li>深处的「三分之一」消失得比你想的快得多</li>
+      </ul>
+    </div>
+
+    <h3>气体：每种气只管一段深度</h3>
+    <div class="hSplit">
+      ${gasLadder()}
+      <ul class="hPoints">
+        <li><b>比适用深度深</b>：氮醉、碳醉加重得更快</li>
+        <li><b>比适用深度浅</b>：三混气含氧太少，会慢慢缺氧，<b>没有任何气饿感</b></li>
+        <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('X')} 换气</li>
+        <li>CCR 循环呼吸面罩耗气约为开放式的 ${Math.round(CCR_GAS_FACTOR * 100)}%，但心率过 ${CCR_CO2_HEART_START} 更易碳醉</li>
+      </ul>
+    </div>
+
+    <h3>身体会背叛你</h3>
+    <div class="hCards">
+      ${card('deco', '减压站提示卡', '减压', [
+        '组织会随深度和时间吸收氮气（Bühlmann ZH-L16C，GF 40/85）',
+        '「免减压时间」归零后，必须在指定深度停站',
+        '越过减压天花板、上升超过约 12 m/分、带着义务出水，都会得减压病'])}
+      ${card('narcosis', '深水里的氮醉幻觉', '氮醉与碳醉', [
+        '空气 30 m 以下开始氮醉，60 m 视野扭曲，100 m 以下出现幻觉',
+        `用力蹬、恐慌、挤窄洞会积累 CO₂（碳醉），停下按住 ${kb('V')} 稳呼吸`,
+        '氧分压过高会累积 CNS%，到 100% 会抽搐溺亡'])}
+    </div>
+    <div class="hTips">
+      ${tip('↑', '上升太快会眩晕', `持续超过约 12 m/分，耳压来不及平衡：耳鸣、天旋地转。停下、下沉一两米或按住 ${kb('V')} 就会缓过来。`)}
+      ${tip('◐', '浮力随深度变', `越深潜水服越被压扁、越往下沉；上升时背心里的气膨胀、越浮越快。用 ${kb('Q')} / ${kb('Z')} 保持中性浮力。`)}
+      ${tip('⏱', '时间压缩 6 倍', '现实 10 分钟 ≈ 潜水 1 小时。所有天坑都能出水，出水后补满气瓶、电池和线轴。')}
+    </div>
+
+    <h3>洞穴本身的危险</h3>
+    <div class="hCards">
+      ${card('silt', '泥沙腾起，灯光一片白', '淤泥', [
+        '蹬蹼或碰壁会扬起泥云，能见度瞬间归零',
+        `看不见时按 ${kb('E')} 抓住引导绳，摸着线箭头往外走`,
+        '推进器的尾流会更快、更广地搅起淤泥'])}
+      ${card('squeeze', '只容一人挤过的窄洞', '极限窄洞', [
+        '宽度一米出头，在草图上标红，进去蹬不开蹼',
+        `卡住了先别慌：${kb('S')} 往后退一点，或按住 ${kb('V')} 慢慢扭出来`,
+        '身上侧挂瓶越多越容易卡住，推进器会自动收起'])}
+    </div>
+
+    <h3>出事以后</h3>
+    <div class="hSplit wide">
+      ${img('death', '遇难报告：死因、深度曲线和下一潜建议')}
+      <ul class="hDeaths">
+        <li><b>断气溺亡</b>听到低压报警就换瓶或沿绳返回</li>
+        <li><b>减压病</b>慢慢上升，做完每一站</li>
+        <li><b>氧中毒</b>盯住 PO₂ 和 CNS，按深度用气</li>
+        <li><b>二氧化碳中毒</b>深处少冲刺，喘不过气就停</li>
+        <li><b>缺氧昏迷</b>上浮前换回适合浅水的气体</li>
+        <li class="hNote">遇难后会看到死因和下一潜建议。遗体和剩余装备留在洞里，下次路过可以搜回来。</li>
+      </ul>
+    </div>`;
+  }
+
+  // ---------- 难度 ----------
+  function diffPane() {
+    const cur = DIFF().id;
+    const cols = [
+      ['casual', 'map2d', '在草图上设目的地，屏幕上有箭头一路指引'],
+      ['normal', 'hud', '随时看草图，没有导航，靠绳子、罗盘和记忆认路'],
+      ['real', 'wrist', '抬腕看表，水下没有地图和文字提示，只有电脑的警报声'],
+    ];
+    const rows = [
+      ['潜水电脑与瓶压', '屏幕两角', '屏幕两角', '左腕合并显示'],
+      ['水下看草图', '✓', '✓', '✗ 回岸上再看'],
+      ['地图标记与导航', '✓', '✗', '✗'],
+      ['握绳知道出口方向', '✓', '✓', '只能摸线箭头'],
+      ['减压快进', '按一下', '按一下', '按住 ×5'],
+      ['提示与建议', '✓', '✓', '✗'],
+      ['浮力', '简化', '写实（可改）', '写实（锁定）'],
+    ];
+    const ids = ['casual', 'normal', 'real'];
+    return `
+    <p class="hLead">三档的洞穴、物理和耗气<b>完全一样</b>，区别只在水下能拿到多少信息和辅助。难度在建档时选定，之后不能改（「重随新图」可以重选）。</p>
+    <div class="hDiffs">${cols.map(([id, shot, d]) => `
+      <article class="hDiff${id === cur ? ' cur' : ''}">
+        ${img(shot, DIFFICULTIES[id].name + '模式画面')}
+        <h4>${DIFFICULTIES[id].name}${id === cur ? '<small>当前存档</small>' : ''}</h4>
+        <p>${d}</p>
+      </article>`).join('')}</div>
+    <table class="hCompare">
+      <tr><td></td>${ids.map(id => `<th${id === cur ? ' class="cur"' : ''}>${DIFFICULTIES[id].name}</th>`).join('')}</tr>
+      ${rows.map(([t, ...v]) => `<tr><td>${t}</td>${v.map((x, i) => `<td class="${x.startsWith('✓') ? 'y' : x.startsWith('✗') ? 'n' : ''}${ids[i] === cur ? ' cur' : ''}">${x}</td>`).join('')}</tr>`).join('')}
+    </table>
+    ${tip('◎', '自由观察模式', '集齐全部 8 个成就后解锁：在完整地图上点选地点导航，可开穿墙和全局照明，随便看。')}`;
+  }
+
+  const TABS = [['ops', '操作'], ['know', '潜水知识'], ['diff', '难度']];
+  function html(start) {
+    if (start) tab = start;
+    return `<div class="help">
+      <h2>操作与潜水知识</h2>
+      <div class="hTabs" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" data-help-tab="${id}" aria-selected="${id === tab}">${t}</button>`).join('')}</div>
+      <section class="hPane" data-help-pane="ops"${tab === 'ops' ? '' : ' hidden'}>${opsPane()}</section>
+      <section class="hPane" data-help-pane="know"${tab === 'know' ? '' : ' hidden'}>${knowPane()}</section>
+      <section class="hPane" data-help-pane="diff"${tab === 'diff' ? '' : ' hidden'}>${diffPane()}</section>
+    </div>`;
+  }
+  $('panelCard').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-help-tab]');
+    if (!b) return;
+    tab = b.dataset.helpTab;
+    const root = b.closest('.help');
+    root.querySelectorAll('[data-help-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
+    root.querySelectorAll('[data-help-pane]').forEach(p => { p.hidden = p.dataset.helpPane !== tab; });
+    $('panelCard').scrollTop = 0;
+  });
+  return { html };
+})();
+function helpHTML(start) { return Help.html(start); }

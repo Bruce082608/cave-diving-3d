@@ -767,7 +767,7 @@ function openFromPause(html) {
   openPanel(html, () => { if (game.state === 'diving' && game.paused) $('pause').classList.remove('hidden'); });
 }
 $('btnPSettings').onclick = () => openFromPause(settingsHTML());
-$('btnPHelp').onclick = () => openFromPause(helpHTML());
+$('btnPHelp').onclick = () => openFromPause(helpHTML('ops'));
 $('btnPGauges').onclick = () => { goFullscreen(); resume(); DiveGuide.openReadouts(); };
 $('btnFull').onclick = $('btnPFull').onclick = () => toggleFullscreen();
 $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscreen(); });

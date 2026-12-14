@@ -213,6 +213,104 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .card .note{color:var(--silt);font-size:12.5px;line-height:1.7}
 .card a{color:var(--beam)}
 .card > button.sm,#setClose{margin-top:20px}
+/* ---------- 操作与潜水知识（71_help.js） ---------- */
+#panelCard:has(.help){width:min(1000px,96vw);max-width:96vw;max-height:92dvh;padding:26px 30px 24px}
+.help h2{margin-bottom:14px}
+.help h3{margin:26px 0 12px}
+.hTabs{position:sticky;top:-26px;z-index:2;display:flex;gap:6px;margin:0 -30px 6px;padding:10px 30px;background:linear-gradient(180deg,#0d1e22 80%,rgba(13,30,34,0));}
+.hTabs button{padding:7px 20px;border-radius:999px;font-size:14px;letter-spacing:.1em}
+.hTabs button[aria-selected=true]{background:var(--beam);border-color:var(--beam);color:#1c1607;font-weight:600}
+.hPane[hidden]{display:none}
+.hNote,.help .hNote{color:var(--silt);font-size:12.5px;line-height:1.7;margin:8px 0 0}
+.hLead{margin:6px 0 16px;color:rgba(236,230,210,.86)}
+.hShot{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;background:#061014;border:1px solid var(--hair)}
+.help kbd{font-size:.82em}
+/* 带编号的 HUD 截图 */
+.hHud{position:relative;margin:0}
+.hDot{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--beam);color:#13180e;
+  font:700 12.5px/1 var(--f-num);box-shadow:0 0 0 2px #0b1a1e,0 2px 8px rgba(0,0,0,.6)}
+.hHud .hDot{position:absolute;transform:translate(-50%,-50%);cursor:help}
+.hLegend{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px;margin:14px 0 0;padding:0}
+.hLegend li{display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:center;font-size:13px;line-height:1.45}
+.hLegend li b{color:#fff6dd}
+.hLegend li span:last-child{grid-column:2;color:var(--silt);font-size:12px}
+/* 键盘 */
+.hKeyboard{display:flex;flex-direction:column;gap:5px;max-width:640px;margin:0 auto;padding:14px;border:1px solid var(--hair);border-radius:12px;background:rgba(0,0,0,.22)}
+.hRow{display:flex;gap:5px}
+.hGap{flex:.5 0 0}
+.hCap{flex:1 0 0;min-width:0;height:34px;display:flex;align-items:center;justify-content:center;border-radius:6px;font:600 13px/1 var(--f-num);
+  color:#0d1612;background:var(--c);border-bottom:3px solid rgba(0,0,0,.35);cursor:help}
+.hCap.off{background:rgba(236,230,210,.05);color:rgba(236,230,210,.22);border-bottom-color:rgba(0,0,0,.25);cursor:default}
+.hGroups{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.hGroup{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border-radius:9px;border:1px solid var(--hair);border-top:3px solid var(--c);background:rgba(236,230,210,.03);font-size:12.5px;line-height:1.5}
+.hGroup b{color:var(--c);font-size:13.5px;margin-bottom:2px}
+.hGroup span{color:rgba(236,230,210,.82)}
+.hGroup kbd{min-width:2.2em;margin:0 7px 0 0}
+/* 触屏示意 */
+.hPhone{position:relative;max-width:620px;aspect-ratio:2/1;margin:0 auto;border:2px solid var(--hair3);border-radius:22px;background:linear-gradient(160deg,#12343a,#071114);font-size:12px}
+.hZone{position:absolute;display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px dashed rgba(244,207,122,.55);border-radius:10px;background:rgba(7,17,20,.7);line-height:1.4}
+.hZone b{color:var(--beam)} .hZone span{color:rgba(236,230,210,.8)}
+.hZone.tl{left:4%;top:6%;width:40%} .hZone.tr{right:4%;top:6%;width:30%}
+.hZone.bl{left:4%;bottom:8%;width:26%;border-radius:50%/40%;text-align:center;align-items:center;justify-content:center;aspect-ratio:1.3}
+.hZone.br{right:4%;bottom:8%;width:24%} .hZone.look{right:31%;top:38%;width:22%} .hZone.bc{left:35%;bottom:6%;width:28%}
+/* 图文卡片 */
+.hCards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.hCard{display:flex;flex-direction:column;border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:rgba(236,230,210,.03)}
+.hCard .hShot{border:0;border-radius:0}
+.hBody{padding:10px 14px 12px}
+.hBody h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-size:15px;font-weight:600;color:#fff6dd;letter-spacing:.04em}
+.hKey kbd{margin:0;background:var(--beam);color:#1c1607;border-color:var(--beam)}
+.hBody ul,.hPoints{margin:0;padding-left:18px;font-size:13px;line-height:1.65;color:rgba(236,230,210,.86)}
+.hBody li::marker,.hPoints li::marker{color:var(--beam)}
+/* 守则 */
+.hRules{counter-reset:r;list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 0;padding:0}
+.hRules li{counter-increment:r;display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--hair);border-radius:9px;background:rgba(236,230,210,.03);font-size:13.5px}
+.hRules li::before{content:counter(r);display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--beam);color:var(--beam);font:700 12px/1 var(--f-num);flex:none}
+/* 示意图 + 要点 */
+.hSplit{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:center;margin:0 0 14px}
+.hSplit.wide{grid-template-columns:minmax(0,1.1fr) 1fr}
+.hDiagram{margin:0;text-align:center}
+.hDiagram figcaption{color:var(--silt);font-size:12px}
+.hSvg{width:100%;max-width:190px;height:auto;font:600 10px var(--f-num)}
+.hPoints .ok{color:var(--ok)} .hPoints .warn{color:var(--beam)} .hPoints .bad{color:#ff8f80}
+.hLadder{display:flex;flex-direction:column;gap:4px}
+.hGas{display:grid;grid-template-columns:1fr auto;padding:8px 12px;border-left:4px solid var(--c);border-radius:4px 8px 8px 4px;background:rgba(236,230,210,.04);line-height:1.35}
+.hGas b{color:var(--c);font-size:14px}
+.hGas .hDepth{grid-column:1/-1;font:600 12px var(--f-num);color:rgba(236,230,210,.7)}
+.hGas .hMix{grid-row:2;grid-column:2;color:var(--silt);font:12px var(--f-num)}
+.hTips{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+.hTip{display:flex;gap:10px;padding:12px;border:1px solid var(--hair);border-radius:10px;background:rgba(236,230,210,.03);font-size:12.5px;line-height:1.6}
+.hTip i{flex:none;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(244,207,122,.14);color:var(--beam);font-style:normal;font-size:15px}
+.hTip b{display:block;color:#fff6dd;font-size:13.5px;margin-bottom:2px}
+.hTip span{color:rgba(236,230,210,.78)}
+.help > .hPane > .hTip{margin-top:16px}
+.hDeaths{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.hDeaths li{display:grid;grid-template-columns:7.5em 1fr;gap:8px;color:rgba(236,230,210,.82)}
+.hDeaths li b{color:#ff9a8c}
+.hDeaths li.hNote{display:block;margin-top:4px}
+/* 难度 */
+.hDiffs{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.hDiff{border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:rgba(236,230,210,.03)}
+.hDiff.cur{border-color:rgba(244,207,122,.6);box-shadow:0 0 0 1px rgba(244,207,122,.3)}
+.hDiff .hShot{border:0;border-radius:0}
+.hDiff h4{display:flex;align-items:center;gap:8px;margin:10px 14px 2px;font-size:16px;color:#fff6dd}
+.hDiff h4 small{font-size:11px;font-weight:400;padding:1px 7px;border-radius:999px;background:var(--beam);color:#1c1607}
+.hDiff p{margin:0 14px 12px;font-size:12.5px;line-height:1.6}
+.card table.hCompare{margin-top:16px;font-size:13px}
+.card .hCompare td:first-child{color:rgba(236,230,210,.82);font-family:var(--f-sans);font-size:13px}
+.hCompare th{padding:6px 8px;font-weight:600;color:#fff6dd;text-align:center;border-bottom:1px solid var(--hair2)}
+.card .hCompare td{padding:6px 8px;text-align:center}
+.card .hCompare td:first-child{text-align:left}
+.hCompare .y{color:var(--ok)} .hCompare .n{color:#ff8f80}
+.hCompare .cur{background:rgba(244,207,122,.07)}
+@media (max-width:760px){
+  #panelCard:has(.help){padding:18px 16px}
+  .hTabs{margin:0 -16px 6px;padding:8px 16px;top:-18px}
+  .hLegend,.hGroups,.hRules,.hTips,.hDiffs{grid-template-columns:1fr 1fr}
+  .hSplit,.hSplit.wide{grid-template-columns:1fr}
+  .hDiagram .hSvg{max-width:220px}
+}
+@media (max-width:480px){ .hLegend,.hGroups,.hRules,.hTips,.hDiffs{grid-template-columns:1fr} .hCap{height:28px;font-size:11px} }
 /* 表单控件 */
 .card select,#nextCen{appearance:none;-webkit-appearance:none;font:inherit;font-size:13px;color:var(--line);background:rgba(236,230,210,.05);border:1px solid var(--hair2);
   border-radius:6px;padding:6px 32px 6px 11px;cursor:pointer;max-width:100%;
