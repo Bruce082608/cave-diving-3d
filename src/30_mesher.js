@@ -97,17 +97,25 @@ onmessage=(e)=>{const d=e.data;
     const BATCH = 3;
     let next = 0;
     await new Promise((resolve, reject) => {
+      // Worker 被浏览器杀掉（内存不足）时可能不触发 onerror：太久没有任何进度就改用主线程，不在加载页卡死。
+      const STALL_MS = 45000;
+      let stallTimer = 0;
+      const armStall = () => { clearTimeout(stallTimer); stallTimer = setTimeout(() => reject(new Error('worker stall')), STALL_MS); };
+      const finish = () => { clearTimeout(stallTimer); resolve(); };
+      const fail = (e) => { clearTimeout(stallTimer); reject(e); };
+      armStall();
       const feed = (w) => {
-        if (next >= chunks.length) { w.idle = true; if (workers.every(x => x.idle)) resolve(); return; }
+        if (next >= chunks.length) { w.idle = true; if (workers.every(x => x.idle)) finish(); return; }
         const job = chunks.slice(next, next + BATCH); next += BATCH;
         w.postMessage({ type: 'chunk', chunks: job });
       };
       for (const w of workers) {
-        w.onerror = reject;
-        w.onmessageerror = reject;
+        w.onerror = fail;
+        w.onmessageerror = fail;
         w.onmessage = (e) => {
           const d = e.data;
           if (d.type !== 'done') return;
+          armStall();
           for (const o of d.out) results.push(o);
           done += d.n;
           onProgress(done / chunks.length);

@@ -146,6 +146,25 @@ const Wrist = (() => {
   const dockPos = new THREE.Vector3(), dockScale = new THREE.Vector3(), dockRot = new THREE.Quaternion();
   const angles = new THREE.Euler(0, 0, 0, 'ZXY');
   let display, progress = 0, screenTimer = 0;
+  // 第一次玩完全拟真：真正抬过一次腕之前，一直提示怎么看表；抬起过就记住，以后不再提示。
+  const HINT_KEY = 'wuguang_wrist_hint_v1';
+  let hintLearned = false, hintOn = false;
+  try { hintLearned = localStorage.getItem(HINT_KEY) === '1'; } catch { /* 存储不可用时本页照常提示 */ }
+  function syncHint() {
+    if (!hintLearned && progress >= .9) {
+      hintLearned = true;
+      try { localStorage.setItem(HINT_KEY, '1'); } catch { /* 本页记住即可 */ }
+    }
+    const on = !hintLearned && wristMode() && game.state === 'diving' && !cine && !game.paused && !game.keys.Wrist
+      && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen;
+    if (on === hintOn) return;
+    hintOn = on;
+    const el = $('wristHint');
+    if (on) el.innerHTML = '<small>完全拟真没有屏幕仪表</small>' + (IS_TOUCH
+      ? '按住<b>「看表」</b>抬腕看潜水电脑，松开放下'
+      : '按住 <kbd>鼠标左键</kbd> 抬腕看潜水电脑，松开放下');
+    el.classList.toggle('hidden', !on);
+  }
   // 放下时整条左臂归还给推进器，连同握把一起进出画面。
   function setRaisedRig(on) {
     if (root.visible === on) return;
@@ -179,6 +198,7 @@ const Wrist = (() => {
     if (active !== !!display?.body.visible) equip(active);
     const held = active && game.state === 'diving' && game.keys.Wrist;
     progress = active ? clamp(progress + (held ? 1 : -1) * dt / .36, 0, 1) : 0;
+    syncHint();
     setRaisedRig(progress > 0);
     // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
     if (active && (dpvRig.visible || root.visible)) {
@@ -222,5 +242,5 @@ const Wrist = (() => {
     mask.set(.5 - pos.x / (2 * pos.z * f * aspect), .5 - pos.y / (2 * pos.z * f), radius);
     if (!dpvRig.visible || progress > .1) { arm.setTriggerPull(0); arm.setSwitchPulse(0); }
   }
-  return {update, reset, get raised() { return progress >= .9; }};
+  return {update, reset, syncHint, get raised() { return progress >= .9; }};
 })();

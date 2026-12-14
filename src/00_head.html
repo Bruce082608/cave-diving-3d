@@ -2,6 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<!-- 360 / QQ / 搜狗等双核浏览器：强制用极速（Chromium）内核，不要落到 IE 兼容模式 -->
+<meta http-equiv="X-UA-Compatible" content="IE=edge">
+<meta name="renderer" content="webkit">
+<meta name="force-rendering" content="webkit">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -30,10 +34,10 @@
 }
 html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--line);font-family:var(--f-sans);font-size:14px;line-height:1.6;
   user-select:none;-webkit-user-select:none;-webkit-font-smoothing:antialiased}
-#gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:none}
+#gl{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;display:block;cursor:none}
 .hidden{display:none!important}
 .fsHidden{display:none!important}
-.ov{position:fixed;inset:0;z-index:20}
+.ov{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:20}
 kbd{display:inline-block;min-width:1.55em;box-sizing:border-box;padding:0 .42em;margin:0 .18em;border:1px solid rgba(236,230,210,.42);border-bottom-width:2px;
   border-radius:4px;background:rgba(236,230,210,.07);font-family:var(--f-num);font-size:.86em;line-height:1.45;text-align:center;color:var(--line);vertical-align:.06em}
 
@@ -101,9 +105,9 @@ button[disabled]{opacity:.3;pointer-events:none}
 .menuMap{--holo:#9af4ff;--holoDim:rgba(154,244,255,.62);--holoHair:rgba(154,244,255,.24);
   position:fixed;top:0;right:0;bottom:0;left:clamp(400px,42vw,760px);margin:0;pointer-events:none}   /* 左栏滚动时投影不跟着走 */
 /* 投影区一层很淡的暗场，只为让光线在亮背景上读得清，场景仍然透出来 */
-.menuMap::before{content:'';position:absolute;inset:4% 0 2% 0;pointer-events:none;
+.menuMap::before{content:'';position:absolute;top:4%;right:0;bottom:2%;left:0;inset:4% 0 2% 0;pointer-events:none;
   background:radial-gradient(ellipse 52% 46% at 50% 52%,rgba(1,10,14,.42),rgba(1,10,14,.18) 58%,transparent 80%)}
-#menuMapCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:auto;cursor:grab;touch-action:none;outline:none;
+#menuMapCanvas{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;display:block;pointer-events:auto;cursor:grab;touch-action:none;outline:none;
   filter:drop-shadow(0 0 2.5px rgba(130,238,255,.6)) drop-shadow(0 0 16px rgba(60,170,255,.32));
   animation:holoFlicker 9s steps(1,end) infinite;
   /* 四边羽化：放大或平移后投影淡出，不会被画布边缘硬切 */
@@ -365,7 +369,7 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 /* 死亡 */
 #death{z-index:36;background:#02080c;display:flex;overflow:auto;align-items:flex-start;box-sizing:border-box;scrollbar-width:thin;
   padding:max(28px,env(safe-area-inset-top)) 6vw max(28px,env(safe-area-inset-bottom)) max(9vw,env(safe-area-inset-left));animation:lossFade 1.4s ease-out}
-#lastDive,#death::before{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#lastDive,#death::before{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;pointer-events:none}
 #lastDive{object-fit:cover;object-position:74% 48%;animation:lossDrift 23s ease-in-out infinite alternate}
 #death::before{content:'';z-index:1;background:linear-gradient(90deg,#02090df5,#020b11ce 30%,transparent 68%),
   radial-gradient(ellipse at 69% 38%,transparent 25%,#01060899 92%),linear-gradient(0deg,#00080cbd,transparent 40%)}
@@ -464,7 +468,7 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 .surfGear h2{font-family:var(--f-serif);font-weight:600;font-size:clamp(21px,1.5vw,28px);letter-spacing:.12em;margin:0 0 4px;color:#f4efdf}
 
 /* ---------- HUD ---------- */
-#hud{position:fixed;inset:0;pointer-events:none;z-index:10}
+#hud{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:10}
 body.wrist-mode :is(#computer,#spg,#warn,#decoCard:not(.wristWarp),#prompt,#desktopShortcuts,#info,#status,#achievementNotices,#btnPGauges,.quickHelp){display:none!important}
 body.wrist-mode #quickHud :is(kbd,span){display:none}
 body.wrist-mode #quickHud .quickSlot{height:40px;background:#06121780;border-color:#bfdfda33;box-shadow:none}
@@ -608,7 +612,7 @@ body.touch #guideTrack{margin:6px 0}
 .guideInstrumentFace{position:relative;margin:2px 9px 4px}
 .guideInstrumentFace canvas{display:block;width:100%;aspect-ratio:17/10}
 [data-face="pressure"] .guideInstrumentFace canvas{aspect-ratio:1}
-#guideInstrumentMarks{position:absolute;inset:0;pointer-events:none}
+#guideInstrumentMarks{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none}
 #guideInstrumentMarks i{position:absolute;box-sizing:border-box;border:1px solid rgba(244,207,122,.72);border-radius:4px}
 #guideInstrumentMarks b,#guideInstrumentRows li > b{display:grid;place-items:center;width:16px;height:16px;flex:none;border:1px solid #f4cf7a;
   border-radius:50%;color:#f4cf7a;background:#101a1c;font:600 11px/1 var(--f-num)}
@@ -644,7 +648,7 @@ body.touch #guideInstrumentNote{font-size:11px}
 body.touch.guide-open #toasts{top:120px}
 
 /* ---------- 地图 ---------- */
-#mapView{position:fixed;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;pointer-events:auto;box-sizing:border-box;padding:10px 0 62px}
+#mapView{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;pointer-events:auto;box-sizing:border-box;padding:10px 0 62px}
 #mapToolbar{display:flex;align-items:center;justify-content:center;gap:8px;max-width:96vw}
 #mapCanvas{width:min(82dvh,92vw,calc(100dvh - 128px));height:auto;border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.85),0 0 0 1px rgba(236,230,210,.14);cursor:grab;touch-action:none}
 #mapCanvas.dragging{cursor:grabbing}
@@ -685,8 +689,8 @@ body.touch #mapModeBar button{padding:4px 9px;font-size:11px}
 body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe-area-inset-bottom));padding:3px 10px}
 
 /* ---------- 过场 ---------- */
-#fade{position:fixed;inset:0;background:#000;pointer-events:none;z-index:40;opacity:1;transition:opacity 1.2s}
-#wet{position:fixed;inset:0;pointer-events:none;z-index:8;opacity:0;-webkit-backdrop-filter:blur(3px) saturate(1.15);backdrop-filter:blur(3px) saturate(1.15);
+#fade{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;background:#000;pointer-events:none;z-index:40;opacity:1;transition:opacity 1.2s}
+#wet{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:8;opacity:0;-webkit-backdrop-filter:blur(3px) saturate(1.15);backdrop-filter:blur(3px) saturate(1.15);
  background:radial-gradient(circle at 18% 30%,rgba(255,255,255,.2) 0 .9vmin,rgba(255,255,255,.05) 1.3vmin,transparent 1.6vmin),
  radial-gradient(circle at 72% 21%,rgba(255,255,255,.16) 0 .7vmin,transparent 1.1vmin),
  radial-gradient(ellipse 1.2vmin 2.2vmin at 41% 74%,rgba(255,255,255,.16),transparent),
@@ -703,6 +707,12 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
 #skipHint{position:fixed;right:26px;bottom:22px;z-index:12;color:rgba(236,230,210,.6);font-size:13px;letter-spacing:.1em;pointer-events:none;text-shadow:0 1px 3px #000}
 #clickHint{position:fixed;left:50%;top:60%;transform:translateX(-50%);z-index:12;color:#f6f1e1;font-size:14px;letter-spacing:.18em;padding:8px 20px;border-radius:999px;
   background:rgba(4,11,13,.6);border:1px solid var(--hair2)}
+#wristHint{position:fixed;left:50%;top:17%;transform:translateX(-50%);z-index:12;max-width:calc(100vw - 40px);box-sizing:border-box;color:#f6f1e1;font-size:14px;
+  letter-spacing:.08em;line-height:1.7;text-align:center;padding:8px 22px 10px;border-radius:12px;background:rgba(4,11,13,.72);border:1px solid var(--hair3);
+  pointer-events:none;text-shadow:0 1px 3px #000;animation:wristHintIn .5s var(--ease) both}
+#wristHint b{color:var(--beam);font-weight:600}
+#wristHint small{display:block;margin-bottom:2px;font-size:12px;letter-spacing:.16em;color:var(--silt)}
+@keyframes wristHintIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translateX(-50%)}}
 @media (max-height:540px){#cineTitle{top:18%}#cineTitle b{font-size:26px}#cineTitle .kit{margin-top:10px}}
 
 /* ---------- 小屏幕（手机横屏）菜单与面板 ---------- */
@@ -735,7 +745,7 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
   #menu{grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;gap:6px}
   #menu > *{box-sizing:border-box;width:100%;max-width:500px}
   #menu .mcol{max-width:500px}
-  .menuMap{position:relative;inset:auto;height:clamp(300px,58vh,520px)}
+  .menuMap{position:relative;top:auto;right:auto;bottom:auto;left:auto;inset:auto;height:clamp(300px,58vh,520px)}
 }
 @media (max-width:440px){
   #menu .logrow{grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,295px)}
@@ -828,8 +838,8 @@ body.touch .hasNav #map3dPresets{flex-direction:column}
 body.touch .hasNav #mapModeBar .sep{display:none}
 body.touch .hasNav :is(#mapModeBar,.mapCtrls,#mapNav) button{min-height:30px}
 body.touch #mapView.hasNav #mapHint{bottom:max(3px,env(safe-area-inset-bottom));max-width:90vw;white-space:nowrap}
-#touchUI{position:fixed;inset:0;z-index:16;pointer-events:none}
-#tLook{position:absolute;inset:0;pointer-events:auto}
+#touchUI{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:16;pointer-events:none}
+#tLook{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:auto}
 button.tb{pointer-events:auto;position:relative;min-width:0;margin:0;padding:0;text-align:center;letter-spacing:.04em;line-height:1.1;
   background:rgba(4,11,13,.5);border:1px solid rgba(236,230,210,.24);color:var(--line);font-size:12px;border-radius:10px;transition:none}
 button.tb:hover{background:rgba(4,11,13,.5);border-color:rgba(236,230,210,.24)}
@@ -853,7 +863,7 @@ button.tb.dim{opacity:.38}
 #tStick.idle::after{content:'移动';position:absolute;left:0;right:0;top:100%;margin-top:6px;text-align:center;font-size:11px;color:rgba(236,230,210,.8);letter-spacing:.2em}
 #mapZoom{position:absolute;right:calc(178px + env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 #mapZoom .tb{width:50px;height:50px;font-size:22px;border-radius:50%}
-#rotateHint{position:fixed;inset:0;z-index:70;background:radial-gradient(ellipse at center,#0b1d22,#000 70%);display:none;flex-direction:column;align-items:center;justify-content:center;
+#rotateHint{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:70;background:radial-gradient(ellipse at center,#0b1d22,#000 70%);display:none;flex-direction:column;align-items:center;justify-content:center;
   color:var(--line);letter-spacing:.2em;font-size:15px;text-align:center;line-height:2.2}
 #rotateHint svg{width:64px;height:64px;margin-bottom:10px;color:var(--line)}
 #rotateHint span{font-size:12px;color:var(--silt)}
@@ -1056,7 +1066,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 .diverRig{position:relative;aspect-ratio:560/520;width:100%;container-type:inline-size;isolation:isolate;
  background:radial-gradient(ellipse 46% 65% at 50% 44%,#45787c73,transparent 94%),linear-gradient(#8fc8bc08 1px,transparent 1px),linear-gradient(90deg,#8fc8bc08 1px,transparent 1px);
  background-size:auto,26px 26px,26px 26px;border-radius:12px;box-shadow:inset 0 0 38px #061418}
-.diverDiagram{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.diverDiagram{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;pointer-events:none}
 .rigSlot,.diverRig button{box-sizing:border-box;margin:0;letter-spacing:0;text-align:left;line-height:1.2;font:500 clamp(10px,2.55cqw,15px)/1.25 var(--f-sans);color:#deebe6}
 .diverRig button{padding:0;background:transparent;border:1px solid transparent;border-radius:5px;box-shadow:none;transform:none}
 .diverRig .rigSlot{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:1.2cqw;width:27.5%;padding:1.65cqw;border-radius:1.6cqw;background:linear-gradient(145deg,#152c31,#0b191e);border:1px solid #9abaa845;box-shadow:0 6px 16px #0003}
@@ -1342,6 +1352,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 <div id="navMark" class="hidden" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 20 12 15.6 3.5 20z"/></svg><div class="navTxt"></div></div>
 <div id="achievementNotices" role="status" aria-live="polite"></div>
 <div id="clickHint" class="hidden">点击画面继续潜水</div>
+<div id="wristHint" class="hidden"></div>
 
 <div id="touchUI" class="hidden">
   <div id="tLook"></div>
@@ -1488,4 +1499,62 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 <div id="skipHint" class="hidden"></div>
 <div id="cineTitle"></div>
 
+<script>
+// 兼容兜底：普通脚本，只用老语法，IE 兼容模式下也能跑。
+// 1) 给老内核补游戏用到的小接口；2) 加载阶段出错时把原因和解决办法写在加载页上，不再一直卡住。
+(function () {
+  if (!Object.hasOwn) Object.defineProperty(Object, 'hasOwn', { configurable: true, writable: true,
+    value: function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); } });
+  var at = function (n) {
+    n = Number(n) || 0; n = n < 0 ? Math.ceil(n) : Math.floor(n);
+    if (n < 0) n += this.length;
+    return n < 0 || n >= this.length ? undefined : this[n];
+  };
+  if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', { configurable: true, writable: true, value: at });
+  if (!String.prototype.at) Object.defineProperty(String.prototype, 'at', { configurable: true, writable: true, value: at });
+
+  var ua = navigator.userAgent, m = ua.match(/Chrom(?:e|ium)\/(\d+)/), chromeVer = m ? +m[1] : 0;
+  var ieMode = /Trident\/|MSIE /.test(ua), shown = false;
+  function stillLoading() { var g = window.__G; return !g || g.state === 'loading'; }
+  function hasWebGL2() {
+    try {
+      var gl = document.createElement('canvas').getContext('webgl2');
+      if (!gl) return false;
+      var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+      return true;
+    } catch (e) { return false; }
+  }
+  function tips() {
+    var t = [];
+    if (ieMode) t.push('现在是「兼容模式」（IE 内核）：点地址栏右侧的 e / 闪电图标，切换到「极速模式」后刷新。');
+    else if (chromeVer && chromeVer < 80) t.push('浏览器内核是 Chromium ' + chromeVer + '，太旧了：请升级浏览器，或换用 Edge / Chrome。');
+    if (!ieMode && !hasWebGL2()) t.push('浏览器没有开启 WebGL2：请在浏览器设置里打开「使用硬件加速」并重启浏览器；或换用 Edge / Chrome。');
+    if (!t.length) t.push('请换用最新版 Edge / Chrome，或在浏览器里切到「极速模式」后刷新。');
+    return t;
+  }
+  function report(msg) {
+    if (shown || !stillLoading()) return;
+    var el = document.getElementById('loaderr'); if (!el) return;
+    shown = true;
+    el.innerHTML = '';
+    var head = document.createElement('div');
+    head.textContent = '游戏没能启动：' + msg;
+    el.appendChild(head);
+    var list = tips();
+    for (var i = 0; i < list.length; i++) { var d = document.createElement('div'); d.textContent = list[i]; el.appendChild(d); }
+    if (chromeVer) { var v = document.createElement('div'); v.style.opacity = '.6'; v.textContent = '（浏览器内核：Chromium ' + chromeVer + '）'; el.appendChild(v); }
+  }
+  window.addEventListener('error', function (e) {
+    report(e && e.message ? e.message : '脚本出错');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason; report(r && r.message ? r.message : String(r));
+  });
+  if (!('noModule' in document.createElement('script'))) report('浏览器不支持游戏用到的脚本格式');
+  // 游戏脚本连第一行都没跑起来（内核太老、语法不认）时，页面加载完也不会有 __G
+  window.addEventListener('load', function () {
+    setTimeout(function () { if (!window.__G) report('浏览器没能运行游戏脚本'); }, 3000);
+  });
+})();
+</script>
 <script type="module">

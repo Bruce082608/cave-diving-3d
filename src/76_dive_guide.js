@@ -262,7 +262,7 @@ const DiveGuide = {
     if (px > panel.left - 44 && px < panel.right + 44 && markerY > abovePanel && markerY < belowPanel) {
       markerY = IS_TOUCH ? abovePanel : belowPanel;
     }
-    outside ||= markerY !== py;
+    outside = outside || markerY !== py;
     marker.classList.toggle('offscreen', outside);
     marker.style.left = `${px}px`;
     marker.style.top = `${markerY}px`;

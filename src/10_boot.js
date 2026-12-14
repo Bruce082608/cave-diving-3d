@@ -1,6 +1,6 @@
 // =====================================================================
 //  我来负责惊慌失措 · 洞穴潜水  —— 单文件 3D 洞穴潜水探索游戏
-//  渲染：three.js r160（已内嵌，离线可用；内嵌失败时才从 CDN 加载）
+//  渲染：three.js r160（已内嵌，离线可用）
 // =====================================================================
 const $ = (id) => document.getElementById(id);
 const QS = new URLSearchParams(location.search);
@@ -12,49 +12,29 @@ function setLoad(text, frac) {
 }
 function loadError(msg) { $('loaderr').innerHTML = msg; }
 
-const THREE_URLS = [
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
-  'https://unpkg.com/three@0.160.0/build/three.module.min.js',
-  'https://fastly.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js',
-  'https://registry.npmmirror.com/three/0.160.0/files/build/three.module.min.js',
-  'https://esm.sh/three@0.160.0/build/three.module.min.js',
-  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
-];
-// 先用内嵌源码（Blob URL → 不行再试 data: URL），都失败才走网络
-async function loadEmbeddedThree() {
-  if (typeof THREE_SRC !== 'string' || QS.has('cdn')) return null;
+// three.js 以 ES 模块源码内嵌在 THREE_SRC 里。把末尾的 export{a as B,…} 改写成 return{B:a,…}，
+// 用 Function 同步执行，整个游戏脚本就不需要顶层 await（Chromium 89 才支持）。
+// 这样 360 安全浏览器 13 的 Chromium 86 这类老内核也能解析脚本，也不再依赖 blob: 模块导入
+// （部分国产浏览器和 WebView 会拦截，以前会退到国外 CDN，在国内要卡一分钟才报错）。
+function loadEmbeddedThree() {
+  if (typeof THREE_SRC !== 'string') throw new Error('缺少内嵌的 three.js');
   setLoad('加载渲染引擎…', 0.02);
-  const blobUrl = URL.createObjectURL(new Blob([THREE_SRC], { type: 'text/javascript' }));
-  const tries = [() => blobUrl, () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent(THREE_SRC)];
-  try {
-    for (const mk of tries) {
-      try {
-        const mod = await import(mk());
-        if (mod && mod.WebGLRenderer) return mod;
-      } catch (e) { console.warn('内嵌 three.js 导入失败，换一种方式：', e); }
-    }
-  } finally { URL.revokeObjectURL(blobUrl); }
-  return null;
-}
-async function loadThree() {
-  const embedded = await loadEmbeddedThree();
-  if (embedded) return embedded;
-  for (const url of THREE_URLS) {
-    try {
-      setLoad('加载渲染引擎… ' + new URL(url).host, 0.02);
-      const mod = await Promise.race([
-        import(url),
-        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 10000)),
-      ]);
-      if (mod && mod.WebGLRenderer) return mod;
-    } catch (e) { console.warn('three.js 加载失败：', url, e); }
-  }
-  throw new Error('three');
+  const at = THREE_SRC.lastIndexOf('export{'), end = THREE_SRC.indexOf('}', at);
+  if (at < 0 || end < 0) throw new Error('内嵌 three.js 缺少导出表');
+  const props = THREE_SRC.slice(at + 7, end).split(',').map(s => {
+    const m = /^\s*([\w$]+)(?:\s+as\s+([\w$]+))?\s*$/.exec(s);
+    if (!m) throw new Error('无法解析 three.js 导出：' + s);
+    return (m[2] || m[1]) + ':' + m[1];
+  });
+  const body = '"use strict";' + THREE_SRC.slice(0, at) + THREE_SRC.slice(end + 1) + '\nreturn{' + props.join(',') + '};';
+  const mod = new Function(body)();
+  if (!mod || !mod.WebGLRenderer) throw new Error('内嵌 three.js 未能启动');
+  return mod;
 }
 let THREE;
-try { THREE = await loadThree(); }
+try { THREE = loadEmbeddedThree(); }
 catch (e) {
-  loadError('无法加载 three.js 渲染引擎（内嵌版本未能启动，网络备用源也无法访问）。<br>请换用最新版 Chrome / Edge / Safari 打开，或联网后刷新页面。');
+  loadError('无法启动 three.js 渲染引擎（' + String(e && e.message || e).replace(/[<&]/g, '') + '）。<br>请换用最新版 Edge / Chrome，或在浏览器地址栏右侧切到「极速模式」后刷新。');
   throw e;
 }
 

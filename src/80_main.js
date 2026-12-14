@@ -104,11 +104,35 @@ function writeSave() {
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
   };
-  const slots = loadAllSlots();
-  slots[game.slot] = data;
-  saveAllSlots(slots);
-  localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
+  try {
+    const slots = loadAllSlots();
+    slots[game.slot] = data;
+    saveAllSlots(slots);
+    localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
+  } catch (e) {
+    // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
+    console.warn('存档写入失败：', e);
+    if (!saveFailWarned) {
+      saveFailWarned = true;
+      UI.showToast('存档没能写入浏览器（存储已满，或浏览器禁止网页保存数据），关掉页面后进度会丢失', 'bad', 8000);
+    }
+  }
 }
+let saveFailWarned = false;
+// 下潜途中也定时存档；关页面、切到后台时再存一次。
+// 以前只在出水、遇难和拿到成就时存档，潜水途中直接关掉浏览器，这一潜的探索、发现和布线就全没了。
+const AUTOSAVE_MS = 30000;
+setInterval(() => {
+  if (game.state === 'diving' && !game.paused && !document.hidden) writeSave();
+}, AUTOSAVE_MS);
+// 存档管理（切换、新建、重随、删除）先改好存储再刷新页面：这种刷新不能再把当前进度写回去，否则改动会被覆盖。
+let reloadingForSlots = false;
+function reloadForSlots() { reloadingForSlots = true; location.reload(); }
+function flushSave() {
+  if (game.state !== 'loading' && !reloadingForSlots) writeSave();
+}
+addEventListener('pagehide', flushSave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
 // ---------- 3D 探索记录 ----------
 class Explore {
@@ -268,7 +292,8 @@ async function boot() {
   game.discovered.add(0);
   if (!save) writeSave();
 
-  setLoad('解码音乐…', 0.97); await musicP;
+  // 个别浏览器的 decodeAudioData 既不成功也不报错：最多等 15 秒，没解完就先进游戏（没有背景音乐）
+  setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
@@ -553,7 +578,7 @@ function openSlotsPanel() {
           saveAllSlots(curSlots);
           localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
           SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
-          location.reload();
+          reloadForSlots();
         }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
@@ -562,7 +587,7 @@ function openSlotsPanel() {
         const idx = parseInt(b.dataset.slotLoad, 10);
         writeSave();
         localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-        location.reload();
+        reloadForSlots();
       };
     }
     for (const b of root.querySelectorAll('[data-slot-reset]')) {
@@ -578,7 +603,7 @@ function openSlotsPanel() {
           if (idx === game.slot) {
             SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
             localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-            location.reload();
+            reloadForSlots();
           } else {
             render();
           }
@@ -601,7 +626,7 @@ function openSlotsPanel() {
             saveAllSlots(curSlots);
             localStorage.setItem(ACTIVE_SLOT_KEY, '0');
           }
-          location.reload();
+          reloadForSlots();
         } else {
           saveAllSlots(curSlots);
           render();
@@ -3270,7 +3295,7 @@ function updatePackDrag(cx, cy) {
       D.dropZone?.classList.add('over');
       D.ghost.classList.add('onHook');
     }
-    D.dropZone ??= 'quickMargin';
+    if (D.dropZone == null) D.dropZone = 'quickMargin';
     return;
   }
   if (D.mode === 'quick') return;
@@ -4289,6 +4314,7 @@ function syncDiveUI() {
   document.body.classList.toggle('wrist-mode', wrist);
   if (!wrist || game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) releaseWrist();
   $('tWrist').classList.toggle('hidden', !wrist);
+  Wrist.syncHint();
   UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
   UI.setText('btnAbort', observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
