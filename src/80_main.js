@@ -1597,6 +1597,7 @@ function toggleBackupLamp(idx) {
 function startReel() {
   const d = game.diver;
   if (d.reel.left < 4) { UI.toast('线轴已经用完', 'warn'); return; }
+  if (fumbled('系好线头')) return;
   const hand = d.reelPos(new THREE.Vector3());
   // 起点系在附近的绳子或岩石上
   const np = new THREE.Vector3();
@@ -1667,7 +1668,7 @@ function interact() {
   if (at) { surfaceOut(at); return; }
   if (!DiveGuide.needsGrip) {
     const st = nearStaged(d.pos, 1.8);
-    if (st) { pickStaged(st); return; }
+    if (st) { if (!fumbled('解开气瓶')) pickStaged(st); return; }
     const cp = nearCorpse(d.pos, 2.5);
     if (cp) { openCorpseModal(cp); return; }
   }
@@ -1675,6 +1676,7 @@ function interact() {
   const np = new THREE.Vector3();
   const near = LineIndex.nearest(d.pos, 1.6, np);
   if (near) {
+    if (fumbled('抓住绳子')) return;
     d.onLine = true; d.lineInfo = { seg: near.seg, point: np };
     audio.click(0.1);
     if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
@@ -1682,6 +1684,14 @@ function interact() {
 }
 // 完全拟真：不给“该怎么做”的建议，只留潜水电脑 / 仪表本身会报的内容
 function advise(text, kind, ms) { if (DIFF().advice) UI.toast(text, kind, ms); }
+// HPNS 手抖：抓绳、取瓶、挂瓶、系线这些精细动作偶尔失手，再试一次即可
+function fumbled(what) {
+  const d = game.diver;
+  if (!(d.fumble > 0) || Math.random() >= d.fumble) return false;
+  audio.click(0.05);
+  UI.toast(tipR('手抖得厉害，没' + what + ' —— 再试一次', '没' + what), 'warn', 2200);
+  return true;
+}
 function tipR(full, bare) { return DIFF().advice ? full : bare; }
 function waterTemp(depth) {
   const d = Math.max(0, depth);
@@ -1848,7 +1858,7 @@ const hallucFX = createHallucFX();
 
 // ---------- 主循环 ----------
 let scrapeLv = 0, scrapeHold = 0, scrapeTgt = 0, dpvNeedBatCd = 0;
-let hudTimer = 0, cullTimer = 0, exploreTimer = 0, caveSoundT = 8, beepT = 0, heartT = 0;
+let hudTimer = 0, cullTimer = 0, exploreTimer = 0, caveSoundT = 8, beepT = 0, heartT = 0, hudShook = false;
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 0, -1);
 let exposure = 1, bounceInit = false;
 // 全局照明（自由观察模式）：固定曝光、远雾密度与颜色（颜色须与 40_render 的 CD_FLOOD_FOG 一致）
@@ -1952,10 +1962,14 @@ function frame(dt) {
     const vert = game.state === 'diving' ? (d.vertigo || 0) : 0, spin = d.spinDir || 1;
     d.roll = damp(d.roll, clamp(-(d.vel.x * Math.cos(d.yaw) - d.vel.z * Math.sin(d.yaw)) * 0.03, -0.06, 0.06) + Math.sin(game.t * 0.43) * sw + Math.sin(game.t * 0.91) * halluc * 0.035
       + vert * (spin * 0.16 + Math.sin(game.t * 0.7) * 0.13 + Math.sin(game.t * 1.9) * 0.04), 2, dt);
+    // HPNS：高频细颤（和氮醉那种慢悠悠的漂移不同），肌肉抽动时视线猛地一跳
+    const shake = game.state === 'diving' ? smooth(0.25, 1.0, d.hpns || 0) * 0.006 : 0, jerk = (d.jerk || 0) * 0.07;
     camera.rotation.set(
-      d.vp + Math.sin(game.t * 0.53) * sw * 0.55 + Math.cos(game.t * 0.87) * halluc * 0.02 + Math.sin(game.t * 1.13) * vert * 0.05,
-      d.vy + Math.sin(game.t * 0.31) * sw + Math.sin(game.t * 0.67) * halluc * 0.025 + Math.sin(game.t * 0.77) * vert * 0.06,
-      d.roll
+      d.vp + Math.sin(game.t * 0.53) * sw * 0.55 + Math.cos(game.t * 0.87) * halluc * 0.02 + Math.sin(game.t * 1.13) * vert * 0.05
+        + hpnsTremor(game.t, 1.7) * shake + d.jerkY * jerk,
+      d.vy + Math.sin(game.t * 0.31) * sw + Math.sin(game.t * 0.67) * halluc * 0.025 + Math.sin(game.t * 0.77) * vert * 0.06
+        + hpnsTremor(game.t, 4.1) * shake + d.jerkX * jerk,
+      d.roll + hpnsTremor(game.t, 0.6) * shake * 0.5
     );
     const narcTunnel = smooth(0.32, 1.55, narc) * 0.74;
     const co2Tunnel = smooth(0.16, 0.92, co2) * 0.86;
@@ -1993,7 +2007,8 @@ function frame(dt) {
       hallucFX.pulse * 0.35,
       vert * 0.55
     );
-    if (game.state === 'diving' || game.state === 'dying') fadeV = Math.max(fadeV, d.hypoxia * 0.85, clamp((d.co2Hold || 0) / 16, 0, 1) * 0.85);
+    if (game.state === 'diving' || game.state === 'dying') fadeV = Math.max(fadeV, d.hypoxia * 0.85, clamp((d.co2Hold || 0) / 16, 0, 1) * 0.85, (d.sleep || 0) * 0.97,
+      clamp((d.hpnsHold || 0) / 15, 0, 1) * 0.85);
     hallucFX.update(dt, d, camera.position, tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion));
   } else {
     hallucFX.reset();
@@ -2109,7 +2124,14 @@ function updateLightsAndWater(dt, day, abyssDark) {
     clearance = WF.field(tmpV.x, tmpV.y, tmpV.z);
   }
   const want = lightAim.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position).sub(tmpV).normalize();
-  lightDir.lerp(want, 1 - Math.exp(-dt * 9)).normalize();
+  // HPNS 手抖：黑暗里光束一直在颤
+  const trem = game.state === 'diving' ? d.tremor || 0 : 0;
+  if (trem > 0) {
+    const a = trem * 0.022;
+    want.x += hpnsTremor(game.t, 0.3) * a; want.y += hpnsTremor(game.t, 2.9) * a; want.z += hpnsTremor(game.t, 5.2) * a;
+    want.normalize();
+  }
+  lightDir.lerp(want, 1 - Math.exp(-dt * (trem > 0 ? 9 + 30 * trem : 9))).normalize();
   flashlight.position.copy(tmpV);
   flashlight.target.position.copy(tmpV).addScaledVector(lightDir, 10);
   flashlight.intensity = I; flashlight.angle = ang; flashlight.penumbra = pen; flashlight.color.setRGB(col.x, col.y, col.z);
@@ -2171,9 +2193,10 @@ function updateHand(dt) {
   const stowDrop = smooth(0, .5, getDpvBlend()) * .39 * view;
   // 广角时腕表比灯头更靠近相机，给近端额外留出画面边距。
   const wide = smooth(1, 1.35, view);
+  const trem = game.state === 'diving' ? (d.tremor || 0) * .0035 * view : 0;
   handLight.position.set(
-    (b.x - .035 * wide) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05,
-    (b.y + .042 * wide) * view + Math.sin(handSway) * .006 * kick - drop * .2 - stowDrop,
+    (b.x - .035 * wide) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05 + hpnsTremor(game.t, 3.3) * trem,
+    (b.y + .042 * wide) * view + Math.sin(handSway) * .006 * kick - drop * .2 - stowDrop + hpnsTremor(game.t, 6.1) * trem,
     b.z + drop * .06
   );
   handSwitchPulse = Math.max(0, handSwitchPulse - dt * 5.5);
@@ -2549,6 +2572,13 @@ function updateDiving(dt) {
   }
   const previousDist = d.dist;
   const ev = d.update(dt, inp, env);
+  // HPNS：肌肉猛地一抽 —— 装备撞响，踢起泥沙，握着的绳可能脱手
+  if (ev.hpnsJerk) {
+    audio.clank(0.45);
+    game.dmg = Math.max(game.dmg || 0, 0.22);
+    if (WF.field(p.x, p.y - 0.7, p.z) < 0.6) silt.spawn(p.x, p.y - 0.5, p.z, 2);
+    if (d.onLine && Math.random() < 0.35) { d.onLine = false; d.lineInfo = null; UI.toast('身体猛地一抽，手从绳子上滑脱了', 'warn'); }
+  }
   DiveGuide.updatePractice(inp, d.dist - previousDist, nearLine);
   // 减压停留时加速时间：休闲 / 正常按一下 T 直接快进到这一站结束；完全拟真按住 T 时间加快 5 倍
   const atStop = decoAtStop(d);
@@ -2781,6 +2811,17 @@ function updateDiving(dt) {
     if (DIFF().advice) audio.beep(2500, 2, 0.05);
   }
   if (d.vertigo < 0.08) W.vert = false;
+  // 高压神经综合征：深处下降过快 → 手抖 → 抽动、打盹
+  if (!W.hpnsRate && d.depth > 100 && -d.ascRate > 14 && d.hpnsAcute > 0.1) { W.hpnsRate = true; advise('深处下降过快 —— 放慢，每下降二三十米停一停让身体适应', 'warn', 6000); }
+  if (d.hpnsAcute < 0.03) W.hpnsRate = false;
+  if (!W.hpns && d.hpns > 0.25) { W.hpns = true; advise('手在发抖 —— 高压神经综合征。停止下降，原地停一会儿适应', 'warn', 6500); }
+  if (d.hpns < 0.12) W.hpns = false;
+  if (!W.hpnsHi && d.hpns > 0.65) {
+    W.hpnsHi = true;
+    advise('高压神经综合征加重 —— 往上游 10–20 m，等抖动减轻', 'bad', 7000);
+    if (DIFF().advice) audio.beep(2500, 2, 0.05);
+  }
+  if (d.hpns < 0.45) W.hpnsHi = false;
   if (beepT <= 0) {
     if (d.violation > 0.4) { audio.beep(3100, 3, 0.07); beepT = 1.2; }
     else if (d.ascRate > 12) { audio.beep(2800, 2, 0.05); beepT = 1.0; }
@@ -2803,7 +2844,7 @@ function updateDiving(dt) {
     amb: 0.11 + (1 - day) * 0.08,
     surf: smooth(-20, -2, p.y) * day,
     verb: clamp(0.08 + openness / 10, 0.08, 0.7),
-    lp: lerp(1500, 3200, smooth(0, 1, day)) * clamp(1 - d.narc * 0.34 - (d.co2 || 0) * 0.25, 0.32, 1) * (1 - 0.6 * smooth(0.12, 0.8, d.ear)),   // 耳压失衡时声音发闷
+    lp: lerp(1500, 3200, smooth(0, 1, day)) * clamp(1 - d.narc * 0.34 - (d.co2 || 0) * 0.25, 0.32, 1) * (1 - 0.6 * smooth(0.12, 0.8, d.ear)) * (1 - 0.85 * (d.sleep || 0)),   // 耳压失衡、HPNS 打盹时声音发闷
     swim: clamp(d.speed / 2.3, 0, 1),
   });
   const flowAng = nearLine ? Math.atan2(nearLine.seg.b.z - nearLine.seg.a.z, nearLine.seg.b.x - nearLine.seg.a.x) : null;
@@ -2837,13 +2878,14 @@ function updateDiving(dt) {
   if (d.co2 > 0.4) tension = Math.max(tension, 0.65 + smooth(0.4, 0.9, d.co2) * 0.35);
   if (d.gasUnder > 2 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
   if (d.vertigo > 0.25) tension = Math.max(tension, 0.7 + d.vertigo * 0.3);
+  if (d.hpns > 0.2) tension = Math.max(tension, 0.6 + smooth(0.2, 0.8, d.hpns) * 0.4);
   if (d.violation > 0.4 || d.po2 > 1.4 || (d.activeLightKind === 'off' && day < 0.05)) tension = 1;
   // 身体状态：高心率、氮醉 / 碳醉、幻觉幻听、濒死 → 紧张段（鼓点）
   tension = Math.max(tension, smooth(100, 128, d.heart));
   tension = Math.max(tension, smooth(0.3, 0.75, d.narc));
   if (d.co2 > 0.3) tension = Math.max(tension, 0.6 + smooth(0.3, 0.8, d.co2) * 0.4);
   if (d.halluc > 0.12 || hallucFX.pulse > 0.15) tension = Math.max(tension, 0.62 + smooth(0.12, 0.5, Math.max(d.halluc, hallucFX.pulse)) * 0.38);
-  if (d.hypoxia > 0.25 || d.dcs > 45 || d.cns > 75 || (d.co2Hold || 0) > 3 || d.leanHold > 5) tension = 1;
+  if (d.hypoxia > 0.25 || d.dcs > 45 || d.cns > 75 || (d.co2Hold || 0) > 3 || d.leanHold > 5 || (d.hpnsHold || 0) > 3) tension = 1;
   if (audio.musicSys) audio.musicSys.update(dt, clamp(tension, 0, 1), true);
 
   updateDecoCard(d, atStop, dt);
@@ -2913,7 +2955,9 @@ function updateDiving(dt) {
     else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('V') + ' 稳呼吸或上浮！';
     else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
     else if (d.vertigo > 0.3) warn = '眩晕 —— 停止上浮，往下沉一两米，稳住别乱游';
+    else if (d.hpns > 0.65) warn = '高压神经综合征 —— 停止下降，往上游 10–20 m';
     else if (d.ascRate > 14 || d.ear > 0.3) warn = '上升过快 —— ' + ascentAdvice(d);
+    else if (d.depth > 100 && -d.ascRate > 16) warn = '深处下降过快 —— 慢慢下，停一停让身体适应';
     else if (d.cns > 70) warn = 'CNS ' + Math.round(d.cns) + '% —— 立刻上升！';
     else if (d.gasOver > 2) warn = d.gasDef.short + '只适合 ' + d.gasDef.range + ' —— ' + gasMismatchAdvice(d);
     else if (d.narc > 1.05) warn = '重度氮醉（' + Math.round(d.depth) + 'm）—— 往上游几米';
@@ -2941,6 +2985,13 @@ function updateDiving(dt) {
     if (game.packOpen && !packDrag.active) renderDivePack(true);
   }
   if (game.hud) UI.drawCompass(d.vy);
+  // HPNS：电脑和压力表跟着手一起抖（用独立的 translate 属性，不覆盖小屏缩放的 transform）
+  const tj = (d.tremor || 0) > 0.02 ? d.tremor * 2.4 : 0;
+  if (tj || hudShook) {
+    hudShook = !!tj;
+    const tv = tj ? (hpnsTremor(game.t, 7.7) * tj).toFixed(2) + 'px ' + (hpnsTremor(game.t, 9.1) * tj).toFixed(2) + 'px' : '';
+    $('computer').style.translate = tv; $('spg').style.translate = tv;
+  }
   // 休闲模式导航：屏幕上的指引箭头
   Nav.update(dt, d);
   if (game.mapOpen && Nav.dest && hudTimer === 0.1) Nav.syncMapBar();
@@ -2957,7 +3008,7 @@ function readDiveInstruments(d) {
     computer: {
       gas: d.gasDef, ccrOn: d.ccrOn, lift: d.lift, gasBad: d.gasUnder > 2 || d.gasOver > 2,
       depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
-      narc: d.narc, co2: d.co2, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
+      narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
     },
     tanks: d.tanks,
     pressure: { bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.gas / Math.max(1, gasPerMinute), name: tank.name },
@@ -4156,6 +4207,7 @@ function stageTank(specificTank = null, target = null) {
   if (!specificTank && d.stages > 1) { openStagePicker(); return; }
   const idx = specificTank ? d.tanks.indexOf(specificTank) : 1;
   if (idx < 1) return;
+  if (fumbled('扣上挂扣')) return;
   const view = ropeWindow(near, np);
   const free = ropeHooks(view).filter(h => h.free);
   const hook = target ? free.find(h => h.np.distanceTo(target.np) < 0.001)

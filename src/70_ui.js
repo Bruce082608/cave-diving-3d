@@ -86,6 +86,11 @@ const UI = {
     g.fillStyle = DIM; g.font = '20px ' + N; g.fillText('m', 42 + dw, 85);
     g.font = '12px ' + J; g.fillText('最大 ' + d.maxDepth.toFixed(1) + ' m', 40, 105);
     if (d.ascRate > 12) { g.fillStyle = blink ? BAD : WARN; g.font = '600 12px ' + J; g.fillText('上升过快', 126, 105); }
+    else if (d.depth > 95 && d.ascRate < -2) {   // 深处显示下降速度：太快会引发高压神经综合征
+      const fast = d.ascRate < -14;
+      g.fillStyle = fast ? (blink ? BAD : WARN) : DIM; g.font = (fast ? '600 ' : '') + '12px ' + N;
+      g.fillText('↓ ' + Math.round(-d.ascRate) + ' m/min', 126, 105);
+    }
     // 右侧：时间、温度与醒目心率胶囊、PO2 与 CNS
     g.textAlign = 'right';
     g.fillStyle = C; g.font = '600 32px ' + N;
@@ -150,8 +155,10 @@ const UI = {
     let tag = '';
     if (narcLv >= 0.2) tag += '氮醉 ' + Math.min(99, Math.round(narcLv * 62)) + '%';
     if (co2Pct >= 18) tag += (tag ? '   ' : '') + 'CO₂ ' + co2Pct + '%';
+    const hpnsPct = Math.round(Math.min(0.99, d.hpns || 0) * 100);
+    if (hpnsPct >= 15) tag += (tag ? '   ' : '') + 'HPNS ' + hpnsPct + '%';
     if (tag) {
-      const col = (co2Pct >= 65 || narcLv >= 1.05) ? (blink ? BAD : WARN) : WARN;
+      const col = (co2Pct >= 65 || narcLv >= 1.05 || hpnsPct >= 65) ? (blink ? BAD : WARN) : WARN;
       g.font = '600 11px ' + J;
       const tw = g.measureText(tag).width + 18;
       this.pill(g, W - 16 - tw, 127, tw, 18, 'rgba(255,164,58,0.12)', col);

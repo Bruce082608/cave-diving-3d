@@ -34,7 +34,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
   text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
   text(p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
-  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 ? red : dim, mid, 182);
+  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
   // 瓶压色带与返程刻度
   const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
   bar(14, 202, 596, 10, '#16323b');
@@ -221,7 +221,7 @@ const Wrist = (() => {
     const reach = lerp(t, 1, dock);
     const distance = lerp(.33, .17, reach);
     const w = lerp(Math.min(.286, aspect * .25), Math.min(IS_TOUCH ? .75 : .64, aspect * .70), reach);
-    const sway = Math.sin(game.t * 2.5) * .001;
+    const sway = Math.sin(game.t * 2.5) * .001 + hpnsTremor(game.t, 8.3) * (game.state === 'diving' ? game.diver.tremor || 0 : 0) * .0022;
     pos.set(lerp(-.60, IS_TOUCH ? -.20 : -.14, reach) * aspect, lerp(-1.62, IS_TOUCH ? -.06 : -.02, reach) + sway, 0).multiplyScalar(distance * f);
     pos.z = -distance;
     rot.setFromEuler(angles.set(lerp(-.36, -.05, reach), lerp(.48, .135, reach), lerp(.24, .012, reach)));

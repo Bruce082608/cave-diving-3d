@@ -30,6 +30,15 @@ const CCR_GAS_FACTOR = 0.46;
 const CCR_CO2_HEART_START = 105, CCR_CO2_HEART_FULL = 140;
 const CCR_CO2_MAX_RATE = 0.045;  // 每现实秒额外累积的 CO₂ 上限
 const gasUse = (sac, pressure, dt, ccrOn = false) => sac / 60 * pressure * TS * dt * (ccrOn ? CCR_GAS_FACTOR : 1);
+// ---------- 高压神经综合征（HPNS）----------
+// 深处的静水压直接作用在神经上；氦几乎没有麻醉性，盖不住这些症状。氮的麻醉作用能抵消一部分。
+// 下降得越快越严重；在同一深度停一会儿，身体会慢慢适应。
+const HPNS_DEPTH0 = 115, HPNS_DEPTH1 = 290;   // 慢性部分从这里开始，到这里最重
+const HPNS_SAFE_RATE = 8, HPNS_FAST_RATE = 24; // 深处下降速度（m/min）：低于前者不积累，接近后者积累最快
+const HPNS_ADAPT_S = 40;                       // 身体适应新深度的时间常数（现实秒）：停住时“已适应深度”按它追上当前深度
+const HPNS_FLOOR = 0.35;                       // 完全适应后仍残留的比例
+// 手部高频细颤（约 9 Hz 与 11 Hz 叠加），seed 区分不同的轴
+const hpnsTremor = (t, seed) => Math.sin(t * 57.3 + seed) * 0.6 + Math.sin(t * 71.1 + seed * 2.3) * 0.4;
 const REEL_UNIT = 50;         // 每卷线轴 50 m
 const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
 const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
@@ -240,6 +249,8 @@ class Diver {
     this.onLine = false; this.lineInfo = null;
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
+    this.hpns = 0; this.hpnsAcute = 0; this.hpnsDepth = 0; this.hpnsHold = 0;   // 高压神经综合征：总程度 / 下降过快积下的急性部分 / 身体已适应的深度 / 重度持续时间
+    this.tremor = 0; this.jerk = 0; this.jerkX = 0; this.jerkY = 0; this.sleepT = 0; this.sleep = 0; this.fumble = 0;
     this.ear = 0; this.vertigo = 0; this.spinDir = 1;   // 持续快速上升：中耳/鼻窦压力失衡（耳鸣、耳闷）→ 压力性眩晕；本身不致命
     this.calm = false;
     this.lostTimer = 0;
@@ -324,6 +335,7 @@ class Diver {
   update(dt, inp, env) {
     const depth = this.depth, P = ambP(depth);
     const dtMin = dt * TS / 60;
+    let hpnsJerk = false, hpnsSleep = false;
     this.realTime += dt; this.diveTime += dt * TS;
 
     // ---- 当前气体与深度是否匹配 ----
@@ -364,6 +376,7 @@ class Diver {
       const ca = Math.cos(a), sa = Math.sin(a), tx = thrust.x;
       thrust.x = tx * ca - thrust.z * sa; thrust.z = tx * sa + thrust.z * ca;
     }
+    if (this.sleepT > 0) thrust.set(0, 0, 0);   // HPNS 打盹：一瞬间失去意识，手脚停下
     let tl = thrust.length();
     if (tl > 1) thrust.multiplyScalar(1 / tl);
     // 仅在真正的狭窄洞道/岩缝（两侧受限，而非开阔洞厅贴底/贴单侧壁）中迟滞自动收起推进器，避免反复切换或高速顶进卡死
@@ -390,7 +403,7 @@ class Diver {
     }
     const dpvHeld = this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
     this.dpvHeld = dpvHeld;
-    const dpvPropelling = dpvHeld && inp.boost && this.dpvBat > 0 && !this.outOfGas;
+    const dpvPropelling = dpvHeld && inp.boost && this.dpvBat > 0 && !this.outOfGas && this.sleepT <= 0;
     if (dpvPropelling && tl <= 0.1) { thrust.copy(fwd); tl = 1; }
     const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
@@ -514,6 +527,37 @@ class Diver {
     if (vT > 0.05 && this.vertigo < 0.02) this.spinDir = Math.random() < 0.5 ? -1 : 1;   // 哪只耳朵先出问题，就往哪边转
     this.vertigo = damp(this.vertigo, vT, vT > this.vertigo ? 1.6 : 0.45, dt);
 
+    // ---- 高压神经综合征（HPNS）----
+    // 慢性部分随深度增加；急性部分来自深处下降过快，停下后慢慢消退；氮分压越高，抵消越多（代价是氮醉）
+    const desc = Math.max(0, -this.ascRate);
+    const hpnsBase = smooth(HPNS_DEPTH0, HPNS_DEPTH1, nd);
+    const n2Guard = smooth(0, 10, P * gas.fN2) * 0.85;
+    const deepK = smooth(95, 150, nd);
+    const rateK = smooth(HPNS_SAFE_RATE, HPNS_FAST_RATE, desc) * deepK * (0.6 + 0.8 * hpnsBase);
+    this.hpnsAcute = clamp(this.hpnsAcute + (rateK * 0.06 - (desc < 3 ? 0.04 : 0.015)) * dt, 0, 1);   // 停下或往上游时消退得快些
+    // 身体已适应的深度：往下时慢慢跟上（停一停就追上来），往上游立刻不再“超出”
+    if (nd > this.hpnsDepth) this.hpnsDepth += (nd - this.hpnsDepth) * Math.min(1, dt / HPNS_ADAPT_S);
+    else this.hpnsDepth = nd;
+    const unadapted = Math.max(0, hpnsBase - smooth(HPNS_DEPTH0, HPNS_DEPTH1, this.hpnsDepth));
+    const hpnsT = clamp((hpnsBase * HPNS_FLOOR + unadapted) * (1 - n2Guard) + this.hpnsAcute * (1 - 0.5 * n2Guard), 0, 1.2);
+    this.hpns = damp(this.hpns, hpnsT, hpnsT > this.hpns ? 0.9 : 0.35, dt);
+    const hp = this.hpns;
+    this.tremor = smooth(0.08, 0.9, hp);
+    this.fumble = smooth(0.3, 1.0, hp) * 0.7;       // 抓绳、挂瓶、系线时手抖没抓住的几率
+    // 肌肉突然抽一下：身体被猛推一下
+    this.jerk = Math.max(0, this.jerk - dt * 4);
+    if (hp > 0.45 && this.sleepT <= 0 && Math.random() < smooth(0.45, 1.0, hp) * 0.25 * dt) {
+      const a = Math.random() * Math.PI * 2;
+      this.jerk = 1; this.jerkX = Math.cos(a); this.jerkY = Math.sin(a);
+      this.vel.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).setLength(0.55 + 0.4 * hp));
+      hpnsJerk = true;
+    }
+    // 打盹：短暂失去意识，画面变黑、声音发闷
+    if (this.sleepT > 0) this.sleepT = Math.max(0, this.sleepT - dt);
+    else if (hp > 0.65 && Math.random() < smooth(0.65, 1.05, hp) * 0.12 * dt) { this.sleepT = 0.3 + Math.random() * 0.5; hpnsSleep = true; }
+    this.sleep = damp(this.sleep, this.sleepT > 0 ? 1 : 0, this.sleepT > 0 ? 14 : 5, dt);
+    if (hp > 0.95) this.hpnsHold += dt; else this.hpnsHold = Math.max(0, this.hpnsHold - dt * 2);
+
     // ---- 减压 ----
     const decoInert = this.decoInert;
     Deco.step(this.T, nd, dtMin, decoInert);
@@ -573,7 +617,7 @@ class Diver {
 
     // ---- 呼吸与耗气 ----
     const SAC = 12 + 22 * this.exert + 16 * this.stress + 4 * this.narc + 14 * this.co2 - (this.calm ? 3 : 0);
-    const events = { inhale: false, exhale: false, dpvAutoStow: dpvJustAutoStowed };
+    const events = { inhale: false, exhale: false, dpvAutoStow: dpvJustAutoStowed, hpnsJerk, hpnsSleep };
     if (!this.outOfGas) {
       this.gas -= gasUse(SAC, P, dt, this.ccrOn);
       if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }
@@ -647,6 +691,7 @@ class Diver {
     if (this.cns >= 100 && !this.dead) this.dead = 'cns';
     if (this.co2Hold > 16 && !this.dead) this.dead = 'co2';
     if (this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
+    if (this.hpnsHold > 15 && !this.dead) this.dead = 'hpns';
 
     events.sway = sway;
     return events;

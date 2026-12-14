@@ -1,14 +1,15 @@
 // 仅记录本次下潜。以游戏内时间为横轴，减压快进也按实际经过的潜水时间绘制。
 const DiveLog = (() => {
-  let samples, interval, peakRate, peakViolation;
+  let samples, interval, peakRate, peakViolation, peakDeepDesc;
   function reset() {
     samples = [[0, 0]];
     interval = 3;
-    peakRate = peakViolation = 0;
+    peakRate = peakViolation = peakDeepDesc = 0;
   }
   function sample(d) {
     peakRate = Math.max(peakRate, d.ascRate);
     peakViolation = Math.max(peakViolation, d.violation);
+    if (d.depth > 100) peakDeepDesc = Math.max(peakDeepDesc, -d.ascRate);
     if (d.diveTime - samples.at(-1)[0] < interval) return;
     samples.push([d.diveTime, d.depth]);
     if (samples.length >= 1200) {
@@ -50,6 +51,11 @@ const DiveLog = (() => {
       case 'co2':
         return ['二氧化碳中毒', `失去意识时，CO₂ 积聚指数达到 ${Math.round(d.co2 * 100)}%，超过了角色能承受的限度。`,
           `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('V')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
+      case 'hpns':
+        return ['高压神经综合征', peakDeepDesc > 14
+          ? `100 m 以下最快以 ${peakDeepDesc.toFixed(0)} m/min 下降，神经系统来不及适应。在 ${Math.round(d.depth)} m 处剧烈震颤、抽搐，咬不住了呼吸器。`
+          : `在 ${Math.round(d.depth)} m 处一直没有停下来让身体适应，震颤越来越重，最终抽搐，咬不住了呼吸器。`,
+          '100 m 以下慢慢下降，每下降二三十米停一停。手开始发抖就停止下降，症状加重就往上游 10–20 m。'];
       default: return ['潜水遇难', '潜水电脑停止了记录。', '下次出发前检查气源，沿引导绳规划回程。'];
     }
   }
