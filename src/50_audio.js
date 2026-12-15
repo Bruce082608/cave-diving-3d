@@ -143,7 +143,11 @@ class AudioEngine {
       pan.connect(this.sfx); pan.connect(vg); vg.connect(this.verbSend);
       return { ...sp, bp, fb, gain, pan };
     });
-    this.flowT = 0; this.flowAnchor = 0; this.nextFlowEv = 2.0;
+    // 瞬态涌流共用一个淡出开关，出水或暂停时连尚在播放的尾音一起收掉。
+    this.flowEvents = ctx.createGain(); this.flowEvents.gain.value = 0;
+    const flowVerb = ctx.createGain(); flowVerb.gain.value = .42;
+    this.flowEvents.connect(this.sfx); this.flowEvents.connect(flowVerb); flowVerb.connect(this.verbSend);
+    this.flowT = 0; this.flowAnchor = 0; this.nextFlowEv = .75;
     // 水下推进器工作声：无刷电机谐波 + 四叶桨脉冲调制 + 导流罩喷流与空化气泡声（贴身总线 + 水下总线 + 洞穴混响）
     this.dpvG = ctx.createGain(); this.dpvG.gain.value = 0;
     this.dpvModG = ctx.createGain(); this.dpvModG.gain.value = 0.85;
@@ -230,9 +234,17 @@ class AudioEngine {
     const level = fin(opts.level, 0);
     if (this.paused || level <= 0.001) {
       for (const ch of this.flowCh) ch.gain.gain.setTargetAtTime(0, t, 0.25);
+      if (this.flowActive) {
+        this.flowEvents.gain.setTargetAtTime(0,t,.075);
+        this.flowActive=false; this.nextFlowEv=.75;
+      }
       return;
     }
     const yaw = fin(opts.yaw, 0), tight = fin(opts.tight, 0), squeeze = fin(opts.squeeze, 0), halo = fin(opts.halo, 0);
+    if (!this.flowActive) { this.flowEvents.gain.setTargetAtTime(1,t,.13); this.flowActive=true; }
+    // 连续变色，不在跨过深度线时突然切音。深处削去高频，百米以下再压低涌流中心频率。
+    const depth=Math.max(0,fin(opts.depth)), deep=smooth(8,90,depth), abyss=smooth(85,210,depth);
+    const pitch=1.13-.49*deep-.22*abyss;
     this.flowT += dt;
     if (opts.flowAng != null && Number.isFinite(opts.flowAng)) {
       const da = Math.atan2(Math.sin(opts.flowAng - this.flowAnchor), Math.cos(opts.flowAng - this.flowAnchor));
@@ -247,78 +259,83 @@ class AudioEngine {
       const fwdDot = -Math.sin(ang + yaw);
       const pan = clamp(rightDot * 0.94, -0.96, 0.96);
       const fbScale = 0.58 + 0.42 * (fwdDot * 0.5 + 0.5);
-      const swell = 0.52 + 0.34 * Math.sin(this.flowT * ch.lfo1 + ch.ph) + 0.18 * Math.sin(this.flowT * ch.lfo2 + ch.ph * 2.3);
+      const swell = .62 + .23*Math.sin(this.flowT*ch.lfo1+ch.ph) + .14*Math.sin(this.flowT*(.84-.31*deep)+ch.ph*2.3)
+        + .11*Math.sin(this.flowT*(1.6+.19*i)+ch.ph);
       let envBoost = 1 + tight * 0.35 + squeeze * 0.5;
       if (i > 0) envBoost *= 1 + halo * 0.35;
-      const freqBoost = 1 + tight * 0.18 + squeeze * 0.28;
+      envBoost *= i===0 ? 1+.12*deep : 1-.24*deep-.25*abyss;
+      const freqBoost = (1 + tight*.18 + squeeze*.28) * pitch;
       if (ch.pan.pan) ch.pan.pan.setTargetAtTime(fin(pan, 0), t, 0.12);
       ch.bp.frequency.setTargetAtTime(fin(ch.freq * freqBoost, ch.freq), t, 0.25);
-      ch.fb.frequency.setTargetAtTime(fin(ch.fbFreq * fbScale, ch.fbFreq), t, 0.2);
+      ch.fb.frequency.setTargetAtTime(fin(ch.fbFreq*fbScale*pitch,ch.fbFreq),t,.25);
       ch.gain.gain.setTargetAtTime(fin(ch.base * level * Math.max(0.08, swell) * envBoost, 0), t, 0.25);
     });
     this.nextFlowEv -= dt;
     if (this.nextFlowEv <= 0) {
-      const speedUp = 1 - Math.min(0.35, tight * 0.2 + squeeze * 0.15);
-      this.nextFlowEv = (2.6 + Math.random() * 4.2) * speedUp;
-      const r = Math.random();
-      const kind = r < 0.46 ? 'surge' : r < 0.80 ? 'eddy' : 'seep';
-      const side = Math.random() < 0.5 ? -1 : 1;
-      const pan0 = side * (0.55 + Math.random() * 0.4);
-      const pan1 = kind === 'surge' ? -side * (0.25 + Math.random() * 0.65) : side * (0.35 + Math.random() * 0.55);
-      const vol = (0.7 + Math.random() * 0.5) * level * (1 + tight * 0.25);
-      this.waterEvent(kind, pan0, pan1, vol);
+      const speedUp = 1 - Math.min(.27, tight*.18 + squeeze*.12);
+      this.nextFlowEv = (1.3 + Math.random()*1.9) * speedUp;
+      const r=Math.random(), kind=r<.31 ? 'wash' : r<.56+.18*deep ? 'surge' : r<.86+.09*abyss ? 'eddy' : 'seep';
+      const side = Math.random()<.5 ? -1 : 1;
+      const pan0 = side*(.56+Math.random()*.37);
+      const pan1 = (kind==='seep' ? side : -side)*(.4+Math.random()*.52);
+      const vol = (.69+Math.random()*.39)*level*(1+tight*.21+halo*.14);
+      this.waterEvent(kind,pan0,pan1,vol,pitch,deep,abyss);
     }
   }
-  waterEvent(kind, pan0, pan1, vol = 1) {
-    if (!this.ok || this.paused) return;
-    const ctx = this.ctx, t = ctx.currentTime + 0.02;
-    const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    const vg = ctx.createGain(); vg.gain.value = kind === 'seep' ? 0.85 : 0.55;
-    pan.connect(this.sfx); pan.connect(vg); vg.connect(this.verbSend);
-    if (kind === 'surge') {
-      const dur = 2.8 + Math.random() * 2.2;
-      if (pan.pan) { pan.pan.setValueAtTime(clamp(pan0, -0.96, 0.96), t); pan.pan.linearRampToValueAtTime(clamp(pan1, -0.96, 0.96), t + dur); }
-      const s = this.noiseSrc(this.pinkBuf, false);
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.3;
-      const f0 = 170 + Math.random() * 70, fPk = 420 + Math.random() * 200, f1 = 160 + Math.random() * 60;
-      bp.frequency.setValueAtTime(f0, t); bp.frequency.exponentialRampToValueAtTime(fPk, t + dur * 0.45); bp.frequency.exponentialRampToValueAtTime(f1, t + dur);
-      const g = ctx.createGain(); this.env(g, t, dur * 0.35, 0.14 * vol, dur * 0.2, dur * 0.45);
-      s.connect(bp); bp.connect(g); g.connect(pan); s.stop(t + dur + 0.2);
-      const sb = this.noiseSrc(this.brownBuf, false);
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180;
-      const gb = ctx.createGain(); this.env(gb, t, dur * 0.3, 0.16 * vol, dur * 0.25, dur * 0.45);
-      sb.connect(lp); lp.connect(gb); gb.connect(pan); sb.stop(t + dur + 0.2);
-    } else if (kind === 'eddy') {
-      const dur = 1.8 + Math.random() * 1.6;
-      if (pan.pan) { pan.pan.setValueAtTime(clamp(pan0, -0.96, 0.96), t); pan.pan.linearRampToValueAtTime(clamp(pan1, -0.96, 0.96), t + dur); }
-      const s = this.noiseSrc(this.pinkBuf, false);
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.2;
-      const f0 = 360 + Math.random() * 520;
-      bp.frequency.setValueAtTime(f0, t); bp.frequency.linearRampToValueAtTime(f0 * (0.75 + Math.random() * 0.5), t + dur);
-      const g = ctx.createGain(); this.env(g, t, dur * 0.25, 0.08 * vol, dur * 0.25, dur * 0.5);
-      s.connect(bp); bp.connect(g); g.connect(pan); s.stop(t + dur + 0.2);
-      const nb = 3 + (Math.random() * 5 | 0);
-      for (let i = 0; i < nb; i++) {
-        const tt = t + 0.1 + Math.random() * (dur * 0.75);
-        const o = ctx.createOscillator(); o.type = 'sine';
-        const bf = 190 + Math.random() * 370;
-        o.frequency.setValueAtTime(bf, tt); o.frequency.exponentialRampToValueAtTime(bf * (1.45 + Math.random() * 0.5), tt + 0.045);
-        const og = ctx.createGain(); this.env(og, tt, 0.005, 0.025 * vol * (0.5 + Math.random() * 0.5), 0.005, 0.055);
-        o.connect(og); og.connect(pan); o.start(tt); o.stop(tt + 0.14);
+  waterEvent(kind,pan0,pan1,vol=1,pitch=1,deep=0,abyss=0) {
+    if(!this.ok || this.paused) return;
+    const ctx=this.ctx, start=ctx.currentTime+.015;
+    const panNode=(a,b,t,dur)=>{
+      const node=ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
+      if(node.pan) {
+        node.pan.setValueAtTime(a,t);
+        node.pan.linearRampToValueAtTime(lerp(a,b,.15),t+dur*.22);
+        node.pan.linearRampToValueAtTime(lerp(a,b,.93),t+dur*.78);
+        node.pan.linearRampToValueAtTime(b,t+dur);
+      }
+      node.connect(this.flowEvents);
+      return node;
+    };
+    // 每层按完整包络长度选采样起点，长涌流不再随机播到一半截断。
+    const sweep=(buf,offset,dur,from,peak,to,q,amp,reverse=false)=>{
+      const t=start+offset, s=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+      s.buffer=buf; f.type='bandpass'; f.Q.value=q;
+      f.frequency.setValueAtTime(from*pitch,t);
+      f.frequency.exponentialRampToValueAtTime(peak*pitch,t+dur*.42);
+      f.frequency.exponentialRampToValueAtTime(to*pitch,t+dur);
+      this.env(g,t,dur*.32,amp*vol,dur*.13,dur*.55);
+      const pan=reverse ? panNode(pan1,pan0,t,dur) : panNode(pan0,pan1,t,dur);
+      s.connect(f); f.connect(g); g.connect(pan);
+      s.start(t,Math.random()*Math.max(0,buf.duration-dur-.08)); s.stop(t+dur+.04);
+      return pan;
+    };
+    const rnd=Math.random();
+    if(kind==='wash') {
+      // 掠过耳侧的湍流和方向相反、稍晚到达的回卷。
+      const dur=1.18+.67*rnd+.34*deep;
+      sweep(this.pinkBuf,0,dur,310,1100+320*rnd,240,.87,.105-.023*deep);
+      sweep(this.brownBuf,dur*.31,dur*1.15,144,327,115,.84,.123,true);
+    } else if(kind==='surge') {
+      const dur=2.35+1.14*rnd+deep*.72+abyss*.52;
+      sweep(this.brownBuf,0,dur,135,248+96*rnd,119,.83,.145);
+      sweep(this.pinkBuf,.12,dur*.84,215,585,206,1.24,.105);
+      if(abyss>.1) sweep(this.brownBuf,.65,dur*.84,174,265,149,1.6,.093*abyss,true);
+    } else if(kind==='eddy') {
+      const dur=1.46+1.14*rnd;
+      const pan=sweep(this.pinkBuf,0,dur,375,730+420*rnd,315,1.6,.087);
+      // 浅水的短气泡随涡流移动，深处逐渐消失。
+      const count=Math.round((3+rnd*4)*(1-deep));
+      for(let i=0;i<count;i++) {
+        const t=start+.08+Math.random()*dur*.74, o=ctx.createOscillator(), g=ctx.createGain();
+        const hz=(208+Math.random()*342)*pitch;
+        o.frequency.setValueAtTime(hz,t); o.frequency.exponentialRampToValueAtTime(hz*1.66,t+.053);
+        this.env(g,t,.005,.018*vol,.004,.055);
+        o.connect(g); g.connect(pan); o.start(t); o.stop(t+.09);
       }
     } else {
-      const dur = 2.2 + Math.random() * 2.0;
-      if (pan.pan) { pan.pan.setValueAtTime(clamp(pan0, -0.96, 0.96), t); pan.pan.linearRampToValueAtTime(clamp(pan1, -0.96, 0.96), t + dur); }
-      const s = this.noiseSrc(this.pinkBuf, false);
-      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.6;
-      const f0 = 720 + Math.random() * 730;
-      bp.frequency.setValueAtTime(f0, t); bp.frequency.linearRampToValueAtTime(f0 * (0.85 + Math.random() * 0.35), t + dur);
-      const g = ctx.createGain(); this.env(g, t, dur * 0.3, 0.045 * vol, dur * 0.25, dur * 0.45);
-      const lfo = ctx.createOscillator(); lfo.frequency.value = 5 + Math.random() * 3;
-      const lg = ctx.createGain(); lg.gain.value = 0.015 * vol;
-      lfo.connect(lg); lg.connect(g.gain);
-      s.connect(bp); bp.connect(g); g.connect(pan);
-      lfo.start(t); lfo.stop(t + dur + 0.1); s.stop(t + dur + 0.2);
+      const dur=1.6+1.2*rnd;
+      sweep(this.pinkBuf,0,dur,670,1170+250*rnd,800,2.1,.059);
+      sweep(this.pinkBuf,.26,dur*.71,930,1590,640,1.7,.033,true);
     }
   }
   setEnv(opts) {
@@ -386,6 +403,7 @@ class AudioEngine {
       g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(v, t, on ? 0.04 : 0.2);
     }
     if (on) {
+      this.flowEvents.gain.setTargetAtTime(0,t,.04); this.flowActive=false;
       this.verbSend.gain.cancelScheduledValues(t); this.verbSend.gain.setTargetAtTime(0, t, 0.04);
       this.scrapeLv = 0; this.scrapeG.gain.setTargetAtTime(0, t, 0.04);
       this.swimG.gain.setTargetAtTime(0, t, 0.04);

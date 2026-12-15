@@ -12,6 +12,7 @@ const game = {
   explore: null, warnState: {}, t: 0, deathT: 0,
   loadout: Object.assign({}, DEFAULT_LOADOUT), loadoutGrid: null, staged: [], corpses: [], discSq: new Set(),
   achievements: new Set(), observer: null,
+  history: [],
   difficulty: 'normal', diffChosen: true,   // 难度（每个存档位单独记录）；新存档第一次下水前要先选
 };
 window.__G = game;
@@ -99,6 +100,7 @@ function writeSave() {
     lastCenote: game.lastCenote, dives: game.dives, maxDepthEver: Math.max(game.maxDepthEver || 0, d.maxDepth), totalDist: game.totalDist || 0,
     T: Array.from(d.T), cns: d.cns,
     loadout: game.loadout, loadoutGrid: game.loadoutGrid, discSq: [...game.discSq],
+    history: game.history,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive })),
     achievements: [...game.achievements],
     difficulty: game.difficulty,
@@ -230,7 +232,7 @@ async function boot() {
   chunkMeshes = built.meshes;
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
 
-  setLoad('雕刻石拱、石幔与晶洞…', 0.84); await nextFrame();
+  setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
   const perm = buildGuidelines(world);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
@@ -275,7 +277,8 @@ async function boot() {
     (save.cells || []).forEach(k => game.explore.addCell(k));
     game.trails = (save.trails || []).map(a => { const t = []; for (let i = 0; i < a.length; i += 3) t.push([a[i], a[i + 1], a[i + 2]]); return t; });
     game.lastCenote = save.lastCenote || 0; game.dives = save.dives || 0; game.maxDepthEver = save.maxDepthEver || 0; game.totalDist = save.totalDist || 0;
-    if (save.T && save.T.length === 16) game.diver.T.set(save.T);
+    game.diver.T = Deco.tissues(save.T);
+    if (Array.isArray(save.history)) game.history = save.history.filter(r => r && Number.isInteger(r.num)).slice(0, 50);
     game.diver.cns = save.cns || 0;
     if (save.loadout) game.loadout = Object.assign({}, DEFAULT_LOADOUT, save.loadout);
     if (Array.isArray(save.loadoutGrid)) game.loadoutGrid = save.loadoutGrid;
@@ -458,7 +461,7 @@ function launchSelectedDive() {
   const observing = observationEntry, id = entryCenoteId();
   closeDiveEntry(); goFullscreen(); audio.init();
   if (observing) startObservation(id);
-  else startDive(id, guideOnEntry);
+  else Dock.enter(id, guideOnEntry);
 }
 function renderEntryModal() {
   const w = game.world, card = $('entryCard');
@@ -487,7 +490,7 @@ function renderEntryModal() {
     <div class="entryList">${itemsHtml}${lockedHtml}</div>
     ${observationEntry || wristMode() ? '' : `<label class="entryGuide"><input id="entryGuide" type="checkbox"${guideOnEntry ? ' checked' : ''}>本次下潜显示新手引导</label>`}
     <div class="btnRow">
-      <button id="btnLaunchDive" class="primary">从 ${cur.name} ${observationEntry ? '开始观察' : '下潜'}</button>
+      <button id="btnLaunchDive" class="primary">${observationEntry ? '开始观察' : '前往岸上'} · ${cur.name}</button>
       <button id="btnEntryBack">返回主菜单</button>
     </div>`;
   for (const b of card.querySelectorAll('[data-cen]')) {
@@ -722,6 +725,8 @@ function showMenu() {
   $('observeProgress').textContent = `${game.achievements.size}/${ACHIEVEMENT_IDS.length}`;
   $('btnSlots').textContent = `存档管理（当前：存档位 ${game.slot + 1}/${MAX_SLOTS}）`;
   $('btnAchievements').textContent = `成就（${game.achievements.size}/${ACHIEVEMENT_IDS.length}）`;
+}
+function renderLogStats() {
   const w = game.world;
   const named = w.nodes.filter(n => n.name).length;
   // 潜水日志：上一行是这片洞穴，下一行是你的进度
@@ -732,10 +737,8 @@ function showMenu() {
     cell('已发现地点', [...game.discovered].filter(i => w.nodes[i] && w.nodes[i].name).length + '/' + named) +
     cell('已探索', (game.explore.frac * 100).toFixed(1) + '%') + cell('下潜', game.dives + ' 次') +
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
-  HoloMap.show(game);
 }
 $('btnContinue').onclick = () => {
-  // 新档第一次下水：选难度（如果还没选）→ 选装备 → 选入水点下潜；之后直接去选入水点
   const next = () => game.dives === 0 ? openPackPanel(true) : openDiveEntry();
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
@@ -761,8 +764,6 @@ function openPackPanel(firstDive = false) {
 }
 $('btnPack').onclick = () => openPackPanel();
 $('btnHelp').onclick = () => openPanel(helpHTML());
-$('btnPlan').onclick = () => openDivePanel(DivePlanner.html());
-$('btnLog').onclick = () => openDivePanel(DiveRecords.html());
 $('btnCredits').onclick = () => openPanel(creditsHTML());
 $('btnResume').onclick = () => { goFullscreen(); resume(); };
 // 暂停菜单里打开设置/说明：先收起暂停卡片，关闭后再回到暂停菜单（避免两层叠在一起）
@@ -781,9 +782,10 @@ $('btnAbort').onclick = () => {
   game.paused = false; audio.setPaused(false);
   // 若已潜入水下，放弃本次潜水同样会在原地留下遗体与未用完的装备（地图不标出）
   if (game.diver.pos.y < -1.2) leaveCorpse('abort');
-  // 放弃本次潜水：身体组织里的氮气和 CNS 回到下水前的状态（否则下一潜一下水就在减压天花板之上）
+  // 放弃潜水恢复入水前的氮、氦组织分压和 CNS。
   const pre = game.preDiveBody;
   if (pre) { game.diver.T.set(pre.T); game.diver.cns = pre.cns; }
+  Dock.record('abort');
   endDive(false);
   game.hasSave = true;
   showMenu();
@@ -810,20 +812,16 @@ function prepareDiveView() {
   requestGameFrame();
 }
 
-function startDive(cenId, guide = !DiveGuide.seen) {
+function startDive(cenId, guide) {
+  if (game.state !== 'shore' || Dock.target() !== 'jump' || Dock.busy) return;
   const d = game.diver, w = game.world;
   const c = w.cenotes[cenId] || w.cenotes[0];
   game.lastCenote = c.id;
   game.discovered.add(c.id);
   d.resetDive(false, game.loadout, game.loadoutGrid);
-  // 站在岸上准备下水时，体内不能还背着减压义务：旧存档或任何没走出水休息的路径留下的残余氮，
-  // 都按在岸上等到可以安全下水来处理（每 5 分钟一步，最多 48 小时）
-  for (let m = 0; m < 48 * 60 && Deco.ceilGF(d.T, GF_LO) > 0.01; m += 5) d.surfaceInterval(5);
   game.preDiveBody = { T: Float64Array.from(d.T), cns: d.cns };
-  // 站在岸边的木平台上，先看一眼井口和天空，再迈步跳进水里
   const sh = shores[c.id];
-  d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
-  d.yaw = sh.yaw + 0.65; d.pitch = 0.28; d.vy = d.yaw; d.vp = d.pitch; d.roll = 0;
+  d.vel.set(0, 0, 0); d.roll = 0;
   game.state = 'entering'; game.dives++; exposure = 0.85;
   if (wristMode()) DiveGuide.clear();
   else DiveGuide.prepare(guide);
@@ -831,10 +829,9 @@ function startDive(cenId, guide = !DiveGuide.seen) {
   beepT = 0;
   game.warnState = { turn: false, low: false, halo: false, narc: false, po2: false };
   game.diveDisc = 0;
-  cine = { kind: 'in', t: 0, cen: c, sh, light: false, splashed: false, drop: 0 };
+  cine = { kind: 'in', t: 0, cen: c, sh, light: false, splashed: false, drop: 0,
+    p0: d.pos.clone(), yaw0: d.yaw, pitch0: d.pitch };
   prepareDiveView(); showSkip(true);
-  $('fade').style.transition = 'none'; $('fade').style.opacity = 1;
-  requestAnimationFrame(() => { $('fade').style.transition = 'opacity 1.6s'; $('fade').style.opacity = 0; });
   audio.init();
   if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.start(); }
   // 片头字幕：天坑名 + 第几次下潜
@@ -938,7 +935,7 @@ function lockPointer() {
   }
 }
 function canDesktopLook() {
-  return !IS_TOUCH && !document.hidden && game.state === 'diving' && !game.paused &&
+  return !IS_TOUCH && !document.hidden && (game.state === 'diving' || Dock.walking()) && !game.paused &&
     !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen;
 }
 function updateClickHint() {
@@ -946,7 +943,7 @@ function updateClickHint() {
   DiveGuide.sync();
   const active = canDesktopLook();
   if (!active) resetDesktopLook();
-  const show = active && !wristMode() && document.pointerLockElement !== canvas && !DEBUG;
+  const show = active && game.state === 'diving' && !wristMode() && document.pointerLockElement !== canvas && !DEBUG;
   $('clickHint').classList.toggle('hidden', !show);
 }
 function resume() {
@@ -972,7 +969,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
 canvas.addEventListener('mousedown', e => {
-  if (e.button === 0 && wristMode() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
+  if (game.state === 'diving' && e.button === 0 && hasWrist() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
 });
 function releaseWrist() { game.keys.Wrist = false; }
 addEventListener('mouseup', e => { if (e.button === 0) releaseWrist(); });
@@ -1024,6 +1021,7 @@ function surfaceCard(cen, dcsNote) {
   const d = game.diver;
   DiveRecords.end(dcsNote ? 'dcs' : 'surface', cen.name);
   game.state = 'surface';
+  Dock.record(dcsNote ? 'dcs' : 'safe', cen.id);
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
   endDive();
@@ -1031,7 +1029,6 @@ function surfaceCard(cen, dcsNote) {
   const stageTxt = d.tanks.slice(1).map(t => t.name + ' ' + Math.round(Math.max(0, t.bar)) + ' bar').join('<br>');
   const opts = discoveredCenotes().map(c => `<option value="${c.id}" ${c.id === cen.id ? 'selected' : ''}>${cenoteOptionLabel(c)}</option>`).join('');
   const row = (k, v, sub = '') => `<div><dt>${k}</dt><dd>${v}${sub ? `<small>${sub}</small>` : ''}</dd></div>`;
-  // 左：写字板上的潜水日志（像潜水员出水后用铅笔记下来的）和下一潜的入口；右：下一潜的装备
   $('surfaceCard').innerHTML = `<div class="surfWrap">
     <div class="surfLeft">
     <section class="slate">
@@ -1048,27 +1045,19 @@ function surfaceCard(cen, dcsNote) {
         ${row('本次新发现', game.diveDisc + ' 处')}
         ${row('总探索度', (game.explore.frac * 100).toFixed(1) + '%')}
       </dl>
-      <p class="slateNote">水面休息 90 分钟：换满瓶、给灯充电、补充线轴与荧光棒，体内多余的氮气也会排出一部分（残余氮会缩短下一潜的免减压时间）。系在洞里的气瓶不会自己回来，下次去取。</p>
+      <p class="slateNote">水面休息 90 分钟，换满瓶、给灯充电并补充消耗品。残余氮和氦会影响下一潜的免减压时间。留在洞里的气瓶仍需亲自取回。</p>
     </section>
     <div class="surfActions">
       <div class="row"><span>下一潜从</span><select id="nextCen">${opts}</select></div>
-      <div class="btnRow"><button id="btnRedive" class="primary">休息后再次下潜</button><button id="btnSurfMenu">保存并返回菜单</button></div>
-      <div class="btnRow"><button id="btnSurfLog" class="sm">看这一潜的日志</button><button id="btnSurfPlan" class="sm">规划下一潜</button></div>
+      <div class="btnRow"><button id="btnRedive" class="primary">休息后回到岸上</button><button id="btnSurfMenu">保存并返回菜单</button></div>
     </div>
     </div>
-    <section class="surfGear">
-      <h2>下一潜的装备</h2>
-      <div id="surfacePackBox"></div>
-    </section>
   </div>`;
   $('surface').classList.remove('hidden');
   d.surfaceInterval(90);
   writeSave();
-  renderPack($('surfacePackBox'));
   $('nextCen').onchange = () => { game.lastCenote = parseInt($('nextCen').value, 10) || 0; };
-  $('btnRedive').onclick = () => { goFullscreen(); startDive(parseInt($('nextCen').value, 10)); };
-  $('btnSurfLog').onclick = () => openDivePanel(DiveRecords.html(DiveRecords.count - 1));
-  $('btnSurfPlan').onclick = () => openDivePanel(DivePlanner.html(), () => renderPack($('surfacePackBox')));
+  $('btnRedive').onclick = () => { goFullscreen(); Dock.enter(Number($('nextCen').value)); };
   $('btnSurfMenu').onclick = () => { $('surface').classList.add('hidden'); game.hasSave = true; showMenu(); };
 }
 
@@ -1090,24 +1079,21 @@ function cineUpdate(dt) {
     d.vy = d.yaw; d.vp = d.pitch; d.vel.set(0, 0, 0);
     // 声音：在水面以上不再发闷
     audio.setEnv(d.pos.y > 0.02 ? { amb: 0, surf: 0, verb: 0.04, lp: 14000, swim: 0 } : { amb: 0.12, surf: 0.6, verb: 0.3, lp: 2800, swim: 0.25 });
-    audio.updateWaterFlow(dt, { level: d.pos.y > 0.02 ? 0 : 0.75, yaw: d.vy, day: 1 });
+    audio.updateWaterFlow(dt, { level: d.pos.y > 0.02 ? 0 : 0.75, yaw: d.vy, depth:d.depth, day: 1 });
   }
   return fade;
 }
-// 入水：看一眼井口 → 走到平台边 → 跨步跳下 → 入水下沉 → 开灯 → 交还控制
+// 从玩家按 F 时的站位迈向跳台边缘，再沿原过场轨迹入水。
 function cineIn(dt) {
   const d = game.diver, c = cine, sh = c.sh, t = c.t;
-  const T_LOOK = 2.3, T_WALK = 3.0, top = sh.stand.y;
-  if (t < T_LOOK) {
-    const k = easeIO(t / T_LOOK);
-    d.pos.copy(sh.stand); d.pos.y += Math.sin(t * 1.7) * 0.006;
-    d.yaw = sh.yaw + 0.65 * (1 - k); d.pitch = lerp(0.28, -0.32, k);
-  } else if (t < T_WALK) {
-    const k = (t - T_LOOK) / (T_WALK - T_LOOK);
-    d.pos.lerpVectors(sh.stand, sh.edge, easeIO(k)); d.pos.y -= Math.abs(Math.sin(k * Math.PI * 2)) * 0.035;
-    d.yaw = sh.yaw; d.pitch = lerp(-0.32, -0.5, easeIO(k));
+  const T_WALK = .42, top = sh.edge.y;
+  if (t < T_WALK) {
+    const k = easeIO(t / T_WALK);
+    d.pos.lerpVectors(c.p0, sh.edge, k);
+    d.yaw = lerpAng(c.yaw0, sh.yaw, k); d.pitch = lerp(c.pitch0, -.5, k);
   } else if (!c.splashed) {
     const tf = t - T_WALK, k = Math.min(1, tf / 0.75), e = 1 - (1 - k) * (1 - k);
+    d.yaw = sh.yaw;
     d.pos.x = lerp(sh.edge.x, sh.drop.x, e); d.pos.z = lerp(sh.edge.z, sh.drop.z, e);
     d.pos.y = top + 0.6 * tf - 4.9 * tf * tf;
     d.pitch = lerp(-0.5, -0.8, easeIO(tf / 0.6));
@@ -1231,10 +1217,11 @@ function showDeath() {
   game.maxDepthEver = Math.max(game.maxDepthEver || 0, d.maxDepth);
   if (d.reel.laying) stopReel();
   // 在出事地点留下遗体与未用完的装备（地图不标出，下次路过可捡）
+  Dock.record('lost');
   const corpse = leaveCorpse(game.deathCause);
   for (const g of game.glowsticks) worldGroup.remove(g.mesh);
   game.glowsticks = []; glowLights.forEach(l => l.intensity = 0); U.uGlow.value.forEach(v => v.w = 0);
-  d.T.fill(palv(1.013)); d.cns = 0;
+  d.T = Deco.tissues(); d.cns = 0;
   writeSave();
   const discCens = discoveredCenotes();
   if (!discCens.some(c => c.id === game.lastCenote)) game.lastCenote = discCens[0].id;
@@ -1244,7 +1231,7 @@ function showDeath() {
   $('deathCard').innerHTML = game.lastReport + `
     <p class="lossNote">探索进度与引导绳已保留。${corpse ? '遗体和剩余装备留在了洞中。' : ''}</p>
     ${retryPick}
-    <div class="btnRow"><button id="btnRetry" class="primary">从 ${game.world.cenotes[game.lastCenote].name} 重新下潜</button><button id="btnDeathMenu">返回菜单</button></div>`;
+    <div class="btnRow"><button id="btnRetry" class="primary">回到岸上 · ${game.world.cenotes[game.lastCenote].name}</button><button id="btnDeathMenu">返回菜单</button></div>`;
   $('death').classList.remove('hidden');
   $('death').scrollTop = 0;
   $('deathCard').focus({preventScroll:true});
@@ -1253,16 +1240,17 @@ function showDeath() {
     $('retryCen').onchange = () => {
       const id = parseInt($('retryCen').value, 10) || 0;
       game.lastCenote = id;
-      $('btnRetry').textContent = '从 ' + (game.world.cenotes[id] || game.world.cenotes[0]).name + ' 重新下潜';
+      $('btnRetry').textContent = '回到岸上 · ' + (game.world.cenotes[id] || game.world.cenotes[0]).name;
     };
   }
-  $('btnRetry').onclick = () => { goFullscreen(); if (audio.musicSys) audio.musicSys.revive(); startDive($('retryCen') ? parseInt($('retryCen').value, 10) : game.lastCenote); };
+  $('btnRetry').onclick = () => { goFullscreen(); if (audio.musicSys) audio.musicSys.revive(); Dock.enter(game.lastCenote); };
   $('btnDeathMenu').onclick = () => { $('death').classList.add('hidden'); if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.stopAll(); } game.hasSave = true; showMenu(); };
 }
 function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => Math.hypot(c.x - p.x, c.z - p.z, p.y))); }
 
 // ---------- 输入 ----------
 addEventListener('keydown', (e) => {
+  if (game.state === 'shore') { Dock.key(e); return; }
   if (!$('entryModal').classList.contains('hidden')) {
     if (!e.repeat && e.code === 'Escape') { e.preventDefault(); showMenu(); }
     else if (!e.repeat && e.code === 'Enter' && e.target !== $('entryGuide')) { e.preventDefault(); launchSelectedDive(); }
@@ -1916,9 +1904,9 @@ function frame(dt) {
     camera.position.copy(d.pos); camera.position.y += Math.sin(game.t * 1.3) * 0.006;
     camera.rotation.set(d.vp + Math.sin(game.t * 0.4) * 0.012, d.vy + Math.sin(game.t * 0.21) * 0.035, 0);
   }
-  if (game.state === 'menu' || game.state === 'surface' || game.state === 'loading') {
-    if (game.state !== 'surface') placeMenuCamera(game.t);
-    if (game.state === 'menu') HoloMap.tick(dt);
+  if (game.state === 'menu' || game.state === 'surface' || game.state === 'loading' || game.state === 'shore') {
+    if (game.state === 'shore') Dock.update(dt);
+    else if (game.state !== 'surface') placeMenuCamera(game.t);
     if (game.state === 'menu' && audio.musicSys) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }   // 主菜单背景音乐
     U.uLCol.value.set(0, 0, 0);
     flashlight.intensity = 0; spill.intensity = 0;
@@ -2094,6 +2082,8 @@ function abyssWaterDarkness(room, p) {
   return (1 - smooth(room.mouth.y + 12, room.mouth.y + 20, p.y)) * (1 - smooth(1, 1.2, radial));
 }
 function updateLightsAndWater(dt, day, abyssDark) {
+  // 保留近处手势、线标和绳结的照度。全黑时光程每多 10 m，直射光再减约一半。
+  U.uBeamLoss.value = .072 * (1 - smooth(.002,.055,day)) * (1 - U.uFlood.value);
   const d = game.diver;
   const L = d.light;
   const diving = game.state === 'diving' || game.state === 'dying' || !!(cine && cine.light);
@@ -2166,7 +2156,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
     }
     if (lightTraceHit < 45) {
       bounce.position.lerp(bounceTarget, bounceInit ? 1 - Math.exp(-dt * 12) : 1); bounceInit = true;
-      const att = Math.exp(-0.1 * lightTraceHit);
+      const att = Math.exp(-.1 * lightTraceHit - U.uBeamLoss.value * Math.max(0,lightTraceHit-2));
       bounce.intensity = I * 0.022 * att;
       bounce.color.setRGB(col.x * 0.95, col.y * 0.92, col.z * 0.85);
     } else bounce.intensity = 0;
@@ -2477,7 +2467,7 @@ function updateDecoSkip(d, dt) {
     UI.toast('离开了停留深度 —— 快进中断', 'warn', 3000);
     return;
   }
-  const P = ambP(d.depth), inert = d.decoInert, L = d.light;
+  const P = ambP(d.depth), mix = d.gasDef, L = d.light;
   decoFF.t += dt;
   decoFF.rate = decoFF.est / decoFF.dur * (0.15 + 0.85 * smooth(0, 0.7, decoFF.t));   // 起步先慢后快
   let budget = Math.min(decoFF.rate * dt, 2.5);
@@ -2486,7 +2476,7 @@ function updateDecoSkip(d, dt) {
   while (budget > 1e-6 && !done && d.gas > 0) {
     const m = Math.min(0.25, budget); budget -= m;
     const realS = m * 60 / TS;
-    Deco.step(d.T, d.depth, m, inert);
+    Deco.step(d.T, d.depth, m, mix);
     d.gas = Math.max(0, d.gas - gasUse(d.sac, P, realS, d.ccrOn));
     d.diveTime += m * 60;
     const lim = cnsLimit(d.po2);
@@ -2498,8 +2488,8 @@ function updateDecoSkip(d, dt) {
     d.anchor = r.anchor; d.ceil = r.c;
     done = Math.ceil(r.c / 3) * 3 < decoFF.stop;
   }
-  d.plan = Deco.plan(d.T, d.depth, d.anchor, inert);
-  d.ndl = Deco.ndl(d.T, d.depth, inert);
+  d.plan = Deco.plan(d.T, d.depth, d.anchor, mix);
+  d.ndl = Deco.ndl(d.T, d.depth, mix);
   if (done) {
     decoFF.on = false;
     audio.beep(1700, 2, 0.04);
@@ -2596,8 +2586,7 @@ function updateDiving(dt) {
     game.timeWarp = decoFF.on;
   } else if (k.KeyT && atStop) {
     const extra = 4, P = ambP(d.depth), dtMin = dt * TS / 60;
-    const inert = d.decoInert;
-    for (let i = 0; i < extra; i++) Deco.step(d.T, d.depth, dtMin, inert);
+    Deco.step(d.T, d.depth, dtMin * extra, d.gasDef);
     d.gas = Math.max(0, d.gas - gasUse(d.sac, P, dt * extra, d.ccrOn)); d.diveTime += dt * TS * extra;
     game.timeWarp = true;
   } else game.timeWarp = false;
@@ -2859,6 +2848,7 @@ function updateDiving(dt) {
   const latV = d.vel.x * Math.cos(d.yaw) - d.vel.z * Math.sin(d.yaw);
   const yawVel = Math.atan2(Math.sin(d.yaw - d.vy), Math.cos(d.yaw - d.vy));
   audio.updateWaterFlow(dt, {
+    depth: d.depth,
     level: smooth(0.05, -0.4, p.y),
     yaw: d.vy,
     tight: smooth(3.5, 0.9, openness),
@@ -4368,10 +4358,13 @@ function resetTouch() {
 }
 function syncDiveUI() {
   const diving = game.state === 'diving';
+  const walking = Dock.walking();
+  document.body.classList.toggle('onDeck', walking);
+  $('dockHud').classList.toggle('hidden', !walking);
   const observing = diving && !!game.observer;
   document.body.classList.toggle('observing', observing);
-  const wrist = wristMode() && (diving || game.state === 'dying');
-  document.body.classList.toggle('wrist-mode', wrist);
+  const wrist = hasWrist() && diving;
+  document.body.classList.toggle('wrist-mode', wristMode() && (diving || game.state === 'dying'));
   if (!wrist || game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) releaseWrist();
   $('tWrist').classList.toggle('hidden', !wrist);
   Wrist.syncHint();
@@ -4384,9 +4377,10 @@ function syncDiveUI() {
   $('tMap').classList.toggle('hidden', !observing && !DIFF().map);   // 完全拟真：水下没有草图
   const touchUI = $('touchUI');
   const wasVisible = !touchUI.classList.contains('hidden');
-  touchUI.classList.toggle('hidden', !diving);
-  document.body.classList.toggle('playing', diving);
-  if (wasVisible !== diving) resetTouch();
+  const playing = diving || walking;
+  touchUI.classList.toggle('hidden', !playing);
+  document.body.classList.toggle('playing', playing);
+  if (wasVisible !== playing) resetTouch();
 }
 // ---------- 全屏 ----------
 const FS_OK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
@@ -4497,7 +4491,7 @@ function setupTouch() {
     } else if (e.pointerId === touch.lookId) {
       const dx = e.clientX - touch.lx, dy = e.clientY - touch.ly;
       touch.lx = e.clientX; touch.ly = e.clientY;
-      if (game.state !== 'diving' || game.paused) return;
+      if ((game.state !== 'diving' && !Dock.walking()) || game.paused) return;
       const d = game.diver, sn = 0.0042 * SETTINGS.sens;
       d.yaw -= dx * sn;
       d.pitch = clamp(d.pitch - dy * sn * (SETTINGS.invertY ? -1 : 1), -1.5, 1.5);
@@ -4520,7 +4514,7 @@ addEventListener('resize', () => {
   resize();
   updateClickHint();
   requestGameFrame();
-  if (game.state === 'menu' && !$('menu').classList.contains('hidden')) HoloMap.resize();
+  if (game.state === 'shore' && Dock.busy) HoloMap.resize();
 });
 // 切到后台：自动暂停、挂起声音；回来时恢复声音（iOS 也可能在来电后中断音频）
 document.addEventListener('visibilitychange', () => {

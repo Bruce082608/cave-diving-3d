@@ -210,7 +210,7 @@ const UI = {
       g.fillText(Math.max(1, Math.ceil(d.plan.firstTime)) + "'", 40 + g.measureText(st).width + 22, 179);
       g.font = '12px ' + J; g.fillStyle = DIM; g.textAlign = 'right';
       g.fillText('天花板 ' + d.ceil.toFixed(1) + ' m', W - 16, 161);
-      g.fillText('出水需 ' + Math.ceil(d.plan.tts) + "'", W - 16, 179);
+      g.fillText('出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + "'", W - 16, 179);
     } else {
       g.fillStyle = DIM; g.font = '12px ' + J; g.fillText('免减压时间', 40, 140);
       g.fillStyle = d.ndl < 5 ? WARN : C; g.font = '600 34px ' + N;

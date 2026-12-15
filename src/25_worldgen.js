@@ -86,13 +86,13 @@ function addRoomPrimitive(prims, n, seed) {
   let relief = 0, phase = 0;
   if (['hall', 'chamber', 'grotto'].includes(n.type)) {
     const name = n.name;
-    n.formation = /大教堂|回廊|穹顶|长廊|钟楼/.test(name) ? 'arch'
+    n.formation = /大教堂|回廊|穹顶|长廊|钟楼/.test(name) ? 'remains'
       : /巨人|石林|黑曜|悬崖|王座|祭坛|叠石/.test(name) ? 'organ'
       : /永夜|水晶|冰柱|幽蓝|琥珀|雪花|星空|地心|琉璃|幽晶/.test(name) ? 'crystal'
       : /风铃|帷幔|天幕|银幕|石瀑|羽毛/.test(name) ? 'drape'
       : /珍珠|白瓷|叠水|镜湖|云梯|骨白/.test(name) ? 'pool'
-      : ['drape','crystal','organ','pool','arch'][Math.floor(rand() * 5)];
-    relief = { arch:1, organ:2, drape:1, pool:2, crystal:3 }[n.formation];
+      : ['drape','crystal','organ','pool','remains'][Math.floor(rand() * 5)];
+    relief = { remains:1, organ:2, drape:1, pool:2, crystal:3 }[n.formation];
     phase = (rand() < .5 ? 1 : -1) * (.1 + rand() * 6);
     n.crosswise = phase < 0;
   }

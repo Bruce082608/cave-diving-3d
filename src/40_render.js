@@ -92,6 +92,7 @@ const U = {
   uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
   uDayCol: { value: new THREE.Vector3(0.55, 1.25, 1.35) },
   uCamDay: { value: 0 },
+  uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
@@ -104,6 +105,7 @@ uniform float uTime;
 uniform vec4 uCen[6];
 uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
 uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
+uniform float uBeamLoss;
 uniform float uAbyssDark;
 uniform float uSiltScat; uniform float uTurb;
 const vec3 CD_SILT_TINT = vec3(0.95, 0.70, 0.45);
@@ -203,7 +205,7 @@ vec3 cdConeI(vec3 O, vec3 rd, float c, float tMax, float b0, float H){
     float F1 = atan((t1 - b0) / H);
     float tm = mix(iv.x, iv.y, (float(j) - 0.5) * (float(j) - 0.5) / float(NP * NP));
     float ld = length(O + rd * tm);
-    s += exp(-uAbsorb * (tm + ld) - uTurb * (tm + ld)) * (F1 - F0);
+    s += exp(-(uAbsorb + uTurb) * (tm + ld) - uBeamLoss * max(ld - 2.0, 0.0)) * (F1 - F0);
     F0 = F1;
   }
   return s;
@@ -352,6 +354,11 @@ function patchMaterial(mat, opts = {}) {
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }
         #endif`)
+      // 只衰减两个聚光灯（主光、外围光），不动荧光棒、日光、自发光和仪表。
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'getSpotLightInfo( spotLight, geometryPosition, directLight );',
+        `$&
+        directLight.color *= exp(-uBeamLoss * max(length(vCdW - uLPos) - 2.0, 0.0));`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #ifdef CD_HAND
         {

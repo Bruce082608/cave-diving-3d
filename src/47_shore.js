@@ -32,13 +32,16 @@ function groundAt(x, z) { return marchY(x, 15.5, z, -1, 15); }
 
 function buildShore(world, group) {
   const rnd = mulberry32(world.seed + 4242);
-  const pm = (o, caustic = true) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), { caustic }); ALL_PATCHED.push(m); return m; };
-  const woodMat = pm({ vertexColors: true, roughness: 0.92 });
+  const pm = (o, caustic=true, tri=false) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), {caustic,tri,silt:0}); ALL_PATCHED.push(m); return m; };
+  const barkMat = pm({vertexColors:true,roughness:1});
+  const woodMat = pm({vertexColors:true,map:dockTimber('rail'),roughness:.92});
+  const lampMat = pm({color:0xffcb76,emissive:0xffa338,emissiveIntensity:2.1},false);
+  const deckMat = pm({ vertexColors:true, map:dockTimber(), roughness:.84 },false);
+  const tableMat = pm({ vertexColors:true, map:dockTimber('table'), roughness:.78 },false);
+  const foliageMat = shoreFoliageMaterial(pm);
+  const mossMat = pm({vertexColors:true,roughness:1},true,true);
   const metalMat = pm({ color: 0xa9afb5, roughness: 0.32, metalness: 0.35 });
   const gearMat = pm({ vertexColors: true, roughness: 0.55, metalness: 0.15 }, false);
-  const trunkMat = pm({ color: 0xffffff, roughness: 0.95 }, false);
-  const leafMat = pm({ color: 0xffffff, roughness: 0.85, flatShading: true }, false);
-  const vineMat = pm({ color: 0xffffff, roughness: 0.9 });
   const flagTex = (() => {
     const c = document.createElement('canvas'); c.width = 128; c.height = 86;
     const g = c.getContext('2d'); g.fillStyle = '#c8211b'; g.fillRect(0, 0, 128, 86);
@@ -46,11 +49,34 @@ function buildShore(world, group) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
   const flagMat = pm({ map: flagTex, roughness: 0.8, side: THREE.DoubleSide }, false);
+  // 旗杆一侧固定，布面随风起伏，复用现有时间 uniform。
+  const patchFlag = flagMat.onBeforeCompile;
+  flagMat.onBeforeCompile = shader => {
+    patchFlag(shader);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float loose = 1.0 - uv.x;
+        transformed.z += loose * (0.057*sin(uv.x*9.0+uTime*3.1)+0.022*sin(uv.x*17.0+uv.y*3.0+uTime*4.6));
+        transformed.y -= loose * (0.066+0.024*cos(uTime*2.3+uv.x*5.0));`);
+  };
+  // 所有入口共用一张笔记本待机屏，操作时切换到可交互的大屏视图。
+  const lcd = document.createElement('canvas'); lcd.width = 512; lcd.height = 288;
+  const g = lcd.getContext('2d');
+  g.fillStyle = '#06212b'; g.fillRect(0, 0, 512, 288);
+  g.strokeStyle = '#164756'; g.lineWidth = 1;
+  for (let x = 0; x < 512; x += 24) g.strokeRect(x, 0, 24, 288);
+  for (let y = 0; y < 288; y += 24) g.strokeRect(0, y, 512, 24);
+  g.strokeStyle = '#61dfdb'; g.lineWidth = 5; g.beginPath(); g.moveTo(32, 156);
+  for (const [x,y] of [[92,156],[160,227],[224,206],[286,238],[360,182],[397,182],[432,156],[480,156]]) g.lineTo(x,y);
+  g.stroke(); g.fillStyle = '#bafaff'; g.font = 'bold 34px sans-serif'; g.fillText('潜水规划   /   潜水日志', 32, 112);
+  g.fillStyle = '#71ded1'; g.font = 'bold 22px monospace'; g.fillText('DIVE   //   FIELD STATION', 32, 54);
+  const display = new THREE.CanvasTexture(lcd); display.colorSpace = THREE.SRGBColorSpace;
+  const displayMat = new THREE.MeshBasicMaterial({map:display});
   const shores = [];
   const up = new THREE.Vector3(0, 1, 0);
 
   for (const c of world.cenotes) {
-    const wood = [], metal = [], gear = [];
+    const wood = [], metal = [], gear = [], boards = [], tabletop = [], lamps = [];
     // ---------- 选址：与主隧道方向相反的一侧井壁 ----------
     const node = world.nodes[c.id];
     const e = node.adj[0];
@@ -59,13 +85,25 @@ function buildShore(world, group) {
     const phi = toT + Math.PI;
     const u = new THREE.Vector3(Math.cos(phi), 0, Math.sin(phi));          // 指向井壁（向外）
     const v = new THREE.Vector3(-u.z, 0, u.x);                              // 沿井壁的切向（u × 上）
-    const Rw = wallDist(c.x, c.z, u.x, u.z, 0.9, c.R * 0.35);
-    const DC = new THREE.Vector3(c.x + u.x * (Rw - 1.35), 0, c.z + u.z * (Rw - 1.35));
+    // 按后沿整排立柱和步行高度的净空选址，而不是只测中心一点。
+    let Rw=Infinity;
+    for(const z of [-1.7,-.85,0,.85,1.7]) for(const y of [.48,1.03,1.64,2.18]) {
+      const dist=wallDist(c.x+v.x*z,c.z+v.z*z,u.x,u.z,y,c.R*.35);
+      Rw=Math.min(Rw,dist);
+    }
+    const DC = new THREE.Vector3(c.x + u.x * (Rw - 1.58), 0, c.z + u.z * (Rw - 1.58));
     const TOP = 0.55;
     const basis = new THREE.Matrix4().makeBasis(u, up, v);
     const L = (lu, y, lv) => new THREE.Vector3(DC.x + u.x * lu + v.x * lv, y, DC.z + u.z * lu + v.z * lv);
     const box = (arr, w, h, d, p, col, b = basis) => {
       const g = tintGeo(new THREE.BoxGeometry(w, h, d), col[0], col[1], col[2]);
+      if(arr===wood) {
+        const {position,uv}=g.attributes, alongX=w>=h && w>=d, alongY=h>w && h>=d;
+        for(let i=0;i<position.count;i++) {
+          const x=position.getX(i), y=position.getY(i), z=position.getZ(i);
+          uv.setXY(i,.5+(alongX?z+y:alongY?x+z:x+y)*2,(alongX?x:alongY?y:z)*.62);
+        }
+      }
       g.applyMatrix4(b.clone().setPosition(p)); arr.push(g);
     };
     const cyl = (arr, r0, r1, a, b, col, seg = 10) => {
@@ -76,127 +114,75 @@ function buildShore(world, group) {
     };
     const woodCol = () => { const k = 0.78 + rnd() * 0.35; return [0.40 * k, 0.32 * k, 0.24 * k]; };
     // ---------- 木平台 ----------
-    for (let lu = -1.25; lu <= 1.26; lu += 0.155) box(wood, 0.143, 0.045, 3.4, L(lu, TOP - 0.022, 0), woodCol());
-    for (const lv of [-1.5, 0, 1.5]) box(wood, 2.6, 0.15, 0.09, L(0, TOP - 0.12, lv), [0.28, 0.22, 0.16]);
-    for (const [lu, lv] of [[-1.2, -1.55], [1.2, -1.55], [-1.2, 1.55], [1.2, 1.55], [-1.2, 0], [1.2, 0]]) cyl(wood, 0.075, 0.07, L(lu, -2.6, lv), L(lu, TOP - 0.05, lv), [0.3, 0.25, 0.18]);
-    // 两侧栏杆
-    for (const lv of [-1.68]) {            // 另一侧（+v）是上岸台阶，不装栏杆
-      for (const lu of [-1.2, 0, 1.2]) box(wood, 0.07, 1.0, 0.07, L(lu, TOP + 0.5, lv), [0.36, 0.28, 0.2]);
-      box(wood, 2.5, 0.06, 0.05, L(0, TOP + 0.98, lv), woodCol());
-      box(wood, 2.5, 0.05, 0.04, L(0, TOP + 0.55, lv), woodCol());
+    // 负 u 方向伸向水面，正 v 一侧留出台阶入口。
+    const front = DOCK_FRONT, pcU = -1.65, gearU = -3.36, jumpV = DOCK_JUMP;
+    // 小屏上的毫米级板缝会闪烁，改用一整块承载同一张带缝木纹的甲板。
+    const count=MOBILE_RENDER ? 1 : DOCK_BOARDS, pitch=DOCK_BOARDS*DOCK_PITCH/count;
+    for (let i=0; i<count; i++) {
+      dockBoard(boards,basis,L(front+(i+.5)*pitch,TOP-.023,0),pitch-.005,.046,3.4,i,count);
     }
+    for (const lv of [-1.5, 0, 1.5]) box(wood, 6.5, .15, .09, L(-2, TOP - .12, lv), [.28,.22,.16]);
+    for (const lu of [-5.15,-3,-1,1.15]) for (const lv of [-1.58,1.58])
+      cyl(wood, .075, .07, L(lu, -2.6, lv), L(lu, TOP + .94, lv), [.3,.25,.18]);
+    for (const lv of [-1.58,1.58]) {
+      const end = lv < 0 ? 1.15 : -1;
+      for (const h of [.48,.92]) box(wood, end + 5.21, .065, .075, L((end - 5.15)/2, TOP + h, lv), woodCol());
+    }
+    const ink = [.035,.052,.06], brass = [.95,.52,.06], silver = [.42,.5,.51];
+    // 工作台、金属包边、两只带束带气瓶和防水箱。
+    for (const x of [-4,-2.5,-1]) for (const z of [-1.41,-.86]) box(gear, .065,.88,.065,L(x,TOP+.44,z), ink);
+    dockBoard(tabletop,basis,L(-2.5,TOP+.85,-1.13),3.25,.085,.8,null);
+    box(gear, 3.26,.055,.025,L(-2.5,TOP+.85,-.72), ink);
+    for (const x of [gearU-.38,gearU-.12]) {
+      cyl(gear,.11,.11,L(x,TOP+.89,-1.21),L(x,TOP+1.46,-1.21), x < gearU-.2 ? brass : silver,16);
+      cyl(gear,.11,.048,L(x,TOP+1.46,-1.21),L(x,TOP+1.53,-1.21),silver,16);
+      cyl(gear,.035,.035,L(x,TOP+1.53,-1.21),L(x,TOP+1.61,-1.21),ink);
+      for (const h of [.92,1.33]) cyl(gear,.113,.113,L(x,TOP+h,-1.21),L(x,TOP+h+.055,-1.21),ink,16);
+    }
+    box(gear,.69,.26,.48,L(-2.87,TOP+1.025,-1.12),ink);
+    box(gear,.7,.06,.5,L(-2.87,TOP+1.17,-1.12),[.13,.21,.19]);
+    for (const x of [-3.09,-2.65]) box(gear,.058,.11,.025,L(x,TOP+1.12,-.865),brass);
+    // 笔记本朝向走道（+v），屏幕与键盘使用同一组基向量。
+    box(gear,.62,.032,.395,L(pcU,TOP+.91,-1.095),silver);
+    box(gear,.62,.375,.028,L(pcU,TOP+1.11,-1.29),ink);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(.586,.33),displayMat);
+    screen.position.copy(L(pcU,TOP+1.115,-1.274)); screen.quaternion.setFromRotationMatrix(basis);
+    for (let i=-6;i<=6;i++) for (let j=0;j<4;j++) box(gear,.037,.008,.034,L(pcU+i*.043,TOP+.93,-1.23+j*.044),ink);
+    box(gear,.17,.004,.095,L(pcU,TOP+.929,-.982),[.22,.27,.29]);
+    dressDiveStation({L,basis,box,cyl,gear,metal,TOP,pcU,gearU,ink,silver,brass});
     // ---------- 入水梯（不锈钢） ----------
-    const LV = 0.7, LU = -1.36;
+    const LV = .98, LU = front - .06;
     for (const s of [-0.22, 0.22]) {
-      cyl(metal, 0.022, 0.022, L(LU, -1.9, LV + s), L(LU, TOP + 0.55, LV + s), [1, 1, 1]);
-      cyl(metal, 0.022, 0.022, L(LU, TOP + 0.55, LV + s), L(LU + 0.32, TOP + 0.75, LV + s), [1, 1, 1]);
-      cyl(metal, 0.022, 0.022, L(LU + 0.32, TOP + 0.75, LV + s), L(LU + 0.42, TOP, LV + s), [1, 1, 1]);
+      const at=(x,y)=>L(LU+x,TOP+y,LV+s);
+      const bend=new THREE.CatmullRomCurve3([at(0,.46),at(0,.6),at(.055,.718),at(.205,.763),at(.365,.718),at(.42,.6),at(.42,.46)]);
+      metal.push(tintGeo(new THREE.TubeGeometry(bend,18,.024,10,false),1,1,1));
+      cyl(metal,.024,.024,L(LU,-1.9,LV+s),at(0,.46),[1,1,1]);
+      cyl(metal,.024,.024,at(.42,0),at(.42,.46),[1,1,1]);
+      cyl(gear,.071,.063,at(.42,0),at(.42,.026),ink,14);
+      cyl(metal,.048,.034,at(.42,.026),at(.42,.066),silver,14);
     }
-    for (let y = TOP - 0.3; y > -1.8; y -= 0.3) cyl(metal, 0.017, 0.017, L(LU, y, LV - 0.22), L(LU, y, LV + 0.22), [1, 1, 1]);
-    // ---------- 平台上的装备：备用气瓶、装备箱、潜水旗 ----------
-    cyl(gear, 0.09, 0.09, L(0.95, TOP, -1.15), L(0.95, TOP + 0.62, -1.15), [0.85, 0.66, 0.08], 14);
-    cyl(gear, 0.035, 0.035, L(0.95, TOP + 0.62, -1.15), L(0.95, TOP + 0.72, -1.15), [0.55, 0.56, 0.58], 8);
-    box(gear, 0.5, 0.34, 0.42, L(0.9, TOP + 0.17, -0.45), [0.16, 0.25, 0.2]);
-    box(gear, 0.52, 0.04, 0.44, L(0.9, TOP + 0.35, -0.45), [0.1, 0.12, 0.12]);
-    cyl(wood, 0.018, 0.015, L(1.15, TOP, 1.5), L(1.15, TOP + 1.9, 1.5), [0.5, 0.45, 0.38], 6);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.34), flagMat);
-    flag.position.copy(L(1.15, TOP + 1.72, 1.25)); flag.quaternion.setFromRotationMatrix(basis); flag.rotateY(Math.PI / 2);
-    // ---------- 沿井壁上到地面的木台阶 ----------
-    let stairTop = null;
-    {
-      const rise = 0.19, run = 0.27, Rs = Rw - 0.55;
-      let th = phi + (1.7 + 0.5) / Rs;
-      let prevPost = null;
-      for (let i = 0; i < 70; i++) {
-        const y = TOP + rise * (i + 1);
-        const dx = Math.cos(th), dz = Math.sin(th);
-        const rw = wallDist(c.x, c.z, dx, dz, y + 0.35, c.R * 0.35);
-        const rs = rw - 0.5;
-        const P = new THREE.Vector3(c.x + dx * rs, y, c.z + dz * rs);
-        const uu = new THREE.Vector3(dx, 0, dz), vv = new THREE.Vector3(-dz, 0, dx);
-        const b = new THREE.Matrix4().makeBasis(uu, up, vv);
-        box(wood, 0.85, 0.05, 0.3, P, woodCol(), b);
-        box(wood, 0.06, 0.24, 0.32, P.clone().addScaledVector(uu, -0.4).add(new THREE.Vector3(0, -0.13, 0)), [0.3, 0.24, 0.17], b);
-        if (i % 3 === 0) {
-          const pp = P.clone().addScaledVector(uu, -0.4);
-          box(wood, 0.06, 0.95, 0.06, pp.clone().add(new THREE.Vector3(0, 0.47, 0)), [0.34, 0.27, 0.19], b);
-          const top = pp.clone().add(new THREE.Vector3(0, 0.95, 0));
-          if (prevPost) cyl(wood, 0.025, 0.025, prevPost, top, [0.4, 0.31, 0.22], 6);
-          prevPost = top;
-        }
-        const gh = groundAt(c.x + dx * (rw + 1.6), c.z + dz * (rw + 1.6));
-        stairTop = P;
-        if (gh != null && y > gh - 0.2) break;
-        th += run / Rs;
-      }
+    for (let y=TOP-.3; y>-1.8; y-=.3) {
+      box(metal,.102,.032,.45,L(LU,y,LV),silver);
+      for(const x of [-.032,0,.032]) box(gear,.018,.006,.39,L(LU+x,y+.018,LV),ink);
     }
+    // ---------- 潜水旗 ----------
+    cyl(metal,.022,.016,L(-5.15,TOP+.9,1.58),L(-5.15,TOP+2.23,1.58),silver,10);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(.74,.48,24,6),flagMat);
+    flag.position.copy(L(-5.15,TOP+1.94,1.95)); flag.quaternion.setFromRotationMatrix(basis); flag.rotateY(Math.PI/2);
+    const {sign,stairTop}=buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol,ink,brass,pm});
     const mk = (arr, mat) => { if (!arr.length) return null; const m = new THREE.Mesh(mergeGeos(arr), mat); m.castShadow = false; m.receiveShadow = true; return m; };
     const shoreGroup = new THREE.Group();
-    for (const m of [mk(wood, woodMat), mk(metal, metalMat), mk(gear, gearMat), flag]) if (m) shoreGroup.add(m);
-
-    // ---------- 井口四周的树、灌木，垂入井中的藤根 ----------
-    const icoG = new THREE.IcosahedronGeometry(1, 1);
-    const trunkG = new THREE.CylinderGeometry(0.55, 1, 1, 7); trunkG.translate(0, 0.5, 0);
-    const vineG = new THREE.CylinderGeometry(1, 1, 1, 5);
-    const trunks = [], leaves = [], vines = [];
-    const tmpQ = new THREE.Quaternion();
-    for (let k = 0; k < 70; k++) {
-      const a = rnd() * 6.283, r = c.R + 1.5 + Math.pow(rnd(), 0.8) * (c.bell + 11);
-      const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
-      const gh = groundAt(x, z);
-      if (gh == null || gh < 4 || WF.field(x, gh - 1.5, z) > 0) continue;
-      if (stairTop && Math.hypot(x - stairTop.x, z - stairTop.z) < 2.5) continue;
-      const H = 6 + rnd() * 9, tr = 0.13 + rnd() * 0.22;
-      const lean = r < c.R + 7 ? 0.12 + rnd() * 0.25 : rnd() * 0.1;
-      const ax = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));               // 朝井口方向倾斜
-      tmpQ.setFromAxisAngle(ax, -lean);
-      trunks.push({ p: new THREE.Vector3(x, gh - 0.3, z), q: tmpQ.clone(), s: new THREE.Vector3(tr, H, tr), col: [0.13 + rnd() * 0.05, 0.1 + rnd() * 0.03, 0.075] });
-      const topP = new THREE.Vector3(0, H, 0).applyQuaternion(tmpQ).add(new THREE.Vector3(x, gh - 0.3, z));
-      const nb = 3 + ((rnd() * 4) | 0);
-      for (let j = 0; j < nb; j++) {
-        const rad = 1.3 + rnd() * 1.9;
-        const p = topP.clone().add(new THREE.Vector3((rnd() - 0.5) * 3, (rnd() - 0.65) * 2.2, (rnd() - 0.5) * 3));
-        const gcol = 0.8 + rnd() * 0.4;
-        leaves.push({ p, q: new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6), s: new THREE.Vector3(rad, rad * (0.6 + rnd() * 0.25), rad), col: [0.1 * gcol, 0.2 * gcol + rnd() * 0.05, 0.06 * gcol] });
-      }
-    }
-    for (let k = 0; k < 60; k++) {          // 井沿的灌木和蕨类
-      const a = rnd() * 6.283;
-      const rw = wallDist(c.x, c.z, Math.cos(a), Math.sin(a), 6.0, c.R * 0.35);
-      const r = rw + 0.3 + rnd() * 3;
-      const x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r;
-      const gh = groundAt(x, z);
-      if (gh == null || gh < 4) continue;
-      const rad = 0.5 + rnd() * 0.9;
-      leaves.push({ p: new THREE.Vector3(x, gh + rad * 0.3, z), q: new THREE.Quaternion().setFromAxisAngle(up, rnd() * 6), s: new THREE.Vector3(rad * 1.2, rad * 0.7, rad * 1.2), col: [0.12, 0.24 + rnd() * 0.08, 0.07] });
-    }
-    for (let k = 0; k < 42; k++) {          // 垂下的藤和树根（有的一直垂到水里）
-      const a = rnd() * 6.283, dx = Math.cos(a), dz = Math.sin(a);
-      const rw = wallDist(c.x, c.z, dx, dz, 5.5, c.R * 0.35);
-      const gh = groundAt(c.x + dx * (rw + 1.2), c.z + dz * (rw + 1.2));
-      if (gh == null) continue;
-      if (Math.abs(Math.atan2(Math.sin(a - phi), Math.cos(a - phi))) < 0.25) continue;  // 平台上方留空
-      const rr = rw - 0.2 - rnd() * 0.5;
-      const yb = rnd() < 0.35 ? -0.8 - rnd() * 1.5 : 0.6 + rnd() * 5.5, yt = gh - 0.2;
-      if (yt - yb < 1) continue;
-      const rad = 0.01 + rnd() * 0.022;
-      vines.push({ p: new THREE.Vector3(c.x + dx * rr, (yt + yb) / 2, c.z + dz * rr), q: new THREE.Quaternion(), s: new THREE.Vector3(rad, yt - yb, rad), col: [0.07 + rnd() * 0.05, 0.065 + rnd() * 0.05, 0.04] });
-    }
-    const inst = (geo, mat, list) => {
-      if (!list.length) return;
-      const m = new THREE.InstancedMesh(geo, mat, list.length), m4 = new THREE.Matrix4(), col = new THREE.Color();
-      list.forEach((it, i) => { m.setMatrixAt(i, m4.compose(it.p, it.q, it.s)); m.setColorAt(i, col.setRGB(it.col[0], it.col[1], it.col[2])); });
-      m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; m.computeBoundingSphere();
-      shoreGroup.add(m);
-    };
-    inst(trunkG, trunkMat, trunks); inst(icoG, leafMat, leaves); inst(vineG, vineMat, vines);
+    for (const m of [mk(wood,woodMat),mk(metal,metalMat),mk(gear,gearMat),mk(boards,deckMat),mk(tabletop,tableMat),mk(lamps,lampMat),sign,flag,screen]) if (m) shoreGroup.add(m);
+    dressCenoteBanks(shoreGroup,c,phi,world.seed,foliageMat,mossMat,barkMat,stairTop);
     group.add(shoreGroup);
 
     // 过场用的关键位置
     const yaw = Math.atan2(u.x, u.z);                     // 面向水（-u 方向）
     shores[c.id] = {
       cen: c, group: shoreGroup, center: new THREE.Vector3(c.x, 0, c.z), u, v, yaw, deckTop: TOP,
-      stand: L(-0.55, TOP + 1.6, 0.1), edge: L(-1.15, TOP + 1.6, 0.1), drop: L(-2.4, 0, 0.1),
+      stand: L(-.42, TOP+1.6, .95), edge: L(front+.14, TOP+1.6, jumpV), drop: L(front-1.22,0,jumpV),
+      origin: DC, front, pcU, gearU, jumpV,
+      targets: { computer: screen.position.clone() },
       ladderWater: L(LU - 0.55, 0.15, LV), ladderTop: L(LU + 0.55, TOP + 1.6, LV),
     };
   }

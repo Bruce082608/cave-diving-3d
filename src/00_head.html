@@ -802,7 +802,7 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 .surfActions .btnRow button{flex:1 1 auto;padding-inline:8px}
 /* 写字板上的警示：.card p 的浅色字会盖过这里，选择器要更具体；深红褐字 + 实色底 + 左侧红条 */
 .slate p.dcsNote{margin:12px 0 8px;padding:10px 13px 10px 14px;border-radius:6px;font-size:13.5px;line-height:1.65;color:#3d1704;
-  background:#efc48c;border:1px solid #b9671f;border-left:5px solid #a3241a;box-shadow:0 1px 0 rgba(255,255,255,.35) inset}
+  background:#efc48c;border:1px solid #b9671f;box-shadow:0 1px 0 rgba(255,255,255,.35) inset}
 .slate p.dcsNote b{display:block;margin-bottom:2px;font-size:14px;letter-spacing:.08em;color:#8a160e}
 .slate p.dcsNote b::before{content:'⚠ '}
 .surfGear{min-width:0;box-sizing:border-box;background:linear-gradient(180deg,rgba(13,30,34,.95),rgba(5,13,16,.97));border:1px solid var(--hair);border-radius:14px;
@@ -880,7 +880,7 @@ body.observing:not(.touch) #prompt{top:64px;bottom:auto}   /* 左下角是观察
 body.observing:not(.touch) #signals{top:104px}               /* 提示条下方，开关提示不压在按键说明上 */
 @media(max-height:630px){#desktopShortcuts{top:62px;font-size:14px;line-height:1.35}}
 @media(max-height:460px) and (min-width:600px){
-  #desktopShortcuts{display:grid;grid-template-columns:repeat(2,max-content);grid-template-rows:repeat(6,auto);grid-auto-flow:column;column-gap:18px}
+  #desktopShortcuts{display:grid;grid-template-columns:repeat(2,max-content);grid-template-rows:repeat(7,auto);grid-auto-flow:column;column-gap:18px}
 }
 @media(max-height:460px) and (max-width:599px){#desktopShortcuts{top:48px;font-size:13px;line-height:1.2}}
 @keyframes tin{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -949,8 +949,8 @@ body.guide-open #desktopShortcuts{display:none}
 #touchUI .guideKey{box-shadow:0 0 0 2px var(--beam),0 0 14px #f5ce7466;color:var(--beam)}
 [data-face="wrist"] .guideInstrumentFace canvas{aspect-ratio:13/8}
 body.wrist-mode.touch #diveGuide:not(.instrument){left:auto;right:11%;top:116px;bottom:auto;transform:none;width:min(36vw,295px)}
-body.reading-wrist :is(#desktopShortcuts,#prompt,#lineDir){visibility:hidden}
-body.reading-wrist.touch :is(#tGear,#status,#tStick.idle,#quickHud){visibility:hidden}
+body.reading-wrist :is(#desktopShortcuts,#prompt,#lineDir,#status,#computer,#spg,#quickHud){visibility:hidden}
+body.reading-wrist.touch :is(#tGear,#tStick.idle){visibility:hidden}
 body.reading-wrist.touch #diveGuide:not(.instrument){width:26vw;right:9%;top:86px}
 body.reading-wrist.touch #diveGuide:not(.instrument) #guideTrack{display:none}
 body.wrist-mode.touch #decoCard.wristWarp{left:auto;right:12px;top:84px;bottom:auto;transform:none;width:auto}
@@ -1674,6 +1674,65 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
   .surfGear .supplyGrab svg{width:3.4cqw;height:3.4cqw}
   .surfGear .quickEditor{gap:3cqw}
 }
+/* 岸上工作台与笔记本 */
+#surface #surfaceCard{width:min(460px,94vw)}
+#surface .surfWrap{display:block}
+.onDeck #touchUI > :not(#tStick):not(#tLook){display:none!important}
+#dockHud{pointer-events:none;z-index:18;color:#fff9e7}
+#dockHud>*{position:absolute}
+#dockPlace{left:4%;top:5%;font:600 clamp(20px,2.2vw,34px) var(--f-serif);letter-spacing:.24em;text-shadow:0 2px 6px #031110,0 0 20px #031110;opacity:0}
+#dockHud button{pointer-events:auto;color:inherit;border:0;background:none}
+#dockExit{top:max(12px,env(safe-area-inset-top));right:max(2%,env(safe-area-inset-right));width:46px;height:46px;padding:10px;filter:drop-shadow(0 1px 3px #061311);opacity:.8}
+#dockExit:hover{opacity:1}
+#dockUse{bottom:8%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:17px;font-weight:500;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;isolation:isolate}
+#dockUse:disabled{display:none}
+#dockUse::before{content:'';position:absolute;inset:-40% -45%;z-index:-1;background:radial-gradient(ellipse,#061313a8,transparent 70%)}
+#dockUse kbd{background:#fff7dc;border:none;color:#15201d;font:600 17px/1.65 var(--f-num);text-shadow:none;margin-right:10px;box-shadow:0 2px 4px #0007}
+body.touch #dockUse{left:auto;right:max(5%,env(safe-area-inset-right));bottom:12%;transform:none;border:1px solid #fff9e797;border-radius:40px;background:#091b1bb3;padding:12px 20px;font-size:15px}
+body.touch #dockUse::before{display:none}
+#laptop{display:grid;place-items:center;background:#0208099e;backdrop-filter:blur(5px);z-index:23}
+#lcd{width:min(94vw,1150px);height:min(86dvh,740px);display:grid;grid-template-rows:auto minmax(0,1fr);background:#061921;color:#daf4ef;border:13px solid #131a1d;border-radius:17px;box-sizing:border-box;position:relative;box-shadow:0 0 0 2px #566267,0 35px 80px #000b}
+#lcd:after{content:'';position:absolute;top:calc(100% + 14px);left:-3%;width:106%;height:11px;border-radius:3px 3px 16px 16px;background:linear-gradient(#859296,#334044)}
+#lcd>header{display:flex;align-items:center;gap:8px;padding:10px 2%;border-bottom:1px solid #54868566;background:#0d2932}
+#pcTitle{margin-right:auto;letter-spacing:.13em;color:#91d3ce}
+#lcd>header button{background:transparent;border:1px solid transparent;box-shadow:none;padding:7px 14px;color:#a9c9cb;white-space:nowrap}
+#lcd>header button[aria-pressed=true]{border-color:#71d7c7;color:#abffef;background:#173e42}
+#lcd>header #pcClose{margin-left:auto;border-color:#88bdbc55}
+#lcd>.card{width:100%;max-width:none;max-height:none;min-width:0;min-height:0;border:0;border-radius:0;box-shadow:none;overflow:auto;touch-action:pan-y}
+#pcRoute{--pad:clamp(12px,2vw,28px);--muted:#a3b9b8;--water:#98dfd4;padding:0;scroll-padding-top:60px}
+#pcRoute .plHeader{display:flex;justify-content:center;padding-block:0}
+#pcRoute .plHeader h2{display:none}
+#pcRoute .plHeader button{padding-block:12px}
+#logPage details{margin-top:18px;color:#97cfca}
+#logPage summary{cursor:pointer}
+#planPage{display:grid;grid-template-columns:clamp(265px,30%,345px) minmax(0,1fr);min-height:0}
+#planPage .menuMap{position:relative;inset:auto;height:100%;min-height:0;overflow:hidden;background:radial-gradient(ellipse at center,#0d3441,transparent 75%),linear-gradient(90deg,#5ebec10a 1px,transparent 1px),linear-gradient(#5ebec10a 1px,transparent 1px);background-size:auto,32px 32px,32px 32px}
+#planInputs,#logPage{overflow:auto;touch-action:pan-y;padding:clamp(16px,2.1vw,34px);border-right:1px solid #54868555}
+#planInputs small{font-size:12px;color:#93b3b6;line-height:1.6}
+#planInputs label{display:block;margin-top:18px;font-size:14px}
+#planInputs output,#estimate dd{float:right;color:#8df2de;font:17px var(--f-num);margin:0}
+#planInputs select,#planInputs input{display:block;width:100%;margin:6px 0 0;box-sizing:border-box;accent-color:#7ce1d0;touch-action:auto}
+#planInputs select{background:#12313b;color:#d5edec;border:1px solid #4a7479;padding:7px}
+#estimate{border-top:1px solid #54868555;margin-top:22px;padding-top:8px}
+#estimate div{display:flex;justify-content:space-between;align-items:center;gap:6px;margin:9px 0;font-size:13px}
+#mixNote{font-size:13px;color:var(--beam)}
+#mixNote:empty{display:none}
+#logPage .logrow{grid-template-columns:repeat(4,1fr)}
+#logPage h3{margin:26px 0 12px;color:#8df2de;font-size:15px;letter-spacing:.12em}
+#diveRows>div{display:grid;grid-template-columns:.6fr 1.6fr .9fr 1.2fr 1.2fr 1fr;gap:8px;align-items:center;padding:13px 0;border-top:1px solid #54868555;font-variant-numeric:tabular-nums}
+#diveRows span:first-child{color:#8df2de}
+#diveRows span:last-child{text-align:right;color:#f4cf7a}
+@media(max-height:580px),(max-width:720px){
+  #lcd{height:92dvh;border-width:6px}#lcd:after{top:calc(100% + 6px);height:6px}
+  #lcd>header{padding:4px;gap:2px}#lcd>header button{font-size:13px;padding:6px 9px}#pcTitle{display:none}
+  #lcd>header button{padding-inline:clamp(2px,1.1vw,9px);letter-spacing:0}#pcRoute .plHeader button{padding-block:8px}
+  #planPage{grid-template-columns:230px minmax(0,1fr)}#planInputs{padding:10px}#planInputs label{margin-top:8px}
+  #diveRows>div{font-size:12px}
+}
+@media(max-width:580px){
+  #pcTitle{display:none}#planPage{display:block;overflow:auto;touch-action:pan-y}#planInputs{overflow:visible}#planPage .menuMap{height:320px}
+  #logPage .logrow{grid-template-columns:repeat(2,1fr)}#diveRows>div{grid-template-columns:repeat(3,1fr)}
+}
 </style>
 </head>
 <body>
@@ -1705,6 +1764,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
     <div><kbd>R / G</kbd><span>布线 / 荧光棒</span></div>
     <div><kbd>N / U</kbd><span>换电池 / 推进器</span></div>
     <div class="mapKey"><kbd>Tab / M</kbd><span>背包 / 草图</span></div>
+    <div><kbd>左键</kbd><span>按住看表</span></div>
     <div><kbd>Q / Z</kbd><span>充气 / 放气</span></div>
     <div><kbd>V / T</kbd><span>稳呼吸 / 加快减压</span></div>
     <div><kbd>Esc</kbd><span>暂停</span></div>
@@ -1820,8 +1880,6 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
         <small id="observeLock">已锁定 <span id="observeProgress"></span> <span id="observeRequirement">集齐全部成就后解锁</span></small>
       </button>
       <button id="btnPack">背包与装备</button>
-      <button id="btnPlan">潜水规划</button>
-      <button id="btnLog">潜水日志</button>
       <button id="btnSlots">存档管理（5 个存档位）</button>
       <button id="btnAchievements">成就</button>
       <button id="btnSettings">设置</button>
@@ -1829,10 +1887,30 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
       <button id="btnCredits">音乐与署名</button>
       <button id="btnFull" class="fsBtn">全屏</button>
     </div>
-    <div class="stats" id="menuStats"></div>
     <div id="fsHint" class="hidden"></div>
     <div class="warnline">洞穴潜水是世界上最危险的运动之一。永远沿着引导绳，遵守三分之一气体原则，留意减压。</div>
   </div>
+  <p id="menuShout"><span>洞潜爱好者纯为爱发电制作，喜欢就请点个小星星吧！</span><a href="https://github.com/Bruce082608/cave-diving-3d" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>github.com/Bruce082608/cave-diving-3d</a></p>
+</div>
+<div id="dockHud" class="ov hidden">
+  <div id="dockPlace"></div>
+  <button id="dockExit" aria-label="返回菜单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  <button id="dockUse" disabled></button>
+</div>
+<div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
+  <div id="lcd">
+    <header><strong id="pcTitle"></strong><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcClose">离开电脑</button></header>
+    <section id="pcRoute" class="card"></section>
+    <section id="planPage" class="hidden">
+      <div id="planInputs">
+        <small>ZH-L16C　 /　 GF 40·85</small>
+        <label>模拟气体<select id="planMix"></select></label>
+        <label>目标深度 <output id="planMeters"></output><input id="planDepth" type="range" min="3" max="300" value="24"></label>
+        <label>停留时间 <output id="planMinutes"></output><input id="planTime" type="range" min="1" max="90" value="15"></label>
+        <dl id="estimate"></dl>
+        <p id="mixNote"></p>
+        <small>按当前组织负荷模拟定深停留和同气上升，未计下潜、途中换气和回程。仅供游戏使用。</small>
+      </div>
   <figure class="menuMap" id="menuMap">
     <canvas id="menuMapCanvas" tabindex="0" role="img" aria-label="已探索洞穴的全息三维地图：拖动旋转，右键或 Shift 拖动平移，滚轮缩放，双击复位"></canvas>
     <figcaption class="holoHead">
@@ -1855,7 +1933,9 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
       </div>
     </div>
   </figure>
-  <p id="menuShout"><span>洞潜爱好者纯为爱发电制作，喜欢就请点个小星星吧！</span><a href="https://github.com/Bruce082608/cave-diving-3d" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>github.com/Bruce082608/cave-diving-3d</a></p>
+    </section>
+    <section id="logPage" class="card hidden"><div id="pcRecords"></div><details><summary>探索统计与近期潜次简表</summary><div id="menuStats"></div><div id="diveRows"></div></details></section>
+  </div>
 </div>
 
 <div id="entryModal" class="ov hidden"><div class="card" id="entryCard"></div></div>

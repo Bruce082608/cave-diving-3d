@@ -19,7 +19,6 @@ for (const g of Object.values(GASES)) {
   g.fN2 = 1 - g.fO2 - g.fHe;
   g.narcF = (g.fN2 + 0.23 * g.fHe) / 0.79;                  // 相对空气的麻醉性
   g.densF = (g.fO2 * 32 + g.fN2 * 28 + g.fHe * 4) / 28.96;   // 相对空气的密度
-  g.fI = 1 - g.fO2;                                          // 惰性气体总分数（减压计算）
   g.range = g.max >= 999 ? g.min + ' m 以深' : g.min + '–' + g.max + ' m';
 }
 const TANK_ITEM_GAS = { stage: 'air', stageTx: 'tx', stageDeep: 'deep' };
@@ -152,19 +151,40 @@ const GF_LO = 0.4, GF_HI = 0.85;
 const ZHL16C = [[4, 1.2599, 0.505], [8, 1.0, 0.6514], [12.5, 0.8618, 0.7222], [18.5, 0.7562, 0.7825], [27, 0.62, 0.8126], [38.3, 0.5043, 0.8434],
   [54.3, 0.441, 0.8693], [77, 0.4, 0.891], [109, 0.375, 0.9092], [146, 0.35, 0.9222], [187, 0.3295, 0.9319], [239, 0.3065, 0.9403],
   [305, 0.2835, 0.9477], [390, 0.261, 0.9544], [498, 0.248, 0.9602], [635, 0.2327, 0.9653]];
+// 与上面的 4 分钟氮首舱配对，列为半饱和时间（分钟）、a、b。
+const ZHL16C_HE = [[1.51, 1.7424, 0.4245], [3.02, 1.383, 0.5747], [4.72, 1.1919, 0.6527], [6.99, 1.0458, 0.7223],
+  [10.21, 0.922, 0.7582], [14.48, 0.8205, 0.7957], [20.53, 0.7305, 0.8279], [29.11, 0.6502, 0.8553],
+  [41.2, 0.595, 0.8757], [55.19, 0.5545, 0.8903], [70.69, 0.5333, 0.8997], [90.34, 0.5189, 0.9073],
+  [115.29, 0.5181, 0.9122], [147.42, 0.5176, 0.9171], [188.24, 0.5172, 0.9217], [240.03, 0.5119, 0.9267]];
 const LN2 = Math.log(2);
 const ambP = (depth) => 1.013 + Math.max(0, depth) / 10;
 const palv = (P, fI = 0.79) => (P - 0.0627) * fI;
 
 const Deco = {
-  // fI：吸入气体里的惰性气体（氮 + 氦）分数，按氮的组织半饱和时间近似
-  step(T, depth, dtMin, fI = 0.79) {
-    const pa = palv(ambP(depth), fI);
-    for (let i = 0; i < 16; i++) T[i] += (pa - T[i]) * (1 - Math.exp(-LN2 / ZHL16C[i][0] * dtMin));
+  // 前 16 项为 N₂，后 16 项为 He。旧档只包含前半段。
+  tissues(saved) {
+    const T = new Float64Array(32).fill(palv(1.013), 0, 16);
+    if (Array.isArray(saved) && [16, 32].includes(saved.length) && saved.every(p => Number.isFinite(p) && p >= 0)) T.set(saved);
+    return T;
+  },
+  step(T, depth, dtMin, mix = GASES.air) {
+    const dry = ambP(depth) - 0.0627;
+    for (let i = 0; i < 16; i++) {
+      T[i] += (dry * mix.fN2 - T[i]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C[i][0]));
+      T[i + 16] += (dry * mix.fHe - T[i + 16]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C_HE[i][0]));
+    }
+  },
+  // 按组织中实际分压加权，换气后仍计入上一个气源的负荷。
+  limit(i, n, he, gf) {
+    const total = n + he;
+    if (total <= 0) return 0;
+    const a = (n * ZHL16C[i][1] + he * ZHL16C_HE[i][1]) / total;
+    const b = (n * ZHL16C[i][2] + he * ZHL16C_HE[i][2]) / total;
+    return (total - a * gf) / (gf / b + 1 - gf);
   },
   ceilGF(T, gf) {
     let mx = 0;
-    for (let i = 0; i < 16; i++) { const [, a, b] = ZHL16C[i]; const p = (T[i] - a * gf) / (gf / b + 1 - gf); if (p > mx) mx = p; }
+    for (let i = 0; i < 16; i++) mx = Math.max(mx, this.limit(i, T[i], T[i + 16], gf));
     return Math.max(0, (mx - 1.013) * 10);
   },
   ceiling(T, anchor) {
@@ -176,20 +196,35 @@ const Deco = {
     for (let k = 0; k < 4; k++) c = this.ceilGF(T, gfAt(c));
     return { c, anchor };
   },
-  ndl(T, depth, fI = 0.79) {
-    const pa = palv(ambP(depth), fI);
+  ndl(T, depth, mix = GASES.air) {
+    const dry = ambP(depth) - 0.0627, pn = dry * mix.fN2, ph = dry * mix.fHe;
     let best = 999;
     for (let i = 0; i < 16; i++) {
-      const [h, a, b] = ZHL16C[i];
-      const M = 1.013 * (GF_HI / b + 1 - GF_HI) + a * GF_HI;
-      if (pa <= M) continue;
-      if (T[i] >= M) return 0;
-      best = Math.min(best, -h / LN2 * Math.log((M - pa) / (T[i] - pa)));
+      const n = T[i], he = T[i + 16], [h, a, b] = ZHL16C[i];
+      if (this.limit(i, n, he, GF_HI) >= 1.013) return 0;
+      if (!ph && !he) {
+        const M = 1.013 * (GF_HI / b + 1 - GF_HI) + a * GF_HI;
+        if (pn > M) best = Math.min(best, -h / LN2 * Math.log((M - pn) / (n - pn)));
+        continue;
+      }
+      // 换气时一气吸收、一气排出，负荷未必单调。分段查找首次越界，再二分求时间。
+      const over = t => this.limit(i, pn + (n - pn) * Math.exp(-LN2 * t / h),
+        ph + (he - ph) * Math.exp(-LN2 * t / ZHL16C_HE[i][0]), GF_HI) >= 1.013;
+      for (let lo = 0; lo < best;) {
+        let hi = Math.min(best, lo + (h + lo) / 32);
+        if (!over(hi)) { lo = hi; continue; }
+        while (hi - lo > 0.001) {
+          const mid = (lo + hi) / 2;
+          if (over(mid)) hi = mid; else lo = mid;
+        }
+        best = hi;
+        break;
+      }
     }
     return best;
   },
   // 模拟上升：返回 首站深度、首站时间、总上升时间
-  plan(T0, depth, anchor, fI = 0.79) {
+  plan(T0, depth, anchor, mix = GASES.air) {
     const T = Float64Array.from(T0);
     let d = depth, time = 0, firstStop = 0, firstTime = 0, a = anchor;
     for (let guard = 0; guard < 400; guard++) {
@@ -199,16 +234,16 @@ const Deco = {
       if (stop >= d - 0.01 && stop > 0) {
         if (!firstStop) firstStop = stop;
         if (stop === firstStop) firstTime += 1;
-        this.step(T, d, 1, fI); time += 1;
+        this.step(T, d, 1, mix); time += 1;
         continue;
       }
       const target = Math.max(stop, 0);
       const nd = Math.max(target, d - 9);
-      this.step(T, (d + nd) / 2, (d - nd) / 9, fI);
+      this.step(T, (d + nd) / 2, (d - nd) / 9, mix);
       time += (d - nd) / 9; d = nd;
       if (d > 0 && d <= 3.01 && r.c <= 0.01) { d = 0; time += 0.4; }
     }
-    return { firstStop, firstTime, tts: time };
+    return { firstStop, firstTime, tts: time, truncated: d > .01 };
   },
 };
 const cnsLimit = (po2) => {
@@ -223,7 +258,6 @@ class Diver {
   constructor(loadout, savedGrid) {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.vy = 0; this.vp = 0; this.roll = 0;
-    this.T = new Float64Array(16).fill(palv(1.013));
     this.cns = 0;
     this.resetDive(true, loadout, savedGrid);
   }
@@ -274,7 +308,7 @@ class Diver {
     this.siltKick = 0;
     this.dead = null;
     this.planTimer = 0;
-    if (full) { this.T.fill(palv(1.013)); this.cns = 0; }
+    if (full) { this.T = Deco.tissues(); this.cns = 0; }
   }
   get depth() { return Math.max(0, -this.pos.y); }
   // gas / bar 指当前正在吸的那个气瓶
@@ -286,11 +320,6 @@ class Diver {
   get gasDef() { return GASES[this.tanks[this.active].gas] || GASES.air; }
   get ccrCo2Rate() {
     return this.ccrOn && !this.outOfGas ? CCR_CO2_MAX_RATE * smooth(CCR_CO2_HEART_START, CCR_CO2_HEART_FULL, this.heart) : 0;
-  }
-  // 游戏的减压模型按氮估算。深混循环模式用较轻的等效惰性负荷模拟深渊往返。
-  get decoInert() {
-    const gas = this.gasDef;
-    return this.ccrOn && gas.id === 'deep' ? gas.fN2 + gas.fHe * 0.09 : gas.fI;
   }
   // 侧挂瓶按气体分别编号：空气瓶1、三混瓶1、深混瓶1……
   renumber() {
@@ -343,9 +372,9 @@ class Diver {
   }
   forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
 
-  // 水面休息（换气瓶、充电，并按水面间隔排出氮气）
+  // 水面休息时呼吸空气，两种惰性气体各自趋向水面平衡值。
   surfaceInterval(minutes) {
-    for (let m = 0; m < minutes; m += 5) Deco.step(this.T, 0, 5);
+    Deco.step(this.T, 0, minutes);
     this.cns *= Math.pow(0.5, minutes / 90);
   }
 
@@ -563,15 +592,14 @@ class Diver {
     if (hp > 0.95) this.hpnsHold += dt; else this.hpnsHold = Math.max(0, this.hpnsHold - dt * 2);
 
     // ---- 减压 ----
-    const decoInert = this.decoInert;
-    Deco.step(this.T, nd, dtMin, decoInert);
+    Deco.step(this.T, nd, dtMin, gas);
     const cr = Deco.ceiling(this.T, this.anchor);
     this.anchor = cr.anchor; this.ceil = cr.c;
     this.planTimer -= dt;
     if (this.planTimer <= 0) {
       this.planTimer = 0.5;
-      this.ndl = Deco.ndl(this.T, nd, decoInert);
-      this.plan = Deco.plan(this.T, nd, this.anchor, decoInert);
+      this.ndl = Deco.ndl(this.T, nd, gas);
+      this.plan = Deco.plan(this.T, nd, this.anchor, gas);
     }
     this.violation = Math.max(0, this.ceil - nd);
     if (this.violation > 0.4) this.dcs += this.violation * 0.9 * dt;

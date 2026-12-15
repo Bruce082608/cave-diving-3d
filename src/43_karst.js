@@ -25,22 +25,6 @@ class KarstMesh {
       return [p,color,k*(1 + (f-1)*.65)];
     });
   }
-  // 带纵向溶沟的天然桥。左右岸高差、拱肩厚度与拱顶的偏移随地势变化。
-  arch(path, radii, low, phase) {
-    const sides = low ? 12 : 24, chalk = [.86,.74,.53];
-    const axis = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3();
-    this.strip(path.length-1, sides, (i,j,a) => {
-      if (!j) {
-        axis.subVectors(path[Math.min(i+1,path.length-1)],path[Math.max(0,i-1)]).normalize();
-        u.subVectors(path.at(-1),path[0]); u.set(-u.z,0,u.x).normalize();
-        v.crossVectors(u,axis).normalize();
-      }
-      const groove = .12*Math.sin(5*a+phase+i*.06) + .06*Math.cos(9*a-i*.13);
-      const r = radii[i]*(1 + groove + .09*Math.sin(i*1.44+phase+a*2));
-      const p = path[i].clone().addScaledVector(u,r*Math.cos(a)).addScaledVector(v,r*Math.sin(a)*.85);
-      return [p,chalk,.8+groove+Math.sin(a*3+i*.53)*.14];
-    });
-  }
   // 六棱结晶与柱状节理。断口带斜度，晶尖有两段收分和浅色生长带。
   prism(base, dir, length, radius, color, phase, crystal) {
     const u = new THREE.Vector3(dir.y,-dir.x,0).normalize(), v = u.clone().cross(dir);
@@ -135,6 +119,8 @@ function buildKarst(world, group, clear, low) {
   const V = THREE.Vector3;
   const rockMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),{tri:true,silt:.12});
   const gemMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.23,metalness:.14,flatShading:true}));
+  const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
+  ALL_PATCHED.push(boneMat);
   ALL_PATCHED.push(rockMat,gemMat);
   const capsule = (a,b,r) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
@@ -153,34 +139,6 @@ function buildKarst(world, group, clear, low) {
       const y = marchY(p.x,n.y,p.z,dir,n.ry*1.4+1.2);
       return y == null ? null : new V(p.x,y,p.z);
     };
-    // 主拱跨过沟谷。拱脚、拱肩和拱顶分别用短胶囊，保留中间可游过的开口。
-    function bridge(offset) {
-      for (let trial=0;trial<14;trial++) {
-        const a = (n.crosswise ? Math.PI/2 : 0) + R(-.22,.22) + (trial>6 ? trial*.69 : 0);
-        const w = extent*R(.29,.46), thick = clamp(w*.155,.34,1.12);
-        const mid = at(a+Math.PI/2,offset+R(-.08,.08));
-        const across = new V(Math.cos(a),0,Math.sin(a));
-        const l = bed(mid.clone().addScaledVector(across,-w)), r = bed(mid.clone().addScaledVector(across,w));
-        const roof = bed(mid,1);
-        if (!l || !r || !roof) continue;
-        const h = Math.min(roof.y-thick*1.5,n.y+n.ry*R(.28,.66));
-        if (h-Math.max(l.y,r.y) < thick*3+1.4) continue;
-        const path = [], radii = [], skew = R(-.13,.13);
-        for (let i=0;i<=24;i++) {
-          const t = i/24, s = Math.sin(Math.PI*t), f = .5-.5*Math.cos(Math.PI*t);
-          const p = l.clone().lerp(r,f).addScaledVector(across,w*skew*s);
-          p.y = lerp(p.y-thick*1.6,h,Math.pow(s,.86));
-          const rad = thick*(1.32-.5*s+.09*Math.cos(i+phase));
-          if (i && !clear(path[i-1],p,Math.max(rad,radii[i-1])*1.13)) break;
-          path.push(p); radii.push(rad);
-        }
-        if (path.length!==25) continue;
-        stone.arch(path,radii,low,phase+trial);
-        for (let i=1;i<path.length;i++) capsule(path[i-1],path[i],.93*radii[i]);
-        return true;
-      }
-      return false;
-    }
     function drape(a,r) {
       const center = at(a,r), normal = new V(Math.cos(a),0,Math.sin(a));
       const tangent = new V(-normal.z,0,normal.x), width = Math.min(8,extent*R(.48,.83));
@@ -247,9 +205,16 @@ function buildKarst(world, group, clear, low) {
       return true;
     }
     let made = 0;
-    if (kind==='arch') for (const off of hall ? [0,-.37,.37] : [0]) if (bridge(off)) made++;
+    if (kind==='remains' || (hall && seed%3===0)) {
+      const remains = buildFishRemains(n,bed,clear,low,world.seed);
+      if (remains) {
+        remains.mesh.flush(group,boneMat,'karst/fish-bones/'+(n.name || seed));
+        for (const [a,b,r] of remains.contacts) capsule(a,b,r);
+        made++;
+      }
+    }
     const want = hall?10:small?(pocket?1:3):5;
-    const motif = kind==='arch' ? 'drape' : kind;
+    const motif = kind==='remains' ? 'drape' : kind;
     // 交错近景和外圈，沿主绳也能在一束手电范围内发现地标。
     for (let i=0;i<want*3 && made<want;i++) {
       const a = phase + i*2.4;

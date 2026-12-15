@@ -20,7 +20,8 @@ const DiveRecords = (() => {
     cur = {
       n: game.dives, at: Date.now(), mode: game.difficulty, cen: cen.name,
       time: 0, max: 0, sumD: 0, dist: 0, disc: 0, tanks: [], ev: [],
-      pInt: 0, ccr: false, movFin: [0, 0], movDpv: [0, 0], lMove: 0, pMove: 0, lRest: 0, pRest: 0,
+      // 各游法分别累计里程、分钟、用气和压力时间，避免推进器与脚蹼混用一个耗气率。
+      pInt: 0, ccr: false, movFin: [0, 0, 0, 0], movDpv: [0, 0, 0, 0], lMove: 0, pMove: 0, lRest: 0, pRest: 0,
       cns0: Math.round(d.cns), cns1: 0, peakAsc: 0, peakViol: 0, hpnsMax: 0, narcMax: 0, decoT: 0,
       plan: typeof DivePlanner !== 'undefined' ? DivePlanner.activeFor(cen.id) : null,
     };
@@ -66,7 +67,10 @@ const DiveRecords = (() => {
     if (d.ccrOn) cur.ccr = true;
     cur.sumD += depth * dtMin; cur.max = Math.max(cur.max, depth);
     const moved = Math.max(0, d.dist - lastDist); lastDist = d.dist;
-    if (d.speed > 0.35) { const m = d.dpvThrust > 0.5 ? cur.movDpv : cur.movFin; m[0] += moved; m[1] += dtMin; }
+    if (d.speed > 0.35) {
+      const m = d.dpvThrust > 0.5 ? cur.movDpv : cur.movFin;
+      m[0] += moved; m[1] += dtMin; m[2] += dL; m[3] += pdt;
+    }
     if (d.ceil > 0.05) cur.decoT += dtMin;
     cur.peakAsc = Math.max(cur.peakAsc, d.ascRate); cur.peakViol = Math.max(cur.peakViol, d.violation);
     cur.hpnsMax = Math.max(cur.hpnsMax, d.hpns || 0); cur.narcMax = Math.max(cur.narcMax, d.narc || 0);
@@ -92,6 +96,8 @@ const DiveRecords = (() => {
     out.liters = Math.round(r.tanks.reduce((s, t) => s + Math.max(0, t.s - t.e) * t.L, 0));
     out.sac = r.pInt > 2 ? +(out.liters / r.pInt).toFixed(1) : 0;
     out.sacMove = r.pMove > 2 ? +(r.lMove / r.pMove).toFixed(1) : 0;
+    out.sacFin = r.movFin[3] > 2 ? +(r.movFin[2] / r.movFin[3]).toFixed(1) : 0;
+    out.sacDpv = r.movDpv[3] > 2 ? +(r.movDpv[2] / r.movDpv[3]).toFixed(1) : 0;
     out.sacRest = r.pRest > 2 ? +(r.lRest / r.pRest).toFixed(1) : 0;
     out.vFin = r.movFin[1] > 1 ? +(r.movFin[0] / r.movFin[1]).toFixed(1) : 0;
     out.vDpv = r.movDpv[1] > 1 ? +(r.movDpv[0] / r.movDpv[1]).toFixed(1) : 0;
@@ -148,10 +154,14 @@ const DiveRecords = (() => {
   const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
   function stats() {
     const recent = list.filter(r => r.end && r.end.kind !== 'open' && r.time > 240).slice(-6);
+    // 旧日志只有合计值；仅当有一种游速样本时才归给对应游法。
+    const movingRate = (key, speed, other) => median(recent.map(r =>
+      r[key] ?? (r[speed] && !r[other] ? r.sacMove : 0)).filter(v => v > 4));
     return {
       n: recent.length,
       sac: median(recent.filter(r => r.sac > 4).map(r => r.sac)),
-      sacMove: median(recent.filter(r => r.sacMove > 4).map(r => r.sacMove)),
+      sacFin: movingRate('sacFin','vFin','vDpv'),
+      sacDpv: movingRate('sacDpv','vDpv','vFin'),
       sacRest: median(recent.filter(r => r.sacRest > 4).map(r => r.sacRest)),
       vFin: median(recent.filter(r => r.vFin > 2).map(r => r.vFin)),
       vDpv: median(recent.filter(r => r.vDpv > 4).map(r => r.vDpv)),

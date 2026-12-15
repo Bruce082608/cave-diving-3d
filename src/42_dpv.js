@@ -623,7 +623,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
   if (beamOn) dpvRig.userData.headSpill.material.color.setRGB(0.28 * (d.dpvDim || 1), 0.34 * (d.dpvDim || 1), 0.38 * (d.dpvDim || 1));
   else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
-  if (!wristMode()) {
+  if (!hasWrist()) {
     dpvRig.userData.diveComp.update({
       depth: d.depth,
       diveTime: d.diveTime,

@@ -1,5 +1,6 @@
-// 完全拟真专用。表面和教学示意共用同一份布局与读数。
-function wristMode() { return !game.observer && DIFF().id === 'real'; }
+// 所有潜水员共用左腕仪表；只有完全拟真隐藏屏幕仪表和文字提示。
+function hasWrist() { return !game.observer; }
+function wristMode() { return hasWrist() && DIFF().id === 'real'; }
 
 function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = false) {
   const white = '#edfff6', blue = '#72eaff', dim = '#a2c4c9', gold = '#ffc46a';
@@ -44,7 +45,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
     text('停留', 14, 260, 25, gold);
     text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
     text('天花板 ' + d.ceil.toFixed(1) + 'm', 284, 260, 25, d.violation > .4 ? red : white, 'left', 169);
-    text('出水 ' + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
+    text('出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
   } else {
     text('免减压', 14, 260, 26, blue);
     text(mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
@@ -191,10 +192,10 @@ const Wrist = (() => {
     document.body.classList.remove('reading-wrist');
     post.mComp.uniforms.uWatch.value.z = 0;
     setRaisedRig(false);
-    equip(wristMode());
+    equip(hasWrist());
   }
   function update(dt) {
-    const active = wristMode() && (game.state === 'diving' || game.state === 'dying' || !!cine);
+    const active = hasWrist() && (game.state === 'diving' || game.state === 'dying' || !!cine);
     if (active !== !!display?.body.visible) equip(active);
     const held = active && game.state === 'diving' && game.keys.Wrist;
     progress = active ? clamp(progress + (held ? 1 : -1) * dt / .36, 0, 1) : 0;
