@@ -362,15 +362,25 @@ function buildSurfaces(world, group) {
           float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
           vec3 R = reflect(rd, nU); R.y = abs(R.y);
           float op = cdOpen(vW, R);
-          vec3 wallC = vec3(0.07, 0.075, 0.06) * (0.4 + 1.2 * cdOpen(vW + vec3(0.0, 2.0, 0.0), CD_SUN));
-          vec3 refl = mix(wallC, cdSky(R), op);
-          float sv = cdOpen(vW, CD_SUN);
-          vec3 body = vec3(0.01, 0.06, 0.07) + vec3(0.03, 0.2, 0.2) * sv * (0.5 + 1.4 * cdCaustic(vW.xz * 0.8, t));
+          vec3 key = cdKeyDir();
+          float sv = cdOpen(vW, key);
+          vec3 wallC = vec3(.07, .075, .06) * (uSkyLight + .85 * uKeyLight * sv);
+          vec3 refl = mix(wallC, cdSky(R, false), op);
+          vec3 body = vec3(.018, .048, .052) * uDayCol + .016 * uHorizon;
+          if (sv * uSolar.x > 0.) body += vec3(.03, .2, .2) * sv * uSolar.x * (.5 + 1.4 * cdCaustic(vW.xz * .8, t));
           float a = F + (1.0 - F) * 0.42;
           vec3 col = (refl * F + body * (1.0 - F) * 0.42) / a;
           // 太阳在水面上的碎光：用更细的波纹法线，避免一整块光斑
           vec3 nG = normalize(nU + vec3(sin(p.x * 13.0 + p.y * 4.0 + t * 3.1) + sin(p.x * 23.0 - t * 4.3), 0.0, cos(p.y * 11.0 - p.x * 3.0 - t * 2.6) + cos(p.y * 19.0 + t * 3.7)) * 0.035);
-          col += vec3(1.0, 0.95, 0.85) * pow(max(dot(reflect(rd, nG), CD_SUN), 0.0), 1200.0) * 8.0 * sv / a;
+          vec3 fineR = reflect(rd, nG);
+          col += uKeyLight * pow(max(dot(fineR, key), 0.), 1200.) * 5.2 * sv / a;
+          // 近处两盏入水灯的暖色碎影，水波扰动镜面方向，无需额外反射贴图。
+          if (uSolar.w > 0.) for (int i = 0; i < 2; i++) {
+            vec3 l = uDockLights[i] - vW;
+            float d2 = dot(l,l);
+            float shine = pow(max(0., dot(fineR, l * inversesqrt(d2))), 128.);
+            col += CD_LAMP * (uSolar.w * (.12 + 6. * shine) / ((1. + d2) * a));
+          }
           gl_FragColor = vec4(cdWater(col, vW), a);
           return;
         }
@@ -380,21 +390,20 @@ function buildSurfaces(world, group) {
         if (dot(T, T) > 0.0) {
           float cosI = clamp(dot(rd, -n), 0.0, 1.0);
           float elev = clamp(T.y, 0.0, 1.0);
-          vec3 sky = mix(vec3(0.85, 0.92, 0.95) * 2.4, vec3(0.45, 0.68, 1.0) * 3.4, smoothstep(0.1, 0.9, elev));
+          vec3 sky = cdSkyBand(T) * (1.25 + 1.85 * uSolar.x) + cdDiscs(T);
           float ang = atan(T.z, T.x);
           float cl = 0.36 + 0.1 * sin(ang * 7.0 + 1.3) + 0.06 * sin(ang * 23.0 + 0.4) + 0.03 * sin(ang * 61.0);
-          float canopy = smoothstep(cl + 0.06, cl - 0.06, elev);
-          sky = mix(sky, vec3(0.025, 0.05, 0.025), canopy * 0.92);
-          vec3 sunD = normalize(vec3(0.35, 0.88, 0.3));
-          float sd = max(dot(T, sunD), 0.0);
-          sky += vec3(1.0, 0.95, 0.85) * (pow(sd, 400.0) * 40.0 + pow(sd, 18.0) * 1.2) * (1.0 - canopy);
+          float canopy = 1. - smoothstep(cl - .06, cl + .06, elev);
+          sky = mix(sky, vec3(.08, .125, .05) * uSkyLight, canopy * .92);
           float F = mix(0.02, 1.0, pow(1.0 - cosI, 5.0));
           float edge = smoothstep(0.0, 0.12, elev);
-          col = mix(vec3(0.02, 0.07, 0.08), sky, (1.0 - F) * edge);
+          col = mix(vec3(.036, .056, .06) * uDayCol, sky, (1.0 - F) * edge);
         } else {
-          col = vec3(0.012, 0.045, 0.055) * (0.8 + 0.4 * g.x * 5.0);
+          col = vec3(.022, .036, .041) * uDayCol * (.8 + 2. * g.x);
         }
-        gl_FragColor = vec4(cdWater(col, vW), 1.0);
+        // 水下向上看，保留入水梯旁的暖光方向；深层按相机所在岩层遮光。
+        col += cdLampFill(vW, vec3(0., 1., 0.)) * .52;
+        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1.0);
       }`,
   });
   for (const c of world.cenotes) {
@@ -410,7 +419,18 @@ function buildSurfaces(world, group) {
 function buildGodRays(world, group) {
   const mat = waterShader({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: 'attribute float aSeed; varying vec2 vUv; varying vec3 vW; varying float vSeed; void main(){ vUv = uv; vSeed = aSeed; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    vertexShader: `
+      uniform vec3 uSunDir;
+      attribute float aSeed; varying vec2 vUv; varying vec3 vW; varying float vSeed;
+      void main(){
+        vUv = uv; vSeed = aSeed;
+        vec4 w = modelMatrix * vec4(position, 1.);
+        // 保持光柱顶端不动，按水面折射后的斜率偏移柱底。
+        vec2 tangent = uSunDir.xz * .75;
+        w.xz += (w.y + .2) * tangent * inversesqrt(1. - dot(tangent, tangent));
+        vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
     fragmentShader: `
       varying vec2 vUv; varying vec3 vW; varying float vSeed;
       void main(){
@@ -421,18 +441,18 @@ function buildGodRays(world, group) {
         float fall = v > 0.0 ? pow(v, 1.6) : 0.0;
         float fl = 0.55 + 0.45 * sin(uTime * (0.6 + vSeed * 0.5) + vSeed * 17.0) * sin(uTime * 0.37 + vSeed * 5.0);
         float d = length(vW - cameraPosition);
-        vec3 col = vec3(0.6, 0.95, 1.0) * edge * fall * fl * 0.055 * smoothstep(0.5, 4.0, d);
+        vec3 col = vec3(.6, .95, 1.) * uKeyLight * edge * fall * fl * .039 * smoothstep(.5, 4., d);
+        col *= smoothstep(.18, .57, uSunDir.y);
         col *= exp(-uAbsorb * d) * (cameraPosition.y > 0.0 ? 0.35 : cdDayFade(cameraPosition.y));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
   const rnd = mulberry32(world.seed + 7);
-  const sun = new THREE.Vector3(0.35, 0.88, 0.3).normalize();
   for (const c of world.cenotes) {
     const geos = [];
     for (let i = 0; i < 14; i++) {
       const a = rnd() * 6.283, r = Math.sqrt(rnd()) * c.R * 0.85;
-      const len = (-c.bottom + 6) / sun.y;
+      const len = -c.bottom + 6;
       const w = 1 + rnd() * 3.5;
       const g = new THREE.PlaneGeometry(w, len, 1, 1);
       g.translate(0, -len / 2, 0);
@@ -440,12 +460,14 @@ function buildGodRays(world, group) {
       g.setAttribute('aSeed', new THREE.Float32BufferAttribute([seed, seed, seed, seed], 1));
       const g2 = g.clone(); g2.rotateY(Math.PI / 2);
       const m = new THREE.Matrix4();
-      const tilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), sun);
-      m.compose(new THREE.Vector3(c.x + Math.cos(a) * r, -0.2, c.z + Math.sin(a) * r), tilt.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 3)), new THREE.Vector3(1, 1, 1));
+      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 3);
+      m.compose(new THREE.Vector3(c.x + Math.cos(a) * r, -0.2, c.z + Math.sin(a) * r), tilt, new THREE.Vector3(1, 1, 1));
       g.applyMatrix4(m); g2.applyMatrix4(m);
       geos.push(g, g2);
     }
     const merged = mergeGeos(geos);
+    merged.computeBoundingSphere();
+    merged.boundingSphere.radius += (-c.bottom + 6) * 1.14; // 顶点着色器的最大侧移
     const mesh = new THREE.Mesh(merged, mat);
     mesh.renderOrder = 5;
     group.add(mesh);

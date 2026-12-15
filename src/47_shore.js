@@ -8,10 +8,10 @@ function buildSky() {
   const mat = waterShader({
     side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 w = modelMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: 'varying vec3 vD; void main(){ gl_FragColor = vec4(cdSky(normalize(vD)), 1.0); }',
+    fragmentShader: 'varying vec3 vD; void main(){ gl_FragColor = vec4(cdSky(normalize(vD), true), 1.0); }',
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(140, 32, 16), mat);
-  m.frustumCulled = false; m.renderOrder = -10; m.visible = false;
+  m.frustumCulled = false; m.renderOrder = 10; m.visible = false; // 井壁和树冠先写深度，天空只填空隙
   return m;
 }
 
@@ -35,7 +35,14 @@ function buildShore(world, group) {
   const pm = (o, caustic=true, tri=false) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), {caustic,tri,silt:0}); ALL_PATCHED.push(m); return m; };
   const barkMat = pm({vertexColors:true,roughness:1});
   const woodMat = pm({vertexColors:true,map:dockTimber('rail'),roughness:.92});
-  const lampMat = pm({color:0xffcb76,emissive:0xffa338,emissiveIntensity:2.1},false);
+  solarDocks.length = 0;
+  const lampMat = pm({color:0xffcb76,emissive:0xffa338,emissiveIntensity:3.4},false);
+  const patchLamp = lampMat.onBeforeCompile;
+  lampMat.onBeforeCompile = shader => {
+    patchLamp(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance *= uSolar.w;');
+  };
   const deckMat = pm({ vertexColors:true, map:dockTimber(), roughness:.84 },false);
   const tableMat = pm({ vertexColors:true, map:dockTimber('table'), roughness:.78 },false);
   const foliageMat = shoreFoliageMaterial(pm);
@@ -166,10 +173,12 @@ function buildShore(world, group) {
       for(const x of [-.032,0,.032]) box(gear,.018,.006,.39,L(LU+x,y+.018,LV),ink);
     }
     // ---------- 潜水旗 ----------
-    cyl(metal,.022,.016,L(-5.15,TOP+.9,1.58),L(-5.15,TOP+2.23,1.58),silver,10);
+    cyl(metal,.022,.016,L(-5.15,TOP+1.23,1.58),L(-5.15,TOP+2.23,1.58),silver,10);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(.74,.48,24,6),flagMat);
     flag.position.copy(L(-5.15,TOP+1.94,1.95)); flag.quaternion.setFromRotationMatrix(basis); flag.rotateY(Math.PI/2);
-    const {sign,stairTop}=buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol,ink,brass,pm});
+    const {sign,stairTop,lights}=buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol,ink,brass,pm});
+    // 阶梯长短由地形决定，用无效灯位补足固定长度的 uniform 数组。
+    solarDocks.push(lights.concat(emptyDockLights).slice(0, DOCK_LIGHT_COUNT));
     const mk = (arr, mat) => { if (!arr.length) return null; const m = new THREE.Mesh(mergeGeos(arr), mat); m.castShadow = false; m.receiveShadow = true; return m; };
     const shoreGroup = new THREE.Group();
     for (const m of [mk(wood,woodMat),mk(metal,metalMat),mk(gear,gearMat),mk(boards,deckMat),mk(tabletop,tableMat),mk(lamps,lampMat),sign,flag,screen]) if (m) shoreGroup.add(m);

@@ -86,7 +86,7 @@ function shoreFoliageMaterial(pm) {
         transformed.xz += vec2(1.,.43)*breeze*flutter;`);
     // 薄叶背光时仍有少量透射光，保留深浅层次。
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * vec3(.16,.21,.09) * smoothstep(.0,8.,vCdW.y);`);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(.50,.525,.17) * uSkyLight * smoothstep(.0,8.,vCdW.y);`);
   };
   return mat;
 }

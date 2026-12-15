@@ -64,7 +64,7 @@ function ropeHTML(hooks) {
     if (st) {
       const g = GASES[st.gas] || GASES.air;
       const label = g.short + ' · ' + Math.round(st.bar) + ' bar';
-      return `<button class="hook stored" data-pick="${i}" data-tip="${label} · 点击取回" aria-label="取回${label}">${tankSVG(g.id)}<small>${Math.round(st.bar)} bar</small></button>`;
+      return `<button class="hook stored" data-pick="${i}" data-tip="${label} · ${g.mix} · ${g.range}<br>点击取回" aria-label="取回${label}">${tankSVG(g.id)}<small style="color:${g.color}">${g.tag}${Math.round(st.bar)}</small></button>`;
     }
     if (full || !free) return `<div class="hook blocked" data-tip="${full ? '洞内已存满 10 瓶' : '与相邻气瓶距离过近'}"><span>×</span></div>`;
     return `<div class="hook dropZone" data-hook="${i}" data-drop="stage" data-accepts="${Object.keys(TANK_ITEM_GAS)}" data-tip="将侧挂瓶拖到此处存放"><span>+</span></div>`;
@@ -201,8 +201,9 @@ function rigHTML(d, scope = 'dive') {
   const bar = t => Math.max(0, Math.round(t.bar));
   const side = d.tanks.slice(1).map((t, i) => {
     const gas = GASES[t.gas];
-    return `<button ${preview ? 'disabled' : ''} data-side="${i+1}" aria-pressed="${d.active === i+1}" data-tip="${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
-      ${tankSVG(t.gas)}<span style="color:${gas.color}">${gas.short}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
+    const label = d.tanks.some(other => other !== t && !other.back && other.gas === t.gas) ? t.short : gas.short;
+    return `<button ${preview ? 'disabled' : ''} data-side="${i+1}" aria-label="${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i+1}" data-tip="${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
+      ${tankSVG(t.gas)}<span style="color:${gas.color};white-space:nowrap">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
   }).join('');
   const mask = packItemSVG(d.ccrOn ? 'ccr' : 'mask');
   const lamp = packItemSVG('primary');

@@ -17,14 +17,17 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   g.textBaseline = 'alphabetic';
   bar(0, 0, 624, 384, '#020c11');
   bar(0, 0, 624, 44, '#0e3039');
-  text((d.ccrOn ? 'CCR ' : '') + d.gas.mix, 14, 31, 26, d.gasBad ? red : blue, 'left', 168);
-  text(warp ? '×5' : d.lift == null ? 'DIVE' : 'BCD  ' + (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L', 305, 31, 23, dim, mid, 250);
-  text('♥ ' + Math.round(d.heart), 518, 31, 26, d.heart >= 125 ? red : '#ff9692', right);
-  text(d.temp.toFixed(1) + '°C', 610, 31, 23, white, right, 84);
+  // 顶栏固定五列，长混合气名称和三位心率不会挤占时刻。
+  text((d.ccrOn ? 'CCR ' : '') + d.gas.mix, 14, 31, 24, d.gasBad ? red : d.gas.color, 'left', 148);
+  text(d.lift == null ? 'DIVE' : 'BCD ' + (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L', 242, 31, 22, dim, mid, 144);
+  text('♥ ' + Math.round(d.heart), 400, 31, 24, d.heart >= 125 ? red : '#ff9692', right, 78);
+  text(d.temp.toFixed(1) + '°C', 486, 31, 22, white, right, 78);
+  text('时刻', 498, 30, 19, dim, 'left', 38);
+  text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
   bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
   text('深度  m', 112, 76, 23, blue, mid);
   text('瓶压  bar', 320, 76, 23, gasColor, mid);
-  text('潜水时间', 522, 76, 23, blue, mid);
+  text('已潜时长', 522, 76, 23, blue, mid);
   text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
   if (d.narc > .95 && blink) {
     g.globalAlpha = Math.min(.32, (d.narc - .95) * .42);
@@ -55,12 +58,19 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   bar(14, 278, 596, 2, line);
   text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
   text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
-  text(d.gas.range, 610, 315, 24, dim, right, 280);
+  // 状态与适用深度分列，不挤占顶栏的浮力读数。指南示例不显示实时快进状态。
+  const ff = d.ffStatus && wristMode();
+  if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
+  text(d.gas.range, 610, 315, 24, d.gasBad ? red : dim, right, ff ? 120 : 280);
   bar(0, 332, 624, 52, '#0c242d');
   if (tanks?.length > 1) {
     const w = 610 / tanks.length;
-    tanks.forEach((t, i) => text(t.short + ' ' + Math.round(Math.max(0, t.bar)), 7 + w * (i + .5), 368, 26,
-      t.bar < 50 ? red : t.name === p.name ? mint : dim, mid, w - 8));
+    tanks.forEach((t, i) => {
+      const x = 7 + w * i, active = t.name === p.name;
+      if (active) bar(x + 5, 333, w - 10, 4, d.gas.color);
+      text(t.short + ' ' + Math.round(Math.max(0, t.bar)), x + w / 2, 368, 26,
+        t.bar < 50 ? red : active ? mint : dim, mid, w - 8);
+    });
   } else {
     text(p.name, 14, 368, 26, mint, 'left', 161);
     text(deco ? '返程 ' + Math.round(p.turn) + ' bar' : '升速', 310, 368, 23, dim, mid, 193);
@@ -206,7 +216,9 @@ const Wrist = (() => {
     if (active && (dpvRig.visible || root.visible)) {
       screenTimer -= dt;
       if (screenTimer <= 0) {
-        drawWristFace(display.ctx, readDiveInstruments(game.diver), (game.t * 2 | 0) % 2 === 0, game.timeWarp);
+        const readings = readDiveInstruments(game.diver);
+        readings.computer.ffStatus ??= game.diver.ffStatus;
+        drawWristFace(display.ctx, readings, (game.t * 2 | 0) % 2 === 0, game.timeWarp);
         display.map.needsUpdate = true;
         screenTimer = .1;
       }

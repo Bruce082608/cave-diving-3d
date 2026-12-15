@@ -25,6 +25,8 @@ function corpseAssets() {
     air: pm({ color: 0x5c6468, roughness: 0.82 }, { silt: 0.2 }),
     tx: pm({ color: 0x8e7614, roughness: 0.82 }, { silt: 0.2 }),
     deep: pm({ color: 0x8c3912, roughness: 0.82 }, { silt: 0.2 }),
+    ean: pm({ color: 0x238856, roughness: 0.82 }, { silt: 0.2 }),
+    o2: pm({ color: 0x3585ac, roughness: 0.82 }, { silt: 0.2 }),
   };
   const mDpv = pm({ color: 0x1d242b, roughness: 0.48, metalness: 0.35 }, { silt: 0.22 });
   const mDpvStripe = pm({ color: 0xaa7816, roughness: 0.65, metalness: 0.15 }, { silt: 0.18 });
@@ -281,12 +283,13 @@ function buildCorpseMesh(corpse) {
 
   // 6) 可拾取装备挂件（随玩家拾取动态显隐！）
   const lootProps = { tanks: [], dpv: null, reel: null, bat: null, glow: null };
-  // 6a) 侧挂瓶（最多在左右两侧各显 2 支，共 4 支槽位）
+  // 6a) 五个侧挂瓶槽位，第五瓶位于右侧外沿，避开左侧推进器。
   const stageOffsets = [
     [-0.31, 0.04, 0.02, 0.14],
     [0.31, 0.04, 0.04, -0.18],
-    [-0.38, 0.01, 0.16, 0.34],
-    [0.38, 0.01, 0.16, -0.32],
+    [-0.46, 0.01, 0.16, 0.34],
+    [0.46, 0.01, 0.16, -0.32],
+    [0.61, 0.01, 0.25, -0.32],
   ];
   for (let i = 0; i < stageOffsets.length; i++) {
     const [ox, oy, oz, ry] = stageOffsets[i];

@@ -32,10 +32,10 @@ const QuickBar = (() => {
       case 'glow': return [false, !d.glows];
       case 'bat': return [false, !d.spareBat, d.spareBat / PACK_ITEMS.bat.max];
       case 'ccr': return [d.ccrOn, !d.hasCCR];
-      case 'back': return [d.active === 0, d.tanks[0].bar <= 0, d.tanks[0].bar / START_BAR];
+      case 'back': return [d.active === 0, d.tanks[0].bar <= 3, d.tanks[0].bar / START_BAR];
       default: {
         const i = d.tanks.findIndex(t => t.name === key);
-        return [i === d.active, i < 0 || d.tanks[i].bar <= 0, i < 0 ? 0 : d.tanks[i].bar / STAGE_BAR];
+        return [i === d.active, i < 0 || d.tanks[i].bar <= 3, i < 0 ? 0 : d.tanks[i].bar / STAGE_BAR];
       }
     }
   }
@@ -46,8 +46,9 @@ const QuickBar = (() => {
       if (b.dataset.quickKey !== key) {
         b.dataset.quickKey = key;
         const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
-        b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span>${names[key]}</span>`;
-        b.setAttribute('aria-label', `${i+1} ${names[key]}`);
+        const gas = GASES[TANK_ITEM_GAS[tankTypes[key]]];
+        b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span>`;
+        b.setAttribute('aria-label', `${i+1} ${gas ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
       }
       if (remaining != null) {
         // 完全拟真的快捷格只标识气种，余压从左腕读取。

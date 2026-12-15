@@ -9,8 +9,6 @@ const Dock = (() => {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
     game.lastCenote = sh.cen.id;
-    // 中断潜水的旧档可能仍背负减压义务。先执行原有水面休息，保证规划和入水基线相同。
-    for (let m = 0; m < 48 * 60 && Deco.ceilGF(d.T, GF_LO) > .01; m += 5) d.surfaceInterval(5);
     game.state = 'shore'; panel = ''; stride = 0;
     prepareDiveView();
     d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
@@ -38,6 +36,12 @@ const Dock = (() => {
     return '';
   }
   function update(dt) {
+    const now = Math.floor(game.clockMinutes);
+    if ($('dockClock')._minute !== now) {
+      $('dockClock')._minute = now;
+      $('dockClock').textContent = clockLabel(now)+' · '+dayPhase(now);
+      $('pcRest').firstElementChild.textContent = clockLabel(now).split(' · ')[1]+' · '+dayPhase(now)+'　';
+    }
     if (panel) {
       if (panel === 'computer' && !$('planPage').classList.contains('hidden')) HoloMap.tick(dt);
       return;
@@ -106,7 +110,7 @@ const Dock = (() => {
   }
   function record(result, exit = null) {
     const d = game.diver;
-    game.history.unshift({num:game.dives, start:game.lastCenote, exit, result,
+    game.history.unshift({num:game.dives, start:game.lastCenote, exit, result, ended:Math.floor(game.clockMinutes),
       seconds:Math.floor(d.diveTime), depth:+d.maxDepth.toFixed(1), distance:Math.round(d.dist)});
     game.history.length = Math.min(50, game.history.length);
   }
@@ -119,13 +123,14 @@ const Dock = (() => {
     if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
     $('pcRecords').innerHTML = DiveRecords.html();
     renderLogStats();
-    const rows = $('diveRows'), names = { safe:'安全出水', dcs:'减压病出水', lost:'遇难', abort:'放弃' };
+    const rows = $('diveRows'), names = { safe:'安全出水', dcs:'减压事故', lost:'遇难', abort:'中断' };
     rows.replaceChildren();
     if (!game.history.length) rows.textContent = game.dives ? '旧档仅保留累计统计。从下一潜开始记录明细。' : '还没有潜水记录。完成首潜后回到这里查看。';
     for (const r of game.history) {
       const row = document.createElement('div'), cen = game.world.cenotes;
       const route = (cen[r.start]?.name || '—') + (r.exit != null && r.exit !== r.start ? ' → ' + (cen[r.exit]?.name || '—') : '');
-      for (const value of [`#${r.num}`, route, `${Math.floor(r.seconds/60)}:${String(r.seconds%60).padStart(2,'0')}`, `最深 ${r.depth} m`, `游程 ${r.distance} m`, names[r.result] || '—']) {
+      const details=[r.ended!=null && clockLabel(r.ended),r.recovery && '救援恢复 1 天',r.rest!=null && `休息 ${Math.floor(r.rest/60)} 小时 ${r.rest%60} 分`].filter(Boolean).join(' · ');
+      for (const value of [`#${r.num}`, route+(details?'　'+details:''), `${Math.floor(r.seconds/60)}:${String(r.seconds%60).padStart(2,'0')}`, `最深 ${r.depth} m`, `游程 ${r.distance} m`, names[r.result] || '—']) {
         const el = document.createElement('span'); el.textContent = value; row.append(el);
       }
       rows.append(row);
@@ -149,6 +154,13 @@ const Dock = (() => {
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   for (const id of ['planDepth','planTime','planMix']) $(id).oninput = estimate;
   for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
+  $('pcRest').onclick = () => settleInterval(()=>{
+    DivePlanner.unmount();
+    $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
+    $('pcRoute').scrollTop=0;
+    page('pcPlan'); DivePlanner.mount($('pcRoute'));
+    $('pcTitle').textContent=sh.cen.name+'　/　岸站';
+  },true);
   $('pcClose').onclick = close; $('dockExit').onclick = leave; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
 })();

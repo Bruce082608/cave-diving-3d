@@ -1269,6 +1269,8 @@ button.tb.dim{opacity:.38}
 .packItem[data-type="stage"]{--tc:#d6dfe2}
 .packItem[data-type="stageTx"]{--tc:#ffd54a}
 .packItem[data-type="stageDeep"]{--tc:#ff8a4c}
+.packItem[data-type="stageEAN"]{--tc:#65e9a2}
+.packItem[data-type="stageO2"]{--tc:#82d9ff}
 .packItem[data-type="ccr"]{--tc:#91d9b7}
 .packItem[data-type="dpv"]{--tc:#6fd3e0}
 .packItem[data-type="bat"]{--tc:#7cc4e4}
@@ -1682,6 +1684,13 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 #dockHud{pointer-events:none;z-index:18;color:#fff9e7}
 #dockHud>*{position:absolute}
 #dockPlace{left:4%;top:5%;font:600 clamp(20px,2.2vw,34px) var(--f-serif);letter-spacing:.24em;text-shadow:0 2px 6px #031110,0 0 20px #031110;opacity:0}
+#dockClock{top:max(18px,env(safe-area-inset-top));right:calc(max(2%,env(safe-area-inset-right)) + 52px);padding:6px 12px;border-radius:6px;background:#03151999;font:13px/1.5 var(--f-sans);letter-spacing:.08em;font-variant-numeric:tabular-nums}
+#rescueDialog{max-width:min(92vw,430px);max-height:92dvh;overflow:auto;color:#e3eeec;background:linear-gradient(140deg,#102a30,#07151a);border:1px solid #c892695e;border-radius:16px;padding:24px}
+#rescueDialog::backdrop{background:#010709cc;backdrop-filter:blur(6px)}
+#rescueDialog h2{font-size:21px;color:#ffd39a;margin:0 0 14px}
+#rescueDialog p{font-size:14px;line-height:1.7;color:#cbdcda}
+#rescueTime{display:block;color:var(--beam);margin:12px 0 20px}
+#rescueAccept{width:100%}
 #dockHud button{pointer-events:auto;color:inherit;border:0;background:none}
 #dockExit{top:max(12px,env(safe-area-inset-top));right:max(2%,env(safe-area-inset-right));width:46px;height:46px;padding:10px;filter:drop-shadow(0 1px 3px #061311);opacity:.8}
 #dockExit:hover{opacity:1}
@@ -1698,7 +1707,10 @@ body.touch #dockUse::before{display:none}
 #pcTitle{margin-right:auto;letter-spacing:.13em;color:#91d3ce}
 #lcd>header button{background:transparent;border:1px solid transparent;box-shadow:none;padding:7px 14px;color:#a9c9cb;white-space:nowrap}
 #lcd>header button[aria-pressed=true]{border-color:#71d7c7;color:#abffef;background:#173e42}
-#lcd>header #pcClose{margin-left:auto;border-color:#88bdbc55}
+#lcd>header #pcRest{margin-left:auto;color:#ffda95;border-color:#ffce7838;font-variant-numeric:tabular-nums}
+#lcd>header #pcClose{border-color:#88bdbc55}
+@media(max-width:1000px){#pcTitle{display:none}#pcRest span{display:none}}
+@media(max-width:540px){#lcd>header{flex-wrap:wrap}#lcd>header button{padding:4px!important;font-size:12px!important}}
 #lcd>.card{width:100%;max-width:none;max-height:none;min-width:0;min-height:0;border:0;border-radius:0;box-shadow:none;overflow:auto;touch-action:pan-y}
 #pcRoute{--pad:clamp(12px,2vw,28px);--muted:#a3b9b8;--water:#98dfd4;padding:0;scroll-padding-top:60px}
 #pcRoute .plHeader{display:flex;justify-content:center;padding-block:0}
@@ -1895,12 +1907,13 @@ body.touch #dockUse::before{display:none}
 </div>
 <div id="dockHud" class="ov hidden">
   <div id="dockPlace"></div>
+  <time id="dockClock"></time>
   <button id="dockExit" aria-label="返回菜单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   <button id="dockUse" disabled></button>
 </div>
 <div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
   <div id="lcd">
-    <header><strong id="pcTitle"></strong><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcClose">离开电脑</button></header>
+    <header><strong id="pcTitle"></strong><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcRest"><span></span>休息</button><button id="pcClose">离开电脑</button></header>
     <section id="pcRoute" class="card"></section>
     <section id="planPage" class="hidden">
       <div id="planInputs">
@@ -1961,6 +1974,7 @@ body.touch #dockUse::before{display:none}
 </div></div>
 
 <div id="surface" class="ov panel hidden"><div class="card" id="surfaceCard"></div></div>
+<dialog id="rescueDialog" aria-labelledby="rescueTitle"><h2 id="rescueTitle"></h2><p id="rescueDesc"></p><time id="rescueTime"></time><button id="rescueAccept" class="primary"></button></dialog>
 <div id="death" class="ov hidden" role="dialog" aria-modal="true" aria-labelledby="deathTitle"><canvas id="lastDive" aria-hidden="true"></canvas><article class="card" id="deathCard" tabindex="-1"></article></div>
 <div id="fade"></div>
 <div id="wet"></div>

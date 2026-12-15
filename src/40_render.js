@@ -77,6 +77,9 @@ function genTextures() {
 }
 
 // ---------- 共享 uniform ----------
+// 每座天坑只保留一小组灯位；入口间距大于视距，不必为每盏灯增加场景光源。
+const solarDocks = [], DOCK_LIGHT_COUNT = 9;
+const emptyDockLights = Array.from({length: DOCK_LIGHT_COUNT}, () => new THREE.Vector3(0, -90, 0));
 const U = {
   uTime: { value: 0 },
   uCen: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -93,6 +96,13 @@ const U = {
   uTurb: { value: 0 },       // 淤泥的消光系数：灯光和视线都穿不透
   uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
   uDayCol: { value: new THREE.Vector3(0.55, 1.25, 1.35) },
+  uSolar: { value: new THREE.Vector4(1, 0, 0, 0) }, // 白昼、霞光、夜色、栈桥灯开度
+  uSunDir: { value: new THREE.Vector3(0, .92, .392) },
+  uKeyLight: { value: new THREE.Vector3(1.55, 1.45, 1.25) },
+  uSkyLight: { value: new THREE.Vector3(.32, .4, .52) },
+  uSkyTop: { value: new THREE.Vector3(.17, .39, .84) },
+  uHorizon: { value: new THREE.Vector3(.72, .8, .88) },
+  uDockLights: { value: emptyDockLights },
   uCamDay: { value: 0 },
   uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
   uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
@@ -101,6 +111,37 @@ const U = {
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
+
+// 游戏绝对分钟；以太阳高度调色，跨午夜、休息跳时或读档都不依赖上一帧。
+// dayAt / cdDay 仍表示井口可见度；只在 uDayCol 中计入一次天光强度，避免夜间自动曝光反向提亮。
+function updateDaylight(minutes) {
+  const a = (minutes % 1440 - 360) * (Math.PI / 720);
+  const east = Math.cos(a), arc = Math.sin(a), h = .92 * arc;
+  U.uSunDir.value.set(east, h, Math.sqrt(1 - .92 * .92) * arc);
+  const day = smooth(.005, .51, h), night = 1 - smooth(-.24, .035, h);
+  const glow = (1 - day) * (1 - night), dusk = .5 - .5 * east;
+  const lamps = 1 - smooth(-.055, .16, h);
+  U.uSolar.value.set(day, glow, night, lamps);
+  // 线性空间：晨雾偏粉，傍晚为橙红与紫蓝；日落后保留冷色月光。
+  U.uSkyTop.value.set(.17 * day + (.106 - .038 * dusk) * glow + .006 * night,
+    .39 * day + (.143 - .064 * dusk) * glow + .014 * night, .84 * day + .30 * glow + .046 * night);
+  U.uHorizon.value.set(.72 * day + 1.05 * glow + .042 * night,
+    .8 * day + (.43 - .18 * dusk) * glow + .072 * night, .88 * day + (.31 - .18 * dusk) * glow + .133 * night);
+  U.uSkyLight.value.set(.32 * day + .26 * glow + .038 * night,
+    .40 * day + (.176 - .045 * dusk) * glow + .066 * night, .52 * day + .187 * glow + .119 * night);
+  const sun = smooth(0, .32, h), moon = smooth(0, .34, -h);
+  U.uKeyLight.value.set(1.55 * sun + .043 * moon, (.62 + .83 * day) * sun + .075 * moon,
+    (.24 + 1.01 * day) * sun + .135 * moon);
+  U.uDayCol.value.set(.55 * day + .21 * glow + .014 * night,
+    1.25 * day + .29 * glow + .055 * night, 1.35 * day + .38 * glow + .106 * night);
+
+  let best = Infinity, lights = emptyDockLights;
+  if (lamps > 0) for (const set of solarDocks) {
+    const d2 = set[0].distanceToSquared(camera.position);
+    if (d2 < best) { best = d2; lights = set; }
+  }
+  U.uDockLights.value = lights;
+}
 // 泥沙的远景团雾、近景颗粒与体积散射共用同一反射色。吸收改变亮度，不再把远处的沙染绿。
 const SILT_LIGHT_GLSL = /* glsl */`
 vec3 cdSand(vec3 light){
@@ -149,7 +190,26 @@ ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
-const vec3 CD_SUN = vec3(0.3523, 0.8858, 0.3020);
+uniform vec4 uSolar;
+uniform vec3 uSunDir, uKeyLight, uSkyLight, uSkyTop, uHorizon;
+uniform vec3 uDockLights[${DOCK_LIGHT_COUNT}];
+const vec3 CD_LAMP = vec3(1., .46, .145);
+// 日月交替时直射强度已经降至零，阴影不会瞬间翻面。
+vec3 cdKeyDir(){ return uSunDir.y >= 0. ? uSunDir : -uSunDir; }
+vec3 cdLampFill(vec3 p, vec3 n){
+  if (uSolar.w <= 0. || p.y < -2. || distance(p, uDockLights[0]) > 26.) return vec3(0.);
+  float light = 0.;
+  for (int i = 0; i < ${DOCK_LIGHT_COUNT}; ++i) {
+    vec3 l = uDockLights[i] - p;
+    float d2 = dot(l,l);
+    if (d2 < 15.) {
+      float facing = max(0., dot(n,l) * inversesqrt(.03 + d2));
+      float edge = 1. - d2 / 15.;
+      light += (.18 + .82 * facing) * edge * edge / (.45 + d2);
+    }
+  }
+  return CD_LAMP * (light * .89 * uSolar.w * smoothstep(-2., .34, p.y));
+}
 // 全局照明：洞里处处有一层均匀的补光（上亮下暗的半球光 + 跟着视线的正面光），远处融进浅青色水雾
 const vec3 CD_FLOOD_COL = vec3(0.92, 0.98, 1.0);
 const vec3 CD_FLOOD_FOG = vec3(0.05, 0.095, 0.105);
@@ -162,16 +222,37 @@ vec3 cdFloodL(vec3 wn, vec3 wp){
 float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(cdH2(i), cdH2(i + vec2(1.0, 0.0)), f.x), mix(cdH2(i + vec2(0.0, 1.0)), cdH2(i + vec2(1.0, 1.0)), f.x), f.y); }
-// 水面以上的天空（地面上看）
-vec3 cdSky(vec3 d){
-  float e = clamp(d.y, 0.0, 1.0);
-  vec3 c = mix(vec3(0.72, 0.8, 0.88), vec3(0.22, 0.42, 0.8), smoothstep(0.0, 0.5, e));
-  vec2 cp = d.xz / max(d.y, 0.06) * 0.35 + vec2(uTime * 0.004, 0.0);
-  float cl = cdVN(cp) * 0.55 + cdVN(cp * 2.3) * 0.3 + cdVN(cp * 5.1) * 0.15;
-  c = mix(c, vec3(1.0, 1.0, 0.97) * 1.1, smoothstep(0.5, 0.78, cl) * 0.8 * smoothstep(0.02, 0.25, e));
-  float sd = max(dot(d, CD_SUN), 0.0);
-  c += vec3(1.0, 0.95, 0.85) * (pow(sd, 900.0) * 40.0 + pow(sd, 10.0) * 0.4);
-  return c;
+// 天空、水面反射和斯涅尔窗共用同一组天色与日月轨道。
+vec3 cdSkyBand(vec3 d){
+  float e = clamp(d.y, 0., 1.);
+  float toward = max(0., dot(d, uSunDir));
+  vec3 horizon = uHorizon * (1. + uSolar.y * (toward * toward - .39));
+  return mix(horizon, uSkyTop, smoothstep(-.08, .84, e));
+}
+vec3 cdDiscs(vec3 d){
+  float sd = dot(d, uSunDir), s = max(sd, 0.), m = max(-sd, 0.);
+  vec3 sun = mix(vec3(1., .49, .17), vec3(1., .95, .83), uSolar.x);
+  sun *= smoothstep(-.05, .05, uSunDir.y) * (18. * smoothstep(.99959, .9998, s) + 3. * pow(s, 530.) + .48 * pow(s, 10.));
+  vec3 moon = vec3(.62, .8, 1.) * uSolar.z * (2.6 * smoothstep(.99928, .99948, m) + .21 * pow(m, 310.) + .056 * pow(m, 19.));
+  return sun + moon;
+}
+vec3 cdSky(vec3 d, bool stars){
+  float e = clamp(d.y, 0., 1.);
+  vec3 c = cdSkyBand(d);
+  vec2 cp = d.xz / max(e, .06) * .35 + vec2(uTime * .004, 0.);
+  float cl = cdVN(cp) * .55 + cdVN(cp * 2.3) * .3 + cdVN(cp * 5.1) * .15;
+  float cover = smoothstep(.48, .78, cl) * smoothstep(.02, .25, e);
+  // 球极投影让天顶没有接缝。星点随云层隐现，水面不采样高频星点以免闪烁。
+  if (stars && uSolar.z > 0.) {
+    vec2 p = d.xz * (69. / (1. + e));
+    float seed = cdH2(floor(p));
+    vec2 offset = vec2(cdH2(floor(p) + 7.), cdH2(floor(p) - 13.)) - .5;
+    float r = length(fract(p) - .5 - offset * .7);
+    float sparkle = smoothstep(.925, 1., seed) * (1. - smoothstep(.018, .108, r));
+    c += vec3(.56, .73, 1.) * (sparkle * smoothstep(.06, .31, e) * uSolar.z);
+  }
+  vec3 cloud = vec3(1.1, 1.1, 1.07) * uSolar.x + mix(uSkyTop, uHorizon, .7) * uSolar.y + vec3(.022, .036, .079) * uSolar.z;
+  return mix(c, cloud, cover * .8) + cdDiscs(d) * (1. - .77 * cover);
 }
 // 最近的天坑井口：返回 (中心 xz, 井口半径)
 vec3 cdNearCen(vec3 p){
@@ -184,7 +265,7 @@ float cdOpen(vec3 p, vec3 dir){
   if (p.y > 7.0) return 1.0;
   vec3 c = cdNearCen(p);
   float t = (7.5 - p.y) / max(dir.y, 0.05);
-  return smoothstep(c.z + 0.8, c.z - 1.6, length(p.xz + dir.xz * t - c.xy));
+  return 1.0 - smoothstep(c.z - 1.6, c.z + 0.8, length(p.xz + dir.xz * t - c.xy));
 }
 float cdSkyOpen(vec3 p){
   if (p.y > 7.0) return 1.0;
@@ -281,7 +362,7 @@ vec3 cdWater(vec3 col, vec3 wp, float worldDay){
       col *= exp(-uAbsorb * wd) * 0.7;
       col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
     }
-    return mix(col, vec3(0.62, 0.7, 0.78), 1.0 - exp(-aird * 0.0025));
+    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
   }
   col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
   float day = mix(uCamDay, worldDay, 0.65);
@@ -457,17 +538,19 @@ function patchMaterial(mat, opts = {}) {
           if (vCdW.y > 0.0) {
             // 水面以上：阳光（井壁会挡住一部分）+ 天光
             vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-            float lamS = max(dot(wn2, CD_SUN), 0.0) * cdOpen(vCdW, CD_SUN);
-            vec3 amb = mix(vec3(0.13, 0.12, 0.09), vec3(0.3, 0.38, 0.5), wn2.y * 0.5 + 0.5) * cdSkyOpen(vCdW);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * (vec3(1.55, 1.45, 1.25) * lamS + amb * 1.05);
+            vec3 key = cdKeyDir();
+            float lamS = max(dot(wn2, key), 0.) * cdOpen(vCdW, key);
+            vec3 amb = uSkyLight * mix(vec3(.43,.32,.21), vec3(1.), wn2.y * .5 + .5) * cdSkyOpen(vCdW);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (uKeyLight * lamS + amb + cdLampFill(vCdW, wn2));
           } else if (day > 0.002) {
             vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
             float lam = 0.3 + 0.7 * max(dot(wn2, cdDayDir(vCdW)), 0.0);
             float caus = 0.0;
             #ifdef CD_CAUSTIC
-              caus = cdCaustic(vCdW.xz, uTime) * smoothstep(0.1, 0.9, wn2.y) * exp(min(vCdW.y, 0.0) * 0.05) * smoothstep(0.15, 0.6, day);
+              if (uSolar.x > 0.) caus = uSolar.x * cdCaustic(vCdW.xz, uTime) * smoothstep(0.1, 0.9, wn2.y) * exp(min(vCdW.y, 0.0) * 0.05) * smoothstep(0.15, 0.6, day);
             #endif
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * uDayCol * day * (lam + caus * 2.4) * 0.85;
+            vec3 dock = vCdW.y > -2. ? cdLampFill(vCdW, wn2) : vec3(0.);
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (uDayCol * day * (lam + caus * 2.4) * 0.85 + dock);
           }
           #ifndef CD_HAND
           if (uFlood > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(normalize((vec4(normal, 0.0) * viewMatrix).xyz), vCdW);

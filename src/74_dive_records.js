@@ -231,19 +231,28 @@ const DiveRecords = (() => {
     for (let v = 0; v <= D; v += ds) g += `<line x1="${PL}" x2="${PW - PR}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${PL - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${v} m</text>`;
     const ts = niceStep(T / 60, 6) * 60;
     for (let v = 0; v <= T; v += ts) g += `<text x="${x(v)}" y="${PH - 10}" class="ax" text-anchor="middle">${Math.round(v / 60)}′</text>`;
-    // 换气深度参考线
-    for (const [dd, label] of [[30, '空气 ↔ 三混'], [100, '三混 ↔ 深混']]) if (dd < D) g += `<line x1="${PL}" x2="${PW - PR}" y1="${y(dd)}" y2="${y(dd)}" class="band"/><text x="${PW - PR - 4}" y="${y(dd) - 4}" class="bandTx" text-anchor="end">${label}</text>`;
+    // 同一深度可适用多种气体；只标出本潜携带气体的上限，深潜时错开相邻标签。
+    const limits = [...new Set(r.tanks.map(t => t.gas))].map(id => GASES[id])
+      .filter(gas => gas && gas.max < D && gas.max < 999).sort((a,b) => a.max - b.max);
+    let lastY = -Infinity, offset = 0;
+    for (const gas of limits) {
+      const yy = y(gas.max);
+      offset = yy - lastY < 16 ? offset + 108 : 0;
+      lastY = yy;
+      g += `<line x1="${PL}" x2="${PW - PR}" y1="${yy}" y2="${yy}" class="band"/><text x="${PW - PR - 4 - offset}" y="${yy - 4}" class="bandTx" text-anchor="end" style="fill:${gas.color}">${gas.short} ≤ ${gas.max} m</text>`;
+    }
     // 减压天花板
     if (pts.some(p => p[2] > 0.05)) g += `<path class="ceil" d="M${x(0)} ${y(0)}${pts.map(p => `L${x(p[0]).toFixed(1)} ${y(p[2]).toFixed(1)}`).join('')}L${x(T)} ${y(0)}Z"/>`;
     // 计划剖面（按计划配装备后下潜才有）
     if (r.plan) g += `<path class="planLine" d="${r.plan.prof.map((p, i) => (i ? 'L' : 'M') + x(p[0] * 60).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('')}"/>`;
     // 深度线按气体分段着色
-    const sw = [[0, r.gas0 || 'air']].concat(r.ev.filter(e => e[1] === 'gas').map(e => [e[0], e[4]]));
+    // 以实际换气点为相邻两段的公共端点，避免压缩采样后漏掉短暂用气。
+    const sw = [[0, r.gas0 || 'air', 0]].concat(r.ev.filter(e => e[1] === 'gas').map(e => [e[0], e[4], e[2]]));
     for (let k = 0; k < sw.length; k++) {
-      const t0 = sw[k][0], t1 = k + 1 < sw.length ? sw[k + 1][0] : Infinity;
-      const seg = pts.filter(p => p[0] >= t0 && p[0] <= t1);
-      const prev = pts.filter(p => p[0] < t0).at(-1);
-      if (prev) seg.unshift(prev);
+      const [t0, , d0] = sw[k], next = sw[k + 1];
+      const seg = pts.filter(p => p[0] > t0 && (!next || p[0] < next[0]));
+      seg.unshift([t0, d0]);
+      if (next) seg.push([next[0], next[2]]);
       if (seg.length > 1) g += `<path class="depth" stroke="${gasCol(sw[k][1])}" d="${seg.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('')}"/>`;
     }
     // 事件标记
@@ -275,6 +284,8 @@ const DiveRecords = (() => {
     const byGas = {};
     for (const t of r.tanks) byGas[t.gas] = (byGas[t.gas] || 0) + Math.max(0, t.s - t.e) * t.L;
     const gasLine = Object.entries(byGas).filter(([, v]) => v > 5).map(([g, v]) => `<span><i style="background:${gasCol(g)}"></i>${gasName(g)} ${Math.round(v)} L</span>`).join('');
+    const gases = new Set([r.gas0 || 'air', ...r.ev.filter(e => e[1] === 'gas').map(e => e[4])]);
+    const legend = [...gases].map(id => `<span><i class="ln" style="background:${gasCol(id)}"></i>${gasName(id)}</span>`).join('');
     const notes = [];
     if (r.peakViol > 0.4) notes.push(`上浮时一度比减压天花板浅 ${r.peakViol} m`);
     if (r.peakAsc > 12) notes.push(`最快上升 ${r.peakAsc} m/min（超过 12）`);
@@ -286,7 +297,7 @@ const DiveRecords = (() => {
         <span>第 ${r.n} 潜 · ${when(r.at)} · ${r.cen} 下水 · ${(DIFFICULTIES[r.mode] || DIFFICULTIES.normal).name}</span>
         <span class="lgEnd ${cls}">${txt}</span></div>
       ${profileSVG(r)}
-      <div class="lgLegend"><span><i class="ln"></i>深度（线色 = 当时吸的气体）</span><span><i class="ceilSw"></i>减压天花板</span><span>▼ 存放气瓶　▲ 取回气瓶　● 换气</span>${r.plan ? '<span><i class="planSw"></i>出发前的计划</span>' : ''}</div>
+      <div class="lgLegend"><span>深度线 · 呼吸气体</span>${legend}<span><i class="ceilSw"></i>减压天花板</span><span>▼ 存放气瓶　▲ 取回气瓶　● 换气</span>${r.plan ? '<span><i class="planSw"></i>出发前的计划</span>' : ''}</div>
       <dl class="lgStats">
         ${cell('潜水时间', mm(r.time), `现实 ${realMin(r.time)} 分钟`)}
         ${cell('最深 / 平均', r.max.toFixed(1) + ' m', `平均 ${r.avg} m`)}
@@ -328,6 +339,9 @@ const DiveRecords = (() => {
     const t = clamp((vx - PL) / (PW - PL - PR), 0, 1) * T;
     let best = pts[0];
     for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    for (const e of r.ev) if (e[1] === 'gas' && Math.abs(e[0] - t) < Math.abs(best[0] - t)) {
+      best = [e[0], e[2], best[2]];
+    }
     const sw = r.ev.filter(ev => ev[1] === 'gas' && ev[0] <= best[0]).at(-1);
     const gas = sw ? sw[4] : r.gas0 || 'air';
     const cur = svg.querySelector('.cursor'), cx = PL + (PW - PL - PR) * best[0] / T;

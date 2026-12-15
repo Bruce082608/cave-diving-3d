@@ -525,7 +525,9 @@ const DiverHands = (() => {
       const bat = clampVal(data.bat ?? 84, 0, 100);
       const po2 = data.po2 ?? 0.73;
       const gas = data.gas || 'AIR 21%';
-      const key = `${depth.toFixed(1)}|${timeSec}|${bar}|${Math.round(ndl)}|${ceil.toFixed(1)}|${Math.round(bat)}|${po2.toFixed(2)}|${gas}`;
+      // 初始贴图早于游戏状态创建；推进器传入潜时后也跟随远征时钟。
+      const clock = data.diveTime == null ? '--:--' : clockHHMM(data.clockMinutes ?? game.clockMinutes);
+      const key = `${depth.toFixed(1)}|${timeSec}|${clock}|${bar}|${Math.round(ndl)}|${ceil.toFixed(1)}|${Math.round(bat)}|${po2.toFixed(2)}|${gas}`;
       if (key === lastKey) return;
       lastKey = key;
 
@@ -536,10 +538,15 @@ const DiverHands = (() => {
       ctx.lineWidth = 3;
       ctx.strokeRect(4, 4, w - 8, h - 8);
 
-      ctx.fillStyle = '#538a96';
-      ctx.font = 'bold 14px Consolas, monospace';
-      ctx.fillText('DEPTH', 16, 26);
-      ctx.fillText('DIVE TIME', 120, 26);
+      ctx.fillStyle = '#72eaff';
+      ctx.font = 'bold 15px Consolas, monospace';
+      ctx.fillText('CLOCK', 16, 25);
+      ctx.font = 'bold 19px Consolas, monospace';
+      ctx.fillText(clock, 68, 26, 72);
+      ctx.fillStyle = '#6ec2d0';
+      ctx.font = 'bold 13px Consolas, monospace';
+      ctx.fillText('DEPTH', 16, 45);
+      ctx.fillText('DIVE TIME', 132, 45);
 
       const bx = 216, by = 14;
       ctx.strokeStyle = bat > 20 ? '#3ee6a8' : '#ff4c42';
@@ -550,17 +557,17 @@ const DiverHands = (() => {
       ctx.fillRect(bx + 2, by + 2, Math.max(1, (bat / 100) * 20), 8);
 
       ctx.fillStyle = '#d7fbff';
-      ctx.font = 'bold 46px Consolas, monospace';
-      ctx.fillText(depth.toFixed(1), 14, 74);
+      ctx.font = 'bold 38px Consolas, monospace';
+      ctx.fillText(depth.toFixed(1), 14, 80, 94);
       ctx.fillStyle = '#6ec2d0';
       ctx.font = 'bold 18px Consolas, monospace';
-      ctx.fillText('m', 112, 74);
+      ctx.fillText('m', 112, 80);
 
       const mm = String(Math.floor(timeSec / 60)).padStart(2, '0');
       const ss = String(timeSec % 60).padStart(2, '0');
       ctx.fillStyle = '#9ce6f0';
       ctx.font = 'bold 34px Consolas, monospace';
-      ctx.fillText(`${mm}:${ss}`, 132, 72);
+      ctx.fillText(`${mm}:${ss}`, 132, 80, 110);
 
       ctx.strokeStyle = '#113038';
       ctx.lineWidth = 2;
@@ -596,7 +603,7 @@ const DiverHands = (() => {
       ctx.fillRect(14, 154, w - 28, 24);
       ctx.fillStyle = '#4ad2e6';
       ctx.font = 'bold 14px Consolas, monospace';
-      ctx.fillText(`${gas.toUpperCase()}  PO2 ${po2.toFixed(2)}`, 24, 171);
+      ctx.fillText(`${gas.toUpperCase()}  PO2 ${po2.toFixed(2)}`, 21, 171, 214);
 
       tex.needsUpdate = true;
     };

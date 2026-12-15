@@ -61,6 +61,7 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
+  autoLevel: true,
   master: 0.9, music: 0.35, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
@@ -76,12 +77,12 @@ function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETT
 
 // ---------- 难度：三档用同一个洞、同一套物理与耗气，只区分能拿到多少信息与辅助（每个存档位单独记录） ----------
 const DIFFICULTIES = {
-  casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, decoSkip: true, lockBuoy: false,
-    desc: '水下随时看草图（只显示到过的地方），可以在草图上设目的地，屏幕上有箭头一路指引。', buoy: 'easy' },
-  normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, decoSkip: true, lockBuoy: false,
-    desc: '水下随时看草图，没有导航，靠引导绳、罗盘和记忆认路。', buoy: 'real' },
-  real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, decoSkip: false, lockBuoy: true,
-    desc: '按住鼠标左键抬腕看表。水下保留新地点播报，无地图或操作提示，只有潜水电脑发出警报。浮力固定写实。', buoy: 'real' },
+  casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
+    desc: '保持水平。水下可看草图，设目的地后有箭头引路。到减压站后可快进。', buoy: 'easy' },
+  normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
+    desc: '可自由滚转，自动回正可关闭。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
+  real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,
+    desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。减压站稳定悬停后可快进，状态见腕表。', buoy: 'real' },
 };
 const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
 const buoyReal = () => DIFF().lockBuoy || SETTINGS.buoyancy === 'real';

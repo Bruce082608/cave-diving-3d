@@ -32,8 +32,10 @@ function buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol
     const x=up.clone().cross(z).normalize(), y=z.clone().cross(x);
     box(wood,w,h,length+.032,p.clone().lerp(q,.5),col,new THREE.Matrix4().makeBasis(x,y,z));
   }
+  const lights=[];
   function lamp(p) {
     const at=h=>p.clone().addScaledVector(up,h);
+    lights.push(at(.138));
     cyl(gear,.105,.092,at(0),at(.049),ink,12);
     cyl(lamps,.069,.069,at(.049),at(.227),[1,1,1],12);
     for(let j=0;j<4;j++) {
@@ -56,6 +58,10 @@ function buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol
     for(const h of [1.3,1.78]) cyl(gear,.016,.016,L(.986,TOP+h,z),L(1.006,TOP+h,z),brass,8);
   }
   for(const h of [.48,.92]) box(wood,.075,.066,3.2,L(1.15,TOP+h,0),woodCol());
+  // 前排两灯标示入水/返程方向；工作灯略高于电脑，照到键盘和装备。
+  for(const z of [-1.58,1.58]) lamp(L(-5.15,TOP+.94,z));
+  cyl(gear,.033,.027,L(-1,TOP+.94,-1.58),L(-1,TOP+1.57,-1.58),ink);
+  lamp(L(-1,TOP+1.57,-1.58));
   lamp(L(1.15,TOP+1.005,-1.58));
   box(wood,1.18,.075,.22,L(0,TOP-.0375,1.815),woodCol());
   // 梯脚落在平台开口。先测整段岩壁，再限制相邻踏步的径向偏移，防止井口处突然跳远。
@@ -109,5 +115,5 @@ function buildBoardwalk({c,phi,Rw,L,basis,TOP,up,wood,gear,lamps,box,cyl,woodCol
     }
     last=at;
   }
-  return {sign,stairTop};
+  return {sign,stairTop,lights};
 }

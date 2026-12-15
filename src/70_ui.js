@@ -100,22 +100,23 @@ const UI = {
     g.fillStyle = DIM; g.font = '10px ' + J; g.textAlign = 'center'; g.fillText('升速', 20.5, 183);
     // 标签行
     g.font = '12px ' + J; g.textAlign = 'left'; g.fillText('深度', 40, 27);
-    g.textAlign = 'right'; g.fillText('潜水时间', W - 16, 27);
+    g.textAlign = 'center'; g.fillText('时刻', 226, 27);
+    g.textAlign = 'right'; g.fillText('已潜时长', W - 16, 27);
     // 当前气体（不适合所在深度时闪烁警示）
     if (d.gas) {
       const bad = d.gasBad, col = bad ? (blink ? BAD : WARN) : d.gas.color;
       const label = (bad ? '⚠ ' : '') + (d.ccrOn ? 'CCR · ' : '') + d.gas.mix;
       g.font = '600 12px ' + N;
-      const tw = g.measureText(label).width + 27, px = 186 - tw / 2;
+      const tw = Math.min(122, g.measureText(label).width + 27), px = 133 - tw / 2;
       this.pill(g, px, 13, tw, 19, bad ? 'rgba(255,85,68,0.16)' : 'rgba(236,230,210,0.06)', col);
       g.fillStyle = col; g.beginPath(); g.arc(px + 10, 22.5, 3, 0, 7); g.fill();
-      g.textAlign = 'left'; g.fillText(label, px + 18, 27);
+      g.textAlign = 'left'; g.fillText(label, px + 18, 27, tw - 27);
     }
     // 深度
     const depthStr = d.depth.toFixed(1);
     g.textAlign = 'left'; g.fillStyle = C; g.font = '600 58px ' + N;
-    g.fillText(depthStr, 37, 85);
-    const dw = g.measureText(depthStr).width;
+    const dw = Math.min(132, g.measureText(depthStr).width);
+    g.fillText(depthStr, 37, 85, 132);
     g.fillStyle = DIM; g.font = '20px ' + N; g.fillText('m', 42 + dw, 85);
     g.font = '12px ' + J; g.fillText('最大 ' + d.maxDepth.toFixed(1) + ' m', 40, 105);
     if (d.ascRate > 12) { g.fillStyle = blink ? BAD : WARN; g.font = '600 12px ' + J; g.fillText('上升过快', 126, 105); }
@@ -125,9 +126,10 @@ const UI = {
       g.fillText('↓ ' + Math.round(-d.ascRate) + ' m/min', 126, 105);
     }
     // 右侧：时间、温度与醒目心率胶囊、PO2 与 CNS
-    g.textAlign = 'right';
-    g.fillStyle = C; g.font = '600 32px ' + N;
-    g.fillText(Math.floor(d.diveTime / 60) + "'", W - 16, 61);
+    g.textAlign = 'center'; g.fillStyle = '#8fd4e6'; g.font = '600 22px ' + N;
+    g.fillText(clockHHMM(d.clockMinutes), 226, 58, 66);
+    g.textAlign = 'right'; g.fillStyle = C; g.font = '600 30px ' + N;
+    g.fillText(Math.floor(d.diveTime / 60) + '′', W - 16, 61, 58);
     // 心率胶囊（按实时 BPM 跳动，心率越高越醒目）
     const hr = Math.round(d.heart);
     const hrPhase = performance.now() * 0.001 * (Math.max(50, d.heart) / 60) * Math.PI * 2;
@@ -177,7 +179,7 @@ const UI = {
       g.globalAlpha = clamp((narcLv - 0.95) * 0.42, 0, 0.32);
       g.fillStyle = '#c89bff'; g.font = '600 58px ' + N;
       const jitter = Math.sin(performance.now() * 0.008) * 3.5;
-      g.fillText((d.depth + jitter * 0.6).toFixed(1), 37 + jitter, 85 - jitter * 0.5);
+      g.fillText((d.depth + jitter * 0.6).toFixed(1), 37 + jitter, 85 - jitter * 0.5, 132);
       g.restore();
     }
     // 分隔线
@@ -530,7 +532,10 @@ const UI = {
       const x = tx(st.pos.x), z = tz(st.pos.z);
       g.fillStyle = '#d8a21c'; g.strokeStyle = '#4a3a10'; g.lineWidth = 1;
       g.fillRect(x - 3, z - 7, 6, 14); g.strokeRect(x - 3, z - 7, 6, 14);
-      g.fillStyle = '#6a4d06'; g.font = 'bold 11px Consolas,monospace'; g.fillText(Math.round(st.bar), x, z + 19);
+      const gas = GASES[st.gas] || GASES.air;
+      g.fillStyle = gas.color; g.fillRect(x - 2.5, z - 4, 5, 5);
+      g.fillStyle = '#6a4d06'; g.font = 'bold 11px Consolas,monospace'; g.textAlign = 'center';
+      g.fillText(gas.tag + Math.round(st.bar), x, z + 19);
     }
     // 地点
     for (const n of game.world.nodes) {
@@ -867,8 +872,10 @@ const UI = {
         draw: () => {
           g.fillStyle = '#f0ba2c'; g.strokeStyle = '#332406'; g.lineWidth = 1.2;
           g.fillRect(q.x - 3.5, q.y - 7, 7, 14); g.strokeRect(q.x - 3.5, q.y - 7, 7, 14);
-          g.textAlign = 'center'; g.fillStyle = '#ffd978'; g.font = 'bold 11px Consolas,monospace';
-          g.fillText(Math.round(st.bar), q.x, q.y + 18);
+          const gas = GASES[st.gas] || GASES.air;
+          g.fillStyle = gas.color; g.fillRect(q.x - 3, q.y - 4, 6, 5);
+          g.textAlign = 'center'; g.font = 'bold 11px Consolas,monospace';
+          g.fillText(gas.tag + Math.round(st.bar), q.x, q.y + 18);
         },
       });
     }
@@ -999,6 +1006,7 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
+  ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
   <div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
   <div class="row"><span>音效音量</span><input type="range" id="setSfx" min="0" max="1" step="0.01" value="${s.sfx}"></div>
@@ -1038,6 +1046,7 @@ function openPanel(html, onClose) {
     bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); requestGameFrame(); });
     bind('setSens', 'sens', Number, resetDesktopLook);
     bind('setInv', 'invertY', Boolean, resetDesktopLook);
+    if ($('setLevel')) bind('setLevel', 'autoLevel', Boolean);
     if ($('setLookSmoothing')) bind('setLookSmoothing', 'lookSmoothing', Boolean, resetDesktopLook);
     bind('setMaster', 'master', Number, () => audio.applyVolumes());
     bind('setMusic', 'music', Number, () => audio.applyVolumes());

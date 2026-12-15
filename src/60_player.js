@@ -14,6 +14,8 @@ const GASES = {
   air:  { id: 'air',  name: '普通空气', short: '空气', tag: '空', mix: 'Air',      fO2: 0.21, fHe: 0,    min: 0,   max: 30,  color: '#d6dfe2' },
   tx:   { id: 'tx',   name: '标准三混', short: '三混', tag: '混', mix: 'TX 12/60', fO2: 0.12, fHe: 0.60, min: 30,  max: 100, color: '#ffd54a' },
   deep: { id: 'deep', name: '深潜三混', short: '深混', tag: '深', mix: 'TX 8/80',  fO2: 0.08, fHe: 0.80, min: 100, max: 999, color: '#ff8a4c' },
+  ean:  { id:'ean', name:'高氧减压', short:'高氧', tag:'高', mix:'EAN50', fO2:.5, fHe:0, min:0, max:21, color:'#65e9a2', deco:true },
+  o2:   { id:'o2', name:'纯氧', short:'纯氧', tag:'氧', mix:'O₂', fO2:1, fHe:0, min:0, max:6, color:'#82d9ff', deco:true },
 };
 for (const g of Object.values(GASES)) {
   g.fN2 = 1 - g.fO2 - g.fHe;
@@ -21,8 +23,8 @@ for (const g of Object.values(GASES)) {
   g.densF = (g.fO2 * 32 + g.fN2 * 28 + g.fHe * 4) / 28.96;   // 相对空气的密度
   g.range = g.max >= 999 ? g.min + ' m 以深' : g.min + '–' + g.max + ' m';
 }
-const TANK_ITEM_GAS = { stage: 'air', stageTx: 'tx', stageDeep: 'deep' };
-const GAS_TANK_ITEM = { air: 'stage', tx: 'stageTx', deep: 'stageDeep' };
+const TANK_ITEM_GAS = { stage:'air', stageTx:'tx', stageDeep:'deep', stageEAN:'ean', stageO2:'o2' };
+const GAS_TANK_ITEM = Object.fromEntries(Object.entries(TANK_ITEM_GAS).map(([key,gas])=>[gas,key]));
 const isTankItem = (type) => !!TANK_ITEM_GAS[type];
 const gasSuits = (gasId, depth) => { const g = GASES[gasId] || GASES.air; return depth >= g.min - 0.5 && depth <= g.max + 0.5; };
 const CCR_GAS_FACTOR = 0.46;
@@ -64,13 +66,15 @@ const PACK_ITEMS = {
   stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  desc: `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>X</kbd> 换气；拖到引导绳或按 <kbd>K</kbd> 存放` },
   stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
   stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
+  stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
+  stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · ${GASES.o2.range} · 浅水减压用，超出范围有严重氧中毒风险` },
   ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时更容易碳醉。沿用当前气瓶，可在背包中切回开放式呼吸。` },
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，双击或按 <kbd>R</kbd> 布线` },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，双击或按 <kbd>G</kbd> 丢下标记位置' },
 };
-const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
+const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
 const packUsed = (lo) => Object.keys(PACK_ITEMS).reduce((s, k) => s + (lo[k] || 0) * PACK_ITEMS[k].cost, 0);
 const PackGrid = {
@@ -122,7 +126,7 @@ const PackGrid = {
         test.push(this.makeItem(s.type, s.x, s.y));
         counts[s.type]++;
       }
-      if (ok && Object.keys(PACK_ITEMS).every(k => counts[k] === (lo[k] || 0))) return test;
+      if (ok && loadoutTanks(lo) <= STAGE_MAX && Object.keys(PACK_ITEMS).every(k => counts[k] === (lo[k] || 0))) return test;
     }
     const items = [];
     // 旧布局需要重排时，先摆大件，避免小件把可用的连续空间切碎。
@@ -130,6 +134,7 @@ const PackGrid = {
     for (const [type, def] of ordered) {
       const n = Math.min(lo[type] || 0, def.max);
       for (let i = 0; i < n; i++) {
+        if (isTankItem(type) && items.filter(it=>isTankItem(it.type)).length >= STAGE_MAX) break;
         const slot = this.findSlot(items, def.w, def.h);
         if (slot) items.push(this.makeItem(type, slot.x, slot.y));
       }
@@ -254,6 +259,13 @@ const cnsLimit = (po2) => {
   return 45;
 };
 
+// 规划器、时钟预览、实际休息统一使用这段模型；预览不改变当前潜水员。
+function restedBody(T,cns,minutes) {
+  const next = Float64Array.from(T);
+  Deco.step(next,0,minutes);
+  return {T:next,cns:cns*Math.pow(.5,minutes/90)};
+}
+
 class Diver {
   constructor(loadout, savedGrid) {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
@@ -309,6 +321,7 @@ class Diver {
     this.siltKick = 0;
     this.dead = null;
     this.planTimer = 0;
+    this.ffStatus = ''; this.squeezeFit = null;
     if (full) { this.T = Deco.tissues(); this.cns = 0; }
   }
   get depth() { return Math.max(0, -this.pos.y); }
@@ -380,13 +393,15 @@ class Diver {
     const n = this.tanks.length;
     for (let k = 1; k < n; k++) {
       const i = (this.active + k) % n;
-      if (this.tanks[i].bar > 3) { this.active = i; if (this.outOfGas) { this.outOfGas = false; this.hold = 0; } return this.tanks[i]; }
+      const tank = this.tanks[i];
+      if (tank.bar > 3 && (!GASES[tank.gas]?.deco || gasSuits(tank.gas, this.depth))) return this.switchToTank(i);
     }
     return null;
   }
   switchToTank(idx) {
     if (idx < 0 || idx >= this.tanks.length || this.tanks[idx].bar <= 3) return null;
     this.active = idx;
+    this.planTimer = 0;
     if (this.outOfGas) { this.outOfGas = false; this.hold = 0; }
     return this.tanks[idx];
   }
@@ -420,18 +435,17 @@ class Diver {
       if (idx >= 0) this.inv.splice(idx, 1);
     }
   }
-  forward(out) { return out.set(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)); }
+  forward(out) { return Attitude.forward(this,out); }
 
   // 水面休息时呼吸空气，两种惰性气体各自趋向水面平衡值。
   surfaceInterval(minutes) {
-    Deco.step(this.T, 0, minutes);
-    this.cns *= Math.pow(0.5, minutes / 90);
+    const next = restedBody(this.T,this.cns,minutes);
+    this.T.set(next.T); this.cns = next.cns;
   }
 
   update(dt, inp, env) {
     const depth = this.depth, P = ambP(depth);
-    const dtMin = dt * TS / 60;
-    let hpnsJerk = false, hpnsSleep = false;
+    const t = this.realTime;
     this.realTime += dt; this.diveTime += dt * TS;
 
     // ---- 当前气体与深度是否匹配 ----
@@ -443,29 +457,21 @@ class Diver {
     const pN2 = P * 0.79 * gas.narcF;
     const baseNarc = smooth(2.9, 7.2, pN2) * 0.85 + smooth(6.5, 12.2, pN2) * 0.80;
     this.narc = clamp(baseNarc * (1 + 0.48 * this.co2) * (1 + 0.35 * overK) + 0.1 * overK, 0, 1.85);
-    const lag = Math.max(2.3, 22 - this.narc * 11.5);
-    this.vy = damp(this.vy, this.yaw, lag, dt);
-    this.vp = damp(this.vp, this.pitch, lag, dt);
-    const t = this.realTime;
-    const sway = this.narc * 0.042 + this.co2 * 0.025;
-    if (this.narc > 0.78) {
-      const drift = smooth(0.78, 1.65, this.narc);
-      this.yaw += Math.sin(t * 0.47 + Math.cos(t * 0.19) * 2.1) * drift * 0.095 * dt;
-      this.pitch = clamp(this.pitch + Math.cos(t * 0.39 + Math.sin(t * 0.23) * 1.7) * drift * 0.065 * dt, -1.5, 1.5);
+    if (!Attitude.update(this,inp,env,dt)) {
+      const lag = Math.max(2.3,22-this.narc*11.5);
+      this.vy=damp(this.vy,this.yaw,lag,dt); this.vp=damp(this.vp,this.pitch,lag,dt);
+      const drift=smooth(.78,1.65,this.narc), v=this.vertigo;
+      this.yaw += dt*(Math.sin(t*.47+Math.cos(t*.19)*2.1)*drift*.095 + this.spinDir*v*(.26+.12*Math.sin(t*.9)));
+      this.pitch=clamp(this.pitch+dt*(Math.cos(t*.39+Math.sin(t*.23)*1.7)*drift*.065+Math.sin(t*.61+1.3)*v*.07),-1.5,1.5);
     }
-    // 压力性眩晕：天旋地转，视线不停往一侧转，要一直往回扳
-    if (this.vertigo > 0.02) {
-      const v = this.vertigo;
-      this.yaw += this.spinDir * v * (0.26 + 0.12 * Math.sin(t * 0.9)) * dt;
-      this.pitch = clamp(this.pitch + Math.sin(t * 0.61 + 1.3) * v * 0.07 * dt, -1.5, 1.5);
-    }
+    this.squeezeFit=Attitude.squeeze(this,env.passage,env.squeeze);
 
     // ---- 推进 ----
     const fwd = this.forward(new THREE.Vector3());
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const right = Attitude.right(this,new THREE.Vector3());
     const thrust = new THREE.Vector3();
     thrust.addScaledVector(fwd, inp.f).addScaledVector(right, inp.s);
-    thrust.y += inp.u * 0.85;
+    thrust.addScaledVector(Attitude.up(this,new THREE.Vector3()),inp.u*.85);
     // 眩晕时分不清方向：想往前游，身体却往一边偏
     if (this.vertigo > 0.05) {
       const a = (Math.sin(t * 0.83) * 0.45 + this.spinDir * 0.2) * this.vertigo;
@@ -517,11 +523,11 @@ class Diver {
       thrust.copy(tan).multiplyScalar(along);
       // 手握在绳上，身体在绳子上方约 0.42 m。这个偏移只能垂直于绳子：
       // 以前直接往上抬 0.42 m，绳子一倾斜（竖井里的绳最明显）这段偏移就有沿绳的分量，会推着人顺绳一直往上走
-      const off = new THREE.Vector3(0, 0.42, 0);
+      const off = Attitude.up(this,new THREE.Vector3()).multiplyScalar(.42);
       off.addScaledVector(tan, -off.dot(tan));
       if (off.lengthSq() < 0.15 * 0.15) {   // 近乎竖直的绳：保持在绳子旁边当前这一侧
         off.subVectors(this.pos, this.lineInfo.point); off.addScaledVector(tan, -off.dot(tan));
-        if (off.lengthSq() < 1e-4) off.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+        if (off.lengthSq() < 1e-4) off.copy(right);
       }
       off.setLength(0.42);
       const pull = this.lineInfo.point.clone().add(off).sub(this.pos);
@@ -548,6 +554,7 @@ class Diver {
     }
     // 阻力
     this.vel.multiplyScalar(Math.exp(-(1.8 + 1.6 * (inp.squeeze || 0)) * dt));
+    Attitude.limit(this,this.squeezeFit);
     const prevPos = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
     // ---- 碰撞（窄洞自适应收紧半径 + 单调回溯松弛，彻底杜绝两壁之间来回弹跳卡死与画面抖动） ----
@@ -610,6 +617,22 @@ class Diver {
     this.lastDepth = nd;
     this.maxDepth = Math.max(this.maxDepth, nd);
 
+    const events = this.tickBody(dt,inp,env,P,gas,overK,sp,sqAmt,impact,dpvHeld,dpvPropelling,boost);
+    events.dpvAutoStow=dpvJustAutoStowed;
+    if (this.reel.laying) {
+      const line=this.reel.line, hand=this.reelPos(new THREE.Vector3());
+      const used=line.pts.at(-1).distanceTo(hand);
+      if (used > (sqAmt>.12 ? .8 : 3)) {
+        if (this.reel.left<=used) events.reelEmpty=true;
+        else { this.reel.left-=used; line.pts.push(hand); events.lineGrew=true; }
+      }
+    }
+    return events;
+  }
+  // 在同一深度压缩等待时间时，用相同的身体和装备模型，避免二次移动或布线。
+  tickBody(dt,inp,env,P,gas,overK,sp,sqAmt,impact,dpvHeld,dpvPropelling,boost,fast=false) {
+    const nd=this.depth, dtMin=dt*TS/60;
+    let hpnsJerk=false, hpnsSleep=false;
     // ---- 快速上升：耳压失衡 → 眩晕 ----
     // 超过约 11 m/分 开始累积（偶尔冲一下没事，持续快速上升才会出问题）；越浅相对压力变化越大，越难受
     const ascEx = clamp(this.ascRate - 11, 0, 30);
@@ -646,7 +669,7 @@ class Diver {
     const cr = Deco.ceiling(this.T, this.anchor);
     this.anchor = cr.anchor; this.ceil = cr.c;
     this.planTimer -= dt;
-    if (this.planTimer <= 0) {
+    if (!fast && this.planTimer <= 0) {
       this.planTimer = 0.5;
       this.ndl = Deco.ndl(this.T, nd, gas);
       this.plan = Deco.plan(this.T, nd, this.anchor, gas);
@@ -699,7 +722,7 @@ class Diver {
 
     // ---- 呼吸与耗气 ----
     const SAC = 12 + 22 * this.exert + 16 * this.stress + 4 * this.narc + 14 * this.co2 - (this.calm ? 3 : 0);
-    const events = { inhale: false, exhale: false, dpvAutoStow: dpvJustAutoStowed, hpnsJerk, hpnsSleep };
+    const events = { inhale:false, exhale:false, hpnsJerk, hpnsSleep };
     if (!this.outOfGas) {
       this.gas -= gasUse(SAC, P, dt, this.ccrOn);
       if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }
@@ -745,19 +768,6 @@ class Diver {
       if (L.bat[i] <= 0) { L.mode = 'off'; events.lightDead = true; }
     }
 
-    // ---- 线轴 ----
-    if (this.reel.laying) {
-      const line = this.reel.line;
-      const last = line.pts[line.pts.length - 1];
-      const hand = this.reelPos(new THREE.Vector3());
-      const d = last.distanceTo(hand);
-      if (d > (sqAmt > 0.12 ? 0.8 : 3)) {
-        const used = d;
-        if (this.reel.left - used <= 0) { events.reelEmpty = true; }
-        else { this.reel.left -= used; line.pts.push(hand.clone()); events.lineGrew = true; }
-      }
-    }
-
     // ---- 死亡判定 ----
     if (this.hold > 32 && !this.dead) this.dead = 'drown';
     if (this.dcs > 100 && !this.dead) this.dead = 'dcs';
@@ -766,13 +776,13 @@ class Diver {
     if (this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
     if (this.hpnsHold > 15 && !this.dead) this.dead = 'hpns';
 
-    events.sway = sway;
+    events.sway = this.narc*.042 + this.co2*.025;
     return events;
   }
   handPos(out) {
     const f = this.forward(new THREE.Vector3());
-    const r = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    return out.copy(this.pos).addScaledVector(r, 0.22).addScaledVector(f, 0.35).add(new THREE.Vector3(0, -0.22, 0));
+    const r = Attitude.right(this,new THREE.Vector3());
+    return out.copy(this.pos).addScaledVector(r,.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
   }
   reelPos(out) {
     this.handPos(out);
