@@ -9,7 +9,7 @@ const ACHIEVEMENTS = {
   stageTank: { name: '水下补给站', detail: '将一只有余气的侧挂瓶系在引导绳上。' },
   stagedPickup: { name: '分段远征', detail: '取回早先一次下潜留下的有余气侧挂瓶。' },
   hundredMeters: { name: '百米之下', detail: '在水下到达 100 米深。' },
-  abyssEmissary: { name: '到达整个地图的最深处', detail: '抵达约 301 米深的永寂深渊岩底。' },
+  abyssEmissary: { name: '凝视深渊', detail: '抵达约 301 米深的永寂深渊岩底。' },
 };
 const ACHIEVEMENT_IDS = Object.keys(ACHIEVEMENTS);
 

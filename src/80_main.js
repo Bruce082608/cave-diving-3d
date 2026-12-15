@@ -196,9 +196,9 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
-let chunkMeshes = [], abyssBackdrop;
+let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
 const lineArrows = new Map();   // 永久引导绳 → 绳上的实物线箭头 [{ p, dir }]（完全拟真：只有摸到它才知道出口方向）
 const lineFeel = { t: 0, dir: null, line: null };
@@ -295,9 +295,15 @@ async function boot() {
   fish = new Fish(world); scene.add(fish.mesh);
   if (world.hiddenAbyss) {
     abyssFish = new AbyssFish(world.hiddenAbyss, world.seed);
+    const h = world.hiddenAbyss;
+    whaleFall = new WhaleFall(h,world.seed);
+    scene.add(whaleFall.group);
+    U.uFall.value.set(h.x-6*h.axisX,h.floorY+2,h.z-6*h.axisZ,-1);
     abyssBackdrop = buildAbyssBackdrop();
     scene.add(abyssFish.mesh, abyssBackdrop);
   }
+  // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
+  deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
   sky = buildSky(); scene.add(sky);
   for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
@@ -1737,11 +1743,12 @@ function atSurfaceCenote() {
 }
 function dayAt(p) {
   if (p.y > 0) return 1;
+  if (p.y <= DAY_END_Y) return 0;
   let edge = Infinity;
   for (const c of game.world.cenotes) {
     edge = Math.min(edge, Math.hypot(p.x - c.x, p.z - c.z) - (c.R + c.bell * 0.6));
   }
-  return Math.exp(-Math.max(0, edge) * 0.13 + p.y * 0.028);
+  return smooth(DAY_END_Y, DAY_FADE_Y, p.y) * Math.exp(-Math.max(0, edge) * 0.13 + p.y * 0.028);
 }
 
 // ---------- 深度幻觉 3D 表现（幻影潜水员轮廓 + 虚幻浮光微粒 + 幻听） ----------
@@ -2080,6 +2087,11 @@ function frame(dt) {
   if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
     fishActive && d.dpvThrust > .1);
   if (abyssFish) abyssFish.update(dt, camera, fishActive);
+  if (whaleFall) {
+    whaleFall.update(fishActive ? dt : 0, camP, post.h);
+    U.uFall.value.w = whaleFall.wake.value;
+  }
+  deepLife.update(fishActive ? dt : 0, camP, camera);
   updateGlowsticks(dt);
   if (!game.observer) updateCorpses(dt);
 
@@ -2757,7 +2769,8 @@ function updateDiving(dt) {
     for (const n of game.world.nodes) {
       if (game.discovered.has(n.id) || !n.name) continue;
       let inside;
-      if (n.type === 'cenote') inside = Math.hypot(p.x - n.x, p.z - n.z) < n.cen.R + 4;
+      // 下层洞厅可能恰好在井口正下方，只有进入井底附近才算发现出口。
+      if (n.type === 'cenote') inside = p.y >= n.cen.bottom - 2 && Math.hypot(p.x - n.x, p.z - n.z) < n.cen.R + 4;
       else if (n.type === 'abyss') inside = Math.hypot(p.x - n.x, p.z - n.z) < n.rx * 0.8 && p.y < n.y + n.ry;
       else if (n === abyss) inside = inHiddenAbyss(n, p) && WF.field(p.x, p.y, p.z) > 3;
       else inside = ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 0.8;
@@ -2774,7 +2787,7 @@ function updateDiving(dt) {
           saveProgress = true;
         } else {
           if (n.type === 'cenote') saveProgress = earnAchievement('newExit') || saveProgress;
-          if (n.type === 'hall' || n.type === 'chamber' || n.earthHall) audio.hallDiscovery(n.type !== 'chamber');
+          if (n.type === 'cenote' || n.type === 'hall' || n.type === 'chamber' || n.earthHall) audio.hallDiscovery(n.type !== 'chamber');
           else if (DIFF().placeNames && !wristMode()) audio.beep(1500, 1, 0.03);
         }
       }
@@ -3109,7 +3122,7 @@ function updateSqueeze(dt, p, inp, keys) {
     const tail = { needle: '通往地心厅', hiddenAbyss: '下方传来低沉的回声', fissure: '几乎垂直向下', grotto: '尽头好像有个洞室', shortcut: '另一头通向别的水道' }[sq.kind] || '';
     const gap = '最窄处约 ' + Math.round(sq.gap * 100) + ' cm';
     UI.discovery(sq.name, gap + (DIFF().advice ? ' · ' + tail + ' —— 慢慢挪，别慌' : ''), '极限窄洞');
-    if (!wristMode()) audio.beep(1100, 1, 0.03);
+    audio.hallDiscovery(true);
   }
   if (k > 0.3 && inp.boost) {
     inp.boost = false;
@@ -3193,8 +3206,7 @@ function packItemInnerHTML(it, mode) {
   if (it.type === 'reel') {
     const reels = d.inv.filter(x => x.type === 'reel');
     const isLast = reels[reels.length - 1] === it;
-    const rem = isLast ? ((d.reel.left % REEL_UNIT) || REEL_UNIT) : REEL_UNIT;
-    const meters = d.reel.left <= 0 ? 0 : Math.round(rem);
+    const meters = Math.round(d.reelMeters(it));
     return `${isLast && d.reel.laying ? '<span class="piBadge warn">布线中</span>' : ''}${packItemSVG('reel')}` +
       `<span class="piLabel">线轴</span><span class="piSub" data-live="reel-${it.id}">${meters} m</span>`;
   }
@@ -3230,7 +3242,7 @@ function cellMetrics(gridEl) {
 const packDrag = {
   hook: null, active: false, started: false, mode: '', item: null, supplyType: '', overflow: false,
   el: null, gridEl: null, ghost: null, waterHint: null, ox: 0, oy: 0, sx: 0, sy: 0,
-  gx: -1, gy: -1, gridValid: false, dropZone: null, overWater: false, loadoutEl: null, itemsRef: null,
+  gx: -1, gy: -1, gridValid: false, dropZone: null, loadoutEl: null, itemsRef: null,
 };
 let lastPackSig = '', lastRope = null;
 
@@ -3238,6 +3250,7 @@ function clearPackHighlight() {
   if (packDrag.gridEl) packDrag.gridEl.querySelectorAll('.packCell').forEach(c => c.classList.remove('hlOk', 'hlBad'));
   document.querySelectorAll('.dropZone.over').forEach(z => z.classList.remove('over'));
   if (packDrag.dropZone instanceof Element) packDrag.dropZone.classList.remove('over');
+  $('packOverlay').querySelector('.packDiscard.over')?.classList.remove('over');
   if (packDrag.waterHint) { packDrag.waterHint.remove(); packDrag.waterHint = null; }
 }
 function cleanupPackDrag() {
@@ -3245,7 +3258,7 @@ function cleanupPackDrag() {
   document.querySelectorAll('.dropZone.canDrop').forEach(z => z.classList.remove('canDrop'));
   if (packDrag.el) packDrag.el.classList.remove('dragging');
   if (packDrag.ghost) packDrag.ghost.remove();
-  Object.assign(packDrag, { hook: null, active: false, started: false, item: null, supplyType: '', overflow: false, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, overWater: false, loadoutEl: null, itemsRef: null });
+  Object.assign(packDrag, { hook: null, active: false, started: false, item: null, supplyType: '', overflow: false, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, loadoutEl: null, itemsRef: null });
 }
 
 function makePackGhost(D) {
@@ -3303,9 +3316,9 @@ function updatePackDrag(cx, cy) {
   D.ghost.style.left = (cx - D.ox) + 'px';
   D.ghost.style.top = (cy - D.oy) + 'px';
   clearPackHighlight();
-  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.hook = null; D.ghost.classList.remove('onHook'); D.overWater = false;
+  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.hook = null; D.ghost.classList.remove('onHook');
 
-  // 快捷栏优先于背包网格和拖出使用，格子间隙松手也不消耗物品。
+  // 快捷栏优先于背包网格和拖出丢弃，格子间隙松手也不消耗物品。
   const target = document.elementFromPoint(cx,cy);
   if (target?.closest('.quickEditor')) {
     if (!D.supplyType) {
@@ -3357,12 +3370,12 @@ function updatePackDrag(cx, cy) {
   if (D.mode === 'dive') {
     const modal = $('packOverlay').querySelector('.packModal');
     const mr = modal ? modal.getBoundingClientRect() : null;
-    if (!mr || cx < mr.left || cx > mr.right || cy < mr.top || cy > mr.bottom) {
-      D.overWater = true;
-      if (wristMode()) return;
+    if (mr && (cx < mr.left || cx > mr.right || cy < mr.top || cy > mr.bottom || target?.closest('.packDiscard'))) {
+      D.dropZone = 'discard';
+      modal.querySelector('.packDiscard').classList.add('over');
       const hint = document.createElement('div');
       hint.className = 'packDropWater';
-      hint.textContent = diveUsePrompt(D.item);
+      hint.textContent = '松手丢弃「' + discardName(D.item) + '」· 无法找回';
       document.body.appendChild(hint);
       D.waterHint = hint;
     }
@@ -3376,7 +3389,7 @@ function finishPackDrag(cx, cy) {
   if (wasStarted) updatePackDrag(cx, cy);
   if (D.el.dataset.side || D.mode === 'quick') D.el.wasDragged = wasStarted;
   const quickKey = D.el.dataset.quickKey || D.item?.tankRef?.name || D.item?.type;
-  const { mode, item, supplyType, overflow, gx, gy, gridValid, dropZone, hook, overWater, loadoutEl, itemsRef } = D;
+  const { mode, item, supplyType, overflow, gx, gy, gridValid, dropZone, hook, loadoutEl, itemsRef } = D;
   cleanupPackDrag();
   if (!wasStarted) return;
   if (dropZone instanceof Element) {
@@ -3427,7 +3440,9 @@ function finishPackDrag(cx, cy) {
       toggleDpv();
     } else if (dropZone === 'dpv' && item.type === 'bat') {
       swapBattery(item, 'dpv');
-    } else if (dropZone === 'use' || overWater) {
+    } else if (dropZone === 'discard') {
+      discardPackItem(item);
+    } else if (dropZone === 'use') {
       usePackItem(item);
     } else if (gx >= 0 && gridValid) {
       if (overflow) {
@@ -3552,16 +3567,53 @@ function renderPack(el) {
   });
 }
 
-function diveUsePrompt(item) {
-  if (!item) return '';
-  if (isTankItem(item.type)) return '松手切换到此气瓶呼吸';
-  if (item.type === 'ccr') return game.diver.ccrOn ? '松手切回开放式呼吸' : '松手启用 CCR 循环呼吸';
-  if (item.type === 'dpv') return game.diver.dpvOn ? '松手收起水下推进器' : '松手双手持握水下推进器';
-  if (item.type === 'bat') return game.diver.dpvHeld ? '松手为推进器更换通用电池' : '松手为主灯更换通用电池';
-  if (item.type === 'reel') return game.diver.reel.laying ? '松手收线停止布线' : '松手开始布引导线';
-  if (item.type === 'glow') return '松手向水中丢下荧光棒';
-  return '松手使用';
+function discardName(item) {
+  return item.tankRef?.name || PACK_ITEMS[item.type].name;
 }
+
+// 只移除本次潜水随身携带的实物，不生成水下掉落物，不改变岸上的配装。
+function discardPackItem(item) {
+  const d = game.diver;
+  if (!game.packOpen || (!d.inv.includes(item) && !d.overflowStages.includes(item))) return;
+  const name = discardName(item);
+  if (!SETTINGS.discardConfirmed) {
+    if (!confirm(`确定丢弃「${name}」吗？\n\n丢弃的装备会立即消失，无法找回。以后拖出装备窗口将直接丢弃。\n双击道具仍可使用，侧挂瓶可拖到引导绳上存放。`)) return;
+    SETTINGS.discardConfirmed = true;
+    try { saveSettings(); } catch { /* 存储不可用时，本次游戏内仍然记住选择。 */ }
+  }
+  let switched = false;
+  if (isTankItem(item.type)) {
+    const idx = d.tanks.indexOf(item.tankRef);
+    if (idx < 1) return;
+    switched = d.detachTank(idx);
+  } else {
+    switch (item.type) {
+      case 'ccr':
+        d.hasCCR = d.ccrOn = false;
+        d.planTimer = 0;
+        break;
+      case 'dpv':
+        d.hasDpv = d.dpvOn = d.dpvHeld = d.dpvLightOn = d.dpvAutoStowed = false;
+        d.dpvThrust = d.dpvBat = 0;
+        break;
+      case 'bat': d.spareBat--; break;
+      case 'glow': d.glows -= item.sticks ?? 2; break;
+      case 'reel':
+        if (d.reel.laying && d.inv.findLast(it => it.type === 'reel') === item) stopReel();
+        // 收尾时最后一段线可能刚好用尽这一卷。
+        if (d.inv.includes(item)) d.reel.left = Math.max(0, d.reel.left - d.reelMeters(item));
+        break;
+    }
+    const index = d.inv.indexOf(item);
+    if (index >= 0) d.inv.splice(index, 1);
+  }
+  hudTimer = 0;
+  audio.click(.09);
+  if (switched) tankSwitchToast(d.tanks[d.active]);
+  else UI.toast('已丢弃' + name, 'warn');
+  renderDivePack();
+}
+
 function usePackItem(item) {
   const d = game.diver;
   if (!item) return;
@@ -3652,8 +3704,7 @@ function renderDivePack(soft = false) {
         if (te) te.textContent = `${Math.max(0, Math.round(it.tankRef.bar))} bar`;
         if (tb) tb.style.width = clamp(it.tankRef.bar / STAGE_BAR * 100, 0, 100) + '%';
       } else if (it.type === 'reel') {
-        const reels = d.inv.filter(x => x.type === 'reel');
-        const rem = reels[reels.length - 1] === it ? ((d.reel.left % REEL_UNIT) || REEL_UNIT) : REEL_UNIT;
+        const rem = d.reelMeters(it);
         const re = ov.querySelector(`[data-live="reel-${it.id}"]`);
         if (re) re.textContent = `${d.reel.left <= 0 ? 0 : Math.round(rem)} m`;
       }
@@ -3669,6 +3720,7 @@ function renderDivePack(soft = false) {
   ov.innerHTML = `<div class="packModal"><div class="packBody">
     <div class="packTop">
       <div class="packTitle">潜水装备</div>
+      <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
     <div class="packLayout">
@@ -3697,6 +3749,7 @@ function renderDivePack(soft = false) {
     node.onpointerdown = e => {
       if (!item || e.button > 0) return;
       node.wasDragged = false;
+      node.setPointerCapture(e.pointerId);
       e.stopPropagation();
       Object.assign(packDrag, { active:true, started:false, mode:'dive', item, el:node, gridEl,
         overflow:d.overflowStages.includes(item), sx:e.clientX, sy:e.clientY });
@@ -3718,6 +3771,7 @@ function renderDivePack(soft = false) {
     node.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
+      node.setPointerCapture(e.pointerId);
       const r = node.getBoundingClientRect();
       Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', overflow: isOv, el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });
@@ -4184,19 +4238,8 @@ function stageTank(specificTank = null, target = null) {
     if (game.packOpen) renderDivePack();
     return;
   }
-  const t = d.tanks.splice(idx, 1)[0];
-  for (const arr of [d.inv, d.overflowStages]) {
-    const ii = arr.findIndex(it => isTankItem(it.type) && it.tankRef === t);
-    if (ii >= 0) { arr.splice(ii, 1); break; }
-  }
-  if (idx === d.active) {
-    const best = d.bestTankFor(d.depth);
-    d.active = best >= 0 ? best : d.tanks.reduce((bi, x, i) => x.bar > d.tanks[bi].bar ? i : bi, 0);
-    d.switchToTank(d.active);
-    tankSwitchToast(d.tanks[d.active]);
-  } else if (d.active > idx) d.active--;
-  const tName = t.name;
-  d.renumber();
+  const t = d.tanks[idx], tName = t.name;
+  if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
   addStaged(hook.np, t.bar, t.L, hook.dir, t.gas || 'air').line = view.line;
   audio.clank(0.35);
   UI.toast(tName + '已挂上引导绳');
@@ -4506,7 +4549,7 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish,
+    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

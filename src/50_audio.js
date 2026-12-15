@@ -231,7 +231,8 @@ class AudioEngine {
     if (!this.ok || !this.flowCh) return;
     const t = this.ctx.currentTime;
     const fin = (v, fb = 0) => Number.isFinite(v) ? v : fb;
-    const level = fin(opts.level, 0);
+    // 仅把空间水流和涌流提高约 3 dB，仍由音效滑块和暂停淡出控制。
+    const level = fin(opts.level, 0) * Math.SQRT2;
     if (this.paused || level <= 0.001) {
       for (const ch of this.flowCh) ch.gain.gain.setTargetAtTime(0, t, 0.25);
       if (this.flowActive) {
@@ -403,6 +404,7 @@ class AudioEngine {
       g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(v, t, on ? 0.04 : 0.2);
     }
     if (on) {
+      this.fishVoice?.gain.setTargetAtTime(0,t,.04);
       this.flowEvents.gain.setTargetAtTime(0,t,.04); this.flowActive=false;
       this.verbSend.gain.cancelScheduledValues(t); this.verbSend.gain.setTargetAtTime(0, t, 0.04);
       this.scrapeLv = 0; this.scrapeG.gain.setTargetAtTime(0, t, 0.04);
@@ -561,44 +563,43 @@ class AudioEngine {
       s.connect(f); f.connect(g); g.connect(pan); s.stop(t + 2.2);
     }
   }
+  lanternCall(direction, distance, size) {
+    return this.playFishCall(direction, distance, size, false);
+  }
   abyssCall(direction, distance, size) {
-    if (!this.ok || this.paused) return;
-    const ctx = this.ctx, t = ctx.currentTime + 0.02;
+    return this.playFishCall(direction, distance, size, true);
+  }
+  // 两种鱼各自记住上一次的录音。深渊巨鱼发声时，附近的提灯鱼暂时让出声场。
+  playFishCall(direction, distance, size, giant) {
+    const buffers = giant ? abyssBuffers : anglerBuffers;
+    if (!this.ok || this.paused || !SETTINGS.sfx || !buffers.length) return 0;
+    const ctx = this.ctx;
+    if (!giant && ctx.currentTime < this.abyssUntil) return 0;
+    const last = giant ? this.lastAbyssCall : this.lastCall;
+    const choices = buffers.length > 1 ? buffers.filter(b => b !== last) : buffers;
+    const source = ctx.createBufferSource();
+    source.buffer = choices[Math.floor(Math.random() * choices.length)];
+    source.playbackRate.value = clamp(1 - (size - 1) * .22, .92, 1.06);
+    const duration = source.buffer.duration / source.playbackRate.value;
+    if (giant) {
+      this.lastAbyssCall = source.buffer;
+      this.abyssUntil = ctx.currentTime + duration;
+      this.fishVoice?.gain.setTargetAtTime(0, ctx.currentTime, .08);
+    } else this.lastCall = source.buffer;
+    const far = giant ? smooth(8, 75, distance) : smooth(2, 22, distance);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = lerp(2000, 480, far);
+    const level = this.fishVoice = ctx.createGain();
+    level.gain.value = giant ? .76 / (1 + distance * .033) : .46 * (1 - .78 * far);
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
-    if (pan.pan) pan.pan.value = direction * 0.85;
-    pan.connect(this.sfx);
-    pan.connect(this.verbSend);
-    const vol = 1 / (1 + distance * 0.033);
-    const pitch = (125 + Math.random() * 32) / size;
-    const cutoff = ctx.createBiquadFilter();
-    cutoff.type = 'lowpass';
-    cutoff.frequency.value = lerp(1850, 540, smooth(8, 75, distance));
-    cutoff.Q.value = 0.7;
-    cutoff.connect(pan);
-    const shape = ctx.createGain();
-    this.env(shape, t, 0.52, 0.32 * vol, 1.05, 2.35);
-    shape.connect(cutoff);
-    const rasp = this.noiseSrc(this.pinkBuf, false);
-    const formant = ctx.createBiquadFilter();
-    formant.type = 'bandpass'; formant.Q.value = 4;
-    formant.frequency.setValueAtTime(430, t);
-    formant.frequency.exponentialRampToValueAtTime(980, t + 0.78);
-    formant.frequency.exponentialRampToValueAtTime(270, t + 3.9);
-    rasp.connect(formant); formant.connect(shape); rasp.stop(t + 4.2);
-    for (const [ratio, type, level] of [[0.51, 'sine', 0.5], [1, 'triangle', 0.42], [2.023, 'sawtooth', 0.18]]) {
-      const voice = ctx.createOscillator(), gain = ctx.createGain();
-      voice.type = type; gain.gain.value = level;
-      voice.frequency.setValueAtTime(pitch * ratio * 0.54, t);
-      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 1.72, t + 0.63);
-      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 1.46, t + 1.13);
-      voice.frequency.exponentialRampToValueAtTime(pitch * ratio * 0.46, t + 3.92);
-      voice.connect(gain); gain.connect(shape); voice.start(t); voice.stop(t + 4.2);
-    }
-    const flutter = ctx.createOscillator(), flutterGain = ctx.createGain();
-    flutter.frequency.value = 7.2;
-    flutterGain.gain.value = 0.012 * vol;
-    flutter.connect(flutterGain); flutterGain.connect(shape.gain);
-    flutter.start(t); flutter.stop(t + 4.2);
+    if (pan.pan) pan.pan.value = direction * .9;
+    source.connect(lp); lp.connect(level); level.connect(pan); pan.connect(this.sfx);
+    const echo = ctx.createGain();
+    echo.gain.value = (giant ? .84 : .48) * SETTINGS.sfx;
+    pan.connect(echo); echo.connect(this.verbSend);
+    source.start();
+    return duration;
   }
   // ---- 水面以上：风声、鸟鸣 ----
   startAir() {
@@ -680,6 +681,7 @@ class AudioEngine {
 // ---------- 内嵌音乐解码（加载阶段完成；手机上降到 24 kHz 以节省内存） ----------
 const MUSIC_BUF = {};
 let hallBuffer = null;
+let anglerBuffers = [], abyssBuffers = [];
 function b64ToArrayBuffer(str) {
   const bin = atob(str), n = bin.length, u = new Uint8Array(n);
   for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
@@ -703,7 +705,12 @@ async function decodeMusicTrack(k) {
 }
 // 平静 / 紧张 / 死亡在加载阶段解码；自由观察模式的曲目只在进入该模式时解码（离开后释放，省内存）
 async function decodeMusic() {
-  hallBuffer = await decodeMusicTrack('hall');
+  const decodeCalls = async keys => (await Promise.all(keys.map(decodeMusicTrack))).filter(Boolean);
+  [hallBuffer, anglerBuffers, abyssBuffers] = await Promise.all([
+    decodeMusicTrack('hall'),
+    decodeCalls(['angler1', 'angler2', 'angler3']),
+    decodeCalls(['abyss1', 'abyss2', 'abyss3', 'abyss4']),
+  ]);
   for (const k of ['calm', 'tense', 'death']) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
 }
 let freeMusicP = null, freeMusicFailed = false;

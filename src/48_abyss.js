@@ -194,8 +194,8 @@ class AbyssFish {
     this.callIn = 1.8;
     const rnd = mulberry32(seed ^ 0x44f3ab);
     this.fish = [
-      [55, 14, 18, 0.085, 0.92], [27, 33, 24, -0.048, 1.16], [3, 44, 32, 0.048, 1.34],
-      [-26, 39, 26, -0.049, 1.13], [-44, 24, 19, 0.062, 0.98],
+      [55, 14, 18, 0.085, 0.92], [27, 33, 30, -0.048, 1.16], [3, 44, 32, 0.048, 1.34],
+      [-26, 39, 26, -0.049, 1.13], [-39, 24, 19, 0.062, 0.98],
     ].map(([y, rx, rz, speed, size]) => ({ y, rx, rz, speed, size, phase: rnd() * Math.PI * 2, pos: new THREE.Vector3() }));
     const geo = abyssFishGeometry();
     geo.setAttribute('aPhase', new THREE.InstancedBufferAttribute(new Float32Array(this.fish.map(f => f.phase)), 1));

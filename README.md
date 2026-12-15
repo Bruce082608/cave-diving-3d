@@ -191,7 +191,9 @@
 **🧮 潜水规划**（所有难度都能用）
 
 - 点另一座已连通的天坑或在目的地列表选「单程出水」，按穿越至该井口计算，不加停留和回程。点洞厅或引导绳则按停留后原路折返计算；前置送瓶潜次也会计算返程。
-- 沿绳推算整条路线的深度、换气点、减压、CNS 氧毒性和高压神经综合征，用的是游戏里同一套模型
+- 在三维规划图上点选已探索的洞道、游动轨迹、引导绳或地点，红线标出已知水路中的最短路线。拖动旋转、滚轮缩放、右键平移，触屏用双指缩放和平移。
+- 正常模式从计划的天坑入水后，水下二维图和三维图会标出目的地和深度，不提供实时导航。要清除标记，将目的地改回「选择目的地」。
+- 沿红线推算整条路线的深度、换气点、减压、CNS 氧毒性和高压神经综合征，用的是游戏里同一套模型
 - 在「剖面与运行表」查看预计深度、换气时刻和减压停留。鼠标悬停或轻触剖面可查看读数
 - 在「用气与装备」查看分批备气方案。点「按此步配装」准备备气潜水，点「按计划配装」准备目标潜水
 - 换个天坑下水明显更近时，会提醒你改从那里下
@@ -325,7 +327,15 @@ node build.js        # 生成 洞穴潜水.html
 
 ## 🎵 配乐与署名
 
-首次发现洞厅时播放的低频重击来自 zazz.sound.design 的 [Deep Cinematic Impact 5](https://freesound.org/people/zazz.sound.design/sounds/754424/)（CC0）。[MP3 版本](https://overlaymotion.com/docs/sfx-library)保存在 `assets/music/hall.mp3`，由 `node tools/embed_music.js` 内嵌，可离线播放。
+深水提灯鮟鱇的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
+
+永寂深渊巨鱼的四段叫声（`assets/music/abyss1.mp3` 至 `abyss4.mp3`）由以下水下实录剪辑、变速和混音而成。录音来自 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch, 2023（[录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals)，[署名表第 4、5、7、8 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=4)）。
+
+- [Humpback Whale](https://www.fisheries.noaa.gov/s3/2023-04/Meno-song-NOAA-PAGroup-13-humpback-clip.mp3) 和 [Sei Whale](https://www.fisheries.noaa.gov/s3/2023-04/Babo-downsweep-NOAA-PAGroup-06-x2speed-sei-whale-clip.mp3) 用于全部四段。
+- [Minke Whale](https://www.fisheries.noaa.gov/s3/2023-04/Baac-pulsetrains-NOAA-PAGroup-25-minke-clip.mp3) 用于第一、四段。
+- [North Atlantic Right Whale 2](https://www.fisheries.noaa.gov/s3/2023-04/Eugl-multisound-NOAA-PAGroup-01-right-whale-clip.mp3) 用于第二、三段。
+
+首次发现洞厅、天坑或极限窄洞时播放的低频重击来自 zazz.sound.design 的 [Deep Cinematic Impact 5](https://freesound.org/people/zazz.sound.design/sounds/754424/)（CC0）。[MP3 版本](https://overlaymotion.com/docs/sfx-library)保存在 `assets/music/hall.mp3`，由 `node tools/embed_music.js` 内嵌，可离线播放。
 
 配乐剪自 Daniel Pemberton 的电影原声《The Rescue》，版权归原作者及版权方所有，详见游戏内「音乐与署名」。设置里也可以换成程序合成的音乐。
 

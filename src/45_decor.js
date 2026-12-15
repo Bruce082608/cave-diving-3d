@@ -422,7 +422,7 @@ function buildGodRays(world, group) {
         float fl = 0.55 + 0.45 * sin(uTime * (0.6 + vSeed * 0.5) + vSeed * 17.0) * sin(uTime * 0.37 + vSeed * 5.0);
         float d = length(vW - cameraPosition);
         vec3 col = vec3(0.6, 0.95, 1.0) * edge * fall * fl * 0.055 * smoothstep(0.5, 4.0, d);
-        col *= exp(-uAbsorb * d) * (cameraPosition.y > 0.0 ? 0.35 : 1.0);
+        col *= exp(-uAbsorb * d) * (cameraPosition.y > 0.0 ? 0.35 : cdDayFade(cameraPosition.y));
         gl_FragColor = vec4(col, 1.0);
       }`,
   });
@@ -492,7 +492,7 @@ function buildParticles(count) {
       attribute float aSeed; uniform vec3 uDrift; uniform float uSilt; uniform float uPx; uniform float uTurb; uniform float uAbyssDark;
       uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol; uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform float uTime;
       varying vec3 vCol; varying float vA;
-      float dayV(vec3 p){ float d = 0.0; for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float o = max(length(p.xz - c.xy) - c.z, 0.0); d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028)); } return d; }
+      ${DAYLIGHT_GLSL}
       void main(){
         vec3 p = mod(position * 0.6 + uDrift + vec3(sin(uTime * 0.3 + aSeed * 40.0), cos(uTime * 0.23 + aSeed * 31.0), sin(uTime * 0.27 + aSeed * 13.0)) * 0.15 - cameraPosition + 9.0, 18.0) - 9.0 + cameraPosition;
         vec3 lv = p - uLPos; float ld = length(lv) + 1e-3;
@@ -500,7 +500,7 @@ function buildParticles(count) {
         // 光束里的微粒最亮；灯头附近一圈也会被照到（不在光锥里也能看到闪烁的悬浮物）
         float beam = sp * mix(0.036, 0.048, uAbyssDark) / (ld * ld + 0.3);
         vec3 flash = uLCol * (beam + 0.0035 / (ld * ld + 0.15));
-        vec3 ambient = uDayCol * dayV(p) * 0.07;
+        vec3 ambient = uDayCol * cdDay(p) * 0.07;
         float d = length(p - cameraPosition);
         vA = smoothstep(0.15, 0.5, d) * (1.0 - smoothstep(6.5, 9.0, d)) * (aSeed < 0.7 + uSilt * 0.3 ? 1.0 : 0.0) * step(p.y, -0.05);
         vec3 trans = exp(-vec3(0.2, 0.055, 0.042) * d * 2.0 - uTurb * (d + ld)) * (0.6 + aSeed);
@@ -536,7 +536,7 @@ class Bubbles {
           float rim = ndv > 0.0 ? pow(ndv, 2.2) : 0.0;
           vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3;
           float sp = smoothstep(uLCone.x - 0.05, uLCone.y, dot(lv / ld, uLDir));
-          vec3 L = uLCol * (sp + 0.04) / (ld * ld + 0.4) * 0.05 + uDayCol * cdDay(vW) * 0.9 + 0.01;
+          vec3 L = uLCol * (sp + 0.04) / (ld * ld + 0.4) * 0.05 + uDayCol * cdDay(vW) * 0.9 + 0.01 * cdDayFade(vW.y);
           vec3 h = normalize(-lv / ld + v);
           float spec = pow(max(dot(n, h), 0.0), 60.0) * sp;
           vec3 col = L * (rim * 0.9 + 0.05) + uLCol * spec / (ld * ld + 0.4) * 0.08;
@@ -631,7 +631,7 @@ class Silt {
         attribute vec3 aCenter; attribute float aSize; attribute float aAlpha; attribute float aSeed; attribute vec2 aRB;
         uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform vec4 uGlow[4]; uniform vec3 uGlowCol;
         varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
-        float dayV(vec3 p){ float d = 0.0; for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float o = max(length(p.xz - c.xy) - c.z, 0.0); d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028)); } return d; }
+        ${DAYLIGHT_GLSL}
         void main(){
           vUv = position.xy;
           vec4 mvCenter = viewMatrix * vec4(aCenter, 1.0);
@@ -646,9 +646,9 @@ class Silt {
             vW = aCenter; vAmb = vec3(0.0); vDay = 0.0;
             return;
           }
-          float dv = dayV(aCenter);
+          float dv = cdDay(aCenter);
           vDay = dv;
-          vec3 amb = uDayCol * dv * 0.55 + 0.003;
+          vec3 amb = uDayCol * dv * 0.55 + 0.003 * cdDayFade(aCenter.y);
           for (int i = 0; i < 4; i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
           vAmb = amb;
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -737,7 +737,7 @@ class Silt {
         varying vec3 vCol; varying float vA;
         const float GN = ${SILT_GN.toFixed(1)};
         const float GC = ${SILT_GC.toFixed(3)};
-        float dayV(vec3 p){ float d = 0.0; for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float o = max(length(p.xz - c.xy) - c.z, 0.0); d = max(d, exp(-o * 0.13) * exp(min(p.y, 0.0) * 0.028)); } return d; }
+        ${DAYLIGHT_GLSL}
         // 网格三线性采样：切片内硬件双线性，切片间手动插值
         vec4 gridAt(vec3 p){
           vec3 g = clamp((p - uGO) / GC - 0.5, vec3(0.0), vec3(GN - 1.0));
@@ -771,7 +771,7 @@ class Silt {
           float sp = smoothstep(uLCone.x - 0.03, uLCone.y, cs);
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
           vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
-          vec3 lit = uDayCol * dayV(p) * .05;
+          vec3 lit = uDayCol * cdDay(p) * .05;
           for (int i = 0; i < 4; i++) { vec4 gl = uGlow[i]; if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
           vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
           vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);

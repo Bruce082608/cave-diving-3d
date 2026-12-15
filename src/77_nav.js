@@ -10,10 +10,12 @@ const Nav = {
   prog: 0, remain: 0, replanT: 0,
   tgt: new THREE.Vector3(), _v: new THREE.Vector3(),
   shown: false,
+  planPin: null,         // 正常模式的只读规划点，不参与自动导航
   divePins: { pins: [], pinId: 0 },
   get pinStore() { return game.observer || this.divePins; },
   resetSession() {
     this.divePins = { pins: [], pinId: 0 };
+    this.planPin = game.state === 'entering' && DIFF().id === 'normal' ? DivePlanner.markerFor(game.lastCenote) : null;
     this.clear();
   },
 
@@ -22,15 +24,16 @@ const Nav = {
   clear() { this.dest = null; this.path = null; this.prog = 0; this.hideMark(); this.syncMapBar(); },
 
   // ---------- 路线图 ----------
-  graph() {
-    const ob = game.observer;
-    if (ob?.navGraph) return ob.navGraph;
-    let n = 0; for (const t of game.trails) n += t.length;
-    const key = n + ':' + game.trails.length + ':' + game.lines.length + ':' + game.lines.reduce((s, l) => s + (l.permanent ? 0 : l.pts.length), 0) + ':' + game.explore.cells.size;
-    if (!ob && this.g && this.gKey === key) return this.g;
-    const C = 5, P = [], E = [], H = new Map();
-    const cell = (v) => Math.floor(v / C);
+  // 休闲导航与岸站规划共用空间索引，近邻只在相邻的 5 m 网格中查找。
+  spatialIndex() {
+    const C = 5, H = new Map();
+    const cell = v => Math.floor(v / C);
     const hk = (ix, iy, iz) => (ix + 600) + (iy + 600) * 1200 + (iz + 600) * 1440000;
+    const insert = (x, y, z, i) => {
+      const k = hk(cell(x), cell(y), cell(z));
+      if (!H.has(k)) H.set(k, []);
+      H.get(k).push(i);
+    };
     const forNear = (x, y, z, cb) => {
       const ix = cell(x), iy = cell(y), iz = cell(z);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
@@ -38,13 +41,22 @@ const Nav = {
         if (arr) for (const i of arr) cb(i);
       }
     };
+    return { insert, forNear };
+  },
+  graph() {
+    const ob = game.observer;
+    if (ob?.navGraph) return ob.navGraph;
+    let n = 0; for (const t of game.trails) n += t.length;
+    const key = n + ':' + game.trails.length + ':' + game.lines.length + ':' + game.lines.reduce((s, l) => s + (l.permanent ? 0 : l.pts.length), 0) + ':' + game.explore.cells.size;
+    if (!ob && this.g && this.gKey === key) return this.g;
+    const P = [], E = [], { insert, forNear } = this.spatialIndex();
     // 1.5 m 内已有节点就复用：同一条路多次游过会自然合并成一条
     const add = (x, y, z) => {
       let best = -1, bd = 2.25;
       forNear(x, y, z, (i) => { const q = P[i], d2 = (q.x - x) ** 2 + (q.y - y) ** 2 + (q.z - z) ** 2; if (d2 < bd) { bd = d2; best = i; } });
       if (best >= 0 && WF.field((P[best].x + x) / 2, (P[best].y + y) / 2, (P[best].z + z) / 2) > 0.1) return best;
       const i = P.push(new THREE.Vector3(x, y, z)) - 1; E.push([]);
-      const k = hk(cell(x), cell(y), cell(z)); let arr = H.get(k); if (!arr) H.set(k, arr = []); arr.push(i);
+      insert(x, y, z, i);
       return i;
     };
     const link = (a, b) => { if (a === b || E[a].includes(b)) return; E[a].push(b); E[b].push(a); };
@@ -105,7 +117,7 @@ const Nav = {
     return this.g;
   },
   clearLine(a, b, thr = 0.22) {
-    const L = a.distanceTo(b), m = Math.max(1, Math.ceil(L / 0.7));
+    const L = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), m = Math.max(1, Math.ceil(L / 0.7));
     for (let k = 1; k < m; k++) {
       const t = k / m;
       if (WF.field(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) < thr) return false;
@@ -322,9 +334,11 @@ const Nav = {
   },
   drawMapRoute(g) {
     const cv = g.canvas;
-    if (!this.enabled() || game.state !== 'diving' || cv.id !== 'mapCanvas' || !cv.clientWidth) return;
+    if (game.state !== 'diving' || cv.id !== 'mapCanvas' || !cv.clientWidth) return;
+    const nav = this.enabled(), goal = nav ? this.dest : DIFF().id === 'normal' && this.planPin;
+    if (!nav && !goal) return;
     const scale = cv.width/cv.clientWidth;
-    if (this.path) {
+    if (nav && this.path) {
       g.save(); g.lineJoin='round'; g.lineCap='round'; g.beginPath();
       let pen=false;
       for (const p of this.path) {
@@ -337,15 +351,21 @@ const Nav = {
       g.strokeStyle='#ff8059'; g.lineWidth=2.4*scale; g.setLineDash([6*scale,4*scale]); g.stroke();
       g.restore();
     }
-    const pins = this.pinStore.pins.filter(pin => pin !== this.dest);
-    if (this.dest) pins.push(this.dest);
+    const pins = nav ? this.pinStore.pins.filter(pin => pin !== goal) : [];
+    if (goal) pins.push(goal);
     for (const pin of pins) {
       const q=UI.mapProj(pin.x,pin.y,pin.z);
       if (!q) continue;
       g.save(); g.translate(q.x,q.y); g.scale(scale,scale);
-      g.fillStyle = this.dest===pin ? '#ba3825' : '#006b71';
+      g.fillStyle = goal===pin ? '#ba3825' : '#006b71';
       g.lineWidth=1.5; g.strokeStyle='#fff5d9';
       g.beginPath(); g.moveTo(0,0); g.lineTo(-7,-9); g.arc(0,-14,9,2.55,Math.PI*2+.59); g.closePath(); g.fill(); g.stroke();
+      if (!nav) {
+        g.font='bold 12px '+HUDF.cjk; g.textAlign='center'; g.textBaseline='bottom';
+        g.lineJoin='round'; g.lineWidth=3; g.strokeStyle='#09212a'; g.fillStyle='#ffebaf';
+        const label = `目的地 · ${Math.round(-pin.y)} m 深`;
+        g.strokeText(label,0,-26); g.fillText(label,0,-26);
+      }
       if (pin.id) {
         g.font='bold 11px sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillStyle='#fff'; g.fillText(pin.id,0,-14,15);
       } else {

@@ -946,7 +946,9 @@ function buildExtremes(seed, nodes, tunnels, prims, sp) {
     const h = hiddenAbyss;
     const throat = route(entry, mouth, { rA: 1.5, rB: 1.45, rN: 0.66, hs: 1, wig: 0.55, vert: true, flare: 2.6 });
     h.squeeze = commit(throat, { kind: 'hiddenAbyss', name: '无声裂隙', hs: 1, to: h.id });
-    prims.push(1, h.x, h.y, h.z, h.rx, h.ry, h.rz, 0, 0, 1, h.fk, 0);
+    // 专用深渊地貌：以裂隙的方向为局部 +Z。复用椭球预留槽，不改变编号、随机序列或区块边界。
+    h.axisX = -dx; h.axisZ = -dz;
+    prims.push(1, h.x, h.y, h.z, h.rx, h.ry, h.rz, h.axisX, h.axisZ, 1, h.fk, 1);
     nodes.push(h);
   }
   return { squeezes, hiddenAbyss };

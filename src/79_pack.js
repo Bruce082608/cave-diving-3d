@@ -101,7 +101,7 @@ function bindPackTips(root, dive) {
       if (!el.isConnected || packDrag.started) return;
       let html = el.dataset.tip;
       if (def) {
-        const action = dive ? (def.gas ? '拖到气源换气，拖到绳上存放' : '双击或拖出背包使用') :
+        const action = dive ? (def.gas ? '拖到气源换气，拖到绳上存放，拖出窗口丢弃' : '双击使用，拖出窗口丢弃') :
           (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖入装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
         const desc = dive && def.gas ? GASES[def.gas].mix + ' · 适用 ' + GASES[def.gas].range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;

@@ -1,5 +1,5 @@
 // =====================================================================
-//  潜水规划：只沿到过的引导绳找路线，用游戏里同一套减压、用气、CNS 与
+//  潜水规划：沿已知水路找最短路，用游戏里同一套减压、用气、CNS 与
 //  高压神经综合征模型推算整条剖面，算出每种气体要用多少、随身能带多少、
 //  缺的要提前分几次存放到哪里。所有难度可用，高级参数只在完全拟真里开放。
 // =====================================================================
@@ -11,72 +11,20 @@ const DivePlanner = (() => {
   let S = Object.assign({}, DEF);   // 规划参数，存进存档
   let active = null;                // 按计划配好装备的那一潜：下潜后日志里叠加计划剖面
   let G = null, gKey = '';          // 路线网缓存
-  let last = null;                  // 最近一次的计算结果与草图投影
+  let last = null, chart = null;
 
   // ---------- 路线网 ----------
   function graphKey() {
     return [game.lines.length, game.lines.reduce((s, l) => s + (l.permanent ? 0 : l.pts.length), 0),
-      game.explore.cells.size, game.discovered.size].join(':');
-  }
-  function buildGraph() {
-    const w = game.world, ex = game.explore;
-    const V = [], adj = [], runs = [];
-    const addV = (x, y, z, extra) => { V.push(Object.assign({ x, y, z }, extra)); adj.push([]); return V.length - 1; };
-    const link = (a, b, len = Math.hypot(V[a].x - V[b].x, V[a].y - V[b].y, V[a].z - V[b].z)) => { adj[a].push([b, len]); adj[b].push([a, len]); };
-    const segs = [];   // 已知绳段 [a, b, 所属的绳]
-    const nodeV = new Map();
-    const nodeVert = (id) => { let v = nodeV.get(id); if (v == null) { const n = w.nodes[id]; v = addV(n.x, n.y, n.z, { node: id }); nodeV.set(id, v); } return v; };
-    const laid = [];
-    for (const l of game.lines) {
-      const ids = l.pts.map(p => addV(p.x, p.y, p.z, { line: l }));
-      const known = [];
-      let run = null;
-      for (let i = 0; i < ids.length - 1; i++) {
-        const A = l.pts[i], B = l.pts[i + 1];
-        const k = !l.permanent || ex.has((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2) || (ex.has(A.x, A.y, A.z) && ex.has(B.x, B.y, B.z));
-        known.push(k);
-        if (k) { link(ids[i], ids[i + 1]); segs.push([ids[i], ids[i + 1], l]); if (!run) runs.push(run = { laid: !l.permanent, ids: [ids[i]] }); run.ids.push(ids[i + 1]); }
-        else run = null;
-      }
-      if (l.permanent && l.edge) {
-        // 永久引导绳两端系在洞穴节点上：靠哪一端更近就是哪个节点
-        const e = l.edge, nA = w.nodes[e.a], f = l.pts[0], z = l.pts.at(-1);
-        const firstIsA = Math.hypot(f.x - nA.x, f.z - nA.z) <= Math.hypot(z.x - nA.x, z.z - nA.z);
-        if (known[0]) link(ids[0], nodeVert(firstIsA ? e.a : e.b));
-        if (known.at(-1)) link(ids.at(-1), nodeVert(firstIsA ? e.b : e.a));
-      } else if (!l.permanent) laid.push(ids);
-    }
-    // 自己布的线：两端系到附近的别的绳段上（布线时起点就系在 2.5 m 内的绳上），按投影点算距离
-    for (const ids of laid) {
-      const own = V[ids[0]].line;
-      for (const end of [ids[0], ids.at(-1)]) {
-        const p = V[end], best = new Map();   // 每条别的绳各取最近的一段
-        for (const [a, b, l] of segs) {
-          if (l === own) continue;
-          const A = V[a], B = V[b], abx = B.x - A.x, aby = B.y - A.y, abz = B.z - A.z;
-          const t = clamp(((p.x - A.x) * abx + (p.y - A.y) * aby + (p.z - A.z) * abz) / (abx * abx + aby * aby + abz * abz || 1e-6), 0, 1);
-          const d = Math.hypot(p.x - A.x - abx * t, p.y - A.y - aby * t, p.z - A.z - abz * t);
-          if (d < 4 && (!best.has(l) || d < best.get(l)[4])) best.set(l, [a, b, t, Math.hypot(abx, aby, abz), d]);
-        }
-        for (const [a, b, t, len, d] of best.values()) { link(end, a, d + t * len); link(end, b, d + (1 - t) * len); }
-      }
-    }
-    // 每个发现过的天坑：从水面竖直下到井底节点
-    const surf = new Map();
-    w.nodes.forEach((n, id) => {
-      if (n.type !== 'cenote' || !game.discovered.has(n.cen.id)) return;
-      const s = addV(n.cen.x, 0, n.cen.z, { surface: n.cen.id });
-      link(s, nodeVert(id));
-      surf.set(n.cen.id, s);
-    });
-    return { V, adj, runs, nodeV, surf };
+      game.explore.cells.size, game.discovered.size, game.trails.length, game.trails.reduce((s,t) => s + t.length, 0)].join(':');
   }
   function graph() {
     const k = graphKey();
-    if (!G || k !== gKey) { G = buildGraph(); gKey = k; }
+    if (!G || k !== gKey) { G = buildPlanGraph(); gKey = k; }
     return G;
   }
   function dijkstra(g, src) {
+    if (g.paths.has(src)) return g.paths.get(src);
     const n = g.V.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1);
     const heap = [[0, src]]; dist[src] = 0;
     const push = (e) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
@@ -86,7 +34,9 @@ const DivePlanner = (() => {
       if (d > dist[u]) continue;
       for (const [v, len] of g.adj[u]) { const nd = d + len; if (nd < dist[v]) { dist[v] = nd; prev[v] = u; push([nd, v]); } }
     }
-    return { dist, prev };
+    const result = { dist, prev };
+    g.paths.set(src, result);
+    return result;
   }
 
   // ---------- 目的地候选 ----------
@@ -370,29 +320,32 @@ const DivePlanner = (() => {
     if (src == null) return { g, cenId, cands: [], tv: -1, err: '这个天坑还没有下去过。' };
     const sp = dijkstra(g, src);
     const cands = candidates(g, sp);
-    let tv = -1;
+    let tv = -1, point = null;
     if (S.target) {
-      // 兼容旧档在另一座井的中心点出的「草图选点」。未探通的出口绝不吸附到邻近绳段。
+      // 旧版平面选点可能指的是井口；三维选点必须保留实际深度。
       const t = S.target;
       const oldExit = t.key === 'pick' && discoveredCenotes().find(c => c.id !== cenId && Math.hypot(c.x-t.x,c.z-t.z)<.8);
       if (oldExit) S.target = {key:'exit:'+oldExit.id, x:oldExit.x, y:0, z:oldExit.z};
       const c = cands.find(c => c.key === S.target.key);
       if (c) tv = c.v;
-      else if (!S.target.key?.startsWith('exit:')) tv = nearestVertex(g,sp,t.x,t.y,t.z,8);
+      else if (t.key === 'pick') tv = nearestVertex(g,sp,t.x,t.y,t.z,8);
+      else if (t.key === 'point') { point = planPoint(g,sp,t); tv = point?.v ?? -1; }
     }
     const res = { g, sp, cands, tv, cenId, through:tv >= 0 && g.V[tv].surface != null };
-    if (tv < 0 && S.target?.key?.startsWith('exit:')) return Object.assign(res, {err:'请选择不同的出水天坑，并先探通两座天坑之间的引导绳。'});
+    if (tv < 0 && S.target?.key?.startsWith('exit:')) return Object.assign(res, {err:'请选择不同的出水天坑，并先探通两座天坑之间的路线。'});
     if (tv < 0) return Object.assign(res, { err: S.target ? '从这里无法到达原目的地，请重新选点。' :
       !g.runs.length && cands.length ? '首次规划可选择井内绳端，预览下潜和返程。' :
-      cands.length ? '选择目的地，或点选草图上的已知绳段。' : '先下水探路，走过的引导绳会出现在这里。' });
+      cands.length ? '选择目的地，或点选三维图上的已知路线和地点。' : '先下水探路，走过的路线会出现在这里。' });
     const route = routeTo(g, sp, tv);
+    if (point && point.end.s > route.at(-1).s) route.push(point.end);
     // 换个天坑下水是不是近得多
     let alt = null;
     for (const c of res.through ? [] : discoveredCenotes()) {
       const v = c.id === cenId ? null : g.surf.get(c.id);
       if (v == null) continue;
-      const d = dijkstra(g, v).dist[tv];
-      if (isFinite(d) && d < sp.dist[tv] * 0.7 && sp.dist[tv] - d > 40 && (!alt || d < alt.d)) alt = { id: c.id, name: c.name, d };
+      const other = dijkstra(g,v), dist = route.at(-1).s;
+      const d = point ? planPoint(g,other,S.target)?.end.s : other.dist[tv];
+      if (isFinite(d) && d < dist * 0.7 && dist - d > 40 && (!alt || d < alt.d)) alt = { id: c.id, name: c.name, d };
     }
     res.alt = alt;
     // 和下水前一样：体内还背着减压义务就先在岸上休息到可以下水
@@ -539,39 +492,18 @@ const DivePlanner = (() => {
     svg.closest('.plDetail').querySelector('.plReading').textContent =
       `${mm(min)}　·　${depth.toFixed(1)} m　·　${gasShort(gas)}${ceiling > .05 ? '　·　减压天花板 ' + ceiling.toFixed(1) + ' m' : ''}`;
   }
-  // 俯视草图：到过的引导绳（白）、自己布的线（橙）、路线按气体着色、存放的气瓶、天坑
-  const MW = 560, MH = 380;
-  function mapSVG(r) {
-    const g = r.g, V = g.V;
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const run of g.runs) for (const i of run.ids) { const p = V[i]; x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-    for (const c of discoveredCenotes()) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); z0 = Math.min(z0, c.z); z1 = Math.max(z1, c.z); }
-    if (!isFinite(x0)) { x0 = -50; x1 = 50; z0 = -50; z1 = 50; }
-    const pad = 40, sc = Math.min((MW - pad * 2) / Math.max(20, x1 - x0), (MH - pad * 2) / Math.max(20, z1 - z0));
-    const ox = (MW - (x1 - x0) * sc) / 2 - x0 * sc, oz = (MH - (z1 - z0) * sc) / 2 - z0 * sc;
-    const X = (v) => (v * sc + ox).toFixed(1), Z = (v) => (v * sc + oz).toFixed(1);
-    last = Object.assign(last || {}, { map: { sc, ox, oz } });
-    const origin = discoveredCenotes().find(c => c.id === r.cenId);
-    let s = origin ? [30, 66, 108, 154].map(rad =>
-      `<circle class="rangeRing" cx="${X(origin.x)}" cy="${Z(origin.z)}" r="${rad}"/>`).join('') : '';
-    for (const run of g.runs) s += `<polyline class="${run.laid ? 'laid' : 'perm'}" points="${run.ids.map(i => X(V[i].x) + ',' + Z(V[i].z)).join(' ')}"/>`;
-    if (r.route) for (let i = 1; i < r.route.length; i++) {
-      const a = r.route[i - 1], b = r.route[i];
-      s += `<line class="route" x1="${X(a.x)}" y1="${Z(a.z)}" x2="${X(b.x)}" y2="${Z(b.z)}" stroke="${gasCol(bandGas((a.depth + b.depth) / 2))}"/>`;
-    }
-    for (const st of game.staged) s += `<circle class="stg" cx="${X(st.np.x)}" cy="${Z(st.np.z)}" r="4.5" fill="${gasCol(st.gas || 'air')}"><title>存放的${gasShort(st.gas || 'air')}瓶 · ${Math.round(-st.np.y)} m · ${Math.round(st.bar)} bar</title></circle>`;
-    if (r.support) for (const d of r.support.steps) s += `<circle class="drop" cx="${X(d.at.x)}" cy="${Z(d.at.z)}" r="8" stroke="${gasCol(d.g)}"><title>备气点：${d.n} 瓶${gasShort(d.g)}</title></circle>`;
-    for (const c of discoveredCenotes()) s += `<g data-pl-cen="${c.id}"><circle class="cen ${c.id === r.cenId ? 'on' : ''}" cx="${X(c.x)}" cy="${Z(c.z)}" r="6"/><text class="cenTx" x="${X(c.x)}" y="${(c.z * sc + oz - 17).toFixed(1)}" text-anchor="middle">${c.name}</text></g>`;
-    if (r.tv >= 0) { const p = V[r.tv]; s += `<circle class="tgt" cx="${X(p.x)}" cy="${Z(p.z)}" r="9"/><circle class="tgtDot" cx="${X(p.x)}" cy="${Z(p.z)}" r="3"/>`; }
-    const meters = [1, 2, 5, 10, 20, 50, 100, 200, 500].filter(n => n * sc <= 95).at(-1);
-    if (meters && g.runs.length) s += `<path class="scale" d="M17 348v6h${meters * sc}v-6"/><text class="cenTx" x="17" y="341">${meters} m</text>`;
-    return `<svg class="plMap" viewBox="0 0 ${MW} ${MH}" data-pl-map="1" aria-label="俯视草图：点引导绳设为目的地">${s}</svg>`;
+  function mount(root) {
+    chart = createPlanMap(root.querySelector('.plChart'), last.r, target => {
+      S.target = target;
+      rerender(root);
+    });
   }
+  function unmount() { chart?.dispose(); chart = null; }
   function targets(r) {
     const key = S.target?.key;
     const opts = r.cands.map(c => `<option value="${c.key}" ${c.key === key ? 'selected' : ''}>${c.label}</option>`);
     if (r.tv >= 0 && !r.cands.some(c => c.key === key)) {
-      opts.push(`<option value="pick" selected>草图选点（${Math.round(-r.g.V[r.tv].y)} m）</option>`);
+      opts.push(`<option value="pick" selected>三维选点（${Math.round(r.route?.at(-1).depth ?? -r.g.V[r.tv].y)} m）</option>`);
     }
     return '<option value="">选择目的地</option>' + opts.join('');
   }
@@ -607,16 +539,14 @@ const DivePlanner = (() => {
       </div><p>清空数字可恢复默认值。减压采用 GF ${Math.round(GF_LO * 100)}/${Math.round(GF_HI * 100)}，计入残余氮、氦与当前 CNS。</p>
     </details>`;
   }
-  function mapHTML(r) {
-    const empty = !r.g.runs.length;
+  function mapHTML() {
     return `<div class="plChart">
-        ${mapSVG(r)}
-        <span class="plNorth" aria-hidden="true">N</span>
-        ${empty ? '<span class="plUncharted">下水探路后，草图会显示走过的引导绳</span>' : ''}
+        <canvas class="plMap" tabindex="0" aria-label="三维规划图：点选已知路线或地点设置目的地"></canvas>
+        <div class="plViews"><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
+        <span class="plTip" role="status"></span>
       </div>
       <div class="plLegend"><span class="perm">已探索</span><span class="laid">自布线</span><span class="stg">存气瓶</span>
-        ${r.g.surf.size>1 ? '<span>点其他天坑单程出水 · 点绳段原路折返</span>' : ''}
-        ${r.support ? '<span class="drop">备气点</span>' : ''}${r.route ? '<span class="tgt">目的地</span>' : ''}
+        <span class="drop" hidden>备气点</span><span class="optimal">最短路线</span><span class="tgt">目的地</span>
       </div>`;
   }
   function summaryHTML(r) {
@@ -683,7 +613,7 @@ const DivePlanner = (() => {
       </header>
       <div class="plBody">
         <div class="plRoute">
-          <div class="plTop">${formHTML(r)}<div class="plMapWrap">${mapHTML(r)}</div></div>
+          <div class="plTop">${formHTML(r)}<div class="plMapWrap">${mapHTML()}</div></div>
           ${real() ? advancedHTML(r.ev?.p || params()) : ''}
           <div class="plResult">${summaryHTML(r)}</div>
         </div>
@@ -701,7 +631,7 @@ const DivePlanner = (() => {
     root.querySelector('.plRates').innerHTML = rates(p);
     const speed = root.querySelector('[data-pl=vh]');
     if (speed) speed.placeholder = p.vAuto.toFixed(0);
-    root.querySelector('.plMapWrap').innerHTML = mapHTML(r);
+    chart?.update(r);
     root.querySelector('.plResult').innerHTML = summaryHTML(r);
     for (const b of root.querySelectorAll('.plHeader [data-pl-page]')) b.disabled = b.dataset.plPage !== 'route' && !!r.err;
     writeSave();
@@ -754,29 +684,7 @@ const DivePlanner = (() => {
       }
       return true;
     }
-    const svg = e.target.closest('svg[data-pl-map]');
-    if (!svg || !last?.map || !last.r.sp) return false;
-    // 反算 SVG 坐标，兼容宽屏草图两侧留白与触屏缩放。
-    const m = svg.getScreenCTM();
-    if (!m) return false;
-    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
-    const { sc, ox, oz } = last.map, wx = (x - ox) / sc, wz = (y - oz) / sc, g = last.r.g;
-    // 在标记和名称上优先选井口，不能把它当成下面的绳段再折返。
-    const marker = e.target.closest('[data-pl-cen]');
-    const exit = discoveredCenotes().find(c => c.id !== last.r.cenId && (marker
-      ? c.id === Number(marker.dataset.plCen) : Math.hypot(c.x-wx,c.z-wz)*sc*m.a < (IS_TOUCH ? 14 : 9)));
-    if (exit) {
-      S.target = { key:'exit:'+exit.id, x:exit.x, y:0, z:exit.z };
-      rerender(root); return true;
-    }
-    let best = -1, bd = 16 / (m.a * sc);
-    g.V.forEach((p, i) => {
-      if (!isFinite(last.r.sp.dist[i]) || p.surface != null || !g.adj[i].length) return;
-      const d = Math.hypot(p.x - wx, p.z - wz) - (-p.y) * 1e-4;
-      if (d < bd) { bd = d; best = i; }
-    });
-    if (best >= 0) { const p = g.V[best]; S.target = { key: 'pick', x: p.x, y: p.y, z: p.z }; rerender(root); }
-    return true;
+    return false;
   }
 
   // 配装备：按计划设定下一潜的背包（装不下时先减荧光棒、再减线轴）
@@ -806,8 +714,15 @@ const DivePlanner = (() => {
     return { label: a.label, prof: a.prof };
   }
   function save() { return { S, active }; }
-  function load(o) { S = Object.assign({}, DEF, o && o.S); active = o && o.active || null; G = null; }
-  return { html, onChange, onClick, readProfile, activeFor, save, load };
+  function load(o) { S = Object.assign({}, DEF, o && o.S); active = o && o.active || null; G = last = null; }
+  // 下水时冻结本潜目标，不依赖是否按计划配装，也不启用实时导航。
+  function markerFor(cenId) {
+    if (!S.target || S.cen !== cenId) return null;
+    const r = last?.r.g === graph() && last.r.cenId === cenId ? last.r : calculate();
+    const p = r.route?.at(-1);
+    return p ? {x:p.x,y:p.y,z:p.z} : null;
+  }
+  return { html, onChange, onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
 })();
 
 // 规划和日志只在岸站笔记本中使用，重绘内容后继续复用委托事件。

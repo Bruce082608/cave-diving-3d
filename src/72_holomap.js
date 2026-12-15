@@ -4,7 +4,7 @@
 // 鼠标左键拖动旋转，右键 / Shift 拖动平移，滚轮缩放，双击复位；触屏单指旋转、双指缩放。
 // 进入菜单时按存档把已探索内容建成世界坐标场景，之后每帧只做投影；
 // 同深度色、同远近、同线宽的图元合并成一条路径绘制（叠加混合，不需要排序）。
-const HoloMap = (() => {
+function createHoloMap(fig, plan = null) {
   const TAU = Math.PI * 2;
   const ZS = 2.1;                       // 竖向夸张：洞系大多宽而浅，菜单上拉高一些好看清分层
   const BUCKET_M = 8, NB = 20;          // 深度色每 8 m 一档
@@ -12,7 +12,7 @@ const HoloMap = (() => {
   const DEF = { yaw: -0.68, pitch: 0.44 };
   const PITCH_MIN = -0.12, PITCH_MAX = 1.5;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const cv = $('menuMapCanvas'), g = cv.getContext('2d'), fig = $('menuMap');
+  const cv = fig.querySelector('canvas'), g = cv.getContext('2d');
   const view = { yaw: DEF.yaw, pitch: DEF.pitch, zoom: 1, panX: 0, panY: 0, panZ: 0 };
   const st = {
     S: null, t: 0, idle: 0, w: 0, h: 0, k: 1, fit: 1, cam: 1000,
@@ -62,6 +62,21 @@ const HoloMap = (() => {
         inc(A.x, A.y, A.z); inc(B.x, B.y, B.z);
       }
     };
+    if (plan) {
+      // 规划使用路网原始采样点，不做轨迹抽稀，确保所见与可点选的线段一致。
+      const { V, runs } = plan.result.g;
+      for (const {kind,ids} of runs) {
+        const run = [];
+        for (const id of ids) {
+          const p = V[id];
+          inc(p.x,p.y,p.z);
+          if (kind === 'tube' && run.length) S.tubes.push(...run.slice(-3),p.x,p.y,p.z,4);
+          run.push(p.x,p.y,p.z);
+        }
+        if (kind !== 'tube') S[kind === 'trail' ? 'trails' : kind].push(run);
+      }
+    } else buildSurvey();
+    function buildSurvey() {
     for (const t of w.tunnels) addPath(t.pts, true);
     for (const bp of w.bypasses || []) addPath(bp.pts, false);
     for (const sp of w.spurs || []) addPath(sp.pts || sp, false);
@@ -104,6 +119,7 @@ const HoloMap = (() => {
       for (const q of sq.pts) { run.push(q.x, q.y, q.z); inc(q.x, q.y, q.z); }
       const m = sq.pts[sq.pts.length >> 1];
       S.sq.push({ run, x: m.x, y: m.y, z: m.z, text: '⚠ ' + sq.name + ' ' + Math.round(sq.gap * 100) + 'cm' });
+    }
     }
     for (const n of w.nodes) {
       if (!game.discovered.has(n.id)) continue;
@@ -177,7 +193,7 @@ const HoloMap = (() => {
     if (!S || !resize()) return;
     st.dirty = false;
     st.lastDraw = performance.now();
-    const W = st.w, H = st.h, t = st.t, still = reduced.matches;
+    const W = st.w, H = st.h, t = st.t, still = !!plan || reduced.matches;
     g.setTransform(st.k, 0, 0, st.k, 0, 0);
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.setLineDash([]);
     g.clearRect(0, 0, W, H);
@@ -387,6 +403,7 @@ const HoloMap = (() => {
 
     // 7) 地点：天坑井筒、洞厅椭球线框
     for (const e of S.cenotes) {
+      if (plan) e.last = e.c.id === plan.result.cenId;
       const c = e.c;
       g.strokeStyle = 'rgba(140,246,255,0.85)'; g.lineWidth = 2;
       g.beginPath(); ring(c.x, 0, c.z, c.R, c.R, 40); g.stroke();
@@ -404,7 +421,7 @@ const HoloMap = (() => {
           g.strokeStyle = `rgba(255,214,130,${0.75 * (1 - pulse)})`; g.lineWidth = 1.6;
           g.beginPath(); ring(c.x, 0, c.z, c.R * (1.15 + pulse * 0.9), c.R * (1.15 + pulse * 0.9), 40); g.stroke();
         }
-        if (e.name) labels.push({ text: e.name + (e.last ? ' · 入水点' : ''), x: lx, y: ly, pri: e.last ? 7 : 6, font: '600 13px ' + HUDF.cjk, color: e.last ? '#ffe2a8' : '#b6f7ff' });
+        if (e.name) labels.push({ key:'exit:'+c.id, text: e.name + (e.last ? ' · 入水点' : ''), x: lx, y: ly, pri: e.last ? 7 : 6, font: '600 13px ' + HUDF.cjk, color: e.last ? '#ffe2a8' : '#b6f7ff' });
       }
     }
     const smallLabels = view.zoom >= 1.6 || S.nodes.length <= 14;
@@ -423,7 +440,7 @@ const HoloMap = (() => {
       }
       g.fillStyle = col(b, 0.95 * f);
       g.beginPath(); g.arc(mx, my, n.type === 'hall' ? 3.6 : 2.6, 0, TAU); g.fill();
-      if (e.text && (smallLabels || e.drop || n.type === 'hall')) labels.push({ text: e.text, x: mx, y: my - 9, pri: e.big || e.drop ? 4 : 2, font: (e.big || e.drop ? '600 12px ' : '11px ') + HUDF.cjk, color: '#e4fbff' });
+      if (e.text && (smallLabels || e.drop || n.type === 'hall')) labels.push({ key:'n'+n.id, text: e.text, x: mx, y: my - 9, pri: e.big || e.drop ? 4 : 2, font: (e.big || e.drop ? '600 12px ' : '11px ') + HUDF.cjk, color: '#e4fbff' });
     }
 
     // 8) 自布线、极限窄洞、侧挂瓶：保留本色，不做叠加
@@ -441,11 +458,13 @@ const HoloMap = (() => {
       g.beginPath(); g.moveTo(qx, qy - 5); g.lineTo(qx + 3.5, qy); g.lineTo(qx, qy + 5); g.lineTo(qx - 3.5, qy); g.closePath(); g.fill();
     }
 
+    if (plan) plan.draw(g, p => P(p.x,p.y,p.z) ? {x:qx,y:qy,k:qk} : null, labels);
     // 9) 文字：重要的先占位，重叠的跳过
     labels.sort((a, b) => b.pri - a.pri);
     const placed = [];
     g.shadowColor = 'rgba(70,200,255,0.75)'; g.shadowBlur = 7;
     for (const L of labels) {
+      if (plan && !L.fixed && (L.x < 0 || L.x > W || L.y < 0 || L.y > H)) continue;
       g.font = L.font;
       const wd = Math.min(W - 16, g.measureText(L.text).width);
       const align = L.align || 'center';
@@ -455,11 +474,13 @@ const HoloMap = (() => {
       if (!L.fixed && placed.some(p => left < p.r + 4 && left + wd > p.l - 4 && Math.abs(p.y - y) < 14)) continue;
       if (!L.fixed && placed.length > 46) continue;
       placed.push({ l: left, r: left + wd, y });
+      if (plan && L.key) plan.labels.push({key:L.key, left, right:left+wd, y});
       g.textAlign = align; g.fillStyle = L.color;
       g.fillText(L.text, x, y, W - 16);
     }
     g.shadowBlur = 0; g.shadowColor = 'transparent';
 
+    if (plan) return;
     // 10) 全息质感：扫描光带、扫描线、偶尔的信号撕裂
     if (!still) {
       const band = ((t / 6.5) % 1) * (H + 240) - 120;
@@ -505,7 +526,7 @@ const HoloMap = (() => {
     movePivot(-dxPx / s, dyPx / s);
   }
   function zoomAt(f, mx, my) {
-    const z0 = view.zoom, z1 = clamp(z0 * f, 0.45, 9);
+    const z0 = view.zoom, z1 = clamp(z0 * f, 0.45, plan ? 40 : 9);
     if (z1 === z0) return;
     if (mx != null && st.w) {
       const d = 1 / (st.fit * z0) - 1 / (st.fit * z1);
@@ -518,7 +539,7 @@ const HoloMap = (() => {
     st.idle = 0;
     const to = Object.assign({}, view, target);
     to.yaw = view.yaw + wrapAngle(to.yaw - view.yaw);
-    if (reduced.matches) { Object.assign(view, to); requestDraw(); return; }
+    if (plan || reduced.matches) { Object.assign(view, to); requestDraw(); return; }
     st.tween = { from: Object.assign({}, view), to, t: 0 };
     requestDraw();
   }
@@ -544,12 +565,17 @@ const HoloMap = (() => {
       drag.mode = 'pinch'; drag.dist = Math.hypot(a.x - b.x, a.y - b.y);
       drag.mx = (a.x + b.x) * 0.5; drag.my = (a.y + b.y) * 0.5;
     }
+    if (plan) drag.tap = drag.mode === 'orbit' ? { x:e.clientX, y:e.clientY } : null;
     cv.classList.add('dragging');
     touched();
   });
   cv.addEventListener('pointermove', (e) => {
     const p = drag.ptrs.get(e.pointerId);
     if (!p) return;
+    if (drag.tap) {
+      if (Math.hypot(e.clientX-drag.tap.x,e.clientY-drag.tap.y) < 5) return;
+      drag.tap = null;
+    }
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
     p.x = e.clientX; p.y = e.clientY;
     if (drag.mode === 'orbit') {
@@ -569,6 +595,11 @@ const HoloMap = (() => {
   });
   const endDrag = (e) => {
     if (!drag.ptrs.delete(e.pointerId)) return;
+    if (drag.tap && e.type === 'pointerup' && Math.hypot(e.clientX-drag.tap.x,e.clientY-drag.tap.y) < 5) {
+      const r = cv.getBoundingClientRect();
+      plan.pick((e.clientX-r.left)*st.w/r.width, (e.clientY-r.top)*st.h/r.height);
+    }
+    drag.tap = null;
     if (drag.ptrs.size === 1) {
       // 双指松开一指后继续单指旋转
       drag.mode = 'orbit';
@@ -588,7 +619,7 @@ const HoloMap = (() => {
     touched();
     requestDraw();
   }, { passive: false });
-  cv.addEventListener('dblclick', (e) => { e.preventDefault(); preset('reset'); });
+  if (!plan) cv.addEventListener('dblclick', (e) => { e.preventDefault(); preset('reset'); });
   cv.addEventListener('keydown', (e) => {
     const k = e.key;
     if (k === 'ArrowLeft' || k === 'ArrowRight') view.yaw += (k === 'ArrowLeft' ? 1 : -1) * 0.12;
@@ -612,6 +643,7 @@ const HoloMap = (() => {
       st.w = 0;                       // 下次绘制时重新装框
       view.zoom = 1; view.panX = view.panY = view.panZ = 0;
       st.idle = 0; st.tween = null;
+      if (plan) { draw(); return; }
       const S = st.S;
       $('menuMapEmpty').classList.toggle('hidden', S.explored);
       $('holoStats').textContent = S.explored
@@ -643,4 +675,5 @@ const HoloMap = (() => {
     },
     view,
   };
-})();
+}
+const HoloMap = createHoloMap($('menuMap'));

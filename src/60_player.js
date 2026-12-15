@@ -67,8 +67,8 @@ const PACK_ITEMS = {
   ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时更容易碳醉。沿用当前气瓶，可在背包中切回开放式呼吸。` },
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
-  reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，拖动使用或按 <kbd>R</kbd> 布线` },
-  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，拖出或按 <kbd>G</kbd> 丢下标记位置' },
+  reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，双击或按 <kbd>R</kbd> 布线` },
+  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，双击或按 <kbd>G</kbd> 丢下标记位置' },
 };
 const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
@@ -389,6 +389,27 @@ class Diver {
     this.active = idx;
     if (this.outOfGas) { this.outOfGas = false; this.hold = 0; }
     return this.tanks[idx];
+  }
+  // 挂瓶和丢弃共用摘瓶逻辑。保留当前供气瓶，摘下在用瓶时自动选用剩余气源。
+  detachTank(idx) {
+    const [tank] = this.tanks.splice(idx, 1);
+    for (const list of [this.inv, this.overflowStages]) {
+      const i = list.findIndex(it => it.tankRef === tank);
+      if (i >= 0) { list.splice(i, 1); break; }
+    }
+    const switched = this.active === idx;
+    if (switched) {
+      const best = this.bestTankFor(this.depth);
+      this.active = best >= 0 ? best : this.tanks.reduce((bi, x, i) => x.bar > this.tanks[bi].bar ? i : bi, 0);
+      this.switchToTank(this.active);
+    } else if (this.active > idx) this.active--;
+    this.renumber();
+    this.planTimer = 0;
+    return switched;
+  }
+  reelMeters(item) {
+    const last = this.inv.findLast(it => it.type === 'reel');
+    return this.reel.left <= 0 ? 0 : last === item ? (this.reel.left % REEL_UNIT || REEL_UNIT) : REEL_UNIT;
   }
   syncReelInv() {
     const need = this.reel.left <= 0.05 ? 0 : Math.ceil(this.reel.left / REEL_UNIT);

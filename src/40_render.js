@@ -87,6 +87,8 @@ const U = {
   uScat: { value: 0.03 },
   uFogDen: { value: 0.028 },
   uAbyssDark: { value: 0 },
+  uFall: { value: new THREE.Vector4(0,0,0,-1) }, // 鲸落中心与唤醒时间
+  uFluorite: { value: Array.from({length: 3}, () => new THREE.Vector4(0,0,0,0)) },
   uSiltScat: { value: 0 },   // 淤泥带来的额外散射（带泥色）
   uTurb: { value: 0 },       // 淤泥的消光系数：灯光和视线都穿不透
   uAbsorb: { value: new THREE.Vector3(0.13, 0.036, 0.026) },
@@ -114,6 +116,25 @@ vec3 cdLitSand(vec3 flash, vec3 ambient, float spot){
 }`;
 
 
+// 天坑最深约 22 米。下层洞厅与井口在平面上重合时，岩层仍应遮住天光。
+// 地形、水雾和悬浮物共用曲线，潜水员的环境判断见 dayAt。
+const DAY_FADE_Y = -26, DAY_END_Y = -72;
+const DAYLIGHT_GLSL = /* glsl */`
+float cdDayFade(float y){
+  return smoothstep(${DAY_END_Y.toFixed(1)}, ${DAY_FADE_Y.toFixed(1)}, y);
+}
+float cdDay(vec3 p){
+  if (p.y > 0.0) return 1.0;
+  float fade = cdDayFade(min(p.y, cameraPosition.y));
+  if (fade <= 0.0) return 0.0;
+  float o = 1e6;
+  for (int i = 0; i < 6; i++) {
+    vec4 c = uCen[i];
+    if (c.z > 0.0) o = min(o, max(length(p.xz - c.xy) - c.z, 0.0));
+  }
+  return fade * exp(-o * 0.13 + p.y * 0.028);
+}`;
+
 const WATER_GLSL = /* glsl */`
 uniform float uTime;
 uniform vec4 uCen[6];
@@ -121,6 +142,8 @@ uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
 uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
 uniform float uBeamLoss;
 uniform float uAbyssDark;
+uniform vec4 uFall;
+uniform vec4 uFluorite[3];
 uniform float uSiltScat; uniform float uTurb;
 ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
@@ -168,16 +191,7 @@ float cdSkyOpen(vec3 p){
   vec3 c = cdNearCen(p);
   return clamp(c.z / (c.z + (7.5 - p.y) * 1.4), 0.15, 1.0);
 }
-float cdDay(vec3 p){
-  if (p.y > 0.0) return 1.0;
-  float o = 1e6;
-  for (int i = 0; i < 6; i++) {
-    vec4 c = uCen[i];
-    if (c.z <= 0.0) continue;
-    o = min(o, max(length(p.xz - c.xy) - c.z, 0.0));
-  }
-  return exp(-o * 0.13 + p.y * 0.028);
-}
+${DAYLIGHT_GLSL}
 vec3 cdDayDir(vec3 p){
   float best = 1e9; vec2 cc = vec2(0.0);
   for (int i = 0; i < 6; i++) { vec4 c = uCen[i]; if (c.z <= 0.0) continue; float h = length(p.xz - c.xy) - c.z; if (h < best) { best = h; cc = c.xy; } }
@@ -416,6 +430,26 @@ function patchMaterial(mat, opts = {}) {
           vec3 nl = vCdW - uLPos;
           float nk = clamp(dot(nl, nl) / 2.56, 0.25, 1.0);
           reflectedLight.directDiffuse *= nk; reflectedLight.directSpecular *= nk;
+        }
+        #endif
+        #ifdef CD_TRI
+        // 鲸落的反光只落在局部岩床；随附着生物的光波从脊柱向两侧扩散。
+        if (uFall.w > 0. && vCdW.y < -280.) {
+          vec3 delta = vCdW - uFall.xyz;
+          float radius = length(delta * vec3(.82,1.65,.82));
+          float front = smoothstep(0.,2.,uFall.w - radius*.21);
+          float pool = 1.-smoothstep(1.,21.,radius);
+          reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(.025,.24,.32) * pool * front;
+        }
+        // 仅在晶根附近的岩面上留极淡的反射，半径不到 2 米。w 的符号区分青、紫两种萤石。
+        if (uFluorite[0].w != 0.) {
+          for (int i=0; i<3; i++) {
+            vec4 gem=uFluorite[i];
+            vec3 delta=gem.xyz-vCdW;
+            float falloff=max(0.,1.-dot(delta,delta)*.32);
+            vec3 tint=gem.w>0. ? vec3(.07,.94,.8) : vec3(.48,.26,1.);
+            reflectedLight.indirectDiffuse+=diffuseColor.rgb*tint*abs(gem.w)*falloff*falloff*.056;
+          }
         }
         #endif
         float day = cdDay(vCdW);

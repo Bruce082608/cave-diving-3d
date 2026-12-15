@@ -69,6 +69,7 @@ const Dock = (() => {
     $('laptop').classList.add('hidden');
     $('panel').classList.add('hidden');
     panel = ''; game.keys = {};
+    DivePlanner.unmount();
     $('pcRoute').replaceChildren(); $('pcRecords').replaceChildren();
     // 配装可同时选择另一座已发现的天坑。关闭电脑后从对应平台出发。
     if (game.lastCenote !== sh.cen.id) { enter(game.lastCenote,guide); return; }
@@ -91,6 +92,7 @@ const Dock = (() => {
       $('pcRoute').innerHTML = DivePlanner.html(sh.cen.id);
       $('pcRoute').scrollTop = 0;
       page('pcPlan'); $('pcPlan').focus({preventScroll:true});
+      DivePlanner.mount($('pcRoute'));
     }
   }
   function key(e) {

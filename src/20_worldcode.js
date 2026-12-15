@@ -116,6 +116,45 @@ function WORLD_CODE() {
     }
   }
 
+  // 深渊专用负形。u 横穿盆地、v 指向裂隙，h 是离原床面的高度（米）。
+  // 与水域做平滑交集：石拱和岩台都是实际岩面，而非玩家能穿过的装饰网格。
+  function rockMin(a,b,k) {
+    const d = Math.max(0, k - Math.abs(a-b));
+    return Math.min(a,b) - .25*d*d/k;
+  }
+  function abyssField(wall,u,v,h) {
+    if (wall < -4 || h < -4) return Math.min(wall,h);
+    const r = Math.sqrt(u*u + v*v);
+    if (wall < 22 && r > 16) {
+      // 倾斜层理被纵向冲沟截断，沿壁下潜时有突出岩棚、凹湾和扇形石帘。
+      const a = Math.atan2(v,u), seam = h + .16*u - .09*v + 2*Math.sin(3*a);
+      const flute = .5 + .5*Math.cos(13*a + .035*h + 1.4*Math.sin(5*a));
+      const terrace = clamp(2.6*Math.sin(seam*.205) + .6, 0, 1);
+      const bank = 2.7 + 2.3*Math.sin(4*a+.04*h) + flute*flute*6 + terrace*(3+2*Math.cos(3*a));
+      wall -= bank * clamp((r-16)/17,0,1) * clamp((22-wall)/7,0,1);
+    }
+    // 穹顶垂下两道斜向石帘，中段连接为悬桥。入口一侧留空，中央保持贯通。
+    if (h > 21 && Math.abs(u) < 25 && v < 4 && v > -26) {
+      const spread = clamp((111-h)/22,0,1);
+      const x = u + 1.65*Math.sin(h*.105), z = v + 5.9 + 4.3*spread + .13*u + 1.15*Math.sin(h*.14);
+      const reach = Math.abs(x) - (4.2 + 7.4*spread);
+      const rib = Math.sqrt(reach*reach + z*z*.78) - (2.4 + spread*(1.9 + .8*Math.sin(h*.27+u*.3)));
+      const foot = (u < 0 ? 33 : 43) - h;
+      const pillar = Math.max(rib,foot);
+      const bridgeY = h - 55 + .061*x*x;
+      const bridge = Math.max(Math.sqrt(z*z + bridgeY*bridgeY*.72)-3.3, Math.abs(x)-12);
+      wall = rockMin(wall,rockMin(pillar,bridge,4),3);
+    }
+    if (h > 23) return Math.min(wall,h-10);
+    const bank = r + 2.6*Math.sin(.19*u+.08*v) + 1.7*Math.sin(.34*v);
+    const rise = 3.7*clamp((bank-22)/5,0,1) + 6.2*clamp((bank-32)/7,0,1);
+    wall = rockMin(wall,h-rise,3);
+    // 盆地背后的双孔石拱，拱脚一直埋到阶地下面。
+    const x = u + .2*v, z = v + 18.6 + 1.8*Math.sin(.22*u) + .16*h;
+    const arch = Math.sqrt((Math.abs(x)-8.6)**2 + (h-1.1)**2) - 8.7;
+    return rockMin(wall,Math.max(Math.abs(arch)-2.65,Math.abs(z)-3.1),2.2);
+  }
+
   // 只用图元（不含噪声）的基础场，返回 [值]，同时写入 domR / core
   // 隧道段 extra：1 = 极限窄洞窄段（噪声很小、并集过渡很硬，保证真的只有一人宽），2 = 窄洞喇叭口
   let _domR = 4, _core = -1e9, _domSq = false;
@@ -161,7 +200,10 @@ function WORLD_CODE() {
         ins = k1 > 1e-6 ? -(k0 * (k0 - 1) / k1) : Math.min(rx, ry, rz);
         rr = Math.min(rx, ry * 1.6, rz);
         const fk = P[o + 10];
-        if (fk > 0) {
+        if (P[o+11] === 1) {
+          const ax = P[o+7], az = P[o+8];
+          ins = abyssField(ins,dx*az-dz*ax,dx*ax+dz*az,dy+ry*fk);
+        } else if (fk > 0) {
           // 椭球空出的 r0、r1 存地貌和走向。只在原洞厅内部下切，保留通道核心。
           let fy = dy + ry * fk;
           const relief = P[o + 7];
@@ -229,6 +271,8 @@ function WORLD_CODE() {
           + 0.26 * N3(x * 0.55, y * 0.72, z * 0.55);
     const bed = Math.sin(y * 1.35 + 2.2 * N3(x * 0.02, 5.1, z * 0.02));
     n += 0.4 * bed * bed * bed;
+    // 最底层的粉砂填平尖锐噪声，保留缓坡和细小波纹。
+    if (y < -297) n *= .18 + .82*clamp((y+300)/3,0,1);
     let v = base + amp * n;
     // 窄洞：米级的凸起和棱角，免得像根下水管（中心线由 core 保证能挤过去）
     if (_domSq) v += 0.17 * N3(x * 1.05 + 3.1, y * 1.35, z * 1.05) + 0.08 * N3(x * 2.6 - 7.7, y * 3.1, z * 2.6);
