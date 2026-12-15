@@ -61,7 +61,7 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
-  master: 0.9, music: 0.55, sfx: 0.9,
+  master: 0.9, music: 0.35, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
   buoyancy: 'real',       // real / easy

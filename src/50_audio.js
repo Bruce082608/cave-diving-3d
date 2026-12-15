@@ -501,6 +501,16 @@ class AudioEngine {
       ns.connect(bp); bp.connect(ng); ng.connect(this.body); ns.stop(t + 0.25);
     }
   }
+  hallDiscovery(large) {
+    if (!this.ok || this.paused || !SETTINGS.sfx) return;
+    if (!hallBuffer) { this.cave('rumble', 1.4); return; }
+    // 素材自带长混响，只经过水下低通。大洞厅保留完整的低频冲击。
+    const hit = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    hit.buffer = hallBuffer;
+    gain.gain.value = large ? 1 : 0.74;
+    hit.connect(gain); gain.connect(this.sfx);
+    hit.start();
+  }
   beep(freq = 2900, n = 1, vol = 0.06) {
     if (!this.ok) return;
     const ctx = this.ctx;
@@ -669,6 +679,7 @@ class AudioEngine {
 
 // ---------- 内嵌音乐解码（加载阶段完成；手机上降到 24 kHz 以节省内存） ----------
 const MUSIC_BUF = {};
+let hallBuffer = null;
 function b64ToArrayBuffer(str) {
   const bin = atob(str), n = bin.length, u = new Uint8Array(n);
   for (let i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
@@ -692,6 +703,7 @@ async function decodeMusicTrack(k) {
 }
 // 平静 / 紧张 / 死亡在加载阶段解码；自由观察模式的曲目只在进入该模式时解码（离开后释放，省内存）
 async function decodeMusic() {
+  hallBuffer = await decodeMusicTrack('hall');
   for (const k of ['calm', 'tense', 'death']) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
 }
 let freeMusicP = null, freeMusicFailed = false;

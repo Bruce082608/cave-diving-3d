@@ -99,6 +99,20 @@ const U = {
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
+// 泥沙的远景团雾、近景颗粒与体积散射共用同一反射色。吸收改变亮度，不再把远处的沙染绿。
+const SILT_LIGHT_GLSL = /* glsl */`
+vec3 cdSand(vec3 light){
+  float energy = dot(light, vec3(.2126, .7152, .0722));
+  // 线性空间里让红绿更接近，避免色调映射把远景和光束边缘压成橙褐色。
+  return vec3(1.02, .89, .46) * energy;
+}
+vec3 cdLitSand(vec3 flash, vec3 ambient, float spot){
+  // 即使远处的直射光变弱，光锥内的泥沙也用同一反射色，避免天光又把它染绿。
+  vec3 sand = cdSand(flash);
+  float lit = max(smoothstep(0., .04, sand.g), spot * smoothstep(0., .001, sand.g));
+  return sand + mix(ambient, cdSand(ambient), lit);
+}`;
+
 
 const WATER_GLSL = /* glsl */`
 uniform float uTime;
@@ -108,7 +122,7 @@ uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 u
 uniform float uBeamLoss;
 uniform float uAbyssDark;
 uniform float uSiltScat; uniform float uTurb;
-const vec3 CD_SILT_TINT = vec3(0.95, 0.70, 0.45);
+${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
@@ -219,7 +233,8 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
     vec3 O = ro - uLPos;
     const int layers = 3 - CD_LOW;
     for (int k = 0; k < layers; k++) acc += cdConeI(O, rd, mix(uLCone.x, uLCone.y, (float(k) + 0.5) / float(layers)), tMax, b0, H);
-    acc *= uLCol * (vec3(uScat) + uSiltScat * CD_SILT_TINT) / (float(layers) * H);
+    vec3 beam = acc * uLCol / (float(layers) * H);
+    acc = beam * uScat;
     if (uSiltScat > 0.0) {
       // 浓泥里的多次散射：光柱周围晕开一圈（越往外越暗），光锥以外仍然是黑的
       float a0 = acos(clamp(uLCone.x, -1.0, 1.0));
@@ -230,7 +245,7 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
         vec3 h2 = cdConeI(O, rd, cos(min(a0 + 0.48, 1.4)), tMax, b0, H);
         vec3 halo = 0.3 * h1 + 0.08 * h2;
       #endif
-      acc += uLCol * uSiltScat * CD_SILT_TINT * vec3(0.8, 0.92, 0.96) * halo / H;
+      acc += cdSand(beam + .88 * uLCol * halo / H) * uSiltScat;
     }
   }
   for (int i = 0; i < 4; i++) {

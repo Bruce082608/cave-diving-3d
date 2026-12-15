@@ -549,7 +549,7 @@ function gearScale() {
   return Math.tan(camera.fov * Math.PI / 360) / Math.tan(75 * Math.PI / 360);
 }
 
-function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
+function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   dpvBlend = clamp(dpvBlend + (wantDpv ? 1 : -1) * dt * 3.4, 0, 1);
   dpvSwitchPulse = Math.max(0, dpvSwitchPulse - dt * 5.5);
 
@@ -619,9 +619,9 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   );
 
   // 自带手电发光体 & 漏光环 & 腕表背光
-  const lensK = beamOn ? (1.25 * (d.dpvDim || 1)) : 0.04;
+  const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
   dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
-  if (beamOn) dpvRig.userData.headSpill.material.color.setRGB(0.28 * (d.dpvDim || 1), 0.34 * (d.dpvDim || 1), 0.38 * (d.dpvDim || 1));
+  if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
   else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
   if (!hasWrist()) {
     dpvRig.userData.diveComp.update({
@@ -661,7 +661,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamOn) {
   else mMat.color.setRGB(0.14, 0.52, 0.65);
 
   const lMat = dpvRig.userData.lightLed.material;
-  if (d.dpvLightOn && pct > 0 && d.light.mode !== 'backup') lMat.color.setRGB(0.95, 0.96, 0.85);
+  if (beamPower > 0) lMat.color.setRGB(0.95, 0.96, 0.85).multiplyScalar(beamPower);
   else lMat.color.setRGB(0.02, 0.03, 0.035);
 
   // 推进器高速旋转时从导流罩后方逸出少量微气泡（克制频率避免遮挡视线）

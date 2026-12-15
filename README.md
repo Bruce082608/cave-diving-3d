@@ -161,8 +161,8 @@
 <td><b>🛢️ 分段补给</b><br>按 <code>K</code> 把侧挂瓶系在绳上留作补给，存档一直保留。下一潜游到这里按 <code>E</code> 取回，来一场真正的分段远征。</td>
 </tr>
 <tr>
-<td><img src="docs/images/silt.jpg" alt="泥沙腾起，灯光一片白"></td>
-<td><b>🌫️ 泥沙</b><br>蹬错一脚，泥沙腾起，能见度瞬间归零，灯光打上去只剩一片白。现在你知道「搅动泥沙」是什么滋味了。</td>
+<td><img src="docs/images/silt.jpg" alt="手电照亮腾起的泥沙"></td>
+<td><b>🌫️ 泥沙</b><br>蹬错一脚，泥沙腾起，灯光打上去只剩一团沙黄色的雾。现在你知道「搅动泥沙」是什么滋味了。</td>
 </tr>
 <tr>
 <td><img src="docs/images/narcosis.jpg" alt="深水中的氮醉幻觉"></td>
@@ -184,7 +184,7 @@
 
 想去更深的地方，一次带的气往往不够，得先分几趟把气瓶存进洞里。潜水规划和日志只在岸站笔记本上开放。靠近后按 `F`，触屏点交互按钮。
 
-笔记本的「三维地图」可旋转查看已探索洞系和做定深估算。规划与实际潜水都按游戏中的 16 组组织分别模拟氮和氦，估算不能用于真实潜水。
+主菜单右侧的全息地图会随存档更新。拖动旋转，滚轮缩放，双击复位。笔记本的「三维地图」也能查看已探索洞系，还可以做定深估算。规划与实际潜水都按游戏中的 16 组组织分别模拟氮和氦，估算不能用于真实潜水。
 
 <img src="docs/images/planner.jpg" alt="潜水规划：选目的地，自动算路线、减压和用气" width="100%">
 
@@ -225,6 +225,7 @@
 </table>
 
 - 三档难度均可按住鼠标左键抬起左腕查看潜水电脑，松开放下；触屏按住「看表」。
+- 主灯、推进器灯和两支备用灯各自低于 20% 电量时会开始闪烁。剩余电量越少，灯光越暗，断触越频繁、持续越久。
 - **快捷栏**：按 `Tab` 打开背包，把物品拖到下方快捷格；拖动两个格子可以互换。默认 `1` 收放推进器，`2` 手持主灯。
 - **触屏**：左下任意位置按下出现摇杆，右半屏拖动转头，右下是上浮 / 下潜 / 冲刺 / 交互按钮，顶部是灯、线轴、草图、背包。
 - 游戏主菜单的 **「操作与潜水知识」** 里有带截图的完整图解，潜水中按 `Esc` 暂停也能打开。
@@ -317,11 +318,14 @@ node build.js        # 生成 洞穴潜水.html
 | `src/80_main.js` | 主循环、界面与游戏流程 |
 | `docs/images/` | README 用的游戏截图 |
 | `assets/help/` | 面板用的截图缩略图，`node tools/embed_help_images.js` 生成 `src/16_help_img.js` |
+| `tools/build_gear.cjs` | 背包装备三维模型与离线渲染。修改模型后，在装有 Chrome、playwright-core 和硬件加速的环境中运行 `node tools/build_gear.cjs` 更新 `src/17_gear.js`，再按常规构建 |
 | `tools/` | 配乐剪辑与内嵌脚本 |
 
-渲染引擎是内嵌的 [three.js](https://threejs.org/) r160（MIT 许可）。所有音效、纹理和洞穴地形都由程序实时生成。
+渲染引擎是内嵌的 [three.js](https://threejs.org/) r160（MIT 许可）。除洞厅发现音效外，其他音效、纹理和洞穴地形都由程序实时生成。
 
 ## 🎵 配乐与署名
+
+首次发现洞厅时播放的低频重击来自 zazz.sound.design 的 [Deep Cinematic Impact 5](https://freesound.org/people/zazz.sound.design/sounds/754424/)（CC0）。[MP3 版本](https://overlaymotion.com/docs/sfx-library)保存在 `assets/music/hall.mp3`，由 `node tools/embed_music.js` 内嵌，可离线播放。
 
 配乐剪自 Daniel Pemberton 的电影原声《The Rescue》，版权归原作者及版权方所有，详见游戏内「音乐与署名」。设置里也可以换成程序合成的音乐。
 

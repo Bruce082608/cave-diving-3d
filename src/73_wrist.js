@@ -182,6 +182,7 @@ const Wrist = (() => {
     if (on && !display) {
       display = buildWristDisplay(arm);
       display.sleeve.visible = false;
+      drawWristFace(display.ctx, readDiveInstruments(game.diver), false);
     }
     if (display) display.body.visible = on;
     arm.compass.group.visible = handLight.userData.computerMount.visible = right.computerMount.visible = !on;

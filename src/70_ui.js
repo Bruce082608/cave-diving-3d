@@ -984,6 +984,7 @@ function creditsHTML() {
   ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
   <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
+  洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
   其余所有音效、音乐（合成版）、纹理与洞穴地形均由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p>`;
 }
 

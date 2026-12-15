@@ -5,7 +5,7 @@ const LEGACY_SAVE_KEY = 'wuguang_cave_save_v2';
 const SAVE_SLOTS_KEY = 'wuguang_cave_slots_v3';
 const ACTIVE_SLOT_KEY = 'wuguang_cave_active_slot_v3';
 const MAX_SLOTS = 5;
-const PRIMARY_I = 170, BACKUP_I = 60;
+const PRIMARY_I = 170, DPV_I = PRIMARY_I * 1.12, BACKUP_I = 60;
 const game = {
   state: 'loading', slot: 0, world: null, diver: new Diver(), lines: [], discovered: new Set(), trails: [], curTrail: null,
   glowsticks: [], keys: {}, paused: false, hud: true, mapOpen: false, packOpen: false, corpseOpen: null, stagePickerOpen: false, lastCenote: 0, dives: 0,
@@ -204,12 +204,44 @@ const lineArrows = new Map();   // 永久引导绳 → 绳上的实物线箭头 
 const lineFeel = { t: 0, dir: null, line: null };
 let warningSigns = [];
 
+// 装备单独用第 1 层渲染，灯光组合与洞穴不同。提前提交这套着色器，
+// 让驱动在生成网格时编译，避免第一次迈向跳台和举起推进器时同步等待。
+function prepareDiveGraphics() {
+  Wrist.reset();
+  camera.layers.set(1);
+  try { renderer.compile(camera, camera, scene); }
+  finally { camera.layers.set(0); }
+
+  // 加载画面下预绘仪表，提前准备字体、画布和快捷栏图标。
+  const readings = readDiveInstruments(game.diver);
+  UI.drawComputer(readings.computer, false);
+  UI.drawSPG(readings.pressure);
+  UI.drawCompass(0);
+  QuickBar.sync(true, game.diver);
+  $('hud').inert = true;
+  $('hud').classList.remove('hidden');
+}
+
+function warmDiveFrame() {
+  // compile 不会上传模型纹理，也不会执行手电阴影和自动曝光的独立渲染步骤。
+  const eye = post.mComp.uniforms.uEyeOn;
+  handLight.visible = dpvRig.visible = true;
+  flashlight.intensity = eye.value = 1;
+  try { post.render(scene, camera); }
+  finally {
+    handLight.visible = dpvRig.visible = false;
+    flashlight.intensity = eye.value = 0;
+    post.mAdapt.uniforms.uReset.value = 1;
+  }
+}
+
 async function boot() {
   resize();
   const save = loadSave();
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
   const musicP = decodeMusic().catch(e => console.warn(e));
+  prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
   const world = generateWorld(seed, W);
@@ -302,11 +334,13 @@ async function boot() {
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
+  warmDiveFrame();
   setLoad('完成', 1);
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
   showMenu();
+  $('hud').inert = false;
   $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
   setTimeout(() => $('loading').classList.add('hidden'), 1000);
   $('fade').style.opacity = 0;
@@ -716,6 +750,7 @@ function showMenu() {
   $('menu').classList.remove('hidden');
   const list = discoveredCenotes();
   if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
+  HoloMap.show(game, $('menu'));
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('btnContinue').textContent = game.hasSave ? '继续探索' : '开始探索';
@@ -1907,7 +1942,10 @@ function frame(dt) {
   if (game.state === 'menu' || game.state === 'surface' || game.state === 'loading' || game.state === 'shore') {
     if (game.state === 'shore') Dock.update(dt);
     else if (game.state !== 'surface') placeMenuCamera(game.t);
-    if (game.state === 'menu' && audio.musicSys) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }   // 主菜单背景音乐
+    if (game.state === 'menu') {
+      HoloMap.tick(dt);
+      if (audio.musicSys) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }
+    }
     U.uLCol.value.set(0, 0, 0);
     flashlight.intensity = 0; spill.intensity = 0;
     exposure = damp(exposure, 0.85, 2, dt);
@@ -2093,9 +2131,10 @@ function updateLightsAndWater(dt, day, abyssDark) {
   let activeKind = d.activeLightKind;
   if (cine) activeKind = cine.light ? (wantDpv && d.dpvBat > 0 ? 'dpv' : (L.mode === 'backup' ? 'backup' : 'primary')) : 'off';
   let I = 0, ang = 0.16, pen = 0.55, col = tmpV2.set(1, 0.96, 0.9);
-  if (diving && activeKind === 'primary') { I = PRIMARY_I * L.dim; }
-  else if (diving && activeKind === 'dpv') { I = PRIMARY_I * 1.12 * d.dpvDim; ang = 0.175; pen = 0.55; col.set(0.95, 0.99, 1.0); }
-  else if (diving && activeKind === 'backup') { I = BACKUP_I * L.dim; ang = 0.12; pen = 0.4; col.set(1, 0.88, 0.7); }
+  const output = d.lampOutput(diving ? activeKind : 'off', dt);
+  if (activeKind === 'primary') { I = PRIMARY_I * output; }
+  else if (activeKind === 'dpv') { I = DPV_I * output; ang = 0.175; pen = 0.55; col.set(0.95, 0.99, 1.0); }
+  else if (activeKind === 'backup') { I = BACKUP_I * output; ang = 0.12; pen = 0.4; col.set(1, 0.88, 0.7); }
   if (game.state === 'dying') I *= Math.max(0, 1 - game.deathT / 4);
   I *= 1 - 0.8 * U.uFlood.value;   // 全局照明时手电只留一个柔和的光斑，不在固定曝光下过曝成一团白
   // 灯在手上或推进器前部：方向跟随视线（带一点手部迟滞），并保证灯头不穿入岩壁/水底泥沙
@@ -2139,7 +2178,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
   corona.position.copy(tmpV); corona.target.position.copy(flashlight.target.position);
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
   handLight.userData.setLightState(activeKind !== 'dpv' ? I : 0, activeKind === 'backup');
-  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, I > 0 && activeKind === 'dpv');
+  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, activeKind === 'dpv' ? I / DPV_I : 0);
   if (handLight.visible) updateHand(dt);
   Wrist.update(dt);
   // 沿光束做球体追踪，找到光斑位置，放置反弹光
@@ -2735,7 +2774,8 @@ function updateDiving(dt) {
           saveProgress = true;
         } else {
           if (n.type === 'cenote') saveProgress = earnAchievement('newExit') || saveProgress;
-          if (DIFF().placeNames && !wristMode()) audio.beep(1500, 1, 0.03);
+          if (n.type === 'hall' || n.type === 'chamber' || n.earthHall) audio.hallDiscovery(n.type !== 'chamber');
+          else if (DIFF().placeNames && !wristMode()) audio.beep(1500, 1, 0.03);
         }
       }
     }
@@ -3110,77 +3150,6 @@ function updateSqueeze(dt, p, inp, keys) {
 }
 
 // ---------- 背包图标与格子系统（菜单配置 + 潜水中 Tab 呼出与拖动使用） ----------
-// 竖放的侧挂气瓶：肩部色带区分气体（空气灰 / 标准三混黄 / 深潜三混橙）
-function tankSVG(gasId) {
-  const g = GASES[gasId] || GASES.air;
-  return `<svg viewBox="0 0 32 64" fill="none">
-      <rect x="12.5" y="2" width="7" height="6.5" rx="1.5" fill="#8d9998"/>
-      <path d="M19.5 4.8h5.5" stroke="#4a5655" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M7 14c0-5.5 18-5.5 18 0v42.5c0 4-3.6 5.8-9 5.8s-9-1.8-9-5.8z" fill="#b9c2c0" stroke="#1b2427" stroke-width="1.4"/>
-      <rect x="7" y="16" width="18" height="9" fill="${g.color}"/>
-      <path d="M7 16h18M7 25h18" stroke="rgba(0,0,0,.35)" stroke-width="1"/>
-      <text x="16" y="23" text-anchor="middle" font-size="6.2" font-weight="bold" font-family="Bahnschrift,Consolas,monospace" fill="#161a1a">${g.id === 'air' ? 'AIR' : g.id === 'tx' ? 'TX' : 'TX8'}</text>
-      <rect x="6" y="38" width="20" height="3" rx="1" fill="#27302f"/>
-      <path d="M10.5 28v8M10.5 44v12" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>
-    </svg>`;
-}
-// 装备图标：统一用骨白描边，通过瓶身色标与图标区分物品
-function packItemSVG(type) {
-  if (isTankItem(type)) return tankSVG(TANK_ITEM_GAS[type]);
-  switch (type) {
-    case 'ccr': return `<svg viewBox="0 0 64 64" fill="none" stroke-linejoin="round">
-      <path d="M20 31c-9 0-15 5-15 14v5c0 4 4 7 9 7h11m19-26c9 0 15 5 15 14v5c0 4-4 7-9 7H39" stroke="#91d9b7" stroke-width="5"/>
-      <path d="M20 13c8-5 16-5 24 0l5 7-4 19-13 10-13-10-4-19z" fill="#192d29" stroke="#e5ebdb" stroke-width="2"/>
-      <path d="M19 20c7-5 19-5 26 0l-4 11H23z" fill="#568c85" stroke="#a4dec5" stroke-width="1.5"/>
-      <circle cx="32" cy="44" r="8" fill="#203730" stroke="#e5ebdb" stroke-width="2"/>
-      <path d="M29 42h6m-6 4h6" stroke="#91d9b7" stroke-width="1.5" stroke-linecap="round"/>
-    </svg>`;
-    case 'dpv': return `<svg viewBox="0 0 64 64" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M24 22v-6h13v6" stroke="#ece6d2"/>
-      <path d="M15 22h29c8 0 13 4.5 13 10s-5 10-13 10H15z" fill="#1b292d" stroke="#ece6d2"/>
-      <rect x="5" y="19.5" width="10" height="25" rx="3" fill="#111b1e" stroke="#ece6d2"/>
-      <path d="M7.5 25l5 14M12.5 25l-5 14" stroke="#6fd3e0"/>
-      <path d="M21 32h21" stroke="#6fd3e0" opacity=".75"/>
-      <circle cx="51.5" cy="32" r="4" fill="#f4cf7a" stroke="none"/>
-      <path d="M58.5 27.5l3.5-2M59 32h3.5M58.5 36.5l3.5 2" stroke="#f4cf7a" stroke-width="1.3" opacity=".85"/>
-    </svg>`;
-    case 'bat': return `<svg viewBox="0 0 40 40" fill="none">
-      <rect x="15" y="4" width="10" height="4" rx="1" fill="#ece6d2"/>
-      <rect x="10" y="8" width="20" height="28" rx="3.5" fill="#1a2629" stroke="#ece6d2" stroke-width="1.6"/>
-      <path d="M22 13l-6.5 9h5l-2 8 7-10h-5z" fill="#f4cf7a"/>
-    </svg>`;
-    case 'reel': return `<svg viewBox="0 0 40 40" fill="none" stroke-linecap="round">
-      <path d="M20 8V3.5h6.5" stroke="#ece6d2" stroke-width="1.6" stroke-linejoin="round"/>
-      <circle cx="20" cy="21" r="13" fill="#2a1f14" stroke="#f0a24a" stroke-width="1.6"/>
-      <circle cx="20" cy="21" r="8.3" stroke="#ece6d2" stroke-width="3" stroke-dasharray="1.6 1.4" opacity=".85" stroke-linecap="butt"/>
-      <circle cx="20" cy="21" r="3.2" fill="#0d1416" stroke="#f0a24a" stroke-width="1.4"/>
-      <path d="M31 13.5l6-6" stroke="#ece6d2" stroke-width="1.2"/>
-    </svg>`;
-    case 'glow': return `<svg viewBox="0 0 40 40" fill="none">
-      <g transform="rotate(-18 20 20)">
-        <path d="M14.2 4.2v3M25.2 5.2v3" stroke="#ece6d2" stroke-width="1.4" stroke-linecap="round"/>
-        <rect x="11" y="7" width="6.5" height="25" rx="3.2" fill="#7dff6b"/>
-        <rect x="12.7" y="10" width="1.6" height="17" rx="0.8" fill="#ecffe6"/>
-        <rect x="22" y="8" width="6.5" height="25" rx="3.2" fill="#55dc46"/>
-        <rect x="23.7" y="11" width="1.6" height="17" rx="0.8" fill="#e3ffda"/>
-      </g>
-    </svg>`;
-    case 'back': return `<svg viewBox="0 0 40 40" fill="none">
-      <rect x="8" y="8" width="10" height="26" rx="4" fill="#6f878f" stroke="#b9dce4" stroke-width="1.4"/>
-      <rect x="22" y="8" width="10" height="26" rx="4" fill="#6f878f" stroke="#b9dce4" stroke-width="1.4"/>
-      <path d="M11 6 H29" stroke="#d5eef2" stroke-width="2.2" stroke-linecap="round"/>
-    </svg>`;
-    case 'light': return `<svg viewBox="0 0 40 40" fill="none">
-      <rect x="7" y="15" width="17" height="10" rx="2" fill="#2c353a" stroke="#8abbc4" stroke-width="1.5"/>
-      <polygon points="24,14 33,11 33,29 24,26" fill="#46575f" stroke="#9ee8f5" stroke-width="1.5"/>
-      <line x1="35" y1="15" x2="39" y2="12" stroke="#ffe9a3" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="35" y1="20" x2="39" y2="20" stroke="#ffe9a3" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="35" y1="25" x2="39" y2="28" stroke="#ffe9a3" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>`;
-  }
-  return '';
-}
-
 function packItemRectStyle(x, y, w, h) {
   return `left:calc(${x} * (var(--pcell) + var(--pgap)));top:calc(${y} * (var(--pcell) + var(--pgap)));` +
     `width:calc(${w} * var(--pcell) + ${w - 1} * var(--pgap));height:calc(${h} * var(--pcell) + ${h - 1} * var(--pgap))`;
@@ -4514,7 +4483,7 @@ addEventListener('resize', () => {
   resize();
   updateClickHint();
   requestGameFrame();
-  if (game.state === 'shore' && Dock.busy) HoloMap.resize();
+  if (game.state === 'menu' || (game.state === 'shore' && Dock.busy)) HoloMap.resize();
 });
 // 切到后台：自动暂停、挂起声音；回来时恢复声音（iOS 也可能在来电后中断音频）
 document.addEventListener('visibilitychange', () => {

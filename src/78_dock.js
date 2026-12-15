@@ -114,7 +114,7 @@ const Dock = (() => {
       $(content).classList.toggle('hidden', button !== tab);
     }
     if (tab === 'pcPlan') return;
-    if (tab === 'pcMap') { estimate(); HoloMap.show(game); return; }
+    if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
     $('pcRecords').innerHTML = DiveRecords.html();
     renderLogStats();
     const rows = $('diveRows'), names = { safe:'安全出水', dcs:'减压病出水', lost:'遇难', abort:'放弃' };

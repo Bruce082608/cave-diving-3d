@@ -106,11 +106,20 @@ function bindPackTips(root, dive) {
         const desc = dive && def.gas ? GASES[def.gas].mix + ' · 适用 ' + GASES[def.gas].range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;
       }
-      packTip.innerHTML = html;
+      const art = el.querySelector('.gearArt')?.outerHTML || (el.hasAttribute('data-bkp') ? packItemSVG('backup') : '');
+      packTip.innerHTML = art + html;
       packTip.hidden = false;
       const r = el.getBoundingClientRect(), w = packTip.offsetWidth, h = packTip.offsetHeight;
-      packTip.style.left = clamp(r.left + (r.width - w) / 2, 8, innerWidth - w - 8) + 'px';
-      packTip.style.top = clamp(r.top > h + 16 ? r.top - h - 8 : r.bottom + 8, 8, innerHeight - h - 8) + 'px';
+      let x = r.left + (r.width - w) / 2, y = r.top - h - 8;
+      if (y < 8) {
+        y = r.bottom + 8;
+        if (y + h > innerHeight - 8 && Math.max(r.left, innerWidth - r.right) >= w + 16) {
+          x = r.left >= w + 16 ? r.left - w - 8 : r.right + 8;
+          y = r.top + (r.height - h) / 2;
+        }
+      }
+      packTip.style.left = clamp(x, 8, innerWidth - w - 8) + 'px';
+      packTip.style.top = clamp(y, 8, innerHeight - h - 8) + 'px';
     };
     el.onpointerenter = e => {
       if (e.pointerType === 'mouse' && !packDrag.active) show();
@@ -180,9 +189,6 @@ function diverDiagram(scope) {
 function rigLevel(value) {
   return value < 15 ? 'critical' : value < 40 ? 'low' : '';
 }
-function handLampSVG() {
-  return `<svg viewBox="0 0 40 40" fill="none" stroke="#cae6e5" stroke-width="2" stroke-linejoin="round"><path d="M4 15H20L26 10H30V30H26L20 25H4ZM9 15V25M20 15V25"/><path stroke="#f2c778" d="M33 13L39 10M33 20H40M33 27L39 30"/></svg>`;
-}
 function rigHTML(d, scope = 'dive') {
   const preview = scope !== 'dive';
   // 隐藏的菜单和潜水面板会同时留在 DOM 中。预览不注册潜水操作。
@@ -198,8 +204,8 @@ function rigHTML(d, scope = 'dive') {
     return `<button ${preview ? 'disabled' : ''} data-side="${i+1}" aria-pressed="${d.active === i+1}" data-tip="${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
       ${tankSVG(t.gas)}<span style="color:${gas.color}">${gas.short}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
   }).join('');
-  const mask = d.ccrOn ? packItemSVG('ccr') : `<svg viewBox="0 0 48 48" fill="#163337" stroke="#a8d5ce" stroke-width="2"><path d="M4 12Q24 5 44 12L41 25 30 28 24 22 18 28 7 25Z"/><circle cx="24" cy="36" r="6"/><path d="M30 36H45M17 15L10 18"/></svg>`;
-  const lamp = handLampSVG();
+  const mask = packItemSVG(d.ccrOn ? 'ccr' : 'mask');
+  const lamp = packItemSVG('primary');
   return `<section class="diverRig">
     ${diverDiagram(scope)}
     <button class="rigSlot rigMask dropZone" data-drop="use" data-accepts="ccr" aria-pressed="${d.ccrOn}"
@@ -210,7 +216,7 @@ function rigHTML(d, scope = 'dive') {
       ${control('btnSwitchBack', `主背瓶 · 空气 · ${GASES.air.range}<br>${d.active ? '点击切回主背瓶' : '当前供气中'}`, `主背瓶 · 空气 · ${GASES.air.range}<br>每次下潜自动配备，容量 ${TANK_L} L`)}>
       <span class="rigName">主背瓶<span>${preview ? '默认携带' : d.active ? '切回' : '供气中'}</span></span>
       <span class="mainGas">
-        <span class="mainCylinders">${tankSVG('air')}${tankSVG('air')}</span>
+        <span class="mainCylinders">${packItemSVG('back')}</span>
         <span><strong data-live="back">${bar(d.tanks[0])} bar</strong><small>${preview ? '不占背包格' : '空气 · ' + TANK_L + ' L'}</small></span>
       </span>
       ${meter('back',d.tanks[0].bar/START_BAR*100)}

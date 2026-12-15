@@ -282,18 +282,19 @@ class Diver {
     this.dpvThrust = 0;
     this.dpvBat = 100;
     this.dpvLightOn = true;
-    this.dpvDim = 1;
     this.dpvBatWarned = false;
     this.active = 0;
     this.spareBat = lo.bat;
     this.bcd = 0.6;
+    this.lift = 0;  // 首次水下物理更新前，仪表也有有效读数
     this.stress = 0.05; this.exert = 0; this.heart = 70;
     this.breathT = 0; this.breathPhase = 'in'; this.breathDur = 4.5;
     this.hold = 0; this.outOfGas = false;
     this.diveTime = 0; this.realTime = 0; this.maxDepth = 0; this.dist = 0;
     this.dcs = 0; this.anchor = 0; this.ceil = 0; this.ndl = 999; this.plan = { firstStop: 0, firstTime: 0, tts: 0 };
     this.violation = 0; this.ascRate = 0; this.lastDepth = 0;
-    this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1, failed: false, flicker: 0, failAt: -1, dim: 1 };
+    this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1, failed: false, failAt: -1,
+      flickerSource: null, nextDip: 0, dipTime: 0, dipLevel: 1 };
     this.reel = { left: lo.reel * REEL_UNIT, laying: false, line: null };
     this.glows = lo.glow * 2;
     this.batWarned = false;
@@ -345,6 +346,34 @@ class Diver {
     if (this.light.mode === 'backup') return 'backup';
     if (this.dpvHeld) return (this.dpvLightOn && this.dpvBat > 0) ? 'dpv' : 'off';
     return this.light.mode;
+  }
+  // 按秒调度短暂断触，避免帧率改变闪烁频率。拔换电池或切灯时清掉上一个灯的断触。
+  lampOutput(kind, dt) {
+    const L = this.light, source = kind === 'backup' ? L.backupIdx : kind;
+    const bat = kind === 'dpv' ? this.dpvBat : kind === 'backup' ? L.bat[source] : L.bat[0];
+    if (kind === 'off' || bat <= 0 || (kind === 'primary' && L.failed)) {
+      L.flickerSource = null;
+      return 0;
+    }
+    // 进水前的故障闪烁只影响主灯。
+    if (kind === 'primary' && L.failAt > 0) return Math.random() < .5 ? .15 + Math.random() * .4 : 1;
+    if (bat >= 20) { L.flickerSource = null; return 1; }
+    if (source !== L.flickerSource) {
+      L.flickerSource = source;
+      L.nextDip = L.dipTime = 0;
+    }
+    const low = 1 - bat / 20;
+    // 主灯最低常亮强度 170 × 0.48，推进器更亮，均高于满电备用灯的 60。
+    const steady = lerp(1, kind === 'backup' ? .32 : .48, low);
+    L.dipTime -= dt;
+    L.nextDip -= dt;
+    if (L.nextDip <= 0) {
+      L.dipTime = L.nextDip + (.08 + .28 * low * low) * (.8 + .4 * Math.random());
+      L.nextDip = L.dipTime + lerp(4.2, .55, low) * (.7 + .6 * Math.random());
+      const cut = Math.random() < smooth(.25, .9, low);
+      L.dipLevel = cut ? 0 : Math.max(kind === 'backup' ? 0 : .39, steady * lerp(.73, .16, low));
+    }
+    return L.dipTime > 0 ? L.dipLevel : steady;
   }
   // 换到下一个还有气的气瓶；返回新气瓶，没有可换的返回 null
   switchTank() {
@@ -694,15 +723,6 @@ class Diver {
       L.bat[i] = Math.max(0, L.bat[i] - dt * 100 / (16 * 60));
       if (L.bat[i] <= 0) { L.mode = 'off'; events.lightDead = true; }
     }
-    const bat = L.mode === 'primary' ? L.bat[0] : L.mode === 'backup' ? L.bat[L.backupIdx] : 0;
-    let fl = 1;
-    if (L.failAt > 0) fl = Math.random() < 0.5 ? 0.15 + Math.random() * 0.4 : 1;
-    else if (bat < 8 && Math.random() < 0.08) fl = 0.3 + Math.random() * 0.5;
-    L.dim = damp(L.dim, fl * (bat < 15 ? 0.6 + bat / 37 : 1), 30, dt);
-
-    let dfl = 1;
-    if (this.dpvBat < 8 && Math.random() < 0.08) dfl = 0.3 + Math.random() * 0.5;
-    this.dpvDim = damp(this.dpvDim, dfl * (this.dpvBat < 15 ? 0.6 + this.dpvBat / 37 : 1), 30, dt);
 
     // ---- 线轴 ----
     if (this.reel.laying) {

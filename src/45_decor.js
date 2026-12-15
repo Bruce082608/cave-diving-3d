@@ -488,6 +488,7 @@ function buildParticles(count) {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uDrift: { value: new THREE.Vector3() }, uSilt: { value: 0 }, uPx: { value: 1 } },
     vertexShader: `
+      ${SILT_LIGHT_GLSL}
       attribute float aSeed; uniform vec3 uDrift; uniform float uSilt; uniform float uPx; uniform float uTurb; uniform float uAbyssDark;
       uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol; uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform float uTime;
       varying vec3 vCol; varying float vA;
@@ -498,10 +499,13 @@ function buildParticles(count) {
         float sp = smoothstep(uLCone.x - 0.01, uLCone.y, dot(lv / ld, uLDir));
         // 光束里的微粒最亮；灯头附近一圈也会被照到（不在光锥里也能看到闪烁的悬浮物）
         float beam = sp * mix(0.036, 0.048, uAbyssDark) / (ld * ld + 0.3);
-        vec3 lit = uLCol * (beam + 0.0035 / (ld * ld + 0.15)) + uDayCol * dayV(p) * 0.07;
+        vec3 flash = uLCol * (beam + 0.0035 / (ld * ld + 0.15));
+        vec3 ambient = uDayCol * dayV(p) * 0.07;
         float d = length(p - cameraPosition);
         vA = smoothstep(0.15, 0.5, d) * (1.0 - smoothstep(6.5, 9.0, d)) * (aSeed < 0.7 + uSilt * 0.3 ? 1.0 : 0.0) * step(p.y, -0.05);
-        vCol = lit * exp(-vec3(0.2, 0.055, 0.042) * d * 2.0 - uTurb * (d + ld)) * (0.6 + aSeed);
+        vec3 trans = exp(-vec3(0.2, 0.055, 0.042) * d * 2.0 - uTurb * (d + ld)) * (0.6 + aSeed);
+        // 只有扬沙时额外出现的微粒使用泥沙色，普通水中悬浮物保留原色。
+        vCol = aSeed >= .7 ? cdLitSand(flash * trans, ambient * trans, sp) : (flash + ambient) * trans;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp((0.022 + aSeed * 0.03) * uPx / -mv.z, 1.0, 6.0);
@@ -678,16 +682,14 @@ class Silt {
           float halo = smoothstep(uLCone.x - 0.35, uLCone.x - 0.02, cs);
           float dc = length(P - cameraPosition);
           vec3 flashLit = uLCol * (sp * 0.15 / (ld * ld + 0.8) * exp(-uTurb * ld * 0.55) + halo * 0.014 / (ld + 0.6) * exp(-uTurb * ld * 0.45) + 0.0018 / (ld * ld + 0.25));
-          vec3 flashCol = flashLit * CD_SILT_TINT * exp(-vec3(0.2, 0.055, 0.042) * (dc + ld) * 0.75 - uTurb * dc * 0.35);
-          // 环境日光只受视线距离吸收，不受手电距离 ld 或自身浑浊度把泥团压成纯黑
-          vec3 ambCol = vAmb * mix(vec3(0.76, 0.84, 0.82), CD_SILT_TINT, 0.45) * exp(-uAbsorb * dc * 0.7);
-          vec3 col = flashCol + ambCol;
-          // 与水体环境雾融合，保证透光水域中的泥云呈浑浊青褐色而非纯黑墨团
+          vec3 flashCol = flashLit * exp(-vec3(.2,.055,.042) * (dc + ld) * .75 - uTurb * dc * .35);
+          // 环境和荧光棒仍保留水下色，只在灯照到的泥团上逐渐转为沙黄色。
+          vec3 ambCol = vAmb * vec3(.84,.78,.65) * exp(-uAbsorb * dc * .7);
           float day = mix(cdDay(cameraPosition), vDay, 0.65);
           vec3 fogC = uDayCol * day * vec3(0.08, 0.14, 0.16);
           float f = 1.0 - exp(-dc * max(uFogDen, 0.03));
-          col = mix(col, max(col, fogC), f * 0.85);
-          col = max(col, fogC * 0.55);
+          ambCol = max(mix(ambCol, max(ambCol, fogC), f * .85), fogC * .55);
+          vec3 col = cdLitSand(flashCol, ambCol, sp);
           gl_FragColor = vec4(col, a * 0.34);
         }`,
     });
@@ -726,6 +728,7 @@ class Silt {
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uGTex: { value: this.gTex }, uGO: { value: this.gOrigin }, uPx: { value: 1 }, uGDrift: { value: new THREE.Vector3() } },
       vertexShader: `
+        ${SILT_LIGHT_GLSL}
         attribute float aSeed;
         uniform sampler2D uGTex; uniform vec3 uGO; uniform float uPx; uniform vec3 uGDrift;
         uniform float uTime; uniform float uTurb; uniform vec3 uAbsorb;
@@ -767,9 +770,11 @@ class Silt {
           float cs = dot(lv / ld, uLDir);
           float sp = smoothstep(uLCone.x - 0.03, uLCone.y, cs);
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
-          vec3 lit = uLCol * (sp * 0.05 / (ld * ld + 0.35) + halo * 0.0035 / (ld + 0.5) + 0.0022 / (ld * ld + 0.2)) + uDayCol * dayV(p) * 0.05;
+          vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
+          vec3 lit = uDayCol * dayV(p) * .05;
           for (int i = 0; i < 4; i++) { vec4 gl = uGlow[i]; if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
-          vCol = lit * mix(vec3(1.0), vec3(0.95, 0.74, 0.5), 0.55) * exp(-uAbsorb * (d + ld) * 0.8 - uTurb * (d + ld) * 0.55) * (0.5 + s2 * 0.9);
+          vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
+          vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);
           vec4 mv = viewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float big = step(0.93, s2);   // 少量较大的絮团

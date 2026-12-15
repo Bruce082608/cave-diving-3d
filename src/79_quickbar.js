@@ -16,27 +16,8 @@ const QuickBar = (() => {
   const hud = $('quickHud');
   if (IS_TOUCH) $('touchUI').appendChild(hud);
 
-  // 把余量嵌入瓶身或电池仓，沿底边缩放填充，外壳和气种色带保持不动。
   function icon(key) {
-    const gas = key === 'back' ? 'air' : TANK_ITEM_GAS[tankTypes[key]];
-    const fill = (x,y,w,h) => `<rect class="quickFill" x="${x}" y="${y}" width="${w}" height="${h}" rx="1" stroke="none"/>`;
-    const svg = body => `<svg viewBox="0 0 40 40" fill="none" stroke="#d3e0dd" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
-    if (gas) return svg(`
-      <path d="M18 8V3h4v5m0-3h6" stroke-linecap="round"/>
-      <rect x="10.5" y="8" width="19" height="30" rx="5" fill="#101d22"/>
-      <path d="M11.5 14v-1q0-4 4-4h9q4 0 4 4v1z" stroke="none" fill="${GASES[gas].color}"/>
-      ${fill(13,16,14,19)}<path d="M13 25.5h3m8 0h3" stroke="#15272c" stroke-width="1.3"/>`);
-    if (key === 'bat') return svg(`
-      <path d="M16 6V3h8v3"/><rect x="10" y="7" width="20" height="30" rx="3" fill="#101d22"/>
-      ${fill(13,10,14,24)}<path d="M12 16h16M12 22h16M12 28h16" stroke="#101d22"/>`);
-    if (key === 'primary' || key.startsWith('backup')) return svg(`
-      <path d="M2 13H20L25 9H30V31H25L20 27H2ZM20 13V27" fill="#101d22"/>
-      ${fill(4.5,15.5,13,9)}<path stroke="#f4cf7a" d="M33 14l6-3m-6 9h7m-7 6 6 3"/>`);
-    if (key === 'dpv') return svg(`
-      <path d="M14 12V8H24V12M8 12H28a8 8 0 1 1 0 16H8Z" fill="#101d22"/>
-      <rect x="2" y="10" width="6" height="20" rx="1.5" fill="#101d22"/>
-      ${fill(11,15,14,10)}<circle cx="30" cy="20" r="2.7" fill="#f4cf7a" stroke="none"/>`);
-    return packItemSVG(key);
+    return packItemSVG(tankTypes[key] || key);
   }
   function state(key, d) {
     const L = d.light;
@@ -61,25 +42,24 @@ const QuickBar = (() => {
   function update(bar, d) {
     slots.forEach((key, i) => {
       const b = bar.children[i];
+      const [active, dim, remaining] = state(key,d);
       if (b.dataset.quickKey !== key) {
         b.dataset.quickKey = key;
-        b.innerHTML = `<kbd>${i+1}</kbd>${icon(key)}<span>${names[key]}</span>`;
+        const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
+        b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span>${names[key]}</span>`;
         b.setAttribute('aria-label', `${i+1} ${names[key]}`);
       }
-      const [active, dim, remaining] = state(key,d);
       if (remaining != null) {
         // 完全拟真的快捷格只标识气种，余压从左腕读取。
         const hidePressure = bar === hud && wristMode() && (key === 'back' || tankTypes[key]);
-        const level = hidePressure ? 0 : clamp(remaining,0,1);
-        const meter = b.querySelector('.quickFill');
-        const scale = hidePressure ? 'scaleY(0)' : `scaleY(${level.toFixed(3)})`;
-        if (meter.dataset.scale !== scale) {
-          meter.dataset.scale = scale;
-          meter.style.transform = scale;
-          meter.setAttribute('fill', key === 'bat' || level > .35 ? '#76e4cd' : level > .15 ? '#ffb44e' : '#ff6554');
-          // 极低余量时填充可能不足一像素，轮廓仍然可见。
-          const shell = meter.ownerSVGElement;
-          shell.setAttribute('stroke', !hidePressure && key !== 'bat' && level <= .15 && !dim ? '#ff7969' : '#d3e0dd');
+        const track = b.querySelector('.quickTrack');
+        track.classList.toggle('hidden', !!hidePressure);
+        const level = clamp(remaining,0,1);
+        const scale = `scaleY(${level.toFixed(3)})`;
+        if (track.dataset.scale !== scale) {
+          track.dataset.scale = scale;
+          track.firstElementChild.style.transform = scale;
+          track.style.color = key === 'bat' || level > .35 ? '#76e4cd' : level > .15 ? '#ffb44e' : '#ff6554';
         }
       }
       b.classList.toggle('equipped', active);

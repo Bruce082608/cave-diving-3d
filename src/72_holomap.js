@@ -605,8 +605,9 @@ const HoloMap = (() => {
 
   // ---------- 对外 ----------
   return {
-    // 进入主菜单时调用：按当前存档重建场景
-    show(game) {
+    // 主菜单与岸上电脑共用画布和交互，切换时按当前存档重建场景。
+    show(game, host = fig.parentNode) {
+      if (fig.parentNode !== host) host.insertBefore(fig, host.querySelector('#menuShout'));
       st.S = build(game);
       st.w = 0;                       // 下次绘制时重新装框
       view.zoom = 1; view.panX = view.panY = view.panZ = 0;

@@ -91,11 +91,12 @@ button[disabled]{opacity:.3;pointer-events:none}
 #loaderr{margin-top:22px;color:#ffb3a8;font-size:13px;max-width:520px;text-align:center;line-height:1.8}
 
 /* ---------- 主菜单 ---------- */
-#menu{background:linear-gradient(90deg,rgba(2,7,9,.9) 0%,rgba(2,7,9,.66) 30%,rgba(2,7,9,.2) 52%,transparent 70%);
+#menu{background:linear-gradient(90deg,rgba(2,7,9,.9) 0%,rgba(2,7,9,.66) 30%,rgba(2,7,9,.32) 52%,rgba(1,13,20,.52) 100%);
   display:grid;grid-template-columns:minmax(0,620px);align-items:center;align-content:safe center;
   padding:24px max(6vw,calc(18px + env(safe-area-inset-right))) 24px max(7vw,calc(18px + env(safe-area-inset-left)));
   box-sizing:border-box;overflow:auto}
-.mcol{position:relative;z-index:1;padding-left:36px;max-width:620px;min-width:0}
+.mcol{position:relative;z-index:1;padding-left:36px;max-width:620px;min-width:0;pointer-events:none}
+.mcol :is(button,a){pointer-events:auto}
 #menu .mbtns.lineList::before{top:-100vh}   /* 引导绳从水面（屏幕顶端）一路垂下来 */
 #menu h1{font-family:var(--f-serif);font-weight:600;font-size:clamp(28px,3.6vw,62px);line-height:1.15;letter-spacing:.16em;margin:0;color:#f4efdf;
   text-shadow:0 2px 30px rgba(0,0,0,.55)}
@@ -129,12 +130,16 @@ button[disabled]{opacity:.3;pointer-events:none}
 #menuShout a{display:inline-flex;align-items:center;gap:5px;color:#f4cf7a;text-decoration:none;border-bottom:1px dashed rgba(244,207,122,.55);padding-bottom:1px}
 #menuShout a:hover{color:#ffe4a6;border-bottom-style:solid}
 #menuShout svg{width:14px;height:14px;fill:#f4cf7a;filter:drop-shadow(0 0 4px rgba(244,207,122,.6))}
-/* 手机横屏：底部被统计和视角按钮占满，挪到右上角标题下方 */
-@media (max-height:540px){ #menuShout{top:58px;bottom:auto;right:12px;flex-direction:column;align-items:flex-end;gap:3px;font-size:11px;padding:5px 9px;border-radius:8px;background:rgba(2,9,12,.6)} #menuShout svg{width:12px;height:12px} }
+/* 宽度不足时链接随左栏滚动，右侧留给投影和视角按钮。 */
+@media (min-width:701px) and (max-width:1160px),(min-width:701px) and (max-height:540px){
+  #menuShout{position:static;justify-self:start;flex-direction:column;align-items:flex-start;gap:3px;font-size:11px;margin:12px 0 0 36px}
+  #menuShout svg{width:12px;height:12px}
+}
+@media (min-width:701px) and (max-height:540px){#menuShout{margin:4px 0 0}}
 /* 手机竖屏：菜单变成单列滚动，宣传语跟在最后 */
 @media (max-width:700px){ #menuShout{position:static;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:4px 10px;margin:6px 0 14px;white-space:normal;text-align:center;font-size:12px} }
 .holoEmpty{position:absolute;left:0;right:0;top:63%;margin:0;text-align:center;font:600 15px/1.6 var(--f-serif);letter-spacing:.2em;color:var(--holo);
-  text-shadow:0 0 14px rgba(100,225,255,.6);pointer-events:none}
+  text-shadow:0 1px 4px #001017,0 0 14px rgba(100,225,255,.6);pointer-events:none}
 .holoEmpty span{display:block;font:12.5px/1.8 var(--f-sans);letter-spacing:.12em;color:var(--holoDim)}
 .holoBar{position:absolute;left:clamp(4px,1.6vw,28px);right:clamp(14px,3vw,44px);bottom:clamp(14px,4.5vh,44px);
   display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:none}
@@ -588,18 +593,15 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .achievementList .unlocked{border-color:rgba(244,207,122,.28);background:rgba(244,207,122,.06)}
 .achievementList .unlocked small{color:var(--beam)}
 .card .achievementReward{margin:12px 0 0;color:var(--beam);font-size:13px}
-#achievementNotices{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:222px;z-index:35;
-  pointer-events:none;display:grid;justify-items:end;gap:6px;max-width:calc(100vw - 40px)}
+#achievementNotices{position:fixed;left:max(24px,env(safe-area-inset-left));top:calc(72px + env(safe-area-inset-top));z-index:35;
+  pointer-events:none;display:grid;justify-items:start;gap:6px;max-width:min(34vw,440px)}
 .achievementNotice{padding:9px 15px;border:1px solid rgba(244,207,122,.5);border-radius:7px;background:#0b1a1e;
-  font:600 15px var(--f-serif);letter-spacing:.08em;color:var(--beam);box-shadow:0 8px 24px #0009}
-@media(max-height:690px){
-  body:not(.touch) #achievementNotices{top:14px;bottom:auto}
-}
+  font:600 15px var(--f-serif);letter-spacing:.08em;color:var(--beam);box-shadow:0 2px 0 #0005}
 @media(max-width:1000px){
   body:not(.touch) .achievementNotice{font-size:12px}
 }
 /* 触屏解锁信息短暂占用探索统计的位置，避开照明与背包键。 */
-body.touch #achievementNotices{top:121px;bottom:auto;left:calc(9px + env(safe-area-inset-left));right:auto;justify-items:start;max-width:22vw}
+body.touch #achievementNotices{top:121px;left:calc(9px + env(safe-area-inset-left));max-width:22vw}
 body.touch .achievementNotice{font-size:11px;letter-spacing:.02em;padding:4px 7px}
 body.touch:has(.achievementNotice) #info{visibility:hidden}
 body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
@@ -815,7 +817,7 @@ body.wrist-mode :is(#computer,#spg,#warn,#decoCard:not(.wristWarp),#prompt,#desk
 body.wrist-mode #quickHud :is(kbd,span){display:none}
 body.wrist-mode #quickHud .quickSlot{height:40px;background:#06121780;border-color:#bfdfda33;box-shadow:none}
 body.wrist-mode #quickHud .quickSlot.equipped{border-color:var(--beam)}
-body.wrist-mode #quickHud svg{margin:0}
+body.wrist-mode #quickHud .quickModel{height:100%}
 #computer{position:absolute;left:22px;bottom:20px;width:340px;height:200px}
 #spg{position:absolute;right:22px;bottom:18px;width:190px;height:190px}
 #compass{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:560px;height:48px}
@@ -1285,7 +1287,9 @@ button.tb.dim{opacity:.38}
 .packItem[data-type="glow"]{--tc:#7dff6b}
 .packItem.active{border-color:var(--beam);background:linear-gradient(150deg,#393522,#182320)}
 .packItem svg{display:block;pointer-events:none;flex-shrink:0;height:auto}
-.packItem[data-w="2"] svg{width:min(76px,calc(var(--item-cell) * .88),60%)}
+.packItem[data-w="2"] svg.gearArt{width:78%;height:54%;margin-bottom:3%;filter:drop-shadow(0 4px 4px #0008)}
+.packItem[data-type="dpv"] svg.gearArt{width:85%}
+.packItem[data-w="2"]:has(.piBadge) svg.gearArt{margin-top:5%}
 .packItem[data-w="1"] svg{width:clamp(18px,calc(var(--item-cell) * .43),42px)}
 .packItem[data-w="1"][data-h="2"] svg{width:clamp(14px,calc(var(--item-cell) * .34),34px)}
 .piLabel{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:clamp(10px,calc(var(--item-cell) * .16),15px);line-height:1.2;
@@ -1365,7 +1369,8 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 
 .packItem[data-type="bat"] .piSub,.packGrid[data-mode="loadout"] .packItem[data-w="2"] .piSub,.piRange:not(.bad){display:none}
 .packItem svg{max-height:53%;filter:drop-shadow(0 3px 3px #0005)}
-.packItem[data-w="1"][data-h="2"] svg{width:min(45%,46px)}
+.packItem[data-w="1"][data-h="2"] svg{width:56%;height:53%}
+.packItem[data-w="1"][data-h="1"] svg{width:60%;height:42%}
 .packItem .piSub{color:#b1c5c5;margin-top:3px}
 .packItem[data-h="1"] svg{max-height:42%}
 @container (max-width:310px){
@@ -1412,6 +1417,8 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 .hook.over span{border-color:var(--ok);color:var(--ok)}
 .packGhost.onHook{opacity:.3;transform:scale(.65)}
 #packTip{position:fixed;z-index:150;width:min(258px,82vw);box-sizing:border-box;padding:11px 14px;border:1px solid #87b8b951;border-radius:5px;background:#081518fa;color:#d3deda;font-size:13px;line-height:1.65;box-shadow:0 8px 30px #0008;pointer-events:none;text-align:left}
+#packTip .gearArt{display:block;width:100%;height:clamp(86px,17dvh,154px);margin:2px auto 10px;filter:drop-shadow(0 5px 5px #0009);background:radial-gradient(ellipse,#29545d66,transparent 70%)}
+@media(max-height:540px){#packTip .gearArt{float:left;width:62px;height:66px;margin:0 10px 5px 0}}
 #packTip b,#packTip em{display:block;font-style:normal}
 #packTip b{color:#fff2d6;font-size:14px;margin-bottom:4px}
 #packTip em{color:#abd4c7;border-top:1px solid var(--hair);padding-top:6px;margin-top:7px;font-size:12px}
@@ -1462,8 +1469,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 .mainGas strong{font:normal clamp(13px,4.35cqw,25px)/1.1 var(--f-num);color:#edfff9}
 .mainGas small{font-size:clamp(9px,2.25cqw,14px);color:#c3ded9;margin-top:.8cqw}
 .mainCylinders{height:100%;filter:drop-shadow(0 3px 3px #0005)}
-.mainCylinders svg{height:100%;width:7.7cqw}
-.mainCylinders svg+svg{margin-left:-2.45cqw}
+.mainCylinders svg{height:100%;width:10cqw}
 .rigBack .rigMeter{height:clamp(3px,.8cqw,5px)}
 @container (max-width:360px){
  .rigBack .rigName{font-size:10px}
@@ -1475,7 +1481,6 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
  .diverRig .rigBack{width:31%;padding:1cqw}
  .rigBack .rigName span{font-size:8px}
  .rigBack .rigName{font-size:9px}
- .mainCylinders svg+svg{display:none}
  .mainCylinders svg{width:6.8cqw}
  .mainGas small{font-size:8px}
 }
@@ -1582,9 +1587,13 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 .quickSlot+.quickSlot::before{content:'';position:absolute;left:-3px;height:55%;width:1px;background:#c4e3de20}
 .quickSlot.equipped::before,.quickSlot.equipped+.quickSlot::before{visibility:hidden}
 .quickBar .quickSlot:not(.equipped):hover{background:#a5d5ce16;border-color:#a5d5ce4a}
-.quickSlot svg{width:31px;height:30px;margin-left:7px}
-.quickFill{transform-box:fill-box;transform-origin:center bottom}
-.quickSlot kbd{position:absolute;left:5px;top:4px;font:600 13px/1 var(--f-num);color:#aac3c2;padding:0;margin:0;background:none;border:0;box-shadow:none}
+.quickModel{display:grid;place-items:center;position:relative;width:100%;height:32px;pointer-events:none}
+.quickModel svg{width:60%;height:100%;position:absolute}
+.quickTrack{position:absolute;right:8%;height:86%;width:4px;background:#0b191d;border-radius:2px;overflow:hidden;box-shadow:0 0 0 1px #beded980}
+.quickTrack::after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#08141988 calc(25% - 1px) 25%)}
+.quickFill{display:block;height:100%;transform-origin:center bottom;background:currentColor}
+.quickSlot.unavailable .quickTrack{opacity:.5;filter:grayscale(1)}
+.quickSlot kbd{position:absolute;left:5px;top:4px;min-width:0;font:600 13px/1 var(--f-num);color:#aac3c2;padding:0;margin:0;background:none;border:0;box-shadow:none}
 .quickBar .equipped{color:#ffe4a3;border-color:#f4cf7a80;background:linear-gradient(#f4cf7a24,#f4cf7a12);box-shadow:inset 0 -2px var(--beam)}
 .equipped kbd{color:var(--beam)}
 .quickSlot.unavailable :is(span,svg){opacity:.53;filter:grayscale(1)}
@@ -1613,14 +1622,15 @@ body.touch:not(.observing) #prompt{bottom:calc(91px + env(safe-area-inset-bottom
 body.touch:not(.observing) #decoCard{bottom:calc(137px + env(safe-area-inset-bottom))}
 body.touch.guide-open:not(.observing) #prompt{bottom:calc(207px + env(safe-area-inset-bottom))}
 body.touch #quickHud .quickSlot{height:44px;font-size:10px}
-body.touch #quickHud svg{width:23px;height:23px}
+body.touch #quickHud .quickModel{height:24px}
+body.touch #quickHud .quickTrack{width:3px;right:6%}
 body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 @media(max-height:670px),(max-width:900px){
  .quickEditor{margin-top:6px;padding-top:6px;gap:12px}
  .quickHelp{font-size:10px;gap:1px}.quickHelp b{font-size:12px}
  .quickBar{gap:3px;width:min(354px,100%)}
  .quickBar .quickSlot{height:46px;font-size:10px}
- .quickSlot svg{width:24px;height:24px}.quickSlot kbd{font-size:11px;left:3px}
+ .quickModel{height:25px}.quickTrack{width:3px;right:6%}.quickSlot kbd{font-size:11px;left:3px}
  .packModal{padding-bottom:7px;max-width:max(500px,calc(193dvh - 230px + var(--rail)))}
 }
 @media(max-width:550px){.quickEditor{flex-direction:column;gap:5px}.quickHelp{flex-direction:row;gap:10px;align-items:center}}
@@ -1651,7 +1661,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
   .surfGear .rigAux button{font-size:clamp(10px,2.3cqw,14px)}
   .surfGear .packItem .piLabel{font-size:clamp(12px,calc(var(--item-cell)*.17),19px)}
   .surfGear .packItem .piSub{font-size:clamp(11px,calc(var(--item-cell)*.15),17px)}
-  .surfGear .packItem[data-w="2"] svg{width:min(110px,calc(var(--item-cell)*.94))}
+  .surfGear .packItem[data-w="2"] svg.gearArt{max-height:55%}
   .surfGear .packItem[data-h="2"][data-w="1"] svg{width:52%}
   .surfGear .packItem[data-h="1"] svg{width:52%}
   .surfGear .piRm{width:22px;height:22px;font:18px/21px var(--f-sans)}
@@ -1663,7 +1673,7 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
   .surfGear .supplyCtl span{font-size:clamp(16px,1.65cqw,21px)}
   .surfGear .quickBar{width:64%}
   .surfGear .quickSlot{height:clamp(62px,7cqw,86px);font-size:clamp(13px,1.45cqw,17px)}
-  .surfGear .quickSlot svg{width:clamp(32px,4cqw,50px);height:55%}
+  .surfGear .quickModel{height:59%}
   .surfGear .quickSlot kbd{font-size:clamp(14px,1.45cqw,17px)}
   .surfGear .quickHelp{font-size:clamp(13px,1.4cqw,16px)}
   .surfGear .quickHelp b{font-size:1.2em}

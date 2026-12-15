@@ -8,7 +8,9 @@ const loops = JSON.parse(fs.readFileSync(path.join(dir, 'loops.json'), 'utf8'));
 let s = '// 自动生成：node tools/embed_music.js —— 内嵌音乐（MP3 32kHz 96kbps，响度统一到 -17 LUFS；循环曲目小节对齐、无缝循环，死亡段只播一次）\n';
 s += 'const MUSIC_LOOPS = ' + JSON.stringify(loops) + ';\n';
 s += 'const MUSIC_DATA = {\n';
-for (const k of ['calm', 'tense', 'death', 'free']) {
+// hall 是一次性发现音效，走音效总线，无循环元数据。
+// Deep Cinematic Impact 5 · zazz.sound.design · CC0 https://freesound.org/people/zazz.sound.design/sounds/754424/
+for (const k of ['calm', 'tense', 'death', 'free', 'hall']) {
   const b = fs.readFileSync(path.join(dir, k + '.mp3'));
   s += `  ${k}: '${b.toString('base64')}',\n`;
 }
