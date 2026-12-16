@@ -1,6 +1,6 @@
 // 只有桌面桥接存在时才挂载，HTML 单机菜单保持原样。
 const CoopUI = (() => {
-  let api, status, modal, busy=false, savedInvite='';
+  let api, status, modal, busy=false;
   const roomsReady=()=>status?.roomsReady===true;
   const launchHint='当前窗口不支持联机。请关闭当前窗口，解压完整 Windows 版，再从 win-x64 文件夹内启动 CaveDive.exe。';
   function mount(session,info) {
@@ -64,25 +64,23 @@ const CoopUI = (() => {
       好友远征<small>2–4 人</small></button>`);
     document.body.insertAdjacentHTML('beforeend',`<div id="coopHud"></div><dialog id="coopDialog" aria-labelledby="coopTitle"><div id="coopFace">
       <header class="bookHead"><h2 id="coopTitle">好友远征</h2><small>2–4 人</small></header>
-      <div id="coopHome"><div class="deck"><button id="coopSteam" class="primary">Steam 好友房</button><button id="coopLan">创建局域网房</button></div>
-      <p id="coopHint"></p><form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="房间码或局域网地址" autocomplete="off" maxlength="128" required placeholder="房间码或局域网地址"><button id="coopJoin">加入</button></form></div>
-      <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的房间码" readonly><button id="coopCopy">复制</button><button id="coopInvite">邀请好友</button></div>
+      <div id="coopHome"><div class="deck"><button id="coopLan" class="primary">创建局域网房</button></div>
+      <p id="coopHint">请连接同一局域网。房主建房后复制加入码，队友在下方粘贴即可加入。</p>
+      <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
+      <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
       <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
       <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
     modal.addEventListener('keydown', e => e.stopPropagation());
     $('btnCoop').onclick=open;
-    if (roomsReady()) $('coopHint').textContent=info.steam?'邀请 Steam 好友，或输入房间码加入。':'Steam 未连接。可在同一局域网创建房间，或输入房主分享的地址。';
-    $('coopSteam').onclick=()=>run(()=>api.connect('steam'));
-    $('coopLan').onclick=()=>run(()=>api.connect('lan'));
-    $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect('join',$('coopCode').value)); };
+    $('coopLan').onclick=()=>run(()=>api.connect());
+    $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
     $('coopCopy').onclick=async()=>{
       $('coopId').select();
       try { await navigator.clipboard.writeText($('coopId').value); $('coopCopy').textContent='已复制'; }
-      catch { $('coopError').textContent='房间码已选中，请按 Ctrl+C 复制。'; }
+      catch { $('coopError').textContent='加入码已选中，请按 Ctrl+C 复制。'; }
     };
-    $('coopInvite').onclick=()=>run(api.invite);
     $('coopReady').onclick=api.toggleReady; $('coopGo').onclick=api.launch;
     $('coopBack').onclick=()=>api.room?api.leave():close();
     modal.oncancel=e=>{ if (api.room || busy) e.preventDefault(); };
@@ -93,14 +91,14 @@ const CoopUI = (() => {
   async function run(fn) {
     if (busy || !roomsReady()) return;
     busy=true; $('coopError').textContent=''; refresh();
-    try { await fn(); } catch(e) { error(e?.message||'连接失败，请检查房间码'); }
+    try { await fn(); } catch(e) { error(e?.message||'连接失败，请检查加入码'); }
     finally { busy=false; refresh(); }
   }
   function refresh() {
     if (!modal || !modal.open) return;
     if (!roomsReady()) {
       $('coopHome').hidden=$('coopRoom').hidden=$('coopNotes').hidden=true;
-      for (const id of ['coopSteam','coopLan','coopCode','coopJoin','coopInvite','coopReady','coopGo']) $(id).disabled=true;
+      for (const id of ['coopLan','coopCode','coopJoin','coopReady','coopGo']) $(id).disabled=true;
       $('coopTitle').textContent='好友远征';
       $('coopError').textContent=launchHint;
       $('coopBack').textContent='返回主菜单'; $('coopBack').disabled=false;
@@ -109,11 +107,10 @@ const CoopUI = (() => {
     const r=api.room;
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopJoin','coopBack','coopInvite']) $(id).disabled=busy;
-    $('coopSteam').disabled=busy || !status.steam;
+    for (const id of ['coopLan','coopJoin','coopCode','coopBack']) $(id).disabled=busy;
     if (!r) return;
     const waiting=api.waiting, owner=r.me===r.host, members=r.members;
-    $('coopId').value=r.id; $('coopInvite').hidden=waiting || !status.steam || !/^\d+$/.test(r.id);
+    if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
     $('coopTitle').textContent=waiting?'集结中 · 等待载入':`好友远征 · ${members.length}/4`;
     $('coopSeats').replaceChildren(...Array.from({length:4},(_,i)=>{
       const m=members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
@@ -127,8 +124,7 @@ const CoopUI = (() => {
     $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?`洞穴 #${game.world.seed} · ${DIFF().name} · 至少两人且全员准备后出发`:'准备完成后，等待房主出发。';
   }
   function open() {
-    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制'; }
-    if (savedInvite) { $('coopCode').value=savedInvite; savedInvite=''; }
+    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制加入码'; }
     refresh();
   }
   function close() { modal.close(); }
@@ -136,16 +132,10 @@ const CoopUI = (() => {
     open();
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
   }
-  function invitation(code) {
-    if (!roomsReady()) return;
-    savedInvite=code;
-    if (game.state==='menu') { open(); run(()=>api.connect('join',code)); }
-    else UI.toast('收到好友邀请，返回主菜单后可加入远征');
-  }
   function hud(p,size,votes,offline) {
     const text=offline?'已离线 · 独自返程':p.state==='diving' && (p.vote || votes || decoFF.on)?
       (decoFF.on?'全员快进 · 松开 T 停止':`减压快进 ${votes}/${size} · 全员同层按住 T`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,invitation,hud};
+  return {mount,open,close,error,refresh,hud};
 })();

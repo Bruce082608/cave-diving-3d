@@ -8,9 +8,6 @@
     "package:win": "node desktop/package.cjs",
     "test:desktop": "node --test desktop/net.test.cjs"
   },
-  "dependencies": {
-    "steamworks.js": "0.4.0"
-  },
   "devDependencies": {
     "electron": "41.5.0"
   }

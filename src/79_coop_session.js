@@ -9,8 +9,8 @@ const Coop = (() => {
   const roomsReady=()=>status.roomsReady===true;
   const host=()=>room && room.host===room.me;
   const ids=()=>room?.members.map(m=>m.id).filter(id=>!trip || trip.ids.includes(id)) || [];
-  const send=(to,m,reliable=true)=>{ if (roomsReady() && room && to!==room.me && !detached) net.send(to,{...m,v:protocol,run:trip?.run||''},reliable); };
-  const broadcast=(m,reliable=true)=>ids().forEach(id=>send(id,m,reliable));
+  const send=(to,m)=>{ if (roomsReady() && room && to!==room.me && !detached) net.send(to,{...m,v:protocol,run:trip?.run||''}); };
+  const broadcast=m=>ids().forEach(id=>send(id,m));
   const toast=text=>UI.toast(text,'warn',3200);
   function changed() { if (online) CoopUI.refresh(); }
   function setRoom(next) {
@@ -45,13 +45,10 @@ const Coop = (() => {
       throw e;
     }
   }
-  function invite() {
-    if (room && !trip && !leaving && status.steam) return roomCall('invite');
-  }
-  async function connect(mode,code) {
-    if (!roomsReady() || room || leaving || (mode==='steam' && !status.steam)) return;
+  async function connect(code) {
+    if (!roomsReady() || room || leaving) return;
     ready.clear();
-    const r=mode==='join'?await roomCall('join',code.trim()):await roomCall('create',mode);
+    const r=code===undefined ? await roomCall('create') : await roomCall('join',code.trim());
     if (!roomsReady()) return;
     setRoom(r); CoopUI.open();
   }
@@ -105,7 +102,7 @@ const Coop = (() => {
       if (current?.roomsReady!==true) return unavailable();
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
       loaded.add(room.me); hostAt=now(); CoopUI.open();
-    } else if (status.invite) CoopUI.invitation(status.invite);
+    }
     setInterval(tick,65);
   }
   function start() {
@@ -218,7 +215,6 @@ const Coop = (() => {
   }
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
-    if (e.type==='invite') { if (!room && online) CoopUI.invitation(e.code); else status.invite=e.code; return; }
     if (e.type==='closed') return disconnect(e.reason);
     if (e.type==='room') return setRoom(e.room);
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
@@ -268,7 +264,7 @@ const Coop = (() => {
     else pulse+=Math.min(.12,(time-lastTick)/1000)*v.est/clamp(3+v.est*.45,4,14);
     lastTick=time;
     const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,pulse};
-    permission(m); broadcast(m,false);
+    permission(m); broadcast(m);
   }
   function release() {
     held=false; grant=null;
@@ -301,7 +297,7 @@ const Coop = (() => {
       }
       return;
     }
-    const p=sample(); peers.set(room.me,p); broadcast({type:'pose',p},false);
+    const p=sample(); peers.set(room.me,p); broadcast({type:'pose',p});
     if (host()) coordinate(time);
     if (time-lastSync>1000) {
       lastSync=time;
@@ -317,7 +313,7 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && R.fresh(p,time)) list.push(p);
     RemoteDivers.update(dt,list);
   }
-  const api={prepare,finishBoot,connect,invite,leave,toggleReady,launch,request,render,lineUpdate,updateVote,budget,release,
+  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,render,lineUpdate,updateVote,budget,release,
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },
     stopped:()=>{held=false; grant=null;},

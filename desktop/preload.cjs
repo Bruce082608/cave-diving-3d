@@ -27,15 +27,14 @@ async function roomRequest(channel, arg) {
 
 contextBridge.exposeInMainWorld('caveNet', {
   status,
-  create: mode => roomRequest('cave:create', mode),
+  create: () => roomRequest('cave:create'),
   join: code => roomRequest('cave:join', code),
-  invite: () => roomRequest('cave:invite'),
   leave: () => roomRequest('cave:leave'),
-  send(to, data, reliable) {
+  send(to, data) {
     if (typeof to !== 'string' || !data || typeof data !== 'object' || Array.isArray(data)) return
     try {
       const json = JSON.stringify(data)
-      if (json.length <= 900000) ipcRenderer.send('cave:send', to, json, !!reliable)
+      if (json.length <= 900000) ipcRenderer.send('cave:send', to, json)
     } catch { /* Cyclic or otherwise non-JSON data. */ }
   },
   onEvent(callback) {

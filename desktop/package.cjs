@@ -6,13 +6,9 @@ const root = path.resolve(__dirname, '..')
 const out = path.join(__dirname, 'out', 'win-x64')
 const runtime = path.dirname(require('electron'))
 const app = path.join(out, 'resources', 'app')
-const native = 'dist/win64/'
-const sdk = 'node_modules/steamworks.js/'
-const dll = 'steam_api64.dll'
 const files = [
   'package.json', '洞穴潜水.html',
-  ...['main', 'preload', 'lan', 'steam'].map(name => `desktop/${name}.cjs`),
-  ...['package.json', 'LICENSE', 'index.js', native + dll, native + 'steamworksjs.win32-x64-msvc.node'].map(file => sdk + file)
+  ...['main', 'preload', 'lan'].map(name => `desktop/${name}.cjs`)
 ]
 if (process.platform !== 'win32' || process.arch !== 'x64') throw Error('需要 Windows x64 Node.js 和 Electron')
 for (const file of files) fs.accessSync(path.join(root, file))
@@ -25,5 +21,4 @@ for (const file of files) {
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.copyFileSync(path.join(root, file), dest)
 }
-fs.copyFileSync(path.join(app, sdk, native, dll), path.join(out, dll))
 console.log(path.join(out, 'CaveDive.exe'))

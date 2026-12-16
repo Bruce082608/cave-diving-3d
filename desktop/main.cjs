@@ -3,7 +3,6 @@
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { app, BrowserWindow, ipcMain } = require('electron')
-const { connectSteam, SteamRoom, isLobby } = require('./steam.cjs')
 const { LanRoom, parse } = require('./lan.cjs')
 
 // A launcher may close its output pipes while the game is still running.
@@ -19,22 +18,11 @@ const profile = app.commandLine.getSwitchValue('user-data-dir')
 if (profile) app.setPath('userData', path.resolve(profile))
 const game = pathToFileURL(path.join(__dirname, '..', '洞穴潜水.html'))
 if (debug) game.search = '?debug'
-let win, transport, pendingInvite, steam
+let win, transport
 
 function notify(event) {
   if (event.type === 'closed') transport = null
   if (win && !win.isDestroyed()) win.webContents.send('cave:event', event)
-}
-
-function invitation(code) {
-  if (!isLobby(code)) return
-  pendingInvite = code
-  notify({ type: 'invite', code })
-}
-
-function launch(args) {
-  const index = args.indexOf('+connect_lobby')
-  if (index >= 0) invitation(args[index + 1])
 }
 
 function leave() {
@@ -42,15 +30,12 @@ function leave() {
   transport = null
 }
 
-async function enter(mode, code) {
-  if (mode !== 'steam' && mode !== 'lan') throw Error('未知联机模式')
-  if (mode === 'steam' && !steam) throw Error('Steam 不可用，请登录 Steam 后重启游戏')
-  if (mode === 'lan' && code !== undefined) parse(code)
+async function enter(code) {
+  if (code !== undefined) parse(code)
   if (transport && !transport.room) throw Error('正在进入房间')
   if (code && transport?.room?.id === code) return transport.room
   leave()
-  pendingInvite = undefined
-  const next = mode === 'steam' ? new SteamRoom(steam, notify) : new LanRoom(notify)
+  const next = new LanRoom(notify)
   transport = next
   try { return await next.open(code) } catch (error) {
     if (transport === next) leave()
@@ -75,32 +60,24 @@ function handle(name, action) {
 }
 
 function start() {
-  launch(process.argv)
-  app.on('second-instance', (_event, args) => {
-    launch(args)
+  app.on('second-instance', () => {
     if (win?.isMinimized()) win.restore()
     win?.focus()
   })
-  steam = connectSteam(invitation)
-  handle('create', mode => enter(mode))
+  handle('create', () => enter())
   handle('join', value => {
     if (typeof value !== 'string' || !value.trim()) throw Error('请输入加入码')
-    const code = value.trim()
-    return enter(isLobby(code) ? 'steam' : 'lan', code)
-  })
-  handle('invite', () => {
-    if (!(transport instanceof SteamRoom) || !transport.room) throw Error('请先加入 Steam 大厅')
-    transport.invite()
+    return enter(value.trim())
   })
   handle('leave', leave)
-  ipcMain.on('cave:send', (event, to, json, reliable) => {
+  ipcMain.on('cave:send', (event, to, json) => {
     if (!trusted(event) || !transport?.room || typeof to !== 'string' || typeof json !== 'string' || Buffer.byteLength(json) > 900000) return
     let data
     try { data = JSON.parse(json) } catch { return }
-    if (data && typeof data === 'object' && !Array.isArray(data)) transport.send(to, data, reliable === true)
+    if (data && typeof data === 'object' && !Array.isArray(data)) transport.send(to, data)
   })
   // Advertise room support only after every room channel is registered.
-  handle('status', () => ({ roomsReady: true, steam: !!steam, invite: pendingInvite, room: transport?.room || undefined }))
+  handle('status', () => ({ roomsReady: true, room: transport?.room || undefined }))
   app.on('before-quit', leave)
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(() => {
