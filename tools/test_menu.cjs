@@ -126,6 +126,9 @@ async function run(browser) {
     __G.keys = {};
     if (__dbg.Dock.target() !== 'jump') throw Error('未到达下水点');
     document.querySelector('#dockUse').click();
+    if (__G.state !== 'entering') throw Error('未进入入水过场');
+    // 过场前 0.5 秒忽略跳过键，先推进模拟时钟，再通过真实按键跳过。
+    __dbg.step(12, 1/20);
   });
   await page.keyboard.press('Space');
   await page.waitForFunction(() => __G.state === 'diving' && document.getElementById('computer').width > 340);
