@@ -119,7 +119,7 @@
 .kitTray .supplyCtl button{background:#2f3837;color:#ffcf78;border-color:#93836585}
 .kitTray .packBar i{background:#f8bd50}
 [data-prop=console]{--prop:var(--prop-console);--fit:149dvh;--w:1200px;--ratio:65.8vw;--beam:#99e8d7}
-.controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
+.controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;overflow:auto;overscroll-behavior:contain;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
 .controlGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6%;margin:1% 0 2%}
 .card .controls h3{margin:1.25em 0 .12em;color:var(--beam);font:600 clamp(14px,1.45cqw,18px) var(--f-sans);letter-spacing:.18em}
 .controls h3::before{background:currentColor;box-shadow:0 0 9px currentColor}
@@ -399,3 +399,20 @@
 }
 
 #menu:has(~ #panel.station:not(.hidden)){visibility:hidden}
+
+/* Key remapping, shared by the settings console and the field manual */
+.keymap{margin:.4em 0 1em}
+.keymap>.note{margin:0 0 10px;color:#bcd2ce;font-size:12.5px;line-height:1.6}
+.kmGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kmGroup{padding:8px 10px;border:1px solid #81cabb33;border-top:3px solid var(--c);border-radius:6px;background:#0207094d}
+.kmGroup h4{margin:0 0 4px;color:var(--c);font-size:13px;letter-spacing:.12em}
+.kmRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;font-size:13px;color:#dfe9e3}
+.kmRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kmKey{flex:none;min-width:5.6em;padding:3px 8px;font:600 13px var(--f-num,inherit);color:#ffdb92;background:#071519;
+  border:1px solid #879b94;border-bottom-width:2px;border-radius:4px;cursor:pointer}
+.kmKey:hover{border-color:#ffdb92}
+.kmKey.listening{color:#071519;background:#ffdb92;border-color:#ffdb92;animation:kmBlink 1s ease-in-out infinite}
+@keyframes kmBlink{50%{opacity:.6}}
+.kmFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.kmMsg{color:#ffdb92;font-size:12.5px}
+@media (max-width:900px){.kmGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -61,7 +61,8 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
-  autoLevel: true,
+  autoLevel: false,       // 正常模式水下自动回正，默认关闭
+  keymap: {},             // 自定义键位：动作 id → 按键（见 11_keys.js）
   master: 0.9, music: 0.35, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
@@ -73,6 +74,9 @@ const SETTINGS = Object.assign({
   fov: 75,
 }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
+// 2026-12-16 起正常模式默认关闭自动回正；老设置迁移一次，之后以玩家的选择为准
+if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
+if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
 
 // ---------- 难度：三档用同一个洞、同一套物理与耗气，只区分能拿到多少信息与辅助（每个存档位单独记录） ----------
@@ -80,7 +84,7 @@ const DIFFICULTIES = {
   casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
     desc: '保持水平。水下可看草图，设目的地后有箭头引路。到减压站后可快进。', buoy: 'easy' },
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
-    desc: '可自由滚转，自动回正可关闭。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
+    desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,
     desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。减压站稳定悬停后可快进，状态见腕表。', buoy: 'real' },
 };
@@ -96,8 +100,8 @@ const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
 const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
 if (MOBILE_RENDER && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
 // 操作提示里的按键名：触屏时换成按钮名
-const TOUCH_NAME = { E: '交互', R: '线轴', G: '荧光棒', B: '备用灯', F: '主灯', Q: '充气', Z: '放气', T: '⏩', M: '草图', V: '稳呼吸', W: '摇杆↑', S: '摇杆↓', Esc: '暂停' };
-const K = (k) => IS_TOUCH ? (TOUCH_NAME[k] || k) : k;
+// 传动作 id（见 11_keys.js），按玩家当前键位显示；触屏时换成按钮名
+const K = (k) => keyName(k);
 const QUALITY = {
   low:    { scale: 0.6,  scatterN: 2,  shadow: 0,    msaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400 },
   medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },

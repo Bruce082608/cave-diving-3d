@@ -737,13 +737,13 @@ body.wrist-mode #quickHud .quickSlot.equipped{border-color:var(--beam)}
 body.wrist-mode #quickHud .quickModel{height:100%}
 /* 10 × 6.2 机壳中的 8.5 × 5 表面：硬件按边距定位，只有内屏重绘。 */
 #computer{
-  --case:min(28.8vw,400px);position:absolute;left:16px;bottom:14px;
+  --case:min(24.5vw,340px);position:absolute;left:16px;bottom:14px;
   box-sizing:border-box;width:var(--case);height:calc(var(--case) * .62);
   padding:calc(var(--case) * .06) calc(var(--case) * .075);
   background:var(--prop-computer) center/100% 100% no-repeat;filter:drop-shadow(1px 4px 5px #0009)
 }
-@media(min-width:1500px) and (min-height:850px){#computer{--case:clamp(400px,26vw,460px)}}
-@media(max-width:1180px){#computer{--case:min(32vw,334px);left:12px;bottom:10px}}
+@media(min-width:1500px) and (min-height:850px){#computer{--case:clamp(340px,22vw,390px)}}
+@media(max-width:1180px){#computer{--case:min(27vw,284px);left:12px;bottom:10px}}
 #spg{position:absolute;right:22px;bottom:18px;width:190px;height:190px}
 #compass{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:560px;height:48px}
 #status{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;align-items:stretch;white-space:nowrap;
@@ -752,7 +752,7 @@ body.wrist-mode #quickHud .quickModel{height:100%}
 @media (max-width:1180px){ #status{left:22px;bottom:230px;transform:none} }
 /* 矮窗口（桌面）：仪表整体缩小，免得和提示挤在一起 */
 @media (max-height:640px){
-  body:not(.touch) #computer{--case:min(30vw,267px);left:11px;bottom:10px}
+  body:not(.touch) #computer{--case:min(26vw,228px);left:11px;bottom:10px}
   body:not(.touch) #spg{transform:scale(.78);transform-origin:right bottom}
 }
 @media (max-height:640px) and (max-width:1180px){ body:not(.touch) #status{bottom:186px} }
@@ -792,9 +792,9 @@ body.wrist-mode #quickHud .quickModel{height:100%}
 .discovery span{color:#deece7;font-size:14px;letter-spacing:.1em}
 #desktopShortcuts{position:absolute;top:clamp(64px,14vh,116px);right:max(24px,env(safe-area-inset-right));text-align:left;
   color:#e4ebe2;font-size:14px;line-height:1.65;text-shadow:0 1px 2px #000,0 0 7px #000;opacity:.88;pointer-events:none}
-#desktopShortcuts div{display:grid;grid-template-columns:4.6em max-content;justify-items:start;column-gap:10px;white-space:nowrap}
+#desktopShortcuts div{display:grid;grid-template-columns:minmax(4.6em,max-content) max-content;justify-items:start;column-gap:10px;white-space:nowrap}
 @media(min-height:681px){
-  #desktopShortcuts div:nth-child(4),#desktopShortcuts div:nth-child(9){margin-top:10px}
+  #desktopShortcuts div:nth-child(5),#desktopShortcuts div:nth-child(10){margin-top:10px}
 }
 #desktopShortcuts kbd{min-width:0;margin:0;padding:0;color:#f7d593;border:0;background:transparent;box-shadow:none;
   font-size:inherit;font-weight:600;line-height:inherit;text-align:left}
@@ -1000,6 +1000,11 @@ body.touch #mapHint{left:50%;transform:translateX(-50%);bottom:max(10px,env(safe
   pointer-events:none;text-shadow:0 1px 3px #000;animation:wristHintIn .5s var(--ease) both}
 #wristHint b{color:var(--beam);font-weight:600}
 #wristHint small{display:block;margin-bottom:2px;font-size:12px;letter-spacing:.16em;color:var(--silt)}
+#rollTip{position:fixed;left:50%;top:17%;transform:translateX(-50%);z-index:12;max-width:calc(100vw - 40px);box-sizing:border-box;color:#f6f1e1;font-size:14px;
+  letter-spacing:.06em;line-height:1.8;text-align:center;padding:8px 22px 10px;border-radius:12px;background:rgba(4,11,13,.72);border:1px solid var(--hair3);
+  pointer-events:none;text-shadow:0 1px 3px #000;animation:wristHintIn .5s var(--ease) both}
+#rollTip small{display:block;margin-bottom:2px;font-size:12px;letter-spacing:.16em;color:var(--silt)}
+#rollTip kbd{padding:1px 6px;border:1px solid #879b94;border-bottom-width:2px;border-radius:4px;color:#ffdb92;background:#071519;font:inherit;font-size:13px}
 @keyframes wristHintIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translateX(-50%)}}
 @media (max-height:540px){#cineTitle{top:18%}#cineTitle b{font-size:26px}#cineTitle .kit{margin-top:10px}}
 
@@ -1064,7 +1069,7 @@ body.touch #gl{cursor:default}
 body.touch,body.touch *{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *,body.touch #corpseCard,body.touch #corpseCard *{touch-action:pan-y}
 body.touch .card .plScroll,body.touch .card .plScroll *{touch-action:pan-x pan-y}
-body.touch #computer{--case:min(52vw,204px);left:calc(5px + env(safe-area-inset-left));top:4px;bottom:auto}
+body.touch #computer{--case:min(44vw,174px);left:calc(5px + env(safe-area-inset-left));top:4px;bottom:auto}
 body.touch #spg{right:calc(8px + env(safe-area-inset-right));top:6px;bottom:auto;width:104px;height:104px}
 body.touch #compass{top:4px;width:min(40vw,340px);height:auto}
 @media(max-width:710px){body.touch #compass{top:36px;left:calc(50% + 48px);width:max(78px,calc(100vw - 335px))}}
@@ -1522,7 +1527,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
   body:not(.touch) #status .st{padding-inline:9px}
 }
 @media(max-width:1130px){body:not(.touch) #quickHud{left:calc(50% + 64px);width:clamp(260px,calc(100vw - 600px),428px)}}
-@media(max-width:880px){body:not(.touch) #computer{--case:min(31vw,236px);left:8px}body:not(.touch) #spg{transform:scale(.68);transform-origin:right bottom}body:not(.touch) #quickHud{left:calc(50% + 50px);width:clamp(274px,calc(100vw - 416px),410px)}}
+@media(max-width:880px){body:not(.touch) #computer{--case:min(27vw,200px);left:8px}body:not(.touch) #spg{transform:scale(.68);transform-origin:right bottom}body:not(.touch) #quickHud{left:calc(50% + 50px);width:clamp(274px,calc(100vw - 416px),410px)}}
 .packModal{display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px;max-width:max(540px,calc(187dvh - 312px + var(--rail)))}
 .pack .quickEditor{position:sticky;bottom:0;z-index:3;background:#09191d}
 @media(max-height:590px) and (min-height:536px),(max-width:809px) and (min-height:536px),(max-width:654px){
@@ -1815,7 +1820,7 @@ body.touch #dockUse::before{display:none}
 .kitTray .supplyCtl button{background:#2f3837;color:#ffcf78;border-color:#93836585}
 .kitTray .packBar i{background:#f8bd50}
 [data-prop=console]{--prop:var(--prop-console);--fit:149dvh;--w:1200px;--ratio:65.8vw;--beam:#99e8d7}
-.controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
+.controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;overflow:auto;overscroll-behavior:contain;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
 .controlGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6%;margin:1% 0 2%}
 .card .controls h3{margin:1.25em 0 .12em;color:var(--beam);font:600 clamp(14px,1.45cqw,18px) var(--f-sans);letter-spacing:.18em}
 .controls h3::before{background:currentColor;box-shadow:0 0 9px currentColor}
@@ -2096,15 +2101,22 @@ body.touch #dockUse::before{display:none}
 
 #menu:has(~ #panel.station:not(.hidden)){visibility:hidden}
 
-#rollHint{width:min(440px,90vw);max-height:90dvh;box-sizing:border-box;padding:clamp(18px,4vw,32px);margin:auto;
-  border:1px solid #788879;border-radius:14px;background:linear-gradient(145deg,#17353a,#071519 70%);
-  box-shadow:0 16px 64px #000a,inset 0 0 0 5px #05141780;color:var(--line);font:15px/1.8 var(--f-sans)}
-#rollHint::backdrop{background:#020c10ad;backdrop-filter:blur(4px)}
-#rollHint small{color:var(--beam);letter-spacing:.15em}
-#rollHint h2{font:600 26px/1.4 var(--f-serif);letter-spacing:.09em;margin:5px 0 14px}
-#rollHint p{margin:12px 0}
-#rollHint kbd{padding:2px 6px;border:1px solid #879b94;border-bottom-width:2px;border-radius:4px;color:#ffdb92;background:#071519}
-#rollHint button{width:100%;min-height:44px;margin-top:8px}
+/* Key remapping, shared by the settings console and the field manual */
+.keymap{margin:.4em 0 1em}
+.keymap>.note{margin:0 0 10px;color:#bcd2ce;font-size:12.5px;line-height:1.6}
+.kmGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kmGroup{padding:8px 10px;border:1px solid #81cabb33;border-top:3px solid var(--c);border-radius:6px;background:#0207094d}
+.kmGroup h4{margin:0 0 4px;color:var(--c);font-size:13px;letter-spacing:.12em}
+.kmRow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0;font-size:13px;color:#dfe9e3}
+.kmRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kmKey{flex:none;min-width:5.6em;padding:3px 8px;font:600 13px var(--f-num,inherit);color:#ffdb92;background:#071519;
+  border:1px solid #879b94;border-bottom-width:2px;border-radius:4px;cursor:pointer}
+.kmKey:hover{border-color:#ffdb92}
+.kmKey.listening{color:#071519;background:#ffdb92;border-color:#ffdb92;animation:kmBlink 1s ease-in-out infinite}
+@keyframes kmBlink{50%{opacity:.6}}
+.kmFoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
+.kmMsg{color:#ffdb92;font-size:12.5px}
+@media (max-width:900px){.kmGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Shore title: a single belayed line carries the menu. All marker positions
    are relative to the actual buttons, including when a label wraps. */
@@ -2264,21 +2276,7 @@ body.touch #dockUse::before{display:none}
   <canvas id="spg" width="190" height="190"></canvas>
   <div id="status"></div>
   <div id="quickHud" class="quickBar hidden" aria-label="快捷装备"></div>
-  <aside id="desktopShortcuts" aria-label="键鼠快捷键">
-    <div><kbd>W A S D</kbd><span>移动</span></div>
-    <div><kbd>空格 / C</kbd><span>上浮 / 下潜</span></div>
-    <div><kbd>Shift</kbd><span>冲刺 / 推进</span></div>
-    <div><kbd>E</kbd><span>交互</span></div>
-    <div><kbd>F / B</kbd><span>主灯 / 备用灯</span></div>
-    <div><kbd>X / K</kbd><span>换气 / 挂瓶</span></div>
-    <div><kbd>R / G</kbd><span>布线 / 荧光棒</span></div>
-    <div><kbd>N / U</kbd><span>换电池 / 推进器</span></div>
-    <div class="mapKey"><kbd>Tab / M</kbd><span>背包 / 草图</span></div>
-    <div><kbd>左键</kbd><span>按住看表</span></div>
-    <div><kbd>Q / Z</kbd><span>充气 / 放气</span></div>
-    <div><kbd>V / T</kbd><span>稳呼吸 / 加快减压</span></div>
-    <div><kbd>Esc</kbd><span>暂停</span></div>
-  </aside>
+  <aside id="desktopShortcuts" aria-label="键鼠快捷键"></aside>
 </div>
 <section id="diveGuide" class="hidden" aria-labelledby="guideTitle">
   <div role="status" aria-live="polite">
@@ -2308,39 +2306,40 @@ body.touch #dockUse::before{display:none}
 <div id="achievementNotices" role="status" aria-live="polite"></div>
 <div id="clickHint" class="hidden">点击画面继续潜水</div>
 <div id="wristHint" class="hidden"></div>
+<div id="rollTip" class="hidden"></div>
 
 <div id="touchUI" class="hidden">
   <div id="tLook"></div>
   <div id="tStick" class="idle"><div id="tKnob"></div></div>
   <div id="tTop">
-    <button class="tb" data-tap="KeyF" id="tLight">主灯</button>
-    <button class="tb" data-tap="KeyB" id="tBackup">备用灯</button>
-    <button class="tb" data-tap="KeyR" id="tReel">线轴</button>
-    <button class="tb" data-tap="KeyG" id="tGlow">荧光棒</button>
+    <button class="tb" data-tap="light" id="tLight">主灯</button>
+    <button class="tb" data-tap="backup" id="tBackup">备用灯</button>
+    <button class="tb" data-tap="reel" id="tReel">线轴</button>
+    <button class="tb" data-tap="glow" id="tGlow">荧光棒</button>
     <button class="tb hidden" data-hold="Wrist" id="tWrist">看表</button>
-    <button class="tb" data-tap="KeyM" id="tMap">草图</button>
-    <button class="tb" data-tap="KeyN" id="tClip">穿墙</button>
-    <button class="tb" data-tap="KeyL" id="tFlood">照明</button>
-    <button class="tb" data-tap="Tab" id="tPack">背包</button>
+    <button class="tb" data-tap="map" id="tMap">草图</button>
+    <button class="tb" data-tap="battery" id="tClip">穿墙</button>
+    <button class="tb" data-tap="level" id="tFlood">照明</button>
+    <button class="tb" data-tap="pack" id="tPack">背包</button>
     <button class="tb" data-tap="Pause">暂停</button>
   </div>
   <div id="tGear">
-    <button class="tb" data-tap="KeyX" id="tTank">换气</button>
-    <button class="tb" data-tap="KeyK" id="tStage">系瓶</button>
-    <button class="tb" data-tap="KeyN" id="tBat">电池</button>
-    <button class="tb" data-tap="KeyU" id="tDpv">推进器</button>
+    <button class="tb" data-tap="swap" id="tTank">换气</button>
+    <button class="tb" data-tap="stage" id="tStage">系瓶</button>
+    <button class="tb" data-tap="battery" id="tBat">电池</button>
+    <button class="tb" data-tap="dpv" id="tDpv">推进器</button>
   </div>
   <button class="tb fsBtn" id="tFull">全屏</button>
   <div id="tLeft">
-    <button class="tb" data-hold="KeyQ" id="tInf">充气</button>
-    <button class="tb" data-hold="KeyZ" id="tDef">放气</button>
-    <button class="tb" data-hold="KeyV">稳呼吸</button>
+    <button class="tb" data-hold="inflate" id="tInf">充气</button>
+    <button class="tb" data-hold="deflate" id="tDef">放气</button>
+    <button class="tb" data-hold="calm">稳呼吸</button>
   </div>
   <div id="tRight">
-    <button class="tb" data-hold="Space">上浮</button>
-    <button class="tb dim" data-tap="KeyE" id="tAct">交互</button>
-    <button class="tb" data-hold="KeyC">下潜</button>
-    <button class="tb" data-hold="ShiftLeft" id="tBoost">冲刺</button>
+    <button class="tb" data-hold="up">上浮</button>
+    <button class="tb dim" data-tap="interact" id="tAct">交互</button>
+    <button class="tb" data-hold="down">下潜</button>
+    <button class="tb" data-hold="boost" id="tBoost">冲刺</button>
   </div>
   <div id="mapZoom" class="hidden"><button class="tb" data-zoom="1.25">＋</button><button class="tb" data-zoom="0.8">－</button></div>
 </div>
@@ -2627,7 +2626,8 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
-  autoLevel: true,
+  autoLevel: false,       // 正常模式水下自动回正，默认关闭
+  keymap: {},             // 自定义键位：动作 id → 按键（见 11_keys.js）
   master: 0.9, music: 0.35, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
@@ -2639,6 +2639,9 @@ const SETTINGS = Object.assign({
   fov: 75,
 }, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
 if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
+// 2026-12-16 起正常模式默认关闭自动回正；老设置迁移一次，之后以玩家的选择为准
+if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
+if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
 
 // ---------- 难度：三档用同一个洞、同一套物理与耗气，只区分能拿到多少信息与辅助（每个存档位单独记录） ----------
@@ -2646,7 +2649,7 @@ const DIFFICULTIES = {
   casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
     desc: '保持水平。水下可看草图，设目的地后有箭头引路。到减压站后可快进。', buoy: 'easy' },
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
-    desc: '可自由滚转，自动回正可关闭。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
+    desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,
     desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。减压站稳定悬停后可快进，状态见腕表。', buoy: 'real' },
 };
@@ -2662,8 +2665,8 @@ const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
 const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
 if (MOBILE_RENDER && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
 // 操作提示里的按键名：触屏时换成按钮名
-const TOUCH_NAME = { E: '交互', R: '线轴', G: '荧光棒', B: '备用灯', F: '主灯', Q: '充气', Z: '放气', T: '⏩', M: '草图', V: '稳呼吸', W: '摇杆↑', S: '摇杆↓', Esc: '暂停' };
-const K = (k) => IS_TOUCH ? (TOUCH_NAME[k] || k) : k;
+// 传动作 id（见 11_keys.js），按玩家当前键位显示；触屏时换成按钮名
+const K = (k) => keyName(k);
 const QUALITY = {
   low:    { scale: 0.6,  scatterN: 2,  shadow: 0,    msaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400 },
   medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },
@@ -2682,6 +2685,120 @@ const MUSIC_TRACKS = {
   death: { title: 'Practicing the Plan', range: '5:22 – 5:57', note: '死亡（只播一次）' },
   free:  { title: 'The Rescue (From "The Rescue" / Score)', range: '8:20 – 11:25', note: '自由观察模式' },
 };
+// ---------- 键位：动作 → 按键 ----------
+// 按键用 KeyboardEvent.code 表示，只允许 Shift 组合（Alt、Ctrl 会撞上截图和浏览器快捷键）。
+// 玩家改过的键存在 SETTINGS.keymap，只记与默认不同的动作。
+// 固定不改的键：Esc 暂停、数字 1–6 快捷格、Alt + 数字选气瓶、← / → 滚转、鼠标按键。
+const KEY_GROUPS = {
+  move: { name: '游动', color: '#7cc8ff' },
+  line: { name: '引导绳', color: '#ece6d2' },
+  light: { name: '灯具', color: '#f4cf7a' },
+  gas: { name: '气瓶', color: '#86e3a6' },
+  body: { name: '身体', color: '#ffa86b' },
+  gear: { name: '装备与地图', color: '#78e0dc' },
+};
+const KEY_ACTIONS = [
+  { id: 'fwd', name: '前进', def: 'KeyW', group: 'move' },
+  { id: 'back', name: '后退', def: 'KeyS', group: 'move' },
+  { id: 'left', name: '左移', def: 'KeyA', group: 'move' },
+  { id: 'right', name: '右移', def: 'KeyD', group: 'move' },
+  { id: 'up', name: '上浮', def: 'Space', group: 'move' },
+  { id: 'down', name: '下潜', def: 'KeyC', group: 'move' },
+  { id: 'boost', name: '冲刺 / 推进器加速', short: '冲刺 / 推进', def: 'ShiftLeft', group: 'move' },
+  { id: 'rollL', name: '向左滚转', short: '左滚', def: 'KeyQ', group: 'move' },
+  { id: 'rollR', name: '向右滚转', short: '右滚', def: 'KeyE', group: 'move' },
+  { id: 'level', name: '按住回正（正常模式）', short: '回正', def: 'KeyL', group: 'move' },
+  { id: 'interact', name: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', short: '交互', def: 'KeyF', group: 'line' },
+  { id: 'reel', name: '线轴：开始 / 停止布线', short: '布线', def: 'KeyR', group: 'line' },
+  { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
+  { id: 'light', name: '主灯开关', short: '主灯', def: 'KeyY', group: 'light' },
+  { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
+  { id: 'battery', name: '换电池（主灯与推进器通用）', short: '换电池', def: 'KeyN', group: 'light' },
+  { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
+  { id: 'stage', name: '把侧挂瓶系在引导绳上', short: '挂瓶', def: 'KeyK', group: 'gas' },
+  { id: 'inflate', name: 'BCD 充气', short: '充气', def: 'Shift+KeyE', group: 'body' },
+  { id: 'deflate', name: 'BCD 放气', short: '放气', def: 'Shift+KeyF', group: 'body' },
+  { id: 'calm', name: '按住：停下稳住呼吸', short: '稳呼吸', def: 'KeyV', group: 'body' },
+  { id: 'deco', name: '减压站快进', short: '加快减压', def: 'KeyT', group: 'body' },
+  { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
+  { id: 'map', name: '潜水板草图', short: '草图', def: 'KeyM', group: 'gear' },
+  { id: 'dpv', name: '收放推进器', short: '推进器', def: 'KeyU', group: 'gear' },
+  { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
+];
+// 触屏操作提示里用按钮名代替按键
+const TOUCH_ACTION_NAME = { interact: '交互', reel: '线轴', glow: '荧光棒', backup: '备用灯', light: '主灯', inflate: '充气',
+  deflate: '放气', deco: '⏩', map: '草图', calm: '稳呼吸', fwd: '摇杆↑', back: '摇杆↓', swap: '换气', stage: '系瓶',
+  battery: '电池', dpv: '推进器', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
+const KEY_NAME = { Space: '空格', ShiftLeft: 'Shift', Tab: 'Tab', Enter: '回车', Backspace: '退格', Backquote: '`', Minus: '-',
+  Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.',
+  Slash: '/', ArrowUp: '↑', ArrowDown: '↓', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn' };
+const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Space|Tab|Enter|Backspace|ShiftLeft|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|ArrowUp|ArrowDown|Insert|Delete|Home|End|PageUp|PageDown)$/;
+
+const Keys = (() => {
+  const byId = Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a]));
+  const held = new Set(), touchHeld = {};
+  const norm = c => c === 'ShiftRight' ? 'ShiftLeft' : c;
+  const get = id => (SETTINGS.keymap && SETTINGS.keymap[id]) || byId[id].def;
+  const parse = b => b.startsWith('Shift+') ? { shift: true, code: b.slice(6) } : { shift: false, code: b };
+  const codeLabel = c => c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5)
+    : c.startsWith('Numpad') ? '小键盘' + c.slice(6) : KEY_NAME[c] || c;
+  const label = b => { const p = parse(b); return (p.shift ? 'Shift + ' : '') + codeLabel(p.code); };
+  const comboCodes = () => new Set(KEY_ACTIONS.map(a => parse(get(a.id))).filter(b => b.shift).map(b => b.code));
+
+  // 同一个键同时有单键和 Shift 组合时，按着 Shift 只算组合键；Shift 组合键按下时也不算冲刺。
+  function isActive(id, shift, combos) {
+    const b = parse(get(id));
+    if (b.shift) return shift && held.has(b.code);
+    if (!held.has(b.code)) return false;
+    if (b.code === 'ShiftLeft') return ![...combos].some(c => held.has(c));
+    return !(shift && combos.has(b.code));
+  }
+  function sync() {
+    const shift = held.has('ShiftLeft'), combos = comboCodes();
+    for (const a of KEY_ACTIONS) game.keys[a.id] = isActive(a.id, shift, combos) || !!touchHeld[a.id];
+    game.keys.ArrowLeft = held.has('ArrowLeft'); game.keys.ArrowRight = held.has('ArrowRight');
+  }
+  // 这一次按键触发的动作（没有则返回空串）
+  function actionOf(code, shift) {
+    code = norm(code);
+    if (shift && code !== 'ShiftLeft') {
+      const hit = KEY_ACTIONS.find(a => get(a.id) === 'Shift+' + code);
+      if (hit) return hit.id;
+    }
+    return KEY_ACTIONS.find(a => get(a.id) === code)?.id || '';
+  }
+  function set(id, binding) {
+    const other = KEY_ACTIONS.find(a => a.id !== id && get(a.id) === binding);
+    const old = get(id), map = { ...(SETTINGS.keymap || {}) };
+    const put = (k, b) => { if (b === byId[k].def) delete map[k]; else map[k] = b; };
+    put(id, binding);
+    if (other) put(other.id, old);   // 冲突时两个动作互换按键
+    SETTINGS.keymap = map;
+    saveSettings(); sync();
+    return other || null;
+  }
+  return {
+    actions: KEY_ACTIONS, groups: KEY_GROUPS, get, parse, codeLabel, set,
+    has: id => id in byId,
+    label: id => label(get(id)),
+    bindingLabel: label,
+    isDefault: () => !Object.keys(SETTINGS.keymap || {}).length,
+    reset() { SETTINGS.keymap = {}; saveSettings(); sync(); },
+    // 键盘按下 / 松开。press 返回这次按键对应的动作
+    press(e) { const c = norm(e.code); held.add(c); sync(); return actionOf(c, held.has('ShiftLeft')); },
+    release(e) { held.delete(norm(e.code)); sync(); },
+    clear() { held.clear(); for (const k in touchHeld) delete touchHeld[k]; sync(); },
+    hold(id, on) { touchHeld[id] = on; sync(); },
+    is: (e, id) => actionOf(e.code, e.shiftKey) === id,
+    action: e => actionOf(e.code, e.shiftKey),
+    sync,
+  };
+})();
+// 提示文字里的按键名：传动作 id；触屏时换成按钮名
+function keyName(id) {
+  if (IS_TOUCH) return TOUCH_ACTION_NAME[id] || (Keys.has(id) ? Keys.label(id) : id);
+  return Keys.has(id) ? Keys.label(id) : id;
+}
 // 自动生成：node tools/embed_music.js —— 内嵌音乐（MP3 32kHz 96kbps，响度统一到 -17 LUFS；循环曲目小节对齐、无缝循环，死亡段只播一次）
 const MUSIC_LOOPS = {"tense":{"pre":1.2,"len":89.6,"head":2},"calm":{"pre":5.382993197278911,"len":182.4,"head":2},"death":{"pre":0,"len":35,"head":0,"once":true},"free":{"pre":0,"len":184.5,"head":2}};
 const MUSIC_DATA = {
@@ -12326,16 +12443,16 @@ const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟�
 // ---------- 背包：侧挂瓶占 1×2 格，循环面罩和推进器占 2×2 格 ----------
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
-  stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  desc: `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>X</kbd> 换气；拖到引导绳或按 <kbd>K</kbd> 存放` },
+  stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  get desc() { return `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>${K('swap')}</kbd> 换气；拖到引导绳或按 <kbd>${K('stage')}</kbd> 存放`; } },
   stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
   stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
   stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
   stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · ${GASES.o2.range} · 浅水减压用，超出范围有严重氧中毒风险` },
   ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时更容易碳醉。沿用当前气瓶，可在背包中切回开放式呼吸。` },
-  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
-  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
-  reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，双击或按 <kbd>R</kbd> 布线` },
-  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: `每包 ${GLOW_PACK} 支，双击或按 <kbd>G</kbd> 投放。最近 5 支常亮，上岸后保留。` },
+  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `占 2×2 四格，双手持握。按住 <kbd>${K('boost')}</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>${K('light')}</kbd> 开关），与主灯共用通用电池（<kbd>${K('battery')}</kbd> 更换）；<kbd>${K('dpv')}</kbd> 或背包内收放（极窄洞内暂停）`; } },
+  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
+  reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
+  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, get desc() { return `每包 ${GLOW_PACK} 支，双击或按 <kbd>${K('glow')}</kbd> 投放。最近 5 支常亮，上岸后保留。`; } },
 };
 const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
@@ -14375,19 +14492,111 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
-  ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
+  ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正（正常模式，默认关闭）</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
   </section><section><h3>音频</h3><div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
   <div class="row"><span>音效音量</span><input type="range" id="setSfx" min="0" max="1" step="0.01" value="${s.sfx}"></div>
   <div class="row"><span>音乐来源</span><select id="setMusicSrc">${opt('file', s.musicSource, '内置曲目')}${opt('synth', s.musicSource, '程序合成')}</select></div>
   <h3>潜水</h3>${DIFF().lockBuoy
-    ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('Q')}/${K('Z')} 调整）</span></div>`
-    : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('Q') + '/' + K('Z') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
+    ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('inflate')} / ${K('deflate')} 调整）</span></div>`
+    : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('inflate') + '/' + K('deflate') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
   <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
   ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
   <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
-  </section></div><p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
+  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
 }
+
+// ---------- 自定义键位（设置页与「操作与潜水知识」共用） ----------
+function keymapHTML() {
+  const groups = Object.entries(Keys.groups).map(([g, info]) => `<div class="kmGroup" style="--c:${info.color}"><h4>${info.name}</h4>${
+    Keys.actions.filter(a => a.group === g).map(a => `<div class="kmRow"><span title="${a.name}">${a.short || a.name}</span>`
+      + `<button type="button" class="kmKey" data-act="${a.id}">${Keys.label(a.id)}</button></div>`).join('')}</div>`).join('');
+  return `<div class="keymap"><p class="note">点一个按键，再按下新的键；按住 Shift 再按键可设成组合键。已被占用的键会和原来的动作互换。
+    Esc、数字 1–6、Alt + 数字、← / → 和鼠标按键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
+    <div class="kmGrid">${groups}</div>
+    <div class="kmFoot"><span class="kmMsg" role="status"></span><button type="button" class="sm kmReset">恢复默认键位</button></div></div>`;
+}
+// 屏幕右上角的按键速查
+function renderShortcuts() {
+  const el = $('desktopShortcuts');
+  if (!el) return;
+  // 速查表地方小，Shift 组合写成 ⇧E
+  const k = id => K(id).replace('Shift + ', '⇧'), rows = [
+    [['fwd', 'left', 'back', 'right'].map(k).join(' '), '移动'],
+    [k('up') + ' / ' + k('down'), '上浮 / 下潜'],
+    [k('boost'), '冲刺 / 推进'],
+    [k('rollL') + ' / ' + k('rollR'), '左右滚转'],
+    [k('interact'), '交互'],
+    [k('light') + ' / ' + k('backup'), '主灯 / 备用灯'],
+    [k('swap') + ' / ' + k('stage'), '换气 / 挂瓶'],
+    [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
+    [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
+    [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
+    ['左键', '按住看表'],
+    [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
+    [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
+    ['Esc', '暂停'],
+  ];
+  el.innerHTML = rows.map(([key, t, c]) => `<div${c ? ` class="${c}"` : ''}><kbd>${key}</kbd><span>${t}</span></div>`).join('');
+}
+const KeymapEditor = (() => {
+  let cap = null;   // 正在等待新按键：{ btn, id, shiftOnly }
+  // 「操作与潜水知识」里的键位区会在改键后整段重绘，提示要写到重绘后的那一份
+  const hostOf = el => el && el.closest('#hKeys') ? '#hKeys' : '#panelCard';
+  const root = () => cap && hostOf(cap.btn);
+  const msg = (host, text) => { const m = document.querySelector(host + ' .kmMsg'); if (m) m.textContent = text; };
+  function refresh() {
+    for (const b of document.querySelectorAll('.kmKey')) b.textContent = Keys.label(b.dataset.act);
+    renderShortcuts();
+    Help.refreshKeys?.();
+  }
+  function stop() {
+    if (!cap) return;
+    cap.btn.classList.remove('listening');
+    cap = null;
+    removeEventListener('keydown', onKey, true);
+    removeEventListener('keyup', onUp, true);
+    refresh();
+  }
+  function commit(binding) {
+    const box = root(), act = Keys.actions.find(a => a.id === cap.id);
+    const other = Keys.set(cap.id, binding);
+    stop();
+    msg(box, other ? `「${act.short || act.name}」改为 ${Keys.label(act.id)}，「${other.short || other.name}」换成 ${Keys.label(other.id)}`
+      : `「${act.short || act.name}」改为 ${Keys.label(act.id)}`);
+  }
+  function onKey(e) {
+    if (!cap.btn.isConnected) { stop(); return; }   // 面板已关，不再拦截
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.code === 'Escape') { msg(root(), '已取消'); stop(); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { cap.shiftOnly = true; return; }
+    cap.shiftOnly = false;
+    if (e.altKey || e.ctrlKey || e.metaKey) { msg(root(), '不支持 Alt、Ctrl 组合键，请换一个键'); return; }
+    if (!KEY_BINDABLE.test(e.code)) { msg(root(), Keys.codeLabel(e.code) + ' 固定不变或不能用作键位，请换一个键'); return; }
+    commit((e.shiftKey ? 'Shift+' : '') + e.code);
+  }
+  function onUp(e) {
+    if (!cap) return;
+    e.stopImmediatePropagation();
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && cap.shiftOnly) commit('ShiftLeft');
+  }
+  document.addEventListener('click', (e) => {
+    const key = e.target.closest('.kmKey'), reset = e.target.closest('.kmReset');
+    if (reset) { const host = hostOf(reset); stop(); Keys.reset(); refresh(); msg(host, '已恢复默认键位'); return; }
+    if (!key) { if (cap && !e.target.closest('.keymap')) stop(); return; }
+    const same = cap && cap.btn === key;
+    stop();
+    if (same) return;
+    cap = { btn: key, id: key.dataset.act, shiftOnly: false };
+    key.classList.add('listening');
+    key.textContent = '按下新按键…';
+    msg(hostOf(key), 'Esc 取消');
+    addEventListener('keydown', onKey, true);
+    addEventListener('keyup', onUp, true);
+  });
+  return { stop };
+})();
 
 function openPanel(html, onClose, prop = '') {
   // Shared by the shore and pause menus. Only mount a prop when explicitly requested.
@@ -14474,8 +14683,8 @@ const Help = (() => {
     [4, 41, 10.6, '操作提示', '此刻能做什么、该按哪个键'],
     [5, 53.2, 57.8, '线箭头', '握绳时指向最近的出口'],
     [6, 35.8, 88.6, '状态栏', '电量、各气瓶、剩余线长、浮力'],
-    [7, 64.7, 95.2, '快捷栏', `数字键 ${kb('1')}–${kb('6')} 直接使用`],
-    [8, 84.4, 13.1, '按键速查', `${kb('H')} 可隐藏整套 HUD`],
+    [7, 64.7, 95.2, '快捷栏', `数字键 <kbd>1</kbd>–<kbd>6</kbd> 直接使用`],
+    [8, 84.4, 13.1, '按键速查', `${kb('hud')} 可隐藏整套 HUD`],
     [9, 12.8, 2.8, '探索进度', '已发现地点与已探索比例'],
   ];
   function hudFigure() {
@@ -14487,16 +14696,7 @@ const Help = (() => {
     <p class="hNote">所有难度都可按住鼠标左键（触屏按住「看表」）抬起左腕，松开放下。完全拟真模式仅在左腕显示潜水电脑和瓶压，没有 ① ② 和提示类文字。</p>`;
   }
 
-  // 键盘示意：按功能分组上色，悬停显示说明
-  const KEY_GROUPS = {
-    move: { name: '游动', color: '#7cc8ff', keys: { W: '前进', A: '左移', S: '后退', D: '右移', Space: '上浮', C: '下潜', Shift: '冲刺 / 推进器加速' } },
-    line: { name: '引导绳', color: '#ece6d2', keys: { E: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', R: '线轴：开始 / 停止布线', G: '丢下荧光棒做记号' } },
-    light: { name: '灯具', color: '#f4cf7a', keys: { F: '主灯开关', B: '备用灯', N: '换电池（主灯与推进器通用）' } },
-    gas: { name: '气瓶', color: '#86e3a6', keys: { X: '换气：自动换到适合当前深度的气瓶', K: '把侧挂瓶系在引导绳上', Alt: 'Alt + 数字：按编号选气瓶' } },
-    body: { name: '身体', color: '#ffa86b', keys: { Q: 'BCD 充气', Z: 'BCD 放气', V: '按住：停下稳住呼吸', T: '减压站快进' } },
-    gear: { name: '装备与地图', color: '#78e0dc', keys: { Tab: '背包', M: '潜水板草图', U: '收放推进器', H: '隐藏 HUD', 1: '快捷格 1–6', 2: '', 3: '', 4: '', 5: '', 6: '' } },
-    sys: { name: '系统', color: '#a9b4ae', keys: { Esc: '暂停' } },
-  };
+  // 键盘示意：按功能分组上色，悬停显示说明。键位跟随玩家设置。
   const KEY_ROWS = [
     ['Esc', '·', '1', '2', '3', '4', '5', '6'],
     ['Tab:w15', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
@@ -14504,26 +14704,36 @@ const Help = (() => {
     ['Shift:w23', 'Z', 'X', 'C', 'V', 'B', 'N', 'M'],
     ['Alt:w15', 'Space:w60'],
   ];
-  function keyInfo(k) {
-    for (const g of Object.values(KEY_GROUPS)) if (k in g.keys) return g;
-    return null;
+  const CAP_CODE = { Esc: 'Escape', Tab: 'Tab', Caps: 'CapsLock', Shift: 'ShiftLeft', Alt: 'AltLeft', Space: 'Space' };
+  // 某个键上绑了哪些动作（单键和 Shift 组合都算）
+  function capInfo(k) {
+    const code = CAP_CODE[k] || (/^\d$/.test(k) ? 'Digit' + k : 'Key' + k);
+    if (code === 'Escape') return { color: '#a9b4ae', desc: '暂停' };
+    if (/^Digit[1-6]$/.test(code)) return { color: Keys.groups.gear.color, desc: '快捷格 ' + k };
+    if (code === 'AltLeft') return { color: Keys.groups.gas.color, desc: 'Alt + 数字：按编号选气瓶' };
+    const acts = Keys.actions.filter(a => Keys.parse(Keys.get(a.id)).code === code);
+    if (!acts.length) return null;
+    return { color: Keys.groups[acts[0].group].color,
+      desc: acts.map(a => Keys.label(a.id) + '：' + a.name).join('；') };
   }
   function keyboard() {
     const rows = KEY_ROWS.map(r => `<div class="hRow">${r.map(c => {
       if (c === '·') return '<span class="hGap"></span>';
       const [k, w] = c.split(':w');
-      const g = keyInfo(k);
+      const g = capInfo(k);
       const label = k === 'Space' ? '空格' : k;
-      const desc = g && g.keys[k] ? g.keys[k] : g ? '快捷格 ' + k : '';
       const style = [g ? '--c:' + g.color : '', w ? `flex:${w / 10} 0 0` : ''].filter(Boolean).join(';');
-      return `<span class="hCap${g ? '' : ' off'}"${style ? ` style="${style}"` : ''}${desc ? ` title="${desc}"` : ''}>${label}</span>`;
+      return `<span class="hCap${g ? '' : ' off'}"${style ? ` style="${style}"` : ''}${g ? ` title="${g.desc}"` : ''}>${label}</span>`;
     }).join('')}</div>`).join('');
-    const groups = Object.values(KEY_GROUPS).filter(g => g.name !== '系统').map(g => `
-      <div class="hGroup" style="--c:${g.color}"><b>${g.name}</b>${Object.entries(g.keys).filter(([, d]) => d).map(([k, d]) =>
-        `<span><kbd>${k === 'Space' ? '空格' : k === '1' ? '1–6' : k}</kbd>${d}</span>`).join('')}</div>`).join('');
+    const extra = { move: '<span><kbd>← / →</kbd>也可滚转，鼠标侧键微调</span>', gas: '<span><kbd>Alt + 数字</kbd>按编号选气瓶</span>',
+      gear: '<span><kbd>1–6</kbd>快捷格</span>' };
+    const groups = Object.entries(Keys.groups).map(([id, g]) => `
+      <div class="hGroup" style="--c:${g.color}"><b>${g.name}</b>${Keys.actions.filter(a => a.group === id).map(a =>
+        `<span><kbd>${Keys.label(a.id)}</kbd>${a.name}</span>`).join('')}${extra[id] || ''}</div>`).join('');
     return `<div class="hKeyboard" aria-hidden="true">${rows}</div>
       <div class="hGroups">${groups}</div>
-      <p class="hNote">鼠标转头，朝哪看就往哪游。用触摸板时可在设置里打开「触摸板平滑」。</p>`;
+      <p class="hNote">鼠标转头，朝哪看就往哪游。用触摸板时可在设置里打开「触摸板平滑」。</p>
+      <h3>自定义键位</h3>${keymapHTML()}`;
   }
   // 触屏：画一块横屏手机，标出各区域
   function touchLayout() {
@@ -14546,34 +14756,34 @@ const Help = (() => {
     <h3>木平台整备</h3>
     <p class="hNote">${IS_TOUCH ? '用左摇杆走动，靠近目标点交互按钮。' : '用 WASD 走动，靠近目标按 F，Esc 返回。'}在笔记本的「潜水规划」三维图上点选已知路线或地点，查看红色最短路线、用气和配装；「三维地图」还可做定深估算。装备台可调整背包。走进平台尽头的黄色方框，${IS_TOUCH ? '点「跳水」' : '按 F 跳水'}。</p>
     <h3>${IS_TOUCH ? '触屏操作' : '键位一览'}</h3>
-    ${IS_TOUCH ? touchLayout() : keyboard()}
-    <p class="hNote">正常与完全拟真可自由翻转。${IS_TOUCH ? '在视角区双指旋转身体。' : '按 ← / → 或 Alt + A / D 滚转，鼠标侧键微调。正常模式按住 L 回正。'}正常模式可在设置中关闭自动回正；完全拟真不回正，休闲保持水平。过窄洞先对准通道，再侧身让气瓶避开岩棱；卡住可后退调整。</p>
+    ${IS_TOUCH ? touchLayout() : `<div id="hKeys">${keyboard()}</div>`}
+    <p class="hNote">正常与完全拟真可自由翻转。${IS_TOUCH ? '在视角区双指旋转身体。' : `按住 ${kb('rollL')} / ${kb('rollR')} 或 ← / → 滚转，鼠标侧键微调。正常模式按住 ${kb('level')} 回正。`}默认不自动回正，可在设置中开启；完全拟真不回正，休闲保持水平。过窄洞先对准通道，再侧身让气瓶避开岩棱；卡住可后退调整。</p>
     <h3>常用动作，一张图看懂</h3>
     <div class="hCards">
       ${card('tunnel', '沿着白色引导绳游进洞道', '握住引导绳', [
-        `靠近主绳按 ${kb('E')} 抓住，再按一次松手`,
-        `握绳时 ${kb('W')} / ${kb('S')} 沿绳前后移动`,
-        '屏幕中间的线箭头指向最近的出口'], kb('E'))}
+        `靠近主绳按 ${kb('interact')} 抓住，再按一次松手`,
+        `握绳时 ${kb('fwd')} / ${kb('back')} 沿绳前后移动`,
+        '屏幕中间的线箭头指向最近的出口'], kb('interact'))}
       ${card('reel', '从主绳拉出一条金色的自布线', '线轴布线', [
-        `在引导绳旁按 ${kb('R')}，线头系在绳上`,
+        `在引导绳旁按 ${kb('reel')}，线头系在绳上`,
         '游到哪里，金色的线就跟到哪里',
-        `再按 ${kb('R')} 系好收线，每卷 ${REEL_UNIT} m`], kb('R'))}
+        `再按 ${kb('reel')} 系好收线，每卷 ${REEL_UNIT} m`], kb('reel'))}
       ${card('stage', '侧挂瓶系在引导绳上', '挂瓶补给', [
-        `按 ${kb('K')} 把侧挂瓶系在附近的绳上`,
-        `下一潜游到这里按 ${kb('E')} 取回`,
-        '存档会一直保留，适合分段远征'], kb('K'))}
+        `按 ${kb('stage')} 把侧挂瓶系在附近的绳上`,
+        `下一潜游到这里按 ${kb('interact')} 取回`,
+        '存档会一直保留，适合分段远征'], kb('stage'))}
       ${card('pack', '背包与人物装备图', '背包与快捷栏', [
-        `${IS_TOUCH ? '点「背包」' : '按 ' + kb('Tab')} 打开 ${PACK_W}×${PACK_H} 格背包`,
+        `${IS_TOUCH ? '点「背包」' : '按 ' + kb('pack')} 打开 ${PACK_W}×${PACK_H} 格背包`,
         '把物品拖到下方快捷格，拖两个格子可互换',
-        `气瓶拖到「当前呼吸」槽即可换气`], IS_TOUCH ? '' : kb('Tab'))}
+        `气瓶拖到「当前呼吸」槽即可换气`], IS_TOUCH ? '' : kb('pack'))}
       ${card('map2d', '潜水板上的 2D 草图', '潜水板草图', [
-        `${IS_TOUCH ? '点「草图」' : '按 ' + kb('M')} 打开，只画你游过的地方`,
+        `${IS_TOUCH ? '点「草图」' : '按 ' + kb('map')} 打开，只画你游过的地方`,
         '按 3 切换 2D 平面 / 3D 立体',
-        '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('M'))}
+        '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('map'))}
       ${card('deco', '屏幕中央的减压站卡片', '减压站', [
         '停在提示深度。正常与完全拟真要先稳定悬停，拟真看腕表状态',
-        `${IS_TOUCH ? '点快进按钮或减压卡' : '按 ' + kb('T')} 只快进本站，再次操作取消`,
-        '仍消耗气体和电量，累计氧暴露。游动、翻转、换气或异常会中断'], kb('T'))}
+        `${IS_TOUCH ? '点快进按钮或减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
+        '仍消耗气体和电量，累计氧暴露。游动、翻转、换气或异常会中断'], kb('deco'))}
     </div>`;
   }
 
@@ -14647,7 +14857,7 @@ const Help = (() => {
         <li>五种气体中，EAN50（0–21 m）和纯氧（0–6 m）专供减压。手动选瓶会直接切换，超深使用会加速氧暴露</li>
         <li><b>比适用深度深</b>：氮醉、碳醉加重得更快</li>
         <li><b>比适用深度浅</b>：三混气含氧太少，会慢慢缺氧，<b>没有任何气饿感</b></li>
-        <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('X')} 换气</li>
+        <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('swap')} 换气</li>
         <li>CCR 循环呼吸面罩耗气约为开放式的 ${Math.round(CCR_GAS_FACTOR * 100)}%，但心率过 ${CCR_CO2_HEART_START} 更易碳醉</li>
       </ul>
     </div>
@@ -14682,12 +14892,12 @@ const Help = (() => {
         '越过减压天花板、上升超过约 12 m/分、带着义务出水，都会得减压病'])}
       ${card('narcosis', '深水里的氮醉幻觉', '氮醉与碳醉', [
         '空气 30 m 以下开始氮醉，60 m 视野扭曲，100 m 以下出现幻觉',
-        `用力蹬、恐慌、挤窄洞会积累 CO₂（碳醉），停下按住 ${kb('V')} 稳呼吸`,
+        `用力蹬、恐慌、挤窄洞会积累 CO₂（碳醉），停下按住 ${kb('calm')} 稳呼吸`,
         '氧分压过高会累积 CNS%，到 100% 会抽搐溺亡'])}
     </div>
     <div class="hTips">
-      ${tip('↑', '上升太快会眩晕', `持续超过约 12 m/分，耳压来不及平衡：耳鸣、天旋地转。停下、下沉一两米或按住 ${kb('V')} 就会缓过来。`)}
-      ${tip('◐', '浮力随深度变', `越深潜水服越被压扁、越往下沉；上升时背心里的气膨胀、越浮越快。用 ${kb('Q')} / ${kb('Z')} 保持中性浮力。`)}
+      ${tip('↑', '上升太快会眩晕', `持续超过约 12 m/分，耳压来不及平衡：耳鸣、天旋地转。停下、下沉一两米或按住 ${kb('calm')} 就会缓过来。`)}
+      ${tip('◐', '浮力随深度变', `越深潜水服越被压扁、越往下沉；上升时背心里的气膨胀、越浮越快。用 ${kb('inflate')} / ${kb('deflate')} 保持中性浮力。`)}
       ${tip('⏱', '时间压缩 6 倍', '现实 10 分钟 ≈ 潜水 1 小时。所有天坑都能出水，出水后补满气瓶、电池和线轴。')}
       ${tip('◷', '岸上休息', '出水后拖动指针选择 0–24 小时，默认 12 小时。确认后才推进昼夜并更新组织与 CNS。岸站电脑可再次休息。带减压义务出水会先救援恢复一个游戏日。')}
     </div>
@@ -14697,11 +14907,11 @@ const Help = (() => {
     <div class="hCards">
       ${card('silt', '泥沙腾起，灯光一片白', '淤泥', [
         '蹬蹼或碰壁会扬起泥云，能见度瞬间归零',
-        `看不见时按 ${kb('E')} 抓住引导绳，摸着线箭头往外走`,
+        `看不见时按 ${kb('interact')} 抓住引导绳，摸着线箭头往外走`,
         '推进器的尾流会更快、更广地搅起淤泥'])}
       ${card('squeeze', '只容一人挤过的窄洞', '极限窄洞', [
         '宽度一米出头，在草图上标红，进去蹬不开蹼',
-        `卡住了先别慌：${kb('S')} 往后退一点，或按住 ${kb('V')} 慢慢扭出来`,
+        `卡住了先别慌：${kb('back')} 往后退一点，或按住 ${kb('calm')} 慢慢扭出来`,
         '身上侧挂瓶越多越容易卡住，推进器会自动收起'])}
     </div>
 
@@ -14733,7 +14943,7 @@ const Help = (() => {
       ['水下看草图', '✓', '✓', '✗ 回岸上再看'],
       ['地图标记与导航', '✓', '✗', '✗'],
       ['握绳知道出口方向', '✓', '✓', '只能摸线箭头'],
-      ['滚转', '保持水平', '可自动回正', '不自动回正'],
+      ['滚转', '保持水平', '可开启自动回正', '不自动回正'],
       ['减压快进', '到站轻按', '稳定后轻按', '稳定后轻按，查看腕表'],
       ['提示与建议', '✓', '✓', '✗'],
       ['浮力', '简化', '写实（可改）', '写实（锁定）'],
@@ -14775,7 +14985,9 @@ const Help = (() => {
     $('panelCard').scrollTop = 0;
     root.querySelector('[data-help-pane]:not([hidden])').scrollTop = 0;
   });
-  return { html };
+  // 改键后刷新键盘示意
+  function refreshKeys() { const el = document.getElementById('hKeys'); if (el) el.innerHTML = keyboard(); }
+  return { html, refreshKeys };
 })();
 function helpHTML(start) { return Help.html(start); }
 
@@ -15757,7 +15969,7 @@ const DiveLog = (() => {
         return ['减压病', peakViolation > .4
           ? `上浮时一度比减压天花板浅了 ${peakViolation.toFixed(1)} m，减压损伤持续累积。`
           : `本次上浮速度最高达到 ${peakRate.toFixed(1)} m/min，上浮过快导致减压损伤。`,
-          `留意升速和减压天花板。${buoyReal() ? '浮力过大时用 ' + K('Z') + ' 放气。' : ''}在电脑指定的深度完成每一站停留。`];
+          `留意升速和减压天花板。${buoyReal() ? '浮力过大时用 ' + K('deflate') + ' 放气。' : ''}在电脑指定的深度完成每一站停留。`];
       case 'dcs_surface':
         return ['出水时减压病发作', d.ceil > .3
           ? `出水时，减压天花板仍在水下 ${d.ceil.toFixed(1)} m。未完成的停留导致了严重减压病。`
@@ -15771,7 +15983,7 @@ const DiveLog = (() => {
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':
         return ['二氧化碳中毒', `失去意识时，CO₂ 积聚指数达到 ${Math.round(d.co2 * 100)}%，超过了角色能承受的限度。`,
-          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('V')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
+          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('calm')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
       case 'hpns':
         return ['高压神经综合征', peakDeepDesc > 14
           ? `100 m 以下最快以 ${peakDeepDesc.toFixed(0)} m/min 下降，神经系统来不及适应。在 ${Math.round(d.depth)} m 处剧烈震颤、抽搐，咬不住了呼吸器。`
@@ -16352,7 +16564,7 @@ const GUIDE_INSTRUMENTS = [
       ['外圈三角和色带', '三角标出返程压力。指针落到橙段就已到返程区，低于 50 bar 进入红色警戒区。', [39, 2, 38, 16]],
       ['「约 …」剩余时间', '例如 8′ 表示按当前耗气速度估算还剩 8 个游戏分钟。99+ 表示至少 99 分钟。', [29, 75, 42, 11]],
     ],
-    note: IS_TOUCH ? '用 <kbd>换气</kbd> 切瓶。主背瓶到达返程压力时，游戏会另行提示。' : '用 <kbd>X</kbd> 切瓶。主背瓶到达返程压力时，游戏会另行提示。',
+    note: IS_TOUCH ? '用 <kbd>换气</kbd> 切瓶。主背瓶到达返程压力时，游戏会另行提示。' : '用 <kbd>' + K('swap') + '</kbd> 切瓶。主背瓶到达返程压力时，游戏会另行提示。',
   },
   {
     title: '减压提示 · 看深度和停留时间',
@@ -16362,7 +16574,7 @@ const GUIDE_INSTRUMENTS = [
       ['「6 m  2′」', '出现减压停留时，大数字变为下一站的深度和时长。图中要在 6 米停留约 2 个游戏分钟。', [9, 62, 47, 32]],
       ['「天花板 5.1 m」和「出水需 5′」', '上浮时至少保持 5.1 米深。预计约 5 个游戏分钟完成余下停留和上升。', [61, 73, 35, 19]],
     ],
-    note: IS_TOUCH ? '到达停留深度并稳住后，按住 <kbd>⏩</kbd> 快进。回到天坑水面可点 <kbd>出水</kbd> 补给。' : '到达停留深度并稳住后，按住 <kbd>T</kbd> 快进。回到天坑水面按 <kbd>E</kbd> 出水补给。',
+    note: IS_TOUCH ? '到达停留深度并稳住后，按住 <kbd>⏩</kbd> 快进。回到天坑水面可点 <kbd>出水</kbd> 补给。' : '到达停留深度并稳住后，按住 <kbd>' + K('deco') + '</kbd> 快进。回到天坑水面按 <kbd>' + K('interact') + '</kbd> 出水补给。',
   },
 ];
 
@@ -17328,36 +17540,7 @@ const Dock = (() => {
     $('fade').style.opacity = 0;
     resetDesktopLook(45);
     update(0);
-    if (!showRollHint()) lockPointer();
-  }
-  function showRollHint() {
-    const {id, name} = DIFF();
-    if (id === 'casual' || SETTINGS.rollHintSeen?.[id]) return false;
-    panel = 'roll'; game.keys = {};
-    if (document.pointerLockElement) document.exitPointerLock();
-    const dialog = document.createElement('dialog');
-    dialog.id = 'rollHint';
-    dialog.setAttribute('aria-labelledby', 'rollTitle');
-    const controls = IS_TOUCH ? '在右侧视角区放上两根手指，像拧旋钮一样旋转。' :
-      '按住 <kbd>←</kbd> 或 <kbd>→</kbd> 向左或向右滚转。也可以按住 <kbd>Alt</kbd> 再按 <kbd>A</kbd> 或 <kbd>D</kbd>，用鼠标侧键微调。';
-    const level = id === 'real' ? '完全拟真模式不会自动回正。反向滚转，让视野恢复水平。' :
-      (IS_TOUCH ? '' : '按住 <kbd>L</kbd> 回正。') + '可在设置中开关自动回正。';
-    dialog.innerHTML = `<small>${name}模式 · 入水前提示</small><h2 id="rollTitle">水下滚转</h2>
-      <p>${controls}</p><p>通过窄缝时，先对准通道，再侧身让气瓶避开岩壁。</p>
-      <p>${level}</p><button class="primary" autofocus>知道了</button>`;
-    const dismiss = () => {
-      dialog.close(); dialog.remove();
-      panel = ''; game.keys = {};
-      (SETTINGS.rollHintSeen ??= {})[id] = true;
-      if (game.state === 'shore') { resetDesktopLook(45); updateClickHint(); lockPointer(); }
-      saveSettings();
-    };
-    dialog.onkeydown = e => e.stopPropagation();
-    dialog.oncancel = e => { e.preventDefault(); dismiss(); };
-    dialog.querySelector('button').onclick = dismiss;
-    document.body.append(dialog);
-    dialog.showModal();
-    return true;
+    lockPointer();
   }
   function leave() {
     if (!walking()) return;
@@ -17387,7 +17570,7 @@ const Dock = (() => {
     }
     applyDesktopLook(dt);
     const d = game.diver, k = game.keys;
-    const f = +!!k.KeyW - +!!k.KeyS + touch.f, s = +!!k.KeyD - +!!k.KeyA + touch.s;
+    const f = +!!k.fwd - +!!k.back + touch.f, s = +!!k.right - +!!k.left + touch.s;
     const len = Math.hypot(f, s), step = dt * 1.85 / Math.max(len, 1);
     const t = d.yaw - sh.yaw, cs = Math.cos(t), sn = Math.sin(t);
     local.subVectors(d.pos, sh.origin);
@@ -17405,7 +17588,7 @@ const Dock = (() => {
     if (button.dataset.target !== active) {
       button.dataset.target = active;
       button.disabled = !active;
-      button.innerHTML = active ? (IS_TOUCH ? '' : '<kbd>F</kbd>') + actions[active] : '';
+      button.innerHTML = active ? (IS_TOUCH ? '' : '<kbd>' + K('interact') + '</kbd>') + actions[active] : '';
     }
   }
   function close() {
@@ -17439,12 +17622,12 @@ const Dock = (() => {
     }
   }
   function key(e) {
-    if (e.code === 'Escape' || e.code === 'KeyF') {
+    if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
       if (panel) close(); else if (e.code === 'Escape') leave(); else use();
     } else if (!panel) {
       if (['Tab','Enter','Space'].includes(e.code)) e.preventDefault();
-      game.keys[e.code] = true;
+      Keys.press(e);
     }
   }
   function record(result, exit = null) {
@@ -20928,6 +21111,45 @@ function beginDiving() {
   if (earnAchievement('firstDive')) writeSave();
 }
 
+// 入水后提示怎么滚转（休闲模式保持水平，不提示）。按难度各提示一次：真正滚转约 0.6 s 或显示满 18 s 后记住。
+// 2026-12-16 起滚转改到 Q / E，用新的标记，见过旧版岸上提示的玩家也会再看到一次。
+const rollTip = { t: 0, rolled: 0, on: false };
+function rollTipWanted() {
+  const id = DIFF().id;
+  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && game.state === 'diving' && !cine
+    && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
+    && $('wristHint').classList.contains('hidden');
+}
+function syncRollTip() {
+  const on = rollTipWanted();
+  if (on === rollTip.on) return;
+  rollTip.on = on;
+  const el = $('rollTip');
+  if (on) {
+    const kbd = id => '<kbd>' + K(id) + '</kbd>';
+    const real = DIFF().id === 'real';
+    el.innerHTML = '<small>水下滚转</small>' + (IS_TOUCH
+      ? '在右侧视角区放上两根手指，像拧旋钮一样旋转身体'
+      : '按住 ' + kbd('rollL') + ' / ' + kbd('rollR') + ' 向左或向右滚转，<kbd>←</kbd> / <kbd>→</kbd> 也可以，鼠标侧键微调')
+      + '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>'
+      + (real ? '完全拟真不会自动回正，反向滚转恢复水平'
+        : (IS_TOUCH ? '' : '按住 ' + kbd('level') + ' 回正，') + '设置里可开启自动回正');
+  }
+  el.classList.toggle('hidden', !on);
+}
+function updateRollTip(dt, inp) {
+  if (rollTipWanted()) {
+    rollTip.t += dt;
+    if (Math.abs(inp.roll) > .5 || inp.twisting) rollTip.rolled += dt;
+    if (rollTip.rolled > .6 || rollTip.t > 18) {
+      (SETTINGS.rollTipSeen = SETTINGS.rollTipSeen || {})[DIFF().id] = true;
+      saveSettings();
+      rollTip.t = rollTip.rolled = 0;
+    }
+  }
+  syncRollTip();
+}
+
 // 自由观察使用独立的相机潜水员，退出后恢复存档的原有装备与生理数据。
 function startObservation(cenId) {
   if (game.observer || !hasAllAchievements(game.achievements)) return;
@@ -21328,6 +21550,7 @@ function showDeathReport(corpse) {
 function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => Math.hypot(c.x - p.x, c.z - p.z, p.y))); }
 
 // ---------- 输入 ----------
+renderShortcuts();
 addEventListener('keydown', (e) => {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
@@ -21341,12 +21564,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (game.corpseOpen) {
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); closeCorpseModal(); }
+    if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'interact'))) { e.preventDefault(); closeCorpseModal(); }
     return;
   }
   if (game.stagePickerOpen) {
     if (e.repeat) return;
-    if (e.code === 'Escape' || e.code === 'KeyK') { e.preventDefault(); closeStagePicker(); }
+    if (e.code === 'Escape' || Keys.is(e, 'stage')) { e.preventDefault(); closeStagePicker(); }
     const index = Number(e.code.match(/^(?:Digit|Numpad)([1-5])$/)?.[1]);
     if (index > 0) {
       e.preventDefault();
@@ -21354,8 +21577,9 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && (e.code==='ArrowLeft'||e.code==='ArrowRight'||(e.altKey&&['KeyA','KeyD'].includes(e.code)))) e.preventDefault();
-  if (e.code === 'Tab' && game.state === 'diving') {
+  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && (e.code==='ArrowLeft'||e.code==='ArrowRight')) e.preventDefault();
+  if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
+  if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
     if (!e.repeat && !game.paused) togglePack();
     return;
@@ -21365,14 +21589,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (game.mapOpen) {
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM')) { e.preventDefault(); toggleMap(false); }
+    if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'map'))) { e.preventDefault(); toggleMap(false); }
     else if (!e.repeat && (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'Space')) { e.preventDefault(); setMapMode(UI.mapMode === '3d' ? '2d' : '3d'); }
     else if (!e.repeat && e.code === 'KeyR') { e.preventDefault(); resetMapView(); }
     return;
   }
   if (DiveGuide.handleKey(e)) return;
-  game.keys[e.code] = true;
-  if (cine && !e.repeat && ['Space', 'Enter', 'Escape', 'KeyE'].includes(e.code)) { cineSkip(); return; }
+  const act = Keys.press(e);
+  if (cine && !e.repeat && (['Space', 'Enter', 'Escape'].includes(e.code) || act === 'interact')) { cineSkip(); return; }
   if (game.state !== 'diving') return;
   if (e.code === 'Escape' && game.paused) { resume(); return; }
   if (e.repeat) return;
@@ -21380,20 +21604,22 @@ addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     doAction(e.code, e.altKey);
-  } else doAction(e.code);
+  } else if (e.code === 'Escape') doAction('Escape');
+  else if (act) doAction(act);
 });
 // 键盘与触屏按钮共用的动作
 function doAction(code, directTank = false) {
   if (game.state !== 'diving' || game.stagePickerOpen) return;
   if (code === 'Pause') { pause(); return; }
   if (game.paused) return;
+  // 自由观察：交互键回起点，换电池键切穿墙，回正键切全局照明
   if (game.observer) {
-    if (code === 'KeyE') { resetObservationPosition(); return; }
-    if (code === 'KeyN') { toggleObserverNoclip(); return; }
-    if (code === 'KeyL') { toggleObserverFlood(); return; }
-    if (code !== 'KeyF' && code !== 'KeyM' && code !== 'KeyH' && code !== 'Escape') return;
+    if (code === 'interact') { resetObservationPosition(); return; }
+    if (code === 'battery') { toggleObserverNoclip(); return; }
+    if (code === 'level') { toggleObserverFlood(); return; }
+    if (code !== 'light' && code !== 'map' && code !== 'hud' && code !== 'Escape') return;
   }
-  if (code === 'Tab') { togglePack(); return; }
+  if (code === 'pack') { togglePack(); return; }
   if (game.packOpen || game.corpseOpen) return;
   const d = game.diver;
   if (/^(Digit|Numpad)[1-6]$/.test(code)) {
@@ -21404,18 +21630,18 @@ function doAction(code, directTank = false) {
     return;
   }
   switch (code) {
-    case 'KeyT': if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
-    case 'KeyF': toggleLight('primary'); break;
-    case 'KeyB': toggleLight('backup'); break;
-    case 'KeyE': interact(); break;
-    case 'KeyR': if (d.reel.laying) stopReel(); else startReel(); break;
-    case 'KeyG': dropGlow(); break;
-    case 'KeyX': swapTank(); break;
-    case 'KeyK': stageTank(); break;
-    case 'KeyN': swapBattery(); break;
-    case 'KeyU': toggleDpv(); break;
-    case 'KeyM': toggleMap(); break;
-    case 'KeyH':
+    case 'deco': if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
+    case 'light': toggleLight('primary'); break;
+    case 'backup': toggleLight('backup'); break;
+    case 'interact': interact(); break;
+    case 'reel': if (d.reel.laying) stopReel(); else startReel(); break;
+    case 'glow': dropGlow(); break;
+    case 'swap': swapTank(); break;
+    case 'stage': stageTank(); break;
+    case 'battery': swapBattery(); break;
+    case 'dpv': toggleDpv(); break;
+    case 'map': toggleMap(); break;
+    case 'hud':
       game.hud = !game.hud;
       hudTimer = 0;
       syncDiveUI();
@@ -21436,12 +21662,12 @@ function updateMapHint() {
       : '潜水板草图 · 拖动平移 · ＋/－ 缩放 · 可切至 3D 立体查看多层洞道';
   } else {
     $('mapHint').textContent = is3
-      ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · 双击居中 · 3 切回 2D · M / Esc 关闭'
-      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · M / Esc 关闭`;
+      ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · 双击居中 · 3 切回 2D · ' + K('map') + ' / Esc 关闭'
+      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · ${K('map')} / Esc 关闭`;
   }
   if (Nav.enabled()) {
     const session = game.observer ? '本次观察' : '本次下潜';
-    const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 N 切换穿墙' : '') + ' · M / Esc 关闭';
+    const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 ' + K('battery') + ' 切换穿墙' : '') + ' · ' + K('map') + ' / Esc 关闭';
     $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + keys;
   }
   Nav.syncMapBar();
@@ -21491,10 +21717,13 @@ function toggleMap(force) {
   if (IS_TOUCH) { $('mapZoom').classList.toggle('hidden', !open || Nav.enabled()); $('tMap').classList.toggle('lit', open); }
   updateClickHint();
 }
-addEventListener('keyup', (e) => { game.keys[e.code] = false; });
-addEventListener('keyup', e => { if (game.coop && e.code === 'KeyT') Coop.release(); });
+addEventListener('keyup', (e) => {
+  const wasDeco = game.keys.deco;
+  Keys.release(e);
+  if (game.coop && wasDeco && !game.keys.deco) Coop.release();
+});
 addEventListener('blur', () => { if (game.coop) { game.keys = {}; Coop.release(); } });
-addEventListener('blur', () => { game.keys = {}; resetDesktopLook(45); });
+addEventListener('blur', () => { game.keys = {}; Keys.clear(); resetDesktopLook(45); });
 addEventListener('focus', () => resetDesktopLook(45));
 
 const desktopLook = { x: 0, y: 0, lastMoveAt: -Infinity, ignoreUntil: 0 };
@@ -21643,15 +21872,15 @@ function toggleLight(which, handheld = false) {
   audio.click(0.12);
   if (which === 'primary') {
     if (d.dpvHeld && !handheld) {
-      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('N') + ' 更换通用电池，或按 ' + K('U') + ' 收起改用手电', 'warn'); return; }
+      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('battery') + ' 更换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'warn'); return; }
       if (L.mode === 'backup') { L.mode = 'primary'; d.dpvLightOn = true; UI.toast('切回推进器自带手电'); }
       else d.dpvLightOn = !d.dpvLightOn;
       dpvTriggerSwitchAnim();
       if (game.packOpen) renderDivePack();
       return;
     }
-    if (L.failed) { UI.toast('主灯已经进水损坏 —— 用 ' + K('B') + ' 切换备用灯', 'warn'); return; }
-    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('N') + ' 更换通用电池' : ''), 'warn'); return; }
+    if (L.failed) { UI.toast('主灯已经进水损坏 —— 用 ' + K('backup') + ' 切换备用灯', 'warn'); return; }
+    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
     if (handheld && d.dpvOn) {
       L.mode = 'primary';
       toggleDpv();
@@ -21811,8 +22040,8 @@ function dayAt(p) {
 // 幻觉本身只靠画面和声音表现，不用文字去解说；文字只告诉玩家现在该怎么做
 const _haNp = new THREE.Vector3();
 function hallucAdvice(d) {
-  if ((d.co2 || 0) > 0.4) return '停下来，按住 ' + K('V') + ' 慢慢呼吸';
-  if (!d.onLine && LineIndex.nearest(d.pos, 2.5, _haNp)) return '按 ' + K('E') + ' 握住引导绳';
+  if ((d.co2 || 0) > 0.4) return '停下来，按住 ' + K('calm') + ' 慢慢呼吸';
+  if (!d.onLine && LineIndex.nearest(d.pos, 2.5, _haNp)) return '按 ' + K('interact') + ' 握住引导绳';
   if (!d.onLine && LineIndex.nearest(d.pos, 10, _haNp)) return '回到引导绳旁边';
   if (d.ceil > 0) return '慢慢往上游，到减压停留深度';
   return '往上游几米，放慢动作';
@@ -22444,23 +22673,23 @@ let earCreakT = 0;
 // 上升太快时该怎么做（真实浮力下背心里的气越浮越胀，要先放气）
 function ascentAdvice(d) {
   const a = [];
-  if (buoyReal() && d.lift > 0.3) a.push('按 ' + K('Z') + ' 放气');
-  if (game.keys.Space) a.push('松开上浮键');
+  if (buoyReal() && d.lift > 0.3) a.push('按 ' + K('deflate') + ' 放气');
+  if (game.keys.up) a.push('松开上浮键');
   else if (d.dpvThrust > 0 && d.forward(tmpV).y > 0.3) a.push('推进器别朝上');
-  a.push(d.ear > 0.3 ? '停一停，等耳压平衡（按住 ' + K('V') + ' 缓得更快）' : '放慢上升');
+  a.push(d.ear > 0.3 ? '停一停，等耳压平衡（按住 ' + K('calm') + ' 缓得更快）' : '放慢上升');
   return a.join('，');
 }
 function readSwimInput(k) {
   return {
-    f: clamp((k.KeyW ? 1 : 0) - (k.KeyS ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
-    s: clamp(((k.AltLeft||k.AltRight)&&Attitude.active(game.diver) ? 0 : (+!!k.KeyD- +!!k.KeyA)*.7)+touch.s*.7,-1,1),
-    roll: +!!(k.ArrowLeft||((k.AltLeft||k.AltRight)&&k.KeyA)) - +!!(k.ArrowRight||((k.AltLeft||k.AltRight)&&k.KeyD))
+    f: clamp((k.fwd ? 1 : 0) - (k.back ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
+    s: clamp((+!!k.right - +!!k.left)*.7+touch.s*.7,-1,1),
+    roll: +!!(k.rollL||k.ArrowLeft) - +!!(k.rollR||k.ArrowRight)
       + .32 * (+!!k.Side3 - +!!k.Side4),
     twist: touch.turn || 0, twisting: !!touch.twist,
-    level: DIFF().id === 'normal' && !!k.KeyL,
-    u: (k.Space ? 1 : 0) - (k.KeyC || k.ControlLeft ? 1 : 0),
-    boost: !!(k.ShiftLeft || k.ShiftRight),
-    inflate: !!k.KeyQ, deflate: !!k.KeyZ, calm: !!k.KeyV,
+    level: DIFF().id === 'normal' && !!k.level,
+    u: (k.up ? 1 : 0) - (k.down ? 1 : 0),
+    boost: !!k.boost,
+    inflate: !!k.inflate, deflate: !!k.deflate, calm: !!k.calm,
   };
 }
 
@@ -22563,7 +22792,7 @@ function updateObservation(dt) {
       UI.drawObserver(o, (game.t * 2 | 0) % 2 === 0);
       UI.setText('info', '<div class="loc">自由观察模式</div>');
       const controls = IS_TOUCH ? (o.inRock ? '岩层内 · 点「回起点」返回天坑' : '')
-        : '<kbd>W A S D</kbd> 移动 · <kbd>空格</kbd> / <kbd>C</kbd> 升降 · <kbd>Shift</kbd> 加速 · <kbd>N</kbd> 穿墙 · <kbd>L</kbd> 全局照明 · <kbd>M</kbd> 地图 · <kbd>E</kbd> 回起点';
+        : `<kbd>${['fwd', 'left', 'back', 'right'].map(K).join(' ')}</kbd> 移动 · <kbd>${K('up')}</kbd> / <kbd>${K('down')}</kbd> 升降 · <kbd>${K('boost')}</kbd> 加速 · <kbd>${K('battery')}</kbd> 穿墙 · <kbd>${K('level')}</kbd> 全局照明 · <kbd>${K('map')}</kbd> 地图 · <kbd>${K('interact')}</kbd> 回起点`;
       UI.setText('prompt', !IS_TOUCH && o.inRock ? '岩层内 · ' + controls : controls);
       $('prompt').classList.remove('sign-reading');
     }
@@ -22581,7 +22810,7 @@ function updateDecoCard(d, atStop, dt) {
   const stop = d.plan.firstStop, off = d.depth - stop;
   const show = stop > 0 && !game.observer && off > -1.6 && off < 9 && d.violation <= 0;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
-  const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('T') + '</kbd>';
+  const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
   // 刚停稳在一个新的减压站：提示音 + 卡片闪一下
   if (atStop && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
@@ -22617,6 +22846,7 @@ function updateDecoCard(d, atStop, dt) {
 
 function updateDiving(dt) {
   const d = game.diver, k = game.keys, inp = readSwimInput(k);
+  updateRollTip(dt, inp);
   touch.turn = 0;
   const p = d.pos;
   const day = dayAt(p);
@@ -22645,7 +22875,7 @@ function updateDiving(dt) {
   game.coop?.updateVote(d, inp, env);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
-    UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · ← / → 滚转'),'warn',2300);
+    UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
     sqState.nextAdvice=game.t+2.5;
   }
   // HPNS：肌肉猛地一抽 —— 装备撞响，踢起泥沙，握着的绳可能脱手
@@ -22670,10 +22900,10 @@ function updateDiving(dt) {
   }
   if (ev.tankEmpty) {
     const other = d.tanks.some((t, i) => i !== d.active && t.bar > 3);
-    if (!wristMode()) UI.toast(other ? d.tanks[d.active].name + '吸空了！' + tipR('马上按 ' + K('X') + ' 换到别的气瓶', '') : '所有气瓶都吸空了！', 'bad', 6000);
+    if (!wristMode()) UI.toast(other ? d.tanks[d.active].name + '吸空了！' + tipR('马上按 ' + K('swap') + ' 换到别的气瓶', '') : '所有气瓶都吸空了！', 'bad', 6000);
     audio.beep(2600, 3);
   }
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了', ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了', ''), 'warn', 5000);
   // 心跳：心率升高（>88 bpm）、高压力或碳醉时心跳声显著增强，心率越快越有力
   heartT -= dt;
   if (heartT <= 0) {
@@ -22765,13 +22995,13 @@ function updateDiving(dt) {
   }
   // 灯与推进器电池提示
   dpvNeedBatCd = Math.max(0, dpvNeedBatCd - dt);
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('N') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
   if (ev.dpvAutoStow) UI.toast('洞道太窄，已自动收起推进器 —— 慢速钻过', '', 3500);
-  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('N') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
-  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('N') + ' 换通用电池，或按 ' + K('U') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
-  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('N') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : 'Shift') + ' 可常规游动', 'warn', 4000); }
-  if (ev.lightFail) { UI.toast('主灯闪烁后熄灭 —— 进水了！按 ' + K('B') + ' 切换备用灯', 'bad', 6000); if (!wristMode()) audio.beep(1800, 2); }
-  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) && !d.light.failed ? ' —— 按 ' + K('N') + ' 换通用电池' : ''), 'bad');
+  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('battery') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
+  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('battery') + ' 换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
+  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('battery') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : K('boost')) + ' 可常规游动', 'warn', 4000); }
+  if (ev.lightFail) { UI.toast('主灯闪烁后熄灭 —— 进水了！按 ' + K('backup') + ' 切换备用灯', 'bad', 6000); if (!wristMode()) audio.beep(1800, 2); }
+  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) && !d.light.failed ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
 
   // 探索与发现
   const abyss = game.world.hiddenAbyss;
@@ -22828,7 +23058,7 @@ function updateDiving(dt) {
   if (!W.low && d.bar < 50) {
     W.low = true;
     const spare = d.tanks.some((t, i) => i !== d.active && t.bar > 50);
-    if (!wristMode()) UI.toast(d.tanks[d.active].name + '不足 50 bar！' + (spare ? '（' + K('X') + ' 换气瓶）' : ''), 'bad', 6000);
+    if (!wristMode()) UI.toast(d.tanks[d.active].name + '不足 50 bar！' + (spare ? '（' + K('swap') + ' 换气瓶）' : ''), 'bad', 6000);
   }
   if (!W.d60 && d.depth > 60) { W.d60 = true; advise('60 m —— 放慢动作，别离开引导绳', 'warn', 6000); }
   if (!W.d90 && d.depth > 90) { W.d90 = true; advise('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
@@ -22838,11 +23068,11 @@ function updateDiving(dt) {
   if (!W.co2 && d.co2 > (ccrCo2Risk ? 0.30 : 0.45)) {
     W.co2 = true;
     advise(ccrCo2Risk
-      ? '心率过高 · CCR 加重碳醉 —— 停下按住 ' + K('V') + ' 稳呼吸，或在背包停用 CCR'
-      : '二氧化碳积聚 —— 停下来按住 ' + K('V') + ' 慢慢呼吸', 'warn', 6000);
+      ? '心率过高 · CCR 加重碳醉 —— 停下按住 ' + K('calm') + ' 稳呼吸，或在背包停用 CCR'
+      : '二氧化碳积聚 —— 停下来按住 ' + K('calm') + ' 慢慢呼吸', 'warn', 6000);
   }
   if (d.co2 < 0.25) W.co2 = false;
-  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; advise('立刻停止游动，按住 ' + K('V') + ' 稳住呼吸，或往上游', 'bad', 6500); if (DIFF().advice) audio.beep(2600, 3); }
+  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; advise('立刻停止游动，按住 ' + K('calm') + ' 稳住呼吸，或往上游', 'bad', 6500); if (DIFF().advice) audio.beep(2600, 3); }
   if (d.co2 < 0.6) W.co2hi = false;
   if (!W.halo && Math.abs(p.y - HALO_Y) < 0.5) { W.halo = true; advise('盐跃层 —— 淡水与海水的分界，视线像隔着一层油', '', 5000); }
   if (!W.narc && d.depth > 32) { W.narc = true; advise('已过 30 m —— 放慢节奏，多看深度和气压', 'warn', 5000); }
@@ -22873,7 +23103,7 @@ function updateDiving(dt) {
   if (d.ear < 0.08) W.ear = false;
   if (!W.vert && d.vertigo > 0.3) {
     W.vert = true;
-    advise('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('E') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
+    advise('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('interact') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
     if (DIFF().advice) audio.beep(2500, 2, 0.05);
   }
   if (d.vertigo < 0.08) W.vert = false;
@@ -22961,21 +23191,21 @@ function updateDiving(dt) {
     if (IS_TOUCH) updateTouchButtons(d, atCen, nearLine, stN, cpN);
     if (!wristMode()) {
       let prompt = '';
-      if (atCen) prompt = '<kbd>' + K('E') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
-      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>W</kbd>/<kbd>S</kbd> 沿绳移动') + ' · <kbd>' + K('E') + '</kbd> 松开';
-      else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('E') + '</kbd> 握住引导绳';
+      if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
+      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开';
+      else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('interact') + '</kbd> 握住引导绳';
       for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
       const sign = readWarningSign(d);
       if (sign && !atCen && !game.timeWarp) prompt = sign;
-      if (stN) prompt = '<kbd>' + K('E') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
+      if (stN) prompt = '<kbd>' + K('interact') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
       if (cpN) {
         const cnt = corpseLootCount(cpN.loot);
         prompt = cnt > 0
-          ? '<kbd>' + K('E') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
-          : '<kbd>' + K('E') + '</kbd> 查看潜水员遗体（装备已取空）';
+          ? '<kbd>' + K('interact') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
+          : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
-      if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>S</kbd> 往后退') + '，或按住 <kbd>' + K('V') + '</kbd> 冷静下来慢慢扭出来';
+      if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
       UI.setText('prompt', prompt);
       $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
     }
@@ -23019,7 +23249,7 @@ function updateDiving(dt) {
   if (DIFF().advice) {
     if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
     else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + d.gasDef.min + ' m 以下吸 —— ' + gasMismatchAdvice(d);
-    else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('V') + ' 稳呼吸或上浮！';
+    else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
     else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
     else if (d.vertigo > 0.3) warn = '眩晕 —— 停止上浮，往下沉一两米，稳住别乱游';
     else if (d.hpns > 0.65) warn = '高压神经综合征 —— 停止下降，往上游 10–20 m';
@@ -24298,11 +24528,11 @@ function swapTank() {
 // 气体与深度不匹配时该怎么做（只给操作，不解说）
 function gasMismatchAdvice(d) {
   const best = d.bestTankFor(d.depth, d.active);
-  if (best >= 0) return '按 ' + K('X') + ' 换到' + (d.tanks[best].back ? '主背瓶' : d.tanks[best].name);
+  if (best >= 0) return '按 ' + K('swap') + ' 换到' + (d.tanks[best].back ? '主背瓶' : d.tanks[best].name);
   const g = d.gasDef;
   if (d.gasUnder > 0) {
     const other = d.tanks.findIndex((t, i) => i !== d.active && t.bar > 3 && GASES[t.gas].min < g.min);
-    return other >= 0 ? '按 ' + K('X') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
+    return other >= 0 ? '按 ' + K('swap') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
   }
   return '往上游到 ' + g.max + ' m 以内';
 }
@@ -24349,7 +24579,7 @@ function swapBattery(specificItem = null, target = 'auto') {
     UI.toast('没有可更换的通用电池了', 'warn');
     return;
   }
-  if (L.failed) { UI.toast('主灯进水损坏了，换电池也没用 —— 按 ' + K('B') + ' 切换备用灯', 'warn'); return; }
+  if (L.failed) { UI.toast('主灯进水损坏了，换电池也没用 —— 按 ' + K('backup') + ' 切换备用灯', 'warn'); return; }
   if (d.spareBat > 0 || (specificItem && d.inv.includes(specificItem))) {
     if (L.bat[0] > 80) { UI.toast('主灯还有 ' + Math.round(L.bat[0]) + '% 电，先不用换'); return; }
     consumeSpareBat(d, specificItem);
@@ -24369,7 +24599,7 @@ function toggleDpv() {
   audio.click(0.14);
   if (d.dpvOn) {
     if (d.onLine) UI.toast('水下推进器已就绪（松开引导绳后自动双手持握）');
-    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : 'Shift'} 推进 · ${K('F')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
+    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${K('light')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
   } else {
     UI.toast('推进器已收起，切回主灯');
   }
@@ -24389,7 +24619,7 @@ function placeStick(x, y, kx, ky, active) {
 function resetTouch() {
   touch.twist=null; touch.turn=0;
   touch.f = touch.s = 0; touch.stickId = touch.lookId = null;
-  for (const b of document.querySelectorAll('#touchUI [data-hold]')) { game.keys[b.dataset.hold] = false; b.classList.remove('on'); }
+  for (const b of document.querySelectorAll('#touchUI [data-hold]')) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, false); game.keys[b.dataset.hold] = false; b.classList.remove('on'); }
   const [x, y] = stickIdlePos(); placeStick(x, y, 0, 0, false);
 }
 function syncDiveUI() {
@@ -24404,6 +24634,7 @@ function syncDiveUI() {
   if (!wrist || game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) releaseWrist();
   $('tWrist').classList.toggle('hidden', !wrist);
   Wrist.syncHint();
+  syncRollTip();
   UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
   UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
@@ -24480,10 +24711,10 @@ function setupTouch() {
       e.preventDefault(); e.stopPropagation();
       try { b.setPointerCapture(e.pointerId); } catch (err) {}
       b.classList.add('on');
-      if (b.dataset.hold) game.keys[b.dataset.hold] = true;
+      if (b.dataset.hold) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, true); else game.keys[b.dataset.hold] = true; }
       if (b.dataset.tap) { doAction(b.dataset.tap); if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(8); } catch (err) {} }
     });
-    const up = () => { b.classList.remove('on'); if (b.dataset.hold) game.keys[b.dataset.hold] = false; };
+    const up = () => { b.classList.remove('on'); if (b.dataset.hold) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, false); else game.keys[b.dataset.hold] = false; } };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }

@@ -38,7 +38,7 @@ const DiveLog = (() => {
         return ['减压病', peakViolation > .4
           ? `上浮时一度比减压天花板浅了 ${peakViolation.toFixed(1)} m，减压损伤持续累积。`
           : `本次上浮速度最高达到 ${peakRate.toFixed(1)} m/min，上浮过快导致减压损伤。`,
-          `留意升速和减压天花板。${buoyReal() ? '浮力过大时用 ' + K('Z') + ' 放气。' : ''}在电脑指定的深度完成每一站停留。`];
+          `留意升速和减压天花板。${buoyReal() ? '浮力过大时用 ' + K('deflate') + ' 放气。' : ''}在电脑指定的深度完成每一站停留。`];
       case 'dcs_surface':
         return ['出水时减压病发作', d.ceil > .3
           ? `出水时，减压天花板仍在水下 ${d.ceil.toFixed(1)} m。未完成的停留导致了严重减压病。`
@@ -52,7 +52,7 @@ const DiveLog = (() => {
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':
         return ['二氧化碳中毒', `失去意识时，CO₂ 积聚指数达到 ${Math.round(d.co2 * 100)}%，超过了角色能承受的限度。`,
-          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('V')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
+          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('calm')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
       case 'hpns':
         return ['高压神经综合征', peakDeepDesc > 14
           ? `100 m 以下最快以 ${peakDeepDesc.toFixed(0)} m/min 下降，神经系统来不及适应。在 ${Math.round(d.depth)} m 处剧烈震颤、抽搐，咬不住了呼吸器。`

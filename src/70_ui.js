@@ -1027,19 +1027,111 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
-  ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
+  ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正（正常模式，默认关闭）</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
   </section><section><h3>音频</h3><div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
   <div class="row"><span>音效音量</span><input type="range" id="setSfx" min="0" max="1" step="0.01" value="${s.sfx}"></div>
   <div class="row"><span>音乐来源</span><select id="setMusicSrc">${opt('file', s.musicSource, '内置曲目')}${opt('synth', s.musicSource, '程序合成')}</select></div>
   <h3>潜水</h3>${DIFF().lockBuoy
-    ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('Q')}/${K('Z')} 调整）</span></div>`
-    : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('Q') + '/' + K('Z') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
+    ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('inflate')} / ${K('deflate')} 调整）</span></div>`
+    : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('inflate') + '/' + K('deflate') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
   <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
   ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
   <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
-  </section></div><p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
+  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
 }
+
+// ---------- 自定义键位（设置页与「操作与潜水知识」共用） ----------
+function keymapHTML() {
+  const groups = Object.entries(Keys.groups).map(([g, info]) => `<div class="kmGroup" style="--c:${info.color}"><h4>${info.name}</h4>${
+    Keys.actions.filter(a => a.group === g).map(a => `<div class="kmRow"><span title="${a.name}">${a.short || a.name}</span>`
+      + `<button type="button" class="kmKey" data-act="${a.id}">${Keys.label(a.id)}</button></div>`).join('')}</div>`).join('');
+  return `<div class="keymap"><p class="note">点一个按键，再按下新的键；按住 Shift 再按键可设成组合键。已被占用的键会和原来的动作互换。
+    Esc、数字 1–6、Alt + 数字、← / → 和鼠标按键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
+    <div class="kmGrid">${groups}</div>
+    <div class="kmFoot"><span class="kmMsg" role="status"></span><button type="button" class="sm kmReset">恢复默认键位</button></div></div>`;
+}
+// 屏幕右上角的按键速查
+function renderShortcuts() {
+  const el = $('desktopShortcuts');
+  if (!el) return;
+  // 速查表地方小，Shift 组合写成 ⇧E
+  const k = id => K(id).replace('Shift + ', '⇧'), rows = [
+    [['fwd', 'left', 'back', 'right'].map(k).join(' '), '移动'],
+    [k('up') + ' / ' + k('down'), '上浮 / 下潜'],
+    [k('boost'), '冲刺 / 推进'],
+    [k('rollL') + ' / ' + k('rollR'), '左右滚转'],
+    [k('interact'), '交互'],
+    [k('light') + ' / ' + k('backup'), '主灯 / 备用灯'],
+    [k('swap') + ' / ' + k('stage'), '换气 / 挂瓶'],
+    [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
+    [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
+    [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
+    ['左键', '按住看表'],
+    [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
+    [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
+    ['Esc', '暂停'],
+  ];
+  el.innerHTML = rows.map(([key, t, c]) => `<div${c ? ` class="${c}"` : ''}><kbd>${key}</kbd><span>${t}</span></div>`).join('');
+}
+const KeymapEditor = (() => {
+  let cap = null;   // 正在等待新按键：{ btn, id, shiftOnly }
+  // 「操作与潜水知识」里的键位区会在改键后整段重绘，提示要写到重绘后的那一份
+  const hostOf = el => el && el.closest('#hKeys') ? '#hKeys' : '#panelCard';
+  const root = () => cap && hostOf(cap.btn);
+  const msg = (host, text) => { const m = document.querySelector(host + ' .kmMsg'); if (m) m.textContent = text; };
+  function refresh() {
+    for (const b of document.querySelectorAll('.kmKey')) b.textContent = Keys.label(b.dataset.act);
+    renderShortcuts();
+    Help.refreshKeys?.();
+  }
+  function stop() {
+    if (!cap) return;
+    cap.btn.classList.remove('listening');
+    cap = null;
+    removeEventListener('keydown', onKey, true);
+    removeEventListener('keyup', onUp, true);
+    refresh();
+  }
+  function commit(binding) {
+    const box = root(), act = Keys.actions.find(a => a.id === cap.id);
+    const other = Keys.set(cap.id, binding);
+    stop();
+    msg(box, other ? `「${act.short || act.name}」改为 ${Keys.label(act.id)}，「${other.short || other.name}」换成 ${Keys.label(other.id)}`
+      : `「${act.short || act.name}」改为 ${Keys.label(act.id)}`);
+  }
+  function onKey(e) {
+    if (!cap.btn.isConnected) { stop(); return; }   // 面板已关，不再拦截
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (e.code === 'Escape') { msg(root(), '已取消'); stop(); return; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { cap.shiftOnly = true; return; }
+    cap.shiftOnly = false;
+    if (e.altKey || e.ctrlKey || e.metaKey) { msg(root(), '不支持 Alt、Ctrl 组合键，请换一个键'); return; }
+    if (!KEY_BINDABLE.test(e.code)) { msg(root(), Keys.codeLabel(e.code) + ' 固定不变或不能用作键位，请换一个键'); return; }
+    commit((e.shiftKey ? 'Shift+' : '') + e.code);
+  }
+  function onUp(e) {
+    if (!cap) return;
+    e.stopImmediatePropagation();
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && cap.shiftOnly) commit('ShiftLeft');
+  }
+  document.addEventListener('click', (e) => {
+    const key = e.target.closest('.kmKey'), reset = e.target.closest('.kmReset');
+    if (reset) { const host = hostOf(reset); stop(); Keys.reset(); refresh(); msg(host, '已恢复默认键位'); return; }
+    if (!key) { if (cap && !e.target.closest('.keymap')) stop(); return; }
+    const same = cap && cap.btn === key;
+    stop();
+    if (same) return;
+    cap = { btn: key, id: key.dataset.act, shiftOnly: false };
+    key.classList.add('listening');
+    key.textContent = '按下新按键…';
+    msg(hostOf(key), 'Esc 取消');
+    addEventListener('keydown', onKey, true);
+    addEventListener('keyup', onUp, true);
+  });
+  return { stop };
+})();
 
 function openPanel(html, onClose, prop = '') {
   // Shared by the shore and pause menus. Only mount a prop when explicitly requested.

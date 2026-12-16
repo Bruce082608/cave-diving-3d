@@ -27,8 +27,8 @@ const Help = (() => {
     [4, 41, 10.6, '操作提示', '此刻能做什么、该按哪个键'],
     [5, 53.2, 57.8, '线箭头', '握绳时指向最近的出口'],
     [6, 35.8, 88.6, '状态栏', '电量、各气瓶、剩余线长、浮力'],
-    [7, 64.7, 95.2, '快捷栏', `数字键 ${kb('1')}–${kb('6')} 直接使用`],
-    [8, 84.4, 13.1, '按键速查', `${kb('H')} 可隐藏整套 HUD`],
+    [7, 64.7, 95.2, '快捷栏', `数字键 <kbd>1</kbd>–<kbd>6</kbd> 直接使用`],
+    [8, 84.4, 13.1, '按键速查', `${kb('hud')} 可隐藏整套 HUD`],
     [9, 12.8, 2.8, '探索进度', '已发现地点与已探索比例'],
   ];
   function hudFigure() {
@@ -40,16 +40,7 @@ const Help = (() => {
     <p class="hNote">所有难度都可按住鼠标左键（触屏按住「看表」）抬起左腕，松开放下。完全拟真模式仅在左腕显示潜水电脑和瓶压，没有 ① ② 和提示类文字。</p>`;
   }
 
-  // 键盘示意：按功能分组上色，悬停显示说明
-  const KEY_GROUPS = {
-    move: { name: '游动', color: '#7cc8ff', keys: { W: '前进', A: '左移', S: '后退', D: '右移', Space: '上浮', C: '下潜', Shift: '冲刺 / 推进器加速' } },
-    line: { name: '引导绳', color: '#ece6d2', keys: { E: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', R: '线轴：开始 / 停止布线', G: '丢下荧光棒做记号' } },
-    light: { name: '灯具', color: '#f4cf7a', keys: { F: '主灯开关', B: '备用灯', N: '换电池（主灯与推进器通用）' } },
-    gas: { name: '气瓶', color: '#86e3a6', keys: { X: '换气：自动换到适合当前深度的气瓶', K: '把侧挂瓶系在引导绳上', Alt: 'Alt + 数字：按编号选气瓶' } },
-    body: { name: '身体', color: '#ffa86b', keys: { Q: 'BCD 充气', Z: 'BCD 放气', V: '按住：停下稳住呼吸', T: '减压站快进' } },
-    gear: { name: '装备与地图', color: '#78e0dc', keys: { Tab: '背包', M: '潜水板草图', U: '收放推进器', H: '隐藏 HUD', 1: '快捷格 1–6', 2: '', 3: '', 4: '', 5: '', 6: '' } },
-    sys: { name: '系统', color: '#a9b4ae', keys: { Esc: '暂停' } },
-  };
+  // 键盘示意：按功能分组上色，悬停显示说明。键位跟随玩家设置。
   const KEY_ROWS = [
     ['Esc', '·', '1', '2', '3', '4', '5', '6'],
     ['Tab:w15', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
@@ -57,26 +48,36 @@ const Help = (() => {
     ['Shift:w23', 'Z', 'X', 'C', 'V', 'B', 'N', 'M'],
     ['Alt:w15', 'Space:w60'],
   ];
-  function keyInfo(k) {
-    for (const g of Object.values(KEY_GROUPS)) if (k in g.keys) return g;
-    return null;
+  const CAP_CODE = { Esc: 'Escape', Tab: 'Tab', Caps: 'CapsLock', Shift: 'ShiftLeft', Alt: 'AltLeft', Space: 'Space' };
+  // 某个键上绑了哪些动作（单键和 Shift 组合都算）
+  function capInfo(k) {
+    const code = CAP_CODE[k] || (/^\d$/.test(k) ? 'Digit' + k : 'Key' + k);
+    if (code === 'Escape') return { color: '#a9b4ae', desc: '暂停' };
+    if (/^Digit[1-6]$/.test(code)) return { color: Keys.groups.gear.color, desc: '快捷格 ' + k };
+    if (code === 'AltLeft') return { color: Keys.groups.gas.color, desc: 'Alt + 数字：按编号选气瓶' };
+    const acts = Keys.actions.filter(a => Keys.parse(Keys.get(a.id)).code === code);
+    if (!acts.length) return null;
+    return { color: Keys.groups[acts[0].group].color,
+      desc: acts.map(a => Keys.label(a.id) + '：' + a.name).join('；') };
   }
   function keyboard() {
     const rows = KEY_ROWS.map(r => `<div class="hRow">${r.map(c => {
       if (c === '·') return '<span class="hGap"></span>';
       const [k, w] = c.split(':w');
-      const g = keyInfo(k);
+      const g = capInfo(k);
       const label = k === 'Space' ? '空格' : k;
-      const desc = g && g.keys[k] ? g.keys[k] : g ? '快捷格 ' + k : '';
       const style = [g ? '--c:' + g.color : '', w ? `flex:${w / 10} 0 0` : ''].filter(Boolean).join(';');
-      return `<span class="hCap${g ? '' : ' off'}"${style ? ` style="${style}"` : ''}${desc ? ` title="${desc}"` : ''}>${label}</span>`;
+      return `<span class="hCap${g ? '' : ' off'}"${style ? ` style="${style}"` : ''}${g ? ` title="${g.desc}"` : ''}>${label}</span>`;
     }).join('')}</div>`).join('');
-    const groups = Object.values(KEY_GROUPS).filter(g => g.name !== '系统').map(g => `
-      <div class="hGroup" style="--c:${g.color}"><b>${g.name}</b>${Object.entries(g.keys).filter(([, d]) => d).map(([k, d]) =>
-        `<span><kbd>${k === 'Space' ? '空格' : k === '1' ? '1–6' : k}</kbd>${d}</span>`).join('')}</div>`).join('');
+    const extra = { move: '<span><kbd>← / →</kbd>也可滚转，鼠标侧键微调</span>', gas: '<span><kbd>Alt + 数字</kbd>按编号选气瓶</span>',
+      gear: '<span><kbd>1–6</kbd>快捷格</span>' };
+    const groups = Object.entries(Keys.groups).map(([id, g]) => `
+      <div class="hGroup" style="--c:${g.color}"><b>${g.name}</b>${Keys.actions.filter(a => a.group === id).map(a =>
+        `<span><kbd>${Keys.label(a.id)}</kbd>${a.name}</span>`).join('')}${extra[id] || ''}</div>`).join('');
     return `<div class="hKeyboard" aria-hidden="true">${rows}</div>
       <div class="hGroups">${groups}</div>
-      <p class="hNote">鼠标转头，朝哪看就往哪游。用触摸板时可在设置里打开「触摸板平滑」。</p>`;
+      <p class="hNote">鼠标转头，朝哪看就往哪游。用触摸板时可在设置里打开「触摸板平滑」。</p>
+      <h3>自定义键位</h3>${keymapHTML()}`;
   }
   // 触屏：画一块横屏手机，标出各区域
   function touchLayout() {
@@ -99,34 +100,34 @@ const Help = (() => {
     <h3>木平台整备</h3>
     <p class="hNote">${IS_TOUCH ? '用左摇杆走动，靠近目标点交互按钮。' : '用 WASD 走动，靠近目标按 F，Esc 返回。'}在笔记本的「潜水规划」三维图上点选已知路线或地点，查看红色最短路线、用气和配装；「三维地图」还可做定深估算。装备台可调整背包。走进平台尽头的黄色方框，${IS_TOUCH ? '点「跳水」' : '按 F 跳水'}。</p>
     <h3>${IS_TOUCH ? '触屏操作' : '键位一览'}</h3>
-    ${IS_TOUCH ? touchLayout() : keyboard()}
-    <p class="hNote">正常与完全拟真可自由翻转。${IS_TOUCH ? '在视角区双指旋转身体。' : '按 ← / → 或 Alt + A / D 滚转，鼠标侧键微调。正常模式按住 L 回正。'}正常模式可在设置中关闭自动回正；完全拟真不回正，休闲保持水平。过窄洞先对准通道，再侧身让气瓶避开岩棱；卡住可后退调整。</p>
+    ${IS_TOUCH ? touchLayout() : `<div id="hKeys">${keyboard()}</div>`}
+    <p class="hNote">正常与完全拟真可自由翻转。${IS_TOUCH ? '在视角区双指旋转身体。' : `按住 ${kb('rollL')} / ${kb('rollR')} 或 ← / → 滚转，鼠标侧键微调。正常模式按住 ${kb('level')} 回正。`}默认不自动回正，可在设置中开启；完全拟真不回正，休闲保持水平。过窄洞先对准通道，再侧身让气瓶避开岩棱；卡住可后退调整。</p>
     <h3>常用动作，一张图看懂</h3>
     <div class="hCards">
       ${card('tunnel', '沿着白色引导绳游进洞道', '握住引导绳', [
-        `靠近主绳按 ${kb('E')} 抓住，再按一次松手`,
-        `握绳时 ${kb('W')} / ${kb('S')} 沿绳前后移动`,
-        '屏幕中间的线箭头指向最近的出口'], kb('E'))}
+        `靠近主绳按 ${kb('interact')} 抓住，再按一次松手`,
+        `握绳时 ${kb('fwd')} / ${kb('back')} 沿绳前后移动`,
+        '屏幕中间的线箭头指向最近的出口'], kb('interact'))}
       ${card('reel', '从主绳拉出一条金色的自布线', '线轴布线', [
-        `在引导绳旁按 ${kb('R')}，线头系在绳上`,
+        `在引导绳旁按 ${kb('reel')}，线头系在绳上`,
         '游到哪里，金色的线就跟到哪里',
-        `再按 ${kb('R')} 系好收线，每卷 ${REEL_UNIT} m`], kb('R'))}
+        `再按 ${kb('reel')} 系好收线，每卷 ${REEL_UNIT} m`], kb('reel'))}
       ${card('stage', '侧挂瓶系在引导绳上', '挂瓶补给', [
-        `按 ${kb('K')} 把侧挂瓶系在附近的绳上`,
-        `下一潜游到这里按 ${kb('E')} 取回`,
-        '存档会一直保留，适合分段远征'], kb('K'))}
+        `按 ${kb('stage')} 把侧挂瓶系在附近的绳上`,
+        `下一潜游到这里按 ${kb('interact')} 取回`,
+        '存档会一直保留，适合分段远征'], kb('stage'))}
       ${card('pack', '背包与人物装备图', '背包与快捷栏', [
-        `${IS_TOUCH ? '点「背包」' : '按 ' + kb('Tab')} 打开 ${PACK_W}×${PACK_H} 格背包`,
+        `${IS_TOUCH ? '点「背包」' : '按 ' + kb('pack')} 打开 ${PACK_W}×${PACK_H} 格背包`,
         '把物品拖到下方快捷格，拖两个格子可互换',
-        `气瓶拖到「当前呼吸」槽即可换气`], IS_TOUCH ? '' : kb('Tab'))}
+        `气瓶拖到「当前呼吸」槽即可换气`], IS_TOUCH ? '' : kb('pack'))}
       ${card('map2d', '潜水板上的 2D 草图', '潜水板草图', [
-        `${IS_TOUCH ? '点「草图」' : '按 ' + kb('M')} 打开，只画你游过的地方`,
+        `${IS_TOUCH ? '点「草图」' : '按 ' + kb('map')} 打开，只画你游过的地方`,
         '按 3 切换 2D 平面 / 3D 立体',
-        '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('M'))}
+        '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('map'))}
       ${card('deco', '屏幕中央的减压站卡片', '减压站', [
         '停在提示深度。正常与完全拟真要先稳定悬停，拟真看腕表状态',
-        `${IS_TOUCH ? '点快进按钮或减压卡' : '按 ' + kb('T')} 只快进本站，再次操作取消`,
-        '仍消耗气体和电量，累计氧暴露。游动、翻转、换气或异常会中断'], kb('T'))}
+        `${IS_TOUCH ? '点快进按钮或减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
+        '仍消耗气体和电量，累计氧暴露。游动、翻转、换气或异常会中断'], kb('deco'))}
     </div>`;
   }
 
@@ -200,7 +201,7 @@ const Help = (() => {
         <li>五种气体中，EAN50（0–21 m）和纯氧（0–6 m）专供减压。手动选瓶会直接切换，超深使用会加速氧暴露</li>
         <li><b>比适用深度深</b>：氮醉、碳醉加重得更快</li>
         <li><b>比适用深度浅</b>：三混气含氧太少，会慢慢缺氧，<b>没有任何气饿感</b></li>
-        <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('X')} 换气</li>
+        <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('swap')} 换气</li>
         <li>CCR 循环呼吸面罩耗气约为开放式的 ${Math.round(CCR_GAS_FACTOR * 100)}%，但心率过 ${CCR_CO2_HEART_START} 更易碳醉</li>
       </ul>
     </div>
@@ -235,12 +236,12 @@ const Help = (() => {
         '越过减压天花板、上升超过约 12 m/分、带着义务出水，都会得减压病'])}
       ${card('narcosis', '深水里的氮醉幻觉', '氮醉与碳醉', [
         '空气 30 m 以下开始氮醉，60 m 视野扭曲，100 m 以下出现幻觉',
-        `用力蹬、恐慌、挤窄洞会积累 CO₂（碳醉），停下按住 ${kb('V')} 稳呼吸`,
+        `用力蹬、恐慌、挤窄洞会积累 CO₂（碳醉），停下按住 ${kb('calm')} 稳呼吸`,
         '氧分压过高会累积 CNS%，到 100% 会抽搐溺亡'])}
     </div>
     <div class="hTips">
-      ${tip('↑', '上升太快会眩晕', `持续超过约 12 m/分，耳压来不及平衡：耳鸣、天旋地转。停下、下沉一两米或按住 ${kb('V')} 就会缓过来。`)}
-      ${tip('◐', '浮力随深度变', `越深潜水服越被压扁、越往下沉；上升时背心里的气膨胀、越浮越快。用 ${kb('Q')} / ${kb('Z')} 保持中性浮力。`)}
+      ${tip('↑', '上升太快会眩晕', `持续超过约 12 m/分，耳压来不及平衡：耳鸣、天旋地转。停下、下沉一两米或按住 ${kb('calm')} 就会缓过来。`)}
+      ${tip('◐', '浮力随深度变', `越深潜水服越被压扁、越往下沉；上升时背心里的气膨胀、越浮越快。用 ${kb('inflate')} / ${kb('deflate')} 保持中性浮力。`)}
       ${tip('⏱', '时间压缩 6 倍', '现实 10 分钟 ≈ 潜水 1 小时。所有天坑都能出水，出水后补满气瓶、电池和线轴。')}
       ${tip('◷', '岸上休息', '出水后拖动指针选择 0–24 小时，默认 12 小时。确认后才推进昼夜并更新组织与 CNS。岸站电脑可再次休息。带减压义务出水会先救援恢复一个游戏日。')}
     </div>
@@ -250,11 +251,11 @@ const Help = (() => {
     <div class="hCards">
       ${card('silt', '泥沙腾起，灯光一片白', '淤泥', [
         '蹬蹼或碰壁会扬起泥云，能见度瞬间归零',
-        `看不见时按 ${kb('E')} 抓住引导绳，摸着线箭头往外走`,
+        `看不见时按 ${kb('interact')} 抓住引导绳，摸着线箭头往外走`,
         '推进器的尾流会更快、更广地搅起淤泥'])}
       ${card('squeeze', '只容一人挤过的窄洞', '极限窄洞', [
         '宽度一米出头，在草图上标红，进去蹬不开蹼',
-        `卡住了先别慌：${kb('S')} 往后退一点，或按住 ${kb('V')} 慢慢扭出来`,
+        `卡住了先别慌：${kb('back')} 往后退一点，或按住 ${kb('calm')} 慢慢扭出来`,
         '身上侧挂瓶越多越容易卡住，推进器会自动收起'])}
     </div>
 
@@ -286,7 +287,7 @@ const Help = (() => {
       ['水下看草图', '✓', '✓', '✗ 回岸上再看'],
       ['地图标记与导航', '✓', '✗', '✗'],
       ['握绳知道出口方向', '✓', '✓', '只能摸线箭头'],
-      ['滚转', '保持水平', '可自动回正', '不自动回正'],
+      ['滚转', '保持水平', '可开启自动回正', '不自动回正'],
       ['减压快进', '到站轻按', '稳定后轻按', '稳定后轻按，查看腕表'],
       ['提示与建议', '✓', '✓', '✗'],
       ['浮力', '简化', '写实（可改）', '写实（锁定）'],
@@ -328,6 +329,8 @@ const Help = (() => {
     $('panelCard').scrollTop = 0;
     root.querySelector('[data-help-pane]:not([hidden])').scrollTop = 0;
   });
-  return { html };
+  // 改键后刷新键盘示意
+  function refreshKeys() { const el = document.getElementById('hKeys'); if (el) el.innerHTML = keyboard(); }
+  return { html, refreshKeys };
 })();
 function helpHTML(start) { return Help.html(start); }

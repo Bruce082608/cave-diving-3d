@@ -915,6 +915,45 @@ function beginDiving() {
   if (earnAchievement('firstDive')) writeSave();
 }
 
+// 入水后提示怎么滚转（休闲模式保持水平，不提示）。按难度各提示一次：真正滚转约 0.6 s 或显示满 18 s 后记住。
+// 2026-12-16 起滚转改到 Q / E，用新的标记，见过旧版岸上提示的玩家也会再看到一次。
+const rollTip = { t: 0, rolled: 0, on: false };
+function rollTipWanted() {
+  const id = DIFF().id;
+  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && game.state === 'diving' && !cine
+    && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
+    && $('wristHint').classList.contains('hidden');
+}
+function syncRollTip() {
+  const on = rollTipWanted();
+  if (on === rollTip.on) return;
+  rollTip.on = on;
+  const el = $('rollTip');
+  if (on) {
+    const kbd = id => '<kbd>' + K(id) + '</kbd>';
+    const real = DIFF().id === 'real';
+    el.innerHTML = '<small>水下滚转</small>' + (IS_TOUCH
+      ? '在右侧视角区放上两根手指，像拧旋钮一样旋转身体'
+      : '按住 ' + kbd('rollL') + ' / ' + kbd('rollR') + ' 向左或向右滚转，<kbd>←</kbd> / <kbd>→</kbd> 也可以，鼠标侧键微调')
+      + '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>'
+      + (real ? '完全拟真不会自动回正，反向滚转恢复水平'
+        : (IS_TOUCH ? '' : '按住 ' + kbd('level') + ' 回正，') + '设置里可开启自动回正');
+  }
+  el.classList.toggle('hidden', !on);
+}
+function updateRollTip(dt, inp) {
+  if (rollTipWanted()) {
+    rollTip.t += dt;
+    if (Math.abs(inp.roll) > .5 || inp.twisting) rollTip.rolled += dt;
+    if (rollTip.rolled > .6 || rollTip.t > 18) {
+      (SETTINGS.rollTipSeen = SETTINGS.rollTipSeen || {})[DIFF().id] = true;
+      saveSettings();
+      rollTip.t = rollTip.rolled = 0;
+    }
+  }
+  syncRollTip();
+}
+
 // 自由观察使用独立的相机潜水员，退出后恢复存档的原有装备与生理数据。
 function startObservation(cenId) {
   if (game.observer || !hasAllAchievements(game.achievements)) return;
@@ -1315,6 +1354,7 @@ function showDeathReport(corpse) {
 function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => Math.hypot(c.x - p.x, c.z - p.z, p.y))); }
 
 // ---------- 输入 ----------
+renderShortcuts();
 addEventListener('keydown', (e) => {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
@@ -1328,12 +1368,12 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (game.corpseOpen) {
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyE')) { e.preventDefault(); closeCorpseModal(); }
+    if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'interact'))) { e.preventDefault(); closeCorpseModal(); }
     return;
   }
   if (game.stagePickerOpen) {
     if (e.repeat) return;
-    if (e.code === 'Escape' || e.code === 'KeyK') { e.preventDefault(); closeStagePicker(); }
+    if (e.code === 'Escape' || Keys.is(e, 'stage')) { e.preventDefault(); closeStagePicker(); }
     const index = Number(e.code.match(/^(?:Digit|Numpad)([1-5])$/)?.[1]);
     if (index > 0) {
       e.preventDefault();
@@ -1341,8 +1381,9 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && (e.code==='ArrowLeft'||e.code==='ArrowRight'||(e.altKey&&['KeyA','KeyD'].includes(e.code)))) e.preventDefault();
-  if (e.code === 'Tab' && game.state === 'diving') {
+  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && (e.code==='ArrowLeft'||e.code==='ArrowRight')) e.preventDefault();
+  if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
+  if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
     if (!e.repeat && !game.paused) togglePack();
     return;
@@ -1352,14 +1393,14 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (game.mapOpen) {
-    if (!e.repeat && (e.code === 'Escape' || e.code === 'KeyM')) { e.preventDefault(); toggleMap(false); }
+    if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'map'))) { e.preventDefault(); toggleMap(false); }
     else if (!e.repeat && (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'Space')) { e.preventDefault(); setMapMode(UI.mapMode === '3d' ? '2d' : '3d'); }
     else if (!e.repeat && e.code === 'KeyR') { e.preventDefault(); resetMapView(); }
     return;
   }
   if (DiveGuide.handleKey(e)) return;
-  game.keys[e.code] = true;
-  if (cine && !e.repeat && ['Space', 'Enter', 'Escape', 'KeyE'].includes(e.code)) { cineSkip(); return; }
+  const act = Keys.press(e);
+  if (cine && !e.repeat && (['Space', 'Enter', 'Escape'].includes(e.code) || act === 'interact')) { cineSkip(); return; }
   if (game.state !== 'diving') return;
   if (e.code === 'Escape' && game.paused) { resume(); return; }
   if (e.repeat) return;
@@ -1367,20 +1408,22 @@ addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     doAction(e.code, e.altKey);
-  } else doAction(e.code);
+  } else if (e.code === 'Escape') doAction('Escape');
+  else if (act) doAction(act);
 });
 // 键盘与触屏按钮共用的动作
 function doAction(code, directTank = false) {
   if (game.state !== 'diving' || game.stagePickerOpen) return;
   if (code === 'Pause') { pause(); return; }
   if (game.paused) return;
+  // 自由观察：交互键回起点，换电池键切穿墙，回正键切全局照明
   if (game.observer) {
-    if (code === 'KeyE') { resetObservationPosition(); return; }
-    if (code === 'KeyN') { toggleObserverNoclip(); return; }
-    if (code === 'KeyL') { toggleObserverFlood(); return; }
-    if (code !== 'KeyF' && code !== 'KeyM' && code !== 'KeyH' && code !== 'Escape') return;
+    if (code === 'interact') { resetObservationPosition(); return; }
+    if (code === 'battery') { toggleObserverNoclip(); return; }
+    if (code === 'level') { toggleObserverFlood(); return; }
+    if (code !== 'light' && code !== 'map' && code !== 'hud' && code !== 'Escape') return;
   }
-  if (code === 'Tab') { togglePack(); return; }
+  if (code === 'pack') { togglePack(); return; }
   if (game.packOpen || game.corpseOpen) return;
   const d = game.diver;
   if (/^(Digit|Numpad)[1-6]$/.test(code)) {
@@ -1391,18 +1434,18 @@ function doAction(code, directTank = false) {
     return;
   }
   switch (code) {
-    case 'KeyT': if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
-    case 'KeyF': toggleLight('primary'); break;
-    case 'KeyB': toggleLight('backup'); break;
-    case 'KeyE': interact(); break;
-    case 'KeyR': if (d.reel.laying) stopReel(); else startReel(); break;
-    case 'KeyG': dropGlow(); break;
-    case 'KeyX': swapTank(); break;
-    case 'KeyK': stageTank(); break;
-    case 'KeyN': swapBattery(); break;
-    case 'KeyU': toggleDpv(); break;
-    case 'KeyM': toggleMap(); break;
-    case 'KeyH':
+    case 'deco': if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
+    case 'light': toggleLight('primary'); break;
+    case 'backup': toggleLight('backup'); break;
+    case 'interact': interact(); break;
+    case 'reel': if (d.reel.laying) stopReel(); else startReel(); break;
+    case 'glow': dropGlow(); break;
+    case 'swap': swapTank(); break;
+    case 'stage': stageTank(); break;
+    case 'battery': swapBattery(); break;
+    case 'dpv': toggleDpv(); break;
+    case 'map': toggleMap(); break;
+    case 'hud':
       game.hud = !game.hud;
       hudTimer = 0;
       syncDiveUI();
@@ -1423,12 +1466,12 @@ function updateMapHint() {
       : '潜水板草图 · 拖动平移 · ＋/－ 缩放 · 可切至 3D 立体查看多层洞道';
   } else {
     $('mapHint').textContent = is3
-      ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · 双击居中 · 3 切回 2D · M / Esc 关闭'
-      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · M / Esc 关闭`;
+      ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · 双击居中 · 3 切回 2D · ' + K('map') + ' / Esc 关闭'
+      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 3D 立体 · ${K('map')} / Esc 关闭`;
   }
   if (Nav.enabled()) {
     const session = game.observer ? '本次观察' : '本次下潜';
-    const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 N 切换穿墙' : '') + ' · M / Esc 关闭';
+    const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 ' + K('battery') + ' 切换穿墙' : '') + ' · ' + K('map') + ' / Esc 关闭';
     $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + keys;
   }
   Nav.syncMapBar();
@@ -1478,10 +1521,13 @@ function toggleMap(force) {
   if (IS_TOUCH) { $('mapZoom').classList.toggle('hidden', !open || Nav.enabled()); $('tMap').classList.toggle('lit', open); }
   updateClickHint();
 }
-addEventListener('keyup', (e) => { game.keys[e.code] = false; });
-addEventListener('keyup', e => { if (game.coop && e.code === 'KeyT') Coop.release(); });
+addEventListener('keyup', (e) => {
+  const wasDeco = game.keys.deco;
+  Keys.release(e);
+  if (game.coop && wasDeco && !game.keys.deco) Coop.release();
+});
 addEventListener('blur', () => { if (game.coop) { game.keys = {}; Coop.release(); } });
-addEventListener('blur', () => { game.keys = {}; resetDesktopLook(45); });
+addEventListener('blur', () => { game.keys = {}; Keys.clear(); resetDesktopLook(45); });
 addEventListener('focus', () => resetDesktopLook(45));
 
 const desktopLook = { x: 0, y: 0, lastMoveAt: -Infinity, ignoreUntil: 0 };
@@ -1630,15 +1676,15 @@ function toggleLight(which, handheld = false) {
   audio.click(0.12);
   if (which === 'primary') {
     if (d.dpvHeld && !handheld) {
-      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('N') + ' 更换通用电池，或按 ' + K('U') + ' 收起改用手电', 'warn'); return; }
+      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('battery') + ' 更换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'warn'); return; }
       if (L.mode === 'backup') { L.mode = 'primary'; d.dpvLightOn = true; UI.toast('切回推进器自带手电'); }
       else d.dpvLightOn = !d.dpvLightOn;
       dpvTriggerSwitchAnim();
       if (game.packOpen) renderDivePack();
       return;
     }
-    if (L.failed) { UI.toast('主灯已经进水损坏 —— 用 ' + K('B') + ' 切换备用灯', 'warn'); return; }
-    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('N') + ' 更换通用电池' : ''), 'warn'); return; }
+    if (L.failed) { UI.toast('主灯已经进水损坏 —— 用 ' + K('backup') + ' 切换备用灯', 'warn'); return; }
+    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
     if (handheld && d.dpvOn) {
       L.mode = 'primary';
       toggleDpv();
@@ -1798,8 +1844,8 @@ function dayAt(p) {
 // 幻觉本身只靠画面和声音表现，不用文字去解说；文字只告诉玩家现在该怎么做
 const _haNp = new THREE.Vector3();
 function hallucAdvice(d) {
-  if ((d.co2 || 0) > 0.4) return '停下来，按住 ' + K('V') + ' 慢慢呼吸';
-  if (!d.onLine && LineIndex.nearest(d.pos, 2.5, _haNp)) return '按 ' + K('E') + ' 握住引导绳';
+  if ((d.co2 || 0) > 0.4) return '停下来，按住 ' + K('calm') + ' 慢慢呼吸';
+  if (!d.onLine && LineIndex.nearest(d.pos, 2.5, _haNp)) return '按 ' + K('interact') + ' 握住引导绳';
   if (!d.onLine && LineIndex.nearest(d.pos, 10, _haNp)) return '回到引导绳旁边';
   if (d.ceil > 0) return '慢慢往上游，到减压停留深度';
   return '往上游几米，放慢动作';
@@ -2431,23 +2477,23 @@ let earCreakT = 0;
 // 上升太快时该怎么做（真实浮力下背心里的气越浮越胀，要先放气）
 function ascentAdvice(d) {
   const a = [];
-  if (buoyReal() && d.lift > 0.3) a.push('按 ' + K('Z') + ' 放气');
-  if (game.keys.Space) a.push('松开上浮键');
+  if (buoyReal() && d.lift > 0.3) a.push('按 ' + K('deflate') + ' 放气');
+  if (game.keys.up) a.push('松开上浮键');
   else if (d.dpvThrust > 0 && d.forward(tmpV).y > 0.3) a.push('推进器别朝上');
-  a.push(d.ear > 0.3 ? '停一停，等耳压平衡（按住 ' + K('V') + ' 缓得更快）' : '放慢上升');
+  a.push(d.ear > 0.3 ? '停一停，等耳压平衡（按住 ' + K('calm') + ' 缓得更快）' : '放慢上升');
   return a.join('，');
 }
 function readSwimInput(k) {
   return {
-    f: clamp((k.KeyW ? 1 : 0) - (k.KeyS ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
-    s: clamp(((k.AltLeft||k.AltRight)&&Attitude.active(game.diver) ? 0 : (+!!k.KeyD- +!!k.KeyA)*.7)+touch.s*.7,-1,1),
-    roll: +!!(k.ArrowLeft||((k.AltLeft||k.AltRight)&&k.KeyA)) - +!!(k.ArrowRight||((k.AltLeft||k.AltRight)&&k.KeyD))
+    f: clamp((k.fwd ? 1 : 0) - (k.back ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
+    s: clamp((+!!k.right - +!!k.left)*.7+touch.s*.7,-1,1),
+    roll: +!!(k.rollL||k.ArrowLeft) - +!!(k.rollR||k.ArrowRight)
       + .32 * (+!!k.Side3 - +!!k.Side4),
     twist: touch.turn || 0, twisting: !!touch.twist,
-    level: DIFF().id === 'normal' && !!k.KeyL,
-    u: (k.Space ? 1 : 0) - (k.KeyC || k.ControlLeft ? 1 : 0),
-    boost: !!(k.ShiftLeft || k.ShiftRight),
-    inflate: !!k.KeyQ, deflate: !!k.KeyZ, calm: !!k.KeyV,
+    level: DIFF().id === 'normal' && !!k.level,
+    u: (k.up ? 1 : 0) - (k.down ? 1 : 0),
+    boost: !!k.boost,
+    inflate: !!k.inflate, deflate: !!k.deflate, calm: !!k.calm,
   };
 }
 
@@ -2550,7 +2596,7 @@ function updateObservation(dt) {
       UI.drawObserver(o, (game.t * 2 | 0) % 2 === 0);
       UI.setText('info', '<div class="loc">自由观察模式</div>');
       const controls = IS_TOUCH ? (o.inRock ? '岩层内 · 点「回起点」返回天坑' : '')
-        : '<kbd>W A S D</kbd> 移动 · <kbd>空格</kbd> / <kbd>C</kbd> 升降 · <kbd>Shift</kbd> 加速 · <kbd>N</kbd> 穿墙 · <kbd>L</kbd> 全局照明 · <kbd>M</kbd> 地图 · <kbd>E</kbd> 回起点';
+        : `<kbd>${['fwd', 'left', 'back', 'right'].map(K).join(' ')}</kbd> 移动 · <kbd>${K('up')}</kbd> / <kbd>${K('down')}</kbd> 升降 · <kbd>${K('boost')}</kbd> 加速 · <kbd>${K('battery')}</kbd> 穿墙 · <kbd>${K('level')}</kbd> 全局照明 · <kbd>${K('map')}</kbd> 地图 · <kbd>${K('interact')}</kbd> 回起点`;
       UI.setText('prompt', !IS_TOUCH && o.inRock ? '岩层内 · ' + controls : controls);
       $('prompt').classList.remove('sign-reading');
     }
@@ -2568,7 +2614,7 @@ function updateDecoCard(d, atStop, dt) {
   const stop = d.plan.firstStop, off = d.depth - stop;
   const show = stop > 0 && !game.observer && off > -1.6 && off < 9 && d.violation <= 0;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
-  const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('T') + '</kbd>';
+  const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
   // 刚停稳在一个新的减压站：提示音 + 卡片闪一下
   if (atStop && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
@@ -2604,6 +2650,7 @@ function updateDecoCard(d, atStop, dt) {
 
 function updateDiving(dt) {
   const d = game.diver, k = game.keys, inp = readSwimInput(k);
+  updateRollTip(dt, inp);
   touch.turn = 0;
   const p = d.pos;
   const day = dayAt(p);
@@ -2632,7 +2679,7 @@ function updateDiving(dt) {
   game.coop?.updateVote(d, inp, env);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
-    UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · ← / → 滚转'),'warn',2300);
+    UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
     sqState.nextAdvice=game.t+2.5;
   }
   // HPNS：肌肉猛地一抽 —— 装备撞响，踢起泥沙，握着的绳可能脱手
@@ -2657,10 +2704,10 @@ function updateDiving(dt) {
   }
   if (ev.tankEmpty) {
     const other = d.tanks.some((t, i) => i !== d.active && t.bar > 3);
-    if (!wristMode()) UI.toast(other ? d.tanks[d.active].name + '吸空了！' + tipR('马上按 ' + K('X') + ' 换到别的气瓶', '') : '所有气瓶都吸空了！', 'bad', 6000);
+    if (!wristMode()) UI.toast(other ? d.tanks[d.active].name + '吸空了！' + tipR('马上按 ' + K('swap') + ' 换到别的气瓶', '') : '所有气瓶都吸空了！', 'bad', 6000);
     audio.beep(2600, 3);
   }
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了', ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换电池（还有 ' + d.spareBat + ' 块）' : '，没有备用电池了', ''), 'warn', 5000);
   // 心跳：心率升高（>88 bpm）、高压力或碳醉时心跳声显著增强，心率越快越有力
   heartT -= dt;
   if (heartT <= 0) {
@@ -2752,13 +2799,13 @@ function updateDiving(dt) {
   }
   // 灯与推进器电池提示
   dpvNeedBatCd = Math.max(0, dpvNeedBatCd - dt);
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('N') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
   if (ev.dpvAutoStow) UI.toast('洞道太窄，已自动收起推进器 —— 慢速钻过', '', 3500);
-  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('N') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('N') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
-  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('N') + ' 换通用电池，或按 ' + K('U') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
-  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('N') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : 'Shift') + ' 可常规游动', 'warn', 4000); }
-  if (ev.lightFail) { UI.toast('主灯闪烁后熄灭 —— 进水了！按 ' + K('B') + ' 切换备用灯', 'bad', 6000); if (!wristMode()) audio.beep(1800, 2); }
-  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) && !d.light.failed ? ' —— 按 ' + K('N') + ' 换通用电池' : ''), 'bad');
+  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('battery') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
+  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('battery') + ' 换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
+  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('battery') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : K('boost')) + ' 可常规游动', 'warn', 4000); }
+  if (ev.lightFail) { UI.toast('主灯闪烁后熄灭 —— 进水了！按 ' + K('backup') + ' 切换备用灯', 'bad', 6000); if (!wristMode()) audio.beep(1800, 2); }
+  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) && !d.light.failed ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
 
   // 探索与发现
   const abyss = game.world.hiddenAbyss;
@@ -2815,7 +2862,7 @@ function updateDiving(dt) {
   if (!W.low && d.bar < 50) {
     W.low = true;
     const spare = d.tanks.some((t, i) => i !== d.active && t.bar > 50);
-    if (!wristMode()) UI.toast(d.tanks[d.active].name + '不足 50 bar！' + (spare ? '（' + K('X') + ' 换气瓶）' : ''), 'bad', 6000);
+    if (!wristMode()) UI.toast(d.tanks[d.active].name + '不足 50 bar！' + (spare ? '（' + K('swap') + ' 换气瓶）' : ''), 'bad', 6000);
   }
   if (!W.d60 && d.depth > 60) { W.d60 = true; advise('60 m —— 放慢动作，别离开引导绳', 'warn', 6000); }
   if (!W.d90 && d.depth > 90) { W.d90 = true; advise('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
@@ -2825,11 +2872,11 @@ function updateDiving(dt) {
   if (!W.co2 && d.co2 > (ccrCo2Risk ? 0.30 : 0.45)) {
     W.co2 = true;
     advise(ccrCo2Risk
-      ? '心率过高 · CCR 加重碳醉 —— 停下按住 ' + K('V') + ' 稳呼吸，或在背包停用 CCR'
-      : '二氧化碳积聚 —— 停下来按住 ' + K('V') + ' 慢慢呼吸', 'warn', 6000);
+      ? '心率过高 · CCR 加重碳醉 —— 停下按住 ' + K('calm') + ' 稳呼吸，或在背包停用 CCR'
+      : '二氧化碳积聚 —— 停下来按住 ' + K('calm') + ' 慢慢呼吸', 'warn', 6000);
   }
   if (d.co2 < 0.25) W.co2 = false;
-  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; advise('立刻停止游动，按住 ' + K('V') + ' 稳住呼吸，或往上游', 'bad', 6500); if (DIFF().advice) audio.beep(2600, 3); }
+  if (!W.co2hi && d.co2 > 0.78) { W.co2hi = true; advise('立刻停止游动，按住 ' + K('calm') + ' 稳住呼吸，或往上游', 'bad', 6500); if (DIFF().advice) audio.beep(2600, 3); }
   if (d.co2 < 0.6) W.co2hi = false;
   if (!W.halo && Math.abs(p.y - HALO_Y) < 0.5) { W.halo = true; advise('盐跃层 —— 淡水与海水的分界，视线像隔着一层油', '', 5000); }
   if (!W.narc && d.depth > 32) { W.narc = true; advise('已过 30 m —— 放慢节奏，多看深度和气压', 'warn', 5000); }
@@ -2860,7 +2907,7 @@ function updateDiving(dt) {
   if (d.ear < 0.08) W.ear = false;
   if (!W.vert && d.vertigo > 0.3) {
     W.vert = true;
-    advise('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('E') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
+    advise('眩晕 —— 停止上浮，' + (nearLine && nearLine.dist < 1.6 ? '按 ' + K('interact') + ' 握住引导绳，' : '') + '往下沉一两米，等它过去', 'bad', 7000);
     if (DIFF().advice) audio.beep(2500, 2, 0.05);
   }
   if (d.vertigo < 0.08) W.vert = false;
@@ -2948,21 +2995,21 @@ function updateDiving(dt) {
     if (IS_TOUCH) updateTouchButtons(d, atCen, nearLine, stN, cpN);
     if (!wristMode()) {
       let prompt = '';
-      if (atCen) prompt = '<kbd>' + K('E') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
-      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>W</kbd>/<kbd>S</kbd> 沿绳移动') + ' · <kbd>' + K('E') + '</kbd> 松开';
-      else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('E') + '</kbd> 握住引导绳';
+      if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
+      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开';
+      else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('interact') + '</kbd> 握住引导绳';
       for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
       const sign = readWarningSign(d);
       if (sign && !atCen && !game.timeWarp) prompt = sign;
-      if (stN) prompt = '<kbd>' + K('E') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
+      if (stN) prompt = '<kbd>' + K('interact') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
       if (cpN) {
         const cnt = corpseLootCount(cpN.loot);
         prompt = cnt > 0
-          ? '<kbd>' + K('E') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
-          : '<kbd>' + K('E') + '</kbd> 查看潜水员遗体（装备已取空）';
+          ? '<kbd>' + K('interact') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
+          : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
-      if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>S</kbd> 往后退') + '，或按住 <kbd>' + K('V') + '</kbd> 冷静下来慢慢扭出来';
+      if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
       UI.setText('prompt', prompt);
       $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
     }
@@ -3006,7 +3053,7 @@ function updateDiving(dt) {
   if (DIFF().advice) {
     if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
     else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + d.gasDef.min + ' m 以下吸 —— ' + gasMismatchAdvice(d);
-    else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('V') + ' 稳呼吸或上浮！';
+    else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
     else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
     else if (d.vertigo > 0.3) warn = '眩晕 —— 停止上浮，往下沉一两米，稳住别乱游';
     else if (d.hpns > 0.65) warn = '高压神经综合征 —— 停止下降，往上游 10–20 m';
@@ -4285,11 +4332,11 @@ function swapTank() {
 // 气体与深度不匹配时该怎么做（只给操作，不解说）
 function gasMismatchAdvice(d) {
   const best = d.bestTankFor(d.depth, d.active);
-  if (best >= 0) return '按 ' + K('X') + ' 换到' + (d.tanks[best].back ? '主背瓶' : d.tanks[best].name);
+  if (best >= 0) return '按 ' + K('swap') + ' 换到' + (d.tanks[best].back ? '主背瓶' : d.tanks[best].name);
   const g = d.gasDef;
   if (d.gasUnder > 0) {
     const other = d.tanks.findIndex((t, i) => i !== d.active && t.bar > 3 && GASES[t.gas].min < g.min);
-    return other >= 0 ? '按 ' + K('X') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
+    return other >= 0 ? '按 ' + K('swap') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + g.min + ' m 以下';
   }
   return '往上游到 ' + g.max + ' m 以内';
 }
@@ -4336,7 +4383,7 @@ function swapBattery(specificItem = null, target = 'auto') {
     UI.toast('没有可更换的通用电池了', 'warn');
     return;
   }
-  if (L.failed) { UI.toast('主灯进水损坏了，换电池也没用 —— 按 ' + K('B') + ' 切换备用灯', 'warn'); return; }
+  if (L.failed) { UI.toast('主灯进水损坏了，换电池也没用 —— 按 ' + K('backup') + ' 切换备用灯', 'warn'); return; }
   if (d.spareBat > 0 || (specificItem && d.inv.includes(specificItem))) {
     if (L.bat[0] > 80) { UI.toast('主灯还有 ' + Math.round(L.bat[0]) + '% 电，先不用换'); return; }
     consumeSpareBat(d, specificItem);
@@ -4356,7 +4403,7 @@ function toggleDpv() {
   audio.click(0.14);
   if (d.dpvOn) {
     if (d.onLine) UI.toast('水下推进器已就绪（松开引导绳后自动双手持握）');
-    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : 'Shift'} 推进 · ${K('F')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
+    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${K('light')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
   } else {
     UI.toast('推进器已收起，切回主灯');
   }
@@ -4376,7 +4423,7 @@ function placeStick(x, y, kx, ky, active) {
 function resetTouch() {
   touch.twist=null; touch.turn=0;
   touch.f = touch.s = 0; touch.stickId = touch.lookId = null;
-  for (const b of document.querySelectorAll('#touchUI [data-hold]')) { game.keys[b.dataset.hold] = false; b.classList.remove('on'); }
+  for (const b of document.querySelectorAll('#touchUI [data-hold]')) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, false); game.keys[b.dataset.hold] = false; b.classList.remove('on'); }
   const [x, y] = stickIdlePos(); placeStick(x, y, 0, 0, false);
 }
 function syncDiveUI() {
@@ -4391,6 +4438,7 @@ function syncDiveUI() {
   if (!wrist || game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) releaseWrist();
   $('tWrist').classList.toggle('hidden', !wrist);
   Wrist.syncHint();
+  syncRollTip();
   UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
   UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
@@ -4467,10 +4515,10 @@ function setupTouch() {
       e.preventDefault(); e.stopPropagation();
       try { b.setPointerCapture(e.pointerId); } catch (err) {}
       b.classList.add('on');
-      if (b.dataset.hold) game.keys[b.dataset.hold] = true;
+      if (b.dataset.hold) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, true); else game.keys[b.dataset.hold] = true; }
       if (b.dataset.tap) { doAction(b.dataset.tap); if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) try { navigator.vibrate(8); } catch (err) {} }
     });
-    const up = () => { b.classList.remove('on'); if (b.dataset.hold) game.keys[b.dataset.hold] = false; };
+    const up = () => { b.classList.remove('on'); if (b.dataset.hold) { if (Keys.has(b.dataset.hold)) Keys.hold(b.dataset.hold, false); else game.keys[b.dataset.hold] = false; } };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
