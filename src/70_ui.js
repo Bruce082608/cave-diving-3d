@@ -984,51 +984,73 @@ const UI = {
 function creditsHTML() {
   const t = MUSIC_TRACKS;
   const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
-  return `<h2>音乐与署名</h2>
-  <p>当前音乐来源：<b>${st}</b></p>
-  <p>音乐：${t.author}<br><span class="note">${t.album}</span></p>
+  return `<section class="album"><div class="stationCode">SIDE A  /  ORIGINAL SCORE</div>
+    <h2>音乐与署名</h2><div class="cassette"></div>
+    <strong>${t.author}</strong><div>${t.album}</div>
+    <p>当前音源　·　${st}</p>
+    <button id="setClose" class="sm">返回</button></section>
+  <section class="liner"><div><div class="stationCode">TRACK LIST　 /　 01 — 04</div>
   <table>
   ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
   <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
   洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
-  其余所有音效、音乐（合成版）、纹理与洞穴地形均由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p>`;
+  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p></div></section>`;
 }
 
 function settingsHTML() {
   const s = SETTINGS;
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
-  return `<h2>设置</h2>
+  return `<div class="controls"><header class="stationHead"><h2>设置</h2><span class="stationCode">SYSTEM　 /　 03</span><button class="sm" id="setClose">返回</button></header>
+  <div class="controlGrid"><section><h3>显示</h3>
   <div class="row"><span>画质</span><select id="setQ">${opt('low', s.quality, '低（更流畅）')}${opt('medium', s.quality, '中')}${opt('high', s.quality, '高（体积光/阴影/抗锯齿）')}</select></div>
   <div class="row"><span>帧率上限</span><select id="setFps">${opt('auto', s.fps, MOBILE_RENDER ? '自动（30 帧）' : '自动（跟随屏幕）')}${opt('30', s.fps, '30 帧（省电）')}${opt('60', s.fps, '60 帧（流畅）')}</select></div>
   <div class="row"><span>视野 FOV</span><input type="range" id="setFov" min="60" max="95" step="1" value="${s.fov}"></div>
-  <div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
+  <h3>操作</h3><div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
   ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
-  <div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
+  </section><section><h3>音频</h3><div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
   <div class="row"><span>音效音量</span><input type="range" id="setSfx" min="0" max="1" step="0.01" value="${s.sfx}"></div>
   <div class="row"><span>音乐来源</span><select id="setMusicSrc">${opt('file', s.musicSource, '内置曲目')}${opt('synth', s.musicSource, '程序合成')}</select></div>
-  ${DIFF().lockBuoy
+  <h3>潜水</h3>${DIFF().lockBuoy
     ? `<div class="row"><span>浮力</span><span class="note">完全拟真：固定写实（随水压变化，需 ${K('Q')}/${K('Z')} 调整）</span></div>`
     : `<div class="row"><span>浮力</span><select id="setBuoy">${opt('real', s.buoyancy, '写实（随水压变化，需 ' + K('Q') + '/' + K('Z') + ' 调整）')}${opt('easy', s.buoyancy, '简化（自动中性浮力）')}</select></div>`}
   <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
   ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
   <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
-  <p class="note">画质的修改在刷新后完全生效；操作方式的修改需要刷新页面。</p>
-  <button class="sm" id="setClose">返回</button>`;
+  </section></div><p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
 }
 
-function openPanel(html, onClose) {
-  $('panelCard').innerHTML = html;
+function openPanel(html, onClose, prop = '') {
+  // Shared by the shore and pause menus. Only mount a prop when explicitly requested.
+  const panel = $('panelCard');
+  panel.dataset.prop = prop;
+  $('panel').classList.toggle('station', !!prop);
+  panel.scrollTop = 0;
+  panel.innerHTML = html;
   $('panel').classList.remove('hidden');
   const close = () => { $('panel').classList.add('hidden'); if (onClose) onClose(); };
   const btn = document.createElement('button'); btn.className = 'sm'; btn.textContent = '返回'; btn.style.marginTop = '18px';
   if (!$('setClose')) { btn.onclick = close; $('panelCard').appendChild(btn); }
   else $('setClose').onclick = close;
   if ($('setQ')) {
+    for (const row of panel.querySelectorAll('.row')) {
+      const field = row.querySelector('input,select');
+      if (!field) continue;
+      field.setAttribute('aria-label', row.firstElementChild.textContent);
+      if (field.type !== 'range') continue;
+      const value = document.createElement('output');
+      const sync = () => {
+        value.textContent = field.id === 'setFov' ? field.value + '°' : field.id === 'setSens'
+          ? Number(field.value).toFixed(2) : Math.round(100 * field.value) + '%';
+      };
+      row.append(value);
+      field.addEventListener('input', sync);
+      sync();
+    }
     const bind = (id, key, conv = (v) => v, after) => { $(id).onchange = $(id).oninput = (e) => { SETTINGS[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); saveSettings(); if (after) after(); }; };
     bind('setQ', 'quality', String, () => {
       resize();

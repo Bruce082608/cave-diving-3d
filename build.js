@@ -9,6 +9,13 @@ for (const f of files) {
   out += fs.readFileSync(path.join(dir, f), 'utf8');
   if (!out.endsWith('\n')) out += '\n';
 }
+// The prop renders are kept as WebP in the source tree. Embed once for file:// play.
+const menuCSS = fs.readFileSync(path.join(dir, 'menu.css'), 'utf8');
+const props = path.join(__dirname, 'assets/menu');
+const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map(f =>
+  `--prop-${path.basename(f, '.webp')}:url("data:image/webp;base64,${fs.readFileSync(path.join(props, f)).toString('base64')}");`
+);
+out = out.replace('</style>', () => `:root{\n${images.join('\n')}\n}\n${menuCSS}\n</style>`);
 const target = path.join(__dirname, '洞穴潜水.html');
 fs.writeFileSync(target, out);
 // 额外导出模块脚本，供 node --check 做语法检查

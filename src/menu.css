@@ -1,0 +1,401 @@
+/* Blender renders for the main menu and shared pause screens. Geometry below follows
+   the orthographic camera framing in tools/render_menu.py, including the bleed. */
+#panel.station{
+  background:radial-gradient(ellipse at 47% 42%,#120d0600 20%,#080e1255 66%,#04080beb),
+    linear-gradient(#0c171c3b,#00101577),var(--prop-desk) center/cover;
+  --ink:#193d40;--red:#9c3820;
+}
+#panel.station #panelCard,#entryModal #entryCard{
+  padding:0;border:0;background:none;box-shadow:none;border-radius:0;
+  max-width:none;max-height:none;overflow:visible;container-type:inline-size;
+  scrollbar-color:#79848177 transparent;
+}
+#panel.station #panelCard{
+  width:min(100vw,var(--w,1190px),max(900px,var(--fit,147dvh)));
+  height:min(98dvh,var(--h,790px),var(--ratio,68vw));
+  min-height:min(96dvh,550px);
+}
+#panel.station #panelCard::before,#entryCard::before,.liner::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:var(--prop) center/100% 100% no-repeat;
+  filter:drop-shadow(2px 5px 3px #060400a6) drop-shadow(8px 23px 21px #080402b8);
+}
+.station .card,.station .card *:not(.pack *),#entryCard *{box-sizing:border-box}
+.station .card *:not(.pack *),#entryCard *{scrollbar-width:thin}
+.station .card{--silt:#b2c4bf;line-height:1.5}
+.stationHead{display:flex;gap:18px;align-items:center;padding-bottom:14px;border-bottom:1px solid #ece6d23b}
+.station .card h2,.stationHead h2,#entryCard h2{font-size:clamp(22px,2.55cqw,32px);letter-spacing:.12em;margin:0;line-height:1.28}
+.stationCode{font:600 clamp(11px,1.15cqw,14px)/1.4 var(--f-num);letter-spacing:.19em;color:var(--beam)}
+.stationHead .stationCode{margin-right:auto}
+#panelCard .stationHead #setClose,.station #setClose,#entryCard #btnEntryBack{
+  margin:0;padding:6px 9px;color:inherit;background:none;border:none;border-radius:1px;
+  font-size:14px;letter-spacing:.11em;font-weight:600;white-space:nowrap
+}
+#panelCard .stationHead #setClose{margin-left:auto}
+.station #setClose::before,.stationHead #setClose::before,#entryCard #btnEntryBack::before{content:"←";margin-right:6px}
+#panelCard .stationHead #setClose:hover,.station #setClose:hover,#entryCard #btnEntryBack:hover{background:#7774}
+.station :is(.kitTray,.controls,.hPane,.achievementList,.liner>div,.logLeaf,.bookIndex),.boardSheet,.entryList{
+  overflow:auto;overscroll-behavior:contain;min-height:0
+}
+@media(prefers-reduced-motion:no-preference){
+  .station .card,#entryCard{animation:unpack .28s var(--ease)}
+  @keyframes unpack{from{opacity:0;translate:0 18px}}
+  .logLeaf{animation:turnLeaf .22s var(--ease);transform-origin:left center}
+  @keyframes turnLeaf{from{opacity:.2;transform:perspective(900px) rotateY(-12deg)}}
+}
+
+/* Field journal */
+[data-prop=journal]{
+  --prop:var(--prop-journal);--w:1340px;--fit:164dvh;--ratio:58.62vw;--h:786px;
+  color:var(--ink);--rule:#1b474939
+}
+.station [data-prop=journal] :is(h2,button,.stationCode,p),#entryCard :is(h2,button,.stationCode){color:var(--ink)}
+.station [data-prop=journal] :focus-visible,#entryCard :focus-visible{outline-color:var(--red);outline-offset:-2px}
+.bookIndex,.logLeaf{position:absolute;inset:12% 54.7% 11.5% 11.3%;display:flex;flex-direction:column}
+.bookIndex h2,.logLeaf h2{font-family:var(--f-pencil);font-size:clamp(27px,3.1cqw,41px)!important}
+.bookIndex h2{margin:1.5% 0 4%!important}
+.bookIndex nav{display:grid;grid-template-rows:repeat(5,minmax(48px,1fr));flex:1;border-top:2px solid var(--ink)}
+.bookIndex nav button{
+  display:flex;align-items:center;text-align:left;gap:5%;padding:3px 3%;
+  border:0;border-radius:0;border-bottom:1px solid var(--rule);
+  font-size:clamp(15px,1.62cqw,21px);font-family:var(--f-pencil);font-weight:bold;background:none
+}
+.bookIndex nav button:hover{background:#1f565411}
+.bookIndex nav button[aria-pressed=true]{background:linear-gradient(174deg,transparent 11%,#e2a64352 15% 79%,transparent 86%)}
+.bookIndex i{font:500 clamp(18px,2.08cqw,28px) var(--f-num);position:relative;padding:0 4px}
+.bookIndex [aria-pressed=true] i::before{content:"";position:absolute;inset:-18% -12%;border:2px solid var(--red);border-radius:60% 45% 65% 41%;transform:rotate(-13deg)}
+.bookIndex nav small,.bookIndex strong,.leafDate{font:500 clamp(12px,1.12cqw,15px)/1.45 var(--f-num);letter-spacing:.05em;color:#475c58}
+.bookIndex nav small{display:block}
+.bookIndex nav strong{margin-left:auto;font-size:clamp(15px,1.55cqw,20px)}
+.bookIndex em,.logLeaf em{color:var(--red);border:1.7px solid;border-radius:2px;display:inline-block;transform:rotate(-6deg);
+  font:600 12px/1.4 var(--f-serif);letter-spacing:.07em;padding:1px 5px;vertical-align:middle}
+.station .bookIndex #setClose{margin-top:4%;align-self:flex-start}
+.logLeaf{left:54.6%;right:11.3%;background-image:linear-gradient(90deg,#385f6a0e 1px,transparent 1px),linear-gradient(#385f6a0e 1px,transparent 1px);background-size:17px 17px}
+.logLeaf header{display:flex;align-items:center;justify-content:space-between}
+.logLeaf em{margin:6px 8px 0 0;font-size:clamp(14px,1.4cqw,18px);padding:3px 9px;box-shadow:0 0 0 2px #ffffff60,0 0 0 3px var(--red)}
+.sketch{display:block;width:100%;height:32%;min-height:65px;color:#245354;margin:3% 0}
+.logLeaf dl{display:grid;grid-template-columns:1fr 1fr;margin:0;gap:0 6%}
+.logLeaf dl div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--rule);padding:6% 0}
+.logLeaf dt{font:clamp(12px,1.22cqw,16px) var(--f-pencil)}
+.logLeaf dd{margin:0;font:500 clamp(14px,1.6cqw,22px) var(--f-num)}
+.logLeaf p{font:clamp(15px,1.5cqw,20px)/1.9 var(--f-pencil)}
+.logLeaf footer{display:flex;align-items:center;gap:3%;margin-top:auto;padding-top:12px;flex-wrap:wrap}
+.logLeaf footer>*{font-size:clamp(13px,1.28cqw,17px);font-weight:600}
+.logLeaf footer strong{color:#1e5d55;margin-right:auto}
+.logLeaf footer button{border:0;border-radius:1px;padding:8px 5px;background:none}
+.logLeaf footer button:hover{text-decoration:underline;text-underline-offset:5px}
+.logLeaf footer .danger{color:var(--red)!important}
+.logLeaf footer .primary,#entryCard .primary{
+  margin-right:auto;background:#194b49;color:#fff6db!important;padding:10px 15px;border:0;
+  clip-path:polygon(1% 5%,99% 0,100% 95%,0 100%)
+}
+.logLeaf footer .primary:hover,#entryCard .primary:hover{background:#2b6661}
+
+/* Brass and enamel collection */
+[data-prop=cabinet]{--prop:var(--prop-cabinet)}
+.achievementBook{position:absolute;inset:10% 8% 9.5%;display:flex;flex-direction:column;text-align:center}
+.achievementList{flex:1;list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:1em 2%;margin:0;padding:2% 0}
+.achievementList li{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.medal{
+  flex:none;width:clamp(82px,min(12cqw,17dvh),145px);aspect-ratio:1;background:var(--prop-insignia) 0 0/400% 200%;
+  transition:transform .25s var(--ease);filter:drop-shadow(0 4px 3px #0009)
+}
+.achievementList .locked .medal{filter:grayscale(.92) brightness(.67) drop-shadow(0 3px 2px #0009)}
+.achievementList li:hover .medal{transform:rotate(-6deg) scale(1.06)}
+.achievementList b{font:600 clamp(16px,1.73cqw,21px)/1.5 var(--f-serif);letter-spacing:.12em}
+.achievementList small{font-size:11px;letter-spacing:.13em;color:#bed2d1}
+.achievementList .unlocked small,.achievementBook footer{color:var(--beam)}
+.achievementList span{font-size:clamp(12px,1.18cqw,15px);min-height:3em;color:#dde5de;margin-top:5px;text-wrap:balance}
+.achievementBook footer{text-wrap:balance;border-top:1px solid #dbb67880;padding-top:1.4%;letter-spacing:.1em}
+
+
+/* Equipment case and control unit */
+[data-prop=trunk]{--prop:var(--prop-trunk);--w:1300px;--fit:150dvh;--h:888px}
+.kitTray{position:absolute;inset:10.2% 6.8% 13.8%;padding:1.25% 1.8%;background:linear-gradient(125deg,#09161ace,#040c1099),repeating-linear-gradient(45deg,#1013176b 0 1px,transparent 1px 4px)}
+.kitTray .packMenuTitle h2{font-size:clamp(19px,2cqw,25px)}
+.kitTray .packMenuTitle h2::before{content:"";display:inline-block;width:29px;height:.83em;margin-right:12px;background:repeating-linear-gradient(-60deg,#ffbf53 0 4px,transparent 4px 8px)}
+.kitTray .packItem:not(.dragging,.active){background:radial-gradient(ellipse at 52% 44%,#444c49,#1e2728 82%);box-shadow:inset 0 2px 8px #0009}
+.kitTray .supplyTray{border-top:1px dashed #bbb99b5c}
+.kitTray .supplyCtl button{background:#2f3837;color:#ffcf78;border-color:#93836585}
+.kitTray .packBar i{background:#f8bd50}
+[data-prop=console]{--prop:var(--prop-console);--fit:149dvh;--w:1200px;--ratio:65.8vw;--beam:#99e8d7}
+.controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
+.controlGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6%;margin:1% 0 2%}
+.card .controls h3{margin:1.25em 0 .12em;color:var(--beam);font:600 clamp(14px,1.45cqw,18px) var(--f-sans);letter-spacing:.18em}
+.controls h3::before{background:currentColor;box-shadow:0 0 9px currentColor}
+.card .controls .row{gap:10px;padding:clamp(6px,1dvh,9px) 0;font-size:clamp(13px,1.3cqw,16px);border-bottom-style:dotted}
+.controls .row>span:first-child{margin-right:auto}
+.controls .row input[type=range]{min-width:48px;width:42%;touch-action:none}
+.controls .row output{font:500 15px var(--f-num);color:var(--beam);text-align:right;width:3em}
+.controls .row select{font-size:clamp(12px,1.18cqw,14px);max-width:72%;padding:6px 19px 6px 7px;border:1px solid #81cabb56;background-color:#071b1d;border-radius:2px}
+.controls .row .note{max-width:60%;color:#c4d6d1}
+.controls>p.note{color:#bcd2ce}
+.controls .row input[type=checkbox]{border-radius:3px;background:#071113;box-shadow:inset 1px 2px 5px #000}
+.controls .row input[type=checkbox]::before{border-radius:2px;background:linear-gradient(90deg,#84918d,#faf7de,#929690)}
+.controls .row input[type=checkbox]:checked{background:#1c8070;border-color:#76d8c0}
+
+/* Bound field manual */
+[data-prop=manual]{--prop:var(--prop-manual);--silt:#cedddd;--w:1280px;--h:868px}
+.station .help{position:absolute;inset:6.6% 4.9% 8.5% 9.1%;display:flex;flex-direction:column;padding:1.5% 2.6%;
+  background:linear-gradient(135deg,#091f33ba,#031a2ae8);--silt:#c0d5de}
+.station .hTabs{position:static;padding:0;gap:3%;background:none;margin:0 0 1%}
+.station .hTabs button{border:0;border-radius:0;background:none;padding:10px 4px;font-weight:600}
+.station .hTabs button[aria-selected=true]{color:var(--beam);box-shadow:inset 0 -3px var(--beam)}
+.station .hTabs button:hover{color:#fff}
+.station .hPane{padding:0 1.4% 0 0}
+.station .hPane>h3:first-child{margin-top:5px}
+.station .hCard,.station .hDiff,.station .hTip,.station .hRules li{background:none;border:0;border-radius:0}
+.station .hCard .hShot,.station .hDiff .hShot,.station .hHud{border:4px solid #eee6d1;box-shadow:2px 3px 9px #0006;border-radius:1px}
+.station .hHud .hShot{border:0;border-radius:0}
+.station .hTip,.station .hRules li{border-left:1px solid #eee6d160}
+.station .hDiff.cur{box-shadow:none}
+.station .hGroup{border-radius:0;border-inline:0;border-bottom:0;background:none}
+.station .hBody{padding-inline:4px}
+
+/* Cassette and liner notes */
+[data-prop=audio]{--w:1240px;--ratio:64vw;--h:794px}
+.album,.liner{position:absolute;top:0;height:100%;width:50%;text-align:center}
+.album{display:flex;flex-direction:column;align-items:center;justify-content:center;text-shadow:1px 3px 4px #000}
+.album h2{margin:1.5% 0!important}
+.album strong{font:600 clamp(20px,2.45cqw,30px) Georgia,serif;letter-spacing:.05em}
+.album .stationCode{color:#ffce80}
+.album>div,.album p{max-width:94%}
+.cassette{background:var(--prop-tape) center/contain no-repeat;width:85%;height:46%;transform:rotate(-7deg);margin:5% 0;filter:drop-shadow(4px 11px 8px #000c)}
+.station .album #setClose{border-bottom:1px solid #fff7;text-shadow:1px 2px 4px #000}
+.liner{left:50%;--prop:var(--prop-liner);text-align:left;color:var(--ink)}
+.liner>div{position:absolute;inset:10% 11.5% 10% 10%}
+.liner .stationCode{color:var(--red);border-bottom:2px solid;padding-bottom:3%;margin-bottom:1em}
+.card .liner td{padding:8px 0;border-color:#27404540;font:600 clamp(14px,1.31cqw,17px)/1.5 var(--f-num)}
+.card .liner td:first-child{color:var(--ink);font-family:var(--f-pencil);padding-right:10px}
+.card .liner .note,.card .liner a{font:400 clamp(12px,1.15cqw,14px)/1.65 var(--f-sans);color:#364c4a}
+.card .liner a{color:#853b23}
+.liner p{border-top:1px solid #14323466;padding-top:10px}
+
+/* Three hanging tags, individually selectable */
+[data-prop=tags]{--w:980px;--h:728px;--fit:126dvh;--ratio:76vw}
+.diffPick{position:absolute;inset:0 2%;display:flex;flex-direction:column;justify-content:center;text-align:center}
+.diffPick>h2,.diffPick>.diffLead,.diffActs #setClose,.album{text-shadow:0 2px 5px #000,0 0 16px #000}
+.diffPick>.diffLead{color:#ecede3;font-size:14px;margin:.7em 0 .4em}
+.diffPick .diffList{min-height:0;overflow:auto;gap:0;padding:10px 0}
+.diffList button.diffCard{
+  padding:clamp(46px,6.5cqw,65px) 11% clamp(45px,6cqw,64px);border:0;border-radius:0;
+  background:var(--prop-tags) left top/300% 100% no-repeat;box-shadow:none;
+  filter:brightness(.89);transition:filter .2s,transform .2s
+}
+.diffList button[data-diff=normal]{background-position:center}
+.diffList button[data-diff=real]{background-position:right}
+.diffList button.diffCard.active,.diffList button.diffCard:hover{transform:translateY(-7px);filter:brightness(1.08) drop-shadow(1px 6px 4px #000a)}
+.diffList button.diffCard.active::after{top:16%;right:13%}
+.diffList button.diffCard b{text-shadow:0 1px 3px #000}
+.diffList .diffFeat li{font-size:clamp(13px,1.52cqw,16px);color:#fff}
+.diffList .diffFeat li.off,.diffList .diffFeat li.off .fi{color:#bdc9c8}
+.diffList .diffFeat li.off .mk{stroke:#bdc9c8}
+.diffList .diffFeat li em{color:#ffe1aa}
+.diffActs{margin:4px 1.5% 0}
+.diffPick .diffActs #diffGo{border-radius:2px;box-shadow:2px 5px 10px #0005}
+
+/* Clip board leaves the live preview visible */
+#entryModal{padding:0 4vw}
+#entryModal #entryCard{--prop:var(--prop-board);--ink:#193d40;color:var(--ink);width:min(93vw,600px,max(410px,74dvh));height:min(97dvh,768px,124vw);min-height:min(96dvh,540px)}
+.boardSheet{position:absolute;inset:17% 12% 10%;display:flex;flex-direction:column}
+#entryCard h2{margin:6px 0 10px;font:600 clamp(25px,5.7cqw,34px)/1.3 var(--f-pencil)}
+#entryCard .stationCode{color:#934126;font-size:13px}
+#entryCard .entrySub,.entryLocked{font:14px/1.6 var(--f-sans);color:#425855;margin:0 0 12px;letter-spacing:0}
+.entryLocked{margin-top:12px}
+.entryList{border-top:2px solid;flex:0 1 auto;min-height:72px}
+.entryList .entryItem{display:flex;align-items:center;text-align:left;gap:5px;justify-content:space-between;width:100%;
+  background:none;border:none;border-radius:0;border-bottom:1px solid #25424550;padding:11px 4px}
+.entryList .entryItem.active{background:linear-gradient(-3deg,transparent 11%,#edc36780 16% 86%,transparent 91%)}
+.entryList .entryItem:hover{background-color:#255e5722}
+.eName{font:600 20px var(--f-pencil)}
+.eMeta{display:block;font:13px var(--f-num);margin-top:4px;letter-spacing:0}
+.eTag{flex:none;color:#934126;font:600 13px var(--f-pencil)}
+.entryGuide{color:inherit}
+.entryLocked b{color:#934126}
+#entryCard .btnRow{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+#entryCard .btnRow button{font-size:14px}
+
+
+/* The supplies sit beside the pack so the quick slots stay within dragging distance. */
+@media(min-width:940px) and (min-height:536px){
+  .kitTray #packBox .pack{display:grid;grid-template-columns:minmax(0,1fr) clamp(176px,19cqw,244px);align-items:center;gap:0 1.4%;margin-top:8px}
+  .kitTray #packBox .packLayout{grid-template-columns:1.15fr 1fr;--gap:2%;width:100%;max-width:max(560px,calc(148dvh - 371px));margin:auto}
+  .kitTray #packBox .pack>.note{grid-column:1/-1}
+  .kitTray #packBox .supplyTray{grid-template-columns:1fr;gap:0;padding:0 0 0 4%;border:0;border-left:1px dashed #bbb99b5c;margin:0}
+  .kitTray #packBox .supplyCard{padding:clamp(1px,.42dvh,6px) 0;gap:1px}
+  .kitTray .supplyGrab{gap:5px}
+  .kitTray .supplyGrab svg{width:clamp(17px,2cqw,27px);height:clamp(23px,3.4dvh,38px)}
+  .kitTray .supplyCtl{gap:2px;padding:0}
+  .kitTray .supplyCtl button{width:clamp(23px,2.3cqw,31px);height:clamp(24px,3.3dvh,34px)}
+  .kitTray .supplyTxt b{font-size:clamp(11px,1.1cqw,14px)}
+  .kitTray #packBox .quickEditor{margin-top:6px;padding-top:6px;position:static;background:transparent}
+}
+@media(max-width:939px) and (min-height:536px){
+  .kitTray .quickEditor{position:static;background:none}
+}
+@media(min-width:761px){
+  #panel.station #panelCard[data-prop=journal]{width:min(92vw,147dvh,1340px);height:min(54vw,86dvh,786px);min-width:min(100vw,850px)}
+  .leafTabs{position:absolute;inset:13% 4.8% 22.8% 92.5%;display:flex;flex-direction:column;justify-content:space-between}
+  .leafTabs button{border:0;padding:0;background:none;height:16%;font:600 clamp(11px,1.16cqw,16px) var(--f-num);color:white!important;text-shadow:0 1px 3px #000b}
+  .leafTabs button:hover,.leafTabs button[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
+}
+.shaft{display:block;flex:1 0 46px;width:100%;min-height:45px;max-height:170px;opacity:.86}
+.entryList:has(.entryItem:nth-of-type(2)){flex-grow:1}
+.entryList:has(.entryItem:nth-of-type(4))~.shaft{display:none}
+#entryCard .entryGuide{margin-top:auto;padding-top:8px}
+#entryCard .entryItem .eMeta{font-size:clamp(12px,2.6cqw,15px)}
+#panel.station #panelCard[data-prop=tags]{min-height:0;height:min(97dvh,760px)}
+.diffList button.diffCard.active{filter:brightness(1.16) drop-shadow(1px 7px 5px #000b)}
+.diffList .diffFeat{gap:clamp(4px,1dvh,10px)}
+@media(max-height:690px){
+  .diffPick>.diffLead{margin:4px 0;font-size:12px}
+  .diffList .diffFeat{gap:3px;margin-top:7px;padding-top:5px}
+  .diffList button.diffCard{padding-top:47px;padding-bottom:39px}
+  .diffList .diffBadge{width:38px;height:38px}
+  .diffList button.diffCard b{margin-top:3px}
+  .logLeaf dl div{padding:4% 0}
+  .achievementBook .stationHead{padding-bottom:6px}
+  .achievementList{gap:5px;padding:5px 0}
+  .achievementList span{font-size:12px}
+  .controls .row{padding:6px 0}
+  .card .controls h3{margin-top:10px}
+  .card .controls .row{font-size:13px;padding:5px 0}
+  .controls .row select{padding-block:3px}
+}
+@media(max-height:540px) and (min-width:761px){
+  .station .bookIndex #setClose{margin-top:0}
+  .bookIndex .stationCode,.station .album p,.album .stationCode,.logLeaf header .stationCode{display:none}
+  .bookIndex h2,.logLeaf h2{font-size:22px!important;margin:0 0 4px!important}
+  .logLeaf em{position:absolute;right:2px;top:0}
+  .sketch{margin:0;height:28%;min-height:42px}
+  .logLeaf dl div{padding:3% 0}
+  .logLeaf footer{padding-top:4px}
+  .bookIndex nav{grid-template-rows:repeat(5,minmax(39px,1fr))}
+  .bookIndex nav button{padding-block:0;font-size:14px}
+  .achievementList li{display:grid;grid-template-columns:auto 1fr}
+  .achievementList .medal{grid-row:1/3;width:7.6cqw}
+  .achievementList span{grid-column:1/-1}
+  .achievementList b{font-size:14px}
+  .achievementBook footer{padding-top:5px;font-size:12px}
+  .stationHead{padding-bottom:5px}
+  .station .hTabs button{padding:6px 3px}
+  .station .help{padding-block:1%}
+  .boardSheet{inset:16% 10% 9%}
+  .boardSheet .stationCode,.shaft{display:none}
+  #entryCard h2{font-size:21px;margin:0 0 6px}
+  #entryCard .entrySub,.entryLocked{font-size:12px;margin-bottom:4px}
+  .entryList .entryItem{padding:4px 0}
+  .entryList .eName{font-size:16px}
+  .diffList button.diffCard{display:grid;grid-template-columns:40px 1fr;padding:32px 9% 29px;text-align:left;column-gap:5px}
+  .diffList button.diffCard .diffBadge{grid-row:1/3}
+  .diffList button.diffCard.active::after{width:14px;height:14px}
+  .diffList .diffFeat li{font-size:11px;gap:4px}
+  .diffList .diffFeat .fi{width:12px}
+  .diffList .diffFeat li em{font-size:10px}
+  .diffList .diffFeat{grid-column:1/-1}
+  .diffPick .diffActs{margin-top:0}
+  .diffPick .diffList{padding-block:5px}
+  .diffPick .diffActs #diffGo{padding:6px 13px}
+}
+@media(max-width:760px){
+  #panel.station #panelCard{height:min(96dvh,860px)}
+  .station .stationHead .stationCode,.leafTabs{display:none}
+  .stationHead{gap:5px;padding-bottom:5px}
+  .station .card h2{font-size:20px}
+  .stationHead #setClose{font-size:13px}
+  #panel.station #panelCard[data-prop=journal]::before{background-size:184% 100%;background-position:right}
+  .bookIndex,.logLeaf{left:8%;right:15.5%}
+  .bookIndex{top:10%;height:17%;bottom:auto}
+  .bookIndex .stationCode,.bookIndex nav button span,.bookIndex nav button strong{display:none}
+  .bookIndex nav{grid-template-rows:1fr;grid-template-columns:repeat(5,1fr)}
+  .bookIndex nav button{justify-content:center;padding:7px 0}
+  .bookIndex h2{font-size:23px!important;margin:0 0 4px!important}
+  .station .bookIndex #setClose{position:absolute;right:0;top:0;margin:0}
+  .logLeaf{top:28%;bottom:10%}
+  .logLeaf h2{font-size:24px!important}
+  .logLeaf em{font-size:12px}
+  .logLeaf footer{gap:1%;justify-content:space-between}
+  .logLeaf footer button{padding:8px 4px}
+  .logLeaf footer .primary{padding:9px 7px}
+  .logLeaf dl div{padding:7px 0}
+  .achievementList{grid-template-columns:repeat(2,1fr);gap:10px}
+  .achievementBook footer{font-size:12px}
+  .medal{width:clamp(72px,10dvh,106px)}
+  .controlGrid{grid-template-columns:1fr;gap:0}
+  .controls .row select{max-width:64%}
+  .station .help{padding:2%}
+  .station .hCards{grid-template-columns:1fr}
+  .station .hCompare td,.station .hCompare th{padding:4px 1px;font-size:11px}
+  .station .hPane{overflow-wrap:anywhere}
+  .station .hPane .hSplit{grid-template-columns:1fr}
+  .kitTray{padding:1.5%}
+  .kitTray .quickEditor{position:static}
+  .station .card .kitTray h2{font-size:17px}
+  .station .card .kitTray .kitStepActs button{font-size:12px}
+  #panel.station #panelCard[data-prop=audio]{display:flex;flex-direction:column}
+  .album,.liner{position:relative;width:100%;left:0}
+  .album{height:26%;padding:0 2% 0 42%}
+  .album .stationCode{display:none}
+  .album strong{font-size:16px}
+  .album p,.album>div{font-size:11px;margin:2px 0}
+  .album .cassette{position:absolute;left:2%;width:39%;height:95%;margin:0}
+  .liner{height:74%;min-height:0}
+  .liner>div{inset:10% 11%}
+  .diffPick>.diffLead{font-size:12px}
+  .diffPick .diffList{grid-template-columns:1fr;padding:2px 5%;gap:6px}
+  .diffList button.diffCard{padding:26px 10% 23px;display:grid;grid-template-columns:40px 1fr;text-align:left}
+  .diffList button.diffCard.active,.diffList button.diffCard:hover{transform:none}
+  .diffList .diffBadge{grid-row:span 2;width:38px;height:38px}
+  .diffList .diffFeat{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;gap:4px 8px;margin-top:4px;padding-top:4px}
+  .diffList .diffFeat li{font-size:12px;gap:4px}
+  .diffList .diffFeat li span{flex:none}
+  .diffList .diffFeat .fi{width:14px}
+  .diffList .diffFeat li em{padding:0 3px}
+}
+@media(max-width:760px) and (max-height:540px){
+  .bookIndex{height:28%;top:8%}
+  .logLeaf{top:37%}
+  .album>div:not(.cassette),.station .album p,.album strong{display:none}
+  #entryCard .shaft{display:none}
+}
+
+
+/* Use the short edge as the spine on phones, keeping hardware close to scale. */
+@media(max-width:760px) and (orientation:portrait){
+  #panel.station #panelCard:is([data-prop=trunk],[data-prop=manual],[data-prop=cabinet],[data-prop=console]){
+    container-type:size;height:min(96dvh,185vw,880px)
+  }
+  #panel.station #panelCard:is([data-prop=trunk],[data-prop=manual],[data-prop=cabinet],[data-prop=console])::before{
+    inset:50% auto auto 50%;width:100cqh;height:100cqw;transform:translate(-50%,-50%) rotate(90deg)
+  }
+  .kitTray{inset:7% 13.5% 7% 10.3%}
+  .station .help{inset:9.2% 7.2% 5% 8%}
+  .station .controls{inset:10.2% 9.2%}
+  .achievementBook{inset:7.2% 10%}
+  .station .achievementList li{display:grid;grid-template-columns:40% 1fr}
+  .station .achievementList .medal{width:100%;grid-row:1/3}
+  .station .achievementList b{font-size:clamp(13px,3.4vw,17px);letter-spacing:0}
+  .station .achievementList span{grid-column:1/-1}
+  #panel.station #panelCard[data-prop=journal]{height:min(93dvh,175vw,840px)}
+  #panel.station #panelCard[data-prop=journal]::before{background-size:196% 100%}
+  .bookIndex,.logLeaf{left:9%;right:17.5%}
+  .bookIndex{height:auto;bottom:73%}
+  .bookIndex nav{flex:0 0 auto}
+  .logLeaf{top:26%}
+  .diffList button.diffCard{padding-top:31px;padding-bottom:29px}
+  #entryModal #entryCard{height:min(95dvh,169vw)}
+  .boardSheet{inset:17% 10% 9%}
+  #entryCard .btnRow button{padding:8px 5px;font-size:13px}
+  #entryCard .entrySub,.entryLocked{font-size:13px}
+  .shaft{min-height:0;flex:1 2 5px}
+  .entryList:has(.entryItem:nth-of-type(2))~.shaft{display:none}
+}
+@media(max-height:540px){
+  .kitTray #packBox .quickEditor{position:static}
+  .kitTray #packBox .supplyGrab svg{height:21px}
+  .kitTray #packBox .supplyCtl button{height:24px}
+  .kitTray{padding:.5% 1.2%}
+  .diffList button.diffCard{padding-top:clamp(32px,9.4dvh,48px)}
+}
+
+#menu:has(~ #panel.station:not(.hidden)){visibility:hidden}

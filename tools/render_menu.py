@@ -1,0 +1,570 @@
+"""Build the overhead props for the dive station. From repo root, run
+python tools/render_menu.py [prop ...] with bpy 4.5 and Pillow, then node build.js.
+No Blender installation or external files are needed to play the game.
+"""
+import random
+import sys
+import tempfile
+from pathlib import Path
+from math import sin, cos, pi, tau
+import bpy
+from mathutils import Vector
+from PIL import Image
+
+out = Path('assets/menu')
+out.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.engine = 'CYCLES'
+prefs = bpy.context.preferences.addons['cycles'].preferences
+for backend in ['OPTIX', 'CUDA', 'HIP', 'METAL']:
+    try:
+        prefs.compute_device_type = backend
+        prefs.refresh_devices()
+    except TypeError:
+        continue
+    if any(d.type == backend for d in prefs.devices):
+        scene.cycles.device = 'GPU'
+        for d in prefs.devices:
+            d.use = d.type == backend
+        break
+scene.cycles.samples = 24
+scene.cycles.max_bounces = 5
+scene.cycles.use_denoising = True
+scene.render.film_transparent = True
+scene.render.resolution_percentage = 100
+scene.view_settings.view_transform = 'AgX'
+scene.view_settings.look = 'AgX - Medium High Contrast'
+scene.world = bpy.data.worlds.new('Skylight')
+scene.world.color = (.32, .42, .52)
+U = random.uniform
+
+
+def rgb(hexcode):
+    return [pow(i / 255, 2.2) for i in bytes.fromhex(hexcode)] + [1]
+
+
+def material(color, metal=0, rough=.55, grain=0, wood=False):
+    m = bpy.data.materials.new(color)
+    m.use_nodes = True
+    tree = m.node_tree
+    bs = tree.nodes.get('Principled BSDF').inputs
+    bs['Base Color'].default_value = rgb(color)
+    bs['Metallic'].default_value = metal
+    bs['Roughness'].default_value = rough
+    if grain:
+        def node(name, **kwargs):
+            n = tree.nodes.new('ShaderNode' + name)
+            for k, v in kwargs.items():
+                if isinstance(v, bpy.types.NodeSocket):
+                    tree.links.new(v, n.inputs[k])
+                else:
+                    n.inputs[k].default_value = v
+            return n.outputs[0]
+        coords = tree.nodes.new('ShaderNodeTexCoord').outputs['Object']
+        if wood:
+            coords = node('VectorMath', Vector=coords)
+            coords.node.operation = 'MULTIPLY'
+            coords.node.inputs[1].default_value = (.4, 12, 6)
+        cloud = node('TexNoise', Vector=coords, Scale=3, Detail=7, Distortion=1.6 if wood else .4)
+        ramp = node('ValToRGB', Fac=cloud)
+        low, high = ramp.node.color_ramp.elements
+        low.position, high.position = .21, .8
+        low.color = [x*(.22 if wood else .62) for x in rgb(color)]
+        high.color = [x*1.24 for x in rgb(color)]
+        tree.links.new(ramp, bs['Base Color'])
+        fine = node('TexNoise', Vector=coords, Scale=16 if wood else 158, Detail=3)
+        bump = node('Bump', Height=fine, Strength=grain, Distance=.006)
+        tree.links.new(bump, bs['Normal'])
+    return m
+
+
+black = material('101518', 0, .47, .25)
+rubber = material('283235', 0, .51, .5)
+gun = material('485357', .76, .32, .19)
+steel = material('c4ced1', .93, .24, .12)
+gold = material('e8aa51', .85, .28, .14)
+brass = material('96632e', .85, .37, .27)
+oak = material('774530', .05, .4, .25, True)
+plank = material('56392c', .03, .64, .53, True)
+cloth = material('15585b', 0, .68, .64)
+lining = material('0d3437', 0, .88, .8)
+paper = material('ffeaca', 0, .84, .15)
+ivory = material('fff3d2')
+card = material('ceb58b', 0, .82, .22)
+rust = material('c53e16', .14, .46, .22)
+amber = material('f5a11e', .13, .41, .26)
+blue = material('205272', .14, .6, .51)
+jade = material('229e97', .28, .28, .22)
+
+
+def finish(o, m, bevel=0, angle=0):
+    o.data.materials.append(m)
+    o.rotation_euler.z = angle
+    if bevel:
+        b = o.modifiers.new('Machined edges', 'BEVEL')
+        b.width, b.segments, b.use_clamp_overlap = bevel, 5, False
+        o.modifiers.new('Normals', 'WEIGHTED_NORMAL')
+    return o
+
+
+def slab(m, x, y, z, w, h, d, r=.02, a=0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(x,y,z))
+    o = bpy.context.object
+    for v in o.data.vertices:
+        v.co.x *= w
+        v.co.y *= h
+        v.co.z *= d
+    return finish(o, m, min(r, w*.48, h*.48, d*.48), a)
+
+
+def disk(m, x, y, z, r, h, n=80, a=0, bevel=.008):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=n, radius=r, depth=h, location=(x,y,z))
+    return finish(bpy.context.object, m, min(bevel, h*.46, r*.3), a)
+
+
+def ring(m,x,y,z,r,t):
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=t, major_segments=96,
+                                    minor_segments=14, location=(x,y,z))
+    return finish(bpy.context.object,m)
+
+
+def line(m, points, r=.012, closed=False):
+    curve = bpy.data.curves.new('Wire', 'CURVE')
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution = '3D', r, 3
+    s = curve.splines.new('POLY')
+    s.points.add(len(points)-1)
+    for p, xyz in zip(s.points,points):
+        p.co = (*xyz,1)
+    s.use_cyclic_u = closed
+    o = bpy.data.objects.new('Wire',curve)
+    scene.collection.objects.link(o)
+    return finish(o,m)
+
+
+def label(txt,m,x,y,z,size,a=0):
+    bpy.ops.object.text_add(location=(x,y,z))
+    o = bpy.context.object
+    o.data.body, o.data.size = txt, size
+    o.data.align_x = o.data.align_y = 'CENTER'
+    o.data.extrude = .0007
+    o.data.space_character = 1.18
+    return finish(o,m,0,a)
+
+
+def screw(x,y,z,r=.063):
+    disk(black,x,y,z,r*1.25,.022)
+    disk(steel,x,y,z+.012,r,.043,48)
+    disk(gun,x,y,z+.034,r*.49,.003,6,U(0,1),0)
+
+
+def pencil(x,y,z,angle):
+    def part(m,dy,r,l,n=48,end=None):
+        loc = (x-sin(angle)*dy,y+cos(angle)*dy,z)
+        bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r if end is None else end,
+                                       depth=l,location=loc, rotation=(-pi/2,0,angle))
+        return finish(bpy.context.object,m,.002,angle)
+    part(amber,0,.084,3.45,6)
+    part(card,-1.86,.019,.27,24,.08)
+    part(black,-2.035,.002,.09,16,.019)
+    part(steel,1.82,.084,.2)
+    for i in range(4):
+        part(gun,1.75+i*.046,.085,.012)
+    part(rust,1.98,.078,.12)
+    label('H  B     •     2    /    S U R V E Y',black,x,y,z+.074,.054,pi/2+angle)
+
+
+def compass(x,y,z,r):
+    disk(black,x,y,z,r,.18,96,bevel=.05)
+    ring(brass,x,y,z+.09,r*.92,r*.07)
+    disk(lining,x,y,z+.1,r*.87,.022)
+    ring(gold,x,y,z+.12,r*.62,r*.009)
+    for i in range(72):
+        a=i*tau/72
+        slab(ivory,x-sin(a)*r*.788,y+cos(a)*r*.788,z+.116,r*.014,r*(.14 if i%3==0 else .06),.007,0,a)
+    for i,c in enumerate('NWSE'):
+        a=i*pi/2
+        label(c,ivory,x-sin(a)*r*.49,y+cos(a)*r*.49,z+.12,r*.17)
+    for a,m in ((-.49,rust),(pi-.49,steel)):
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=r*.124, radius2=0, depth=r*.79,
+                                       location=(x-sin(a)*r*.395,y+cos(a)*r*.395,z+.19),
+                                       rotation=(-pi/2,0,a))
+        finish(bpy.context.object,m,0,a)
+    disk(gold,x,y,z+.25,r*.085,.05)
+
+
+def journal():
+    slab(lining,0,0,0,10.34,6.36,.2,.09)
+    for sign in [-1,1]:
+        x=sign*2.58
+        slab(cloth,x,0,.11,5.12,6.31,.13,.06)
+        # Stacked signatures underneath each leaf.
+        for i in range(12):
+            slab(card if i%3==0 else paper,sign*(2.52-i*.004),U(-.018,.018),.18+i*.015,
+                 4.89,6.02,.015,.006,U(-.004,.004))
+        slab(paper,sign*2.47,0,.37,4.86,6,.024,.01)
+        for i in range(15):
+            y=(i-7)*.39
+            disk(lining,sign*.19,y,.383,.059,.004)
+            ring(card,sign*.19,y,.387,.062,.008)
+        for y in [-3.04,3.04]:
+            slab(brass,sign*4.95,y,.17,.37,.21,.065)
+    for i in range(15):
+        for dy in [-.036,.036]:
+            line(steel,[(.194*cos(a*pi/24),(i-7)*.39+dy,.356+.198*sin(a*pi/24)) for a in range(25)],.022)
+    for i,m in enumerate([rust,amber,jade,blue,brass]):
+        slab(m,4.99,2.15-i*.91,.324,.49,.72,.034,.015)
+    slab(rust,-4.18,3.02,.397,.31,.52,.022,.006)
+    label('V',ivory,-4.18,3.1,.412,.14)
+    pencil(5.47,-.19,.2,-.07)
+
+
+def desk():
+    for i in range(-4,5):
+        y=i*1.62
+        slab(plank,U(-.5,.5),y,-.26,27,1.61,.5,.032)
+        for x in (-9.5,-6.55,6.55,9.5):
+            disk(gun,x,y+U(-.52,.52),-.012,.043,.02)
+    # Folded survey chart with contour lines, grid and brass compass.
+    slab(card,-7,4.5,.018,6,5,.045,.01,.31)
+    for j in range(30):
+        a=.31
+        dx=(j-15)*.19
+        line(brass,[(-7+dx*cos(a)-dy*sin(a),4.5+dx*sin(a)+dy*cos(a),.042) for dy in (-2.4,2.4)],.003)
+    for j in range(16):
+        pts=[]
+        for i in range(300):
+            a=i*tau/300
+            r=.28+.102*j+.16*sin(a*3+j*.09)+.13*sin(a*7)+.034*sin(a*19+j*.31)
+            pts.append((-7.55+r*cos(a),4.28+r*sin(a),.043))
+        line(lining,pts,.006,True)
+    compass(-7.34,3.37,.18,1.06)
+    pencil(-6.37,4.58,.142,-.48)
+    # Wound cave line on its perforated finger spool.
+    x,y=7.6,-3.35
+    disk(black,x,y,.22,1.32,.4)
+    for i in range(29):
+        ring(amber,x,y,.449,.5+i*.027,.015)
+    for r in [.47,1.14,1.29]:
+        ring(gun,x,y,.49,r,.058)
+    for i in range(18):
+        a=i*pi/9
+        slab(gun,x-.814*sin(a),y+.814*cos(a),.5,.094,.69,.058,.02,a)
+    for dy in [0,.36]:
+        line(amber,[(7.9+3.55*cos(i*.02),-3+dy+1.63*sin(i*.02)+.3*sin(i*.08),.078) for i in range(320)],.032)
+    # Braided lanyard on the other side of the table.
+    for j in range(3):
+        line([cloth,ivory,lining][j],[(-8.1+1.07*sin(i*.009)+.052*cos(i*.35+j*tau/3),
+             -7+i*.014,.13+.052*sin(i*.35+j*tau/3)) for i in range(620)],.051)
+    # A lamp, turned sideways.
+    for y,r,d,m in [(3.9,.47,4,black),(2,.52,.27,gun),(1.45,.68,.95,black),(.98,.69,.08,gold),
+                    (1.96,.53,.07,rust)]+[(2.33+i*.085,.487,.04,rubber) for i in range(27)]:
+        obj = disk(m,7.06+(y-3)*.52,y,.73,r,d*1.13)
+        obj.rotation_euler=(-pi/2,0,-.48)
+    for i in range(5):
+        obj=disk(gun,6.17+i*.049,1.28+i*.094,.73,.711,.055)
+        obj.rotation_euler=(-pi/2,0,-.48)
+
+
+def render(name, model, width, height, pixels):
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.delete(use_global=False)
+    random.seed(71)
+    model()
+    for x,y,z,power,size,color in [
+        (-4,5,7,1200,4,(1,.83,.63)),(6,-2,5,540,4,(.61,.82,1)),
+        (-6,-4,2,190,2,(1,.74,.44)),(3,7,3,450,3,(.62,.86,1))]:
+        bpy.ops.object.light_add(type='AREA',location=(x,y,z))
+        lamp=bpy.context.object
+        lamp.rotation_euler=Vector((-x,-y,-z)).to_track_quat('-Z','Y').to_euler()
+        lamp.data.energy, lamp.data.size, lamp.data.color=power,size,color
+    bpy.ops.object.camera_add(location=(0,0,25))
+    scene.camera=bpy.context.object
+    scene.camera.data.type='ORTHO'
+    scene.camera.data.ortho_scale=max(width,height)
+    scene.render.resolution_x=pixels
+    scene.render.resolution_y=round(pixels*height/width)
+    with tempfile.TemporaryDirectory() as tmp:
+        scene.render.filepath=str(Path(tmp)/'frame.png')
+        bpy.ops.render.render(write_still=True)
+        with Image.open(scene.render.filepath) as img:
+            img.save(out/(name+'.webp'),quality=91 if name!='desk' else 82,method=6)
+
+
+def bake(model,w,h,px):
+    name=model.__name__
+    if len(sys.argv)==1 or name in sys.argv[1:]:
+        render(name,model,w,h,px)
+
+
+def cabinet():
+    slab(oak,0,0,0,10.6,6.95,.32,.13)
+    slab(brass,0,0,.11,10.52,6.87,.17,.08)
+    slab(lining,0,0,.19,10.38,6.73,.16,.07)
+    for sign in (-1,1):
+        slab(oak,0,sign*3.32,.22,10.42,.23,.26,.04)
+        slab(oak,sign*5.16,0,.22,.22,6.5,.26,.04)
+        slab(gold,0,sign*3.18,.284,10.07,.018,.022)
+        slab(gold,sign*5.03,0,.284,.018,6.34,.022)
+        slab(brass,sign*2.86,3.41,.349,1.27,.34,.046)
+        for i in range(5):
+            slab(gold,sign*2.86+i*.24-.48,3.528,.394,.228,.158,.147,.066)
+        for t in (-1,1):
+            for w,h in [(.22,.83),(.83,.22)]:
+                slab(gold,t*(5.26-w/2),sign*(3.42-h/2),.36,w,h,.041)
+                screw(t*(5.17-w*.78),sign*(3.33-h*.78),.394,.041)
+    slab(brass,0,-3.4,.365,1.4,.32,.1)
+    slab(gold,0,-3.4,.427,.66,.36,.08)
+    disk(black,0,-3.4,.47,.078,.012)
+    slab(black,0,-3.47,.47,.062,.091,.012)
+
+
+def insignia():
+    enamel=[jade,blue,cloth,rust,blue,cloth,blue,lining]
+    for k in range(8):
+        x,y=(k%4-1.5)*2.4,1.2 if k<4 else -1.2
+        disk(brass,x,y,.1,1.04,.19,96,bevel=.044)
+        disk(gold,x,y,.19,1,.11,96,bevel=.041)
+        disk(enamel[k],x,y,.25,.89,.053)
+        for rad,t in [(.96,.024),(.866,.018),(.716,.018)]:
+            ring(gold,x,y,.285,rad,t)
+        for i in range(48):
+            a=i*tau/48
+            slab(gold,x-.79*sin(a),y+.79*cos(a),.284,.019,.078 if i%3==0 else .04,.026,.009,a)
+        def stroke(pts,r=.035,m=gold):
+            line(m,[(x+u,y+v,.315) for u,v in pts],r)
+        def circle(u,v,r):
+            ring(gold,x+u,y+v,.32,r,.034)
+        def waves(v):
+            stroke([(i*.01,v+.027*sin(.18*i)) for i in range(-39,40)],.017,ivory)
+        if k==0:
+            for s in [-1,1]:
+                stroke([(0,.18),(s*.38,.21),(s*.47,.1),(s*.45,-.13),(s*.34,-.23),
+                        (s*.18,-.22),(0,-.04)],.052)
+                stroke([(s*.23,.08),(s*.34,-.04)],.022,ivory)
+                stroke([(s*.18,.04),(s*.24,-.02)],.012,ivory)
+            circle(-.19,.39,.065)
+            circle(.016,.476,.036)
+            waves(-.39)
+        if k==1:
+            circle(0,.38,.123)
+            stroke([(0,.265),(0,-.48)],.048)
+            stroke([(-.26,.15),(.26,.15)])
+            for s in [-1,1]:
+                stroke([(0,-.45),(s*.24,-.39),(s*.44,-.15),(s*.44,-.03),(s*.29,-.123)],.042)
+        if k==2:
+            disk(gold,x,y+.17,.312,.22,.066)
+            for i in range(9):
+                a=i*pi/8
+                stroke([(.29*cos(a),.17+.29*sin(a)),(.415*cos(a),.17+.415*sin(a))],.018)
+            stroke([(-.53,-.27),(-.28,.115),(.04,-.21),(.315,.044),(.53,-.26)],.046)
+            waves(-.36)
+        if k==3:
+            circle(-.08,.09,.364)
+            circle(-.08,.09,.121)
+            for i in range(7):
+                a=i*tau/7
+                stroke([(-.08+j*cos(a),.09+j*sin(a)) for j in (.12,.35)],.023)
+            stroke([(-.08,-.27),(.34,-.27),(.43,-.19),(.43,.18)])
+            stroke([(.33,.1),(.43,.24),(.53,.1)])
+        if k==4:
+            for s in [-1,1]:
+                u=x+s*.17
+                slab(gold,u,y-.026,.337,.27,.767,.21,.102)
+                slab(gold,u,y+.398,.34,.091,.179,.082)
+                slab(gold,u,y+.472,.345,.22,.075,.08)
+                for j in (-.28,.188):
+                    slab(black,u,y+j,.445,.245,.089,.028)
+        if k==5:
+            stroke([(-.48,-.32),(-.205,.05),(-.072,-.14),(.12,.21),(.48,-.32),(-.48,-.32)])
+            stroke([(.12,.21),(.12,.53),(-.19,.426),(.12,.33)])
+            waves(-.418)
+        if k==6:
+            label('100',gold,x,y+.05,.326,.416)
+            for i in range(2):
+                stroke([(-.19,-.19-i*.16),(0,-.3-i*.16),(.19,-.19-i*.16)])
+            waves(.346)
+        if k==7:
+            for s in [-1,1]:
+                stroke([(i*.011,s*.28*cos(i*pi/100)) for i in range(-50,51)])
+            circle(0,0,.191)
+            disk(black,x,y,.321,.14,.088)
+            disk(ivory,x-.04,y+.06,.366,.038,.018)
+            for i in range(-2,3):
+                stroke([(i*.158,.36-abs(i)*.03),(i*.193,.55-abs(i)*.069)],.02)
+            waves(-.391)
+
+
+def console():
+    slab(rubber,0,0,.05,10.7,6.95,.46,.215)
+    slab(gun,0,0,.26,10.4,6.82,.32,.13)
+    slab(steel,0,0,.4,9.37,6.43,.144,.066)
+    slab(black,0,0,.458,9.31,6.37,.145,.069)
+    slab(lining,0,0,.526,9.12,6.18,.045)
+    label('D  /  C     •     D I V E    C O N T R O L     0 3',steel,0,3.258,.426,.089)
+    for s in (-1,1):
+        x=5.04*s
+        for t in (-1,1):
+            slab(rubber,s*5.14,t*3.16,.283,.72,.88,.55,.166)
+            screw(s*5.075,t*3.159,.564,.107)
+            screw(s*4.47,t*3.251,.437)
+            for i in range(8):
+                slab(black,i*.16- .56+s*2.21,t*3.255,.418,.076,.162,.04,.016,-.33)
+        for i in range(10):
+            slab(black,x,2.38-i*.089,.437,.38,.056,.036)
+        for i,m in enumerate([jade,amber,rust]):
+            disk(black,x,.99-i*.866,.436,.25,.139)
+            disk(m,x,.99-i*.866,.52,.212,.096,bevel=.036)
+            disk(rubber,x,.99-i*.866,.563,.165,.069,bevel=.023)
+            slab(ivory,x,.99-i*.866,.599,.155,.021,.005)
+            if i==0:
+                slab(ivory,x,.99-i*.866,.599,.021,.155,.005)
+        disk(steel,x,-1.98,.437,.302,.123)
+        disk(black,x,-1.98,.527,.28,.123)
+        disk(gun,x,-1.98,.595,.216,.06)
+        for i in range(28):
+            a=i*tau/28
+            slab(rubber,x+.253*cos(a),-1.98+.253*sin(a),.575,.055,.022,.075,.009,a)
+        slab(amber,x+.07,-1.86,.631,.03,.131,.016,.004,-.54)
+
+
+def trunk():
+    slab(black,0,0,0,11.58,7.26,.41,.2)
+    slab(amber,0,0,.2,11.46,7.14,.36,.168)
+    slab(rubber,0,0,.32,11,6.8,.221,.095)
+    slab(black,0,0,.397,10.84,6.66,.135,.06)
+    for s in [-1,1]:
+        for t in [-1,1]:
+            slab(black,s*5.38,t*3.277,.24,.955,.773,.49,.165)
+            slab(rubber,s*5.415,t*3.27,.489,.68,.41,.082)
+            screw(s*5.51,t*3.27,.534,.096)
+            slab(gun,s*3.33,t*3.47,.33,1.09,.57,.21,.079)
+            slab(black,s*3.33,t*3.49,.44,.944,.48,.176,.068)
+            for i in range(5):
+                slab(rubber,s*3.33,t*(3.33+i*.078),.531,.826,.044,.04)
+            for i in range(6):
+                slab(amber,s*5.7,t*(1.03+i*.301),.359,.303,.17,.185,.069)
+        slab(black,s*5.664,0,.326,.36,1.5,.267,.086)
+        for i in range(11):
+            slab(gun,s*5.664,.58-i*.116,.452,.19,.057,.045)
+        slab(gun,s*1.29,-3.606,.16,.36,.552,.31,.057)
+    slab(rubber,0,-3.86,.117,2.98,.323,.34,.126)
+    for i in range(25):
+        slab(black,i*.085-1.02,-3.86,.143,.034,.298,.3,.012)
+    slab(black,0,3.47,.428,2.48,.245,.066)
+    label('W A T E R P R O O F    /    0 5',ivory,0,3.47,.466,.105)
+
+
+def manual():
+    slab(blue,0,0,0,10.8,7.16,.182,.077)
+    for i in range(11):
+        slab([paper,card][i%2],U(-.02,.02),U(-.02,.02),.105+i*.019,10.52,6.93,.018,.006,U(-.005,.005))
+    slab(blue,0,0,.328,10.52,6.952,.085,.037)
+    for y in (3.31,-3.31):
+        slab(ivory,.24,y,.373,9.74,.015,.007)
+    for i in range(19):
+        y=i*.35-3.15
+        disk(black,-4.913,y,.383,.072,.021)
+        ring(steel,-4.913,y,.388,.076,.009)
+        for dy in [-.04,.04]:
+            line(steel,[(-5.196+.28*cos(a*pi/23),y+dy,.262+.308*sin(a*pi/23)) for a in range(44)],.021)
+    for i in range(96):
+        slab(ivory,-4.41+i*.1,-3.232,.373,.008,.127 if i%5==0 else .071,.005)
+    slab(rust,4.435,3.35,.385,.42,.726,.024)
+    label('II',ivory,4.435,3.21,.41,.178)
+
+
+def board():
+    slab(oak,0,0,.05,5.36,6.91,.21,.088)
+    for i in range(6):
+        slab(paper if i==5 else card,U(-.034,.034),-.1,.174+i*.021,5,6.34,.021,.008,U(-.012,.012) if i<5 else 0)
+    slab(gun,0,3.124,.362,2.39,.562,.128,.059)
+    slab(steel,0,3.17,.444,2.17,.352,.112,.045)
+    for x in [-.84,.84]:
+        screw(x,3.163,.512,.058)
+    line(steel,[(-.96,3.15,.515),(-1.22,2.793,.493),(-1.19,2.68,.465),
+                (1.19,2.68,.465),(1.22,2.793,.493),(.96,3.15,.515)],.047)
+    slab(black,0,2.68,.462,2.27,.128,.11,.042)
+    compass(1.906,2.675,.44,.575)
+
+
+def tags():
+    for i,m in enumerate([jade,amber,rust]):
+        x=(i-1)*3.35
+        slab(gun,x,0,0,3.161,4.99,.249,.12)
+        slab(m,x,0,.086,3.115,4.94,.176,.079)
+        slab(black,x,-.122,.174,3,4.55,.074,.032)
+        slab(rubber,x,-.122,.206,2.926,4.49,.04)
+        for s in [-1,1]:
+            screw(x+s*1.34,-2.215,.24)
+            for j in range(5):
+                slab(black,x+s*(1.358-.119*j),2.3,.185,.066,.14,.022,.008,-.42)
+        disk(black,x,2.293,.18,.111,.027)
+        ring(steel,x,2.293,.201,.126,.021)
+        ring(steel,x,2.509,.229,.227,.033)
+        label('0'+str(i+1),m,x-1.159,1.854,.234,.202)
+
+
+def tape():
+    # C60 field recording with visible hubs and tape window.
+    slab(black,0,0,0,5.56,3.55,.28,.12)
+    slab(gun,0,0,.138,5.45,3.46,.115,.052)
+    slab(black,0,0,.187,5.33,3.38,.112,.049)
+    slab(paper,0,.29,.253,5.019,2.385,.017)
+    for y,m in [(-.185,rust),(-.368,amber),(-.551,cloth)]:
+        slab(m,0,y,.266,5.019,.182,.007)
+    slab(black,0,.156,.277,4.07,1.131,.099,.047)
+    slab(gun,0,.156,.329,1.574,.624,.041)
+    for s in (-1,1):
+        x=s*1.391
+        for dy in [-1.435,1.49]:
+            screw(s*2.574,dy,.255,.075)
+        disk(rubber,x,.154,.347,.516,.076)
+        ring(steel,x,.154,.392,.476,.012)
+        disk(ivory,x,.154,.404,.356,.038)
+        disk(black,x,.154,.425,.261,.017)
+        for j in range(6):
+            a=j*tau/6
+            slab(ivory,x+.226*cos(a),.154+.226*sin(a),.438,.107,.102,.037,.012,a)
+        for j in range(10):
+            slab(steel,s*(.071+j*.069),-.201,.33,.014,.14 if j%4==0 else .063,.008)
+    slab(rubber,0,-1.397,.243,3.757,.781,.163,.063)
+    for x in [-1.427,-.869,.869,1.427]:
+        disk(black,x,-1.498,.327,.135,.059)
+    screw(0,-1.193,.334,.076)
+    for i in range(9):
+        slab(gun,0,-1.398-.036*i,.331,1.08,.017,.01)
+    label('A',lining,-2.179,1.045,.272,.433)
+    label('F I E L D   R E C O R D I N G S',lining,0,1.096,.272,.158)
+    label('C60',rust,2.08,1.06,.272,.218)
+    slab(lining,0,.896,.27,3.377,.015,.009)
+    label('S T E R E O     /     N O R M A L    P O S I T I O N',gun,0,-.778,.27,.094)
+
+
+def liner():
+    slab(cloth,0,0,0,5.75,7.253,.122,.05,-.044)
+    for j in range(4):
+        slab(card if j<3 else paper,0,0,.09+j*.03,5.571,7,.026,.009,-.011*(3-j))
+    # Paperclip
+    pts=[(2.19,3.022,.209),(2.19,3.49,.209)]
+    for i in range(32):
+        a=i*pi/31
+        pts.append((2.295-.105*cos(a),3.47+.105*sin(a),.209))
+    pts.extend([(2.4,2.918,.209),(2.365,2.873,.209),(2.27,2.881,.209),
+                (2.245,2.921,.209),(2.245,3.37,.209)])
+    line(steel,pts,.022)
+
+
+
+
+bake(journal,11.6,6.8,2320)
+bake(desk,21,13,2310)
+bake(cabinet,11,7.4,2200)
+bake(insignia,9.6,4.8,1440)
+bake(console,11.4,7.5,2280)
+bake(trunk,12,8.2,2400)
+bake(manual,11.2,7.6,2240)
+bake(board,5.7,7.3,1140)
+bake(tags,10,5.6,2000)
+bake(tape,5.8,3.8,1160)
+bake(liner,6.2,7.7,1240)

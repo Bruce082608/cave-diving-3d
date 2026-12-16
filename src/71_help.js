@@ -311,7 +311,7 @@ const Help = (() => {
   function html(start) {
     if (start) tab = start;
     return `<div class="help">
-      <h2>操作与潜水知识</h2>
+      <header class="stationHead"><h2>操作与潜水知识</h2><span class="stationCode">FIELD MANUAL</span><button class="sm" id="setClose">返回</button></header>
       <div class="hTabs" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" data-help-tab="${id}" aria-selected="${id === tab}">${t}</button>`).join('')}</div>
       <section class="hPane" data-help-pane="ops"${tab === 'ops' ? '' : ' hidden'}>${opsPane()}</section>
       <section class="hPane" data-help-pane="know"${tab === 'know' ? '' : ' hidden'}>${knowPane()}</section>
@@ -326,6 +326,7 @@ const Help = (() => {
     root.querySelectorAll('[data-help-tab]').forEach(x => x.setAttribute('aria-selected', x === b));
     root.querySelectorAll('[data-help-pane]').forEach(p => { p.hidden = p.dataset.helpPane !== tab; });
     $('panelCard').scrollTop = 0;
+    root.querySelector('[data-help-pane]:not([hidden])').scrollTop = 0;
   });
   return { html };
 })();

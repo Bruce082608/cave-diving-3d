@@ -54,17 +54,16 @@ function achievementNotice(text) {
 
 function achievementsHTML(earned) {
   return `<div class="achievementBook">
-    <h2>成就</h2>
-    <p class="achievementSummary">当前存档已解锁 <strong>${earned.size} / ${ACHIEVEMENT_IDS.length}</strong></p>
+    <header class="stationHead"><h2>成就收藏</h2><span class="stationCode">CAVE DIVING　 /　 ${earned.size} OF ${ACHIEVEMENT_IDS.length}</span><button class="sm" id="setClose">返回</button></header>
     <ul class="achievementList">
-      ${ACHIEVEMENT_IDS.map(id => {
+      ${ACHIEVEMENT_IDS.map((id,i) => {
         const a = ACHIEVEMENTS[id], unlocked = earned.has(id);
-        return `<li class="${unlocked ? 'unlocked' : ''}">
-          <div><b>${a.name}</b><span>${a.detail}</span></div>
-          <small>${unlocked ? '已解锁' : '未解锁'}</small>
+        return `<li class="${unlocked ? 'unlocked' : 'locked'}">
+          <div class="medal" aria-hidden="true" style="background-position:${(i%4)*100/3}% ${Math.floor(i/4)*100}%"></div>
+          <b>${a.name}</b><small>${unlocked ? '已解锁' : '未解锁'}</small><span>${a.detail}</span>
         </li>`;
       }).join('')}
     </ul>
-    <p class="achievementReward">${hasAllAchievements(earned) ? '自由观察模式已解锁，可从主菜单进入。' : '集齐全部成就后，主菜单将解锁自由观察模式。'}</p>
+    <footer>已收集 ${earned.size} / ${ACHIEVEMENT_IDS.length}　 ·　 ${hasAllAchievements(earned) ? '自由观察模式已解锁' : '集齐全部徽章后解锁自由观察模式'}</footer>
   </div>`;
 }

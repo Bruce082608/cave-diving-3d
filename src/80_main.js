@@ -509,6 +509,7 @@ function launchSelectedDive() {
 }
 function renderEntryModal() {
   const w = game.world, card = $('entryCard');
+  const listScroll = card?.querySelector('.entryList')?.scrollTop || 0;
   if (!w || !card) return;
   const list = observationEntry ? w.cenotes : discoveredCenotes();
   if (!list.some(c => c.id === entryCenoteId())) selectEntryCenote(list[0].id);
@@ -529,14 +530,24 @@ function renderEntryModal() {
   const title = observationEntry ? '选择观察起点' : '选择起跳天坑';
   const subtitle = observationEntry ? '无限气体 · 穿墙与全局照明可开关 · 查看完整洞穴地图'
     : `难度：${DIFF().name} · 已发现 ${list.length} / ${w.cenotes.length} 处天坑入口 · 点击预览对应天坑实景`;
-  card.innerHTML = `<h2>${title}</h2>
+  card.innerHTML = `<div class="boardSheet"><div class="stationCode">CENOTE  /  ${observationEntry ? "OBSERVE" : "ENTRY"}</div><h2>${title}</h2>
     <div class="entrySub">${subtitle}</div>
     <div class="entryList">${itemsHtml}${lockedHtml}</div>
+    <svg class="shaft" viewBox="0 0 360 140" aria-hidden="true">
+      <g fill="none" stroke="currentColor"><path d="M9 32L41 28 68 34 110 29 116 50 102 72 119 94 145 107 192 113 228 103 255 88 248 57 254 33 278 31 306 35 349 30" fill="#12646321"/>
+      <path d="M17 40l38 1 15 5 32-7 4 12-15 22 21 27 25 14 46 9M343 41l-33 3-31-5-16 3-7 16 8 35-31 19-24 6" opacity=".5"/>
+      <path stroke-dasharray="5 4" d="M9 32H348M181 110H317"/>
+      <path d="M116 19V8m135 11V8M116 14H145m71 0h35M306 37v68m-4-64 4-5 4 5m-8 59 4 5 4-5"/>
+      <ellipse cx="181" cy="32" rx="72" ry="8" fill="#16656240"/></g>
+      <g font-size="15" style="font-family:var(--f-num)" text-anchor="middle" fill="currentColor">
+      <text x="181" y="18">Ø ${Math.round(cur.R*2)} m</text><text x="331" y="75">${Math.round(cur.bottom)} m</text>
+      </g></svg>
     ${observationEntry || wristMode() ? '' : `<label class="entryGuide"><input id="entryGuide" type="checkbox"${guideOnEntry ? ' checked' : ''}>本次下潜显示新手引导</label>`}
     <div class="btnRow">
       <button id="btnLaunchDive" class="primary">${observationEntry ? '开始观察' : '前往岸上'} · ${cur.name}</button>
       <button id="btnEntryBack">返回主菜单</button>
-    </div>`;
+    </div></div>`;
+  card.querySelector('.entryList').scrollTop = listScroll;
   for (const b of card.querySelectorAll('[data-cen]')) {
     b.onclick = () => {
       const id = parseInt(b.dataset.cen, 10);
@@ -577,46 +588,21 @@ function fmtSaveTime(ts) {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 function openSlotsPanel() {
+  let selected = game.slot;
   const render = () => {
     const slots = loadAllSlots();
-    const cards = slots.map((s, i) => {
-      const active = i === game.slot;
-      if (!s) {
-        return `<div class="slotCard empty">
-          <div class="slotInfo">
-            <div class="slotHead"><b>存档位 ${i + 1}</b><span class="slotSeed">空</span></div>
-            <div class="slotMeta">点击新建，先选难度，再生成一个全新的随机立体洞穴地图。</div>
-          </div>
-          <div class="slotActs">
-            <button type="button" class="sm primary" data-slot-new="${i}">新建随机存档</button>
-          </div>
-        </div>`;
-      }
-      const expPct = s.exploreFrac != null ? (s.exploreFrac * 100).toFixed(1) + '%' : '0.0%';
-      const discTxt = s.namedTotal ? `${s.discoveredNamed || 1}/${s.namedTotal}` : `${(s.discovered || [0]).length}`;
-      const depthTxt = s.maxDepthEver ? s.maxDepthEver.toFixed(1) + ' m' : '—';
-      const cCnt = (s.corpses || []).length;
-      return `<div class="slotCard${active ? ' active' : ''}">
-        <div class="slotInfo">
-          <div class="slotHead">
-            <b>存档位 ${i + 1}</b>
-            ${active ? '<span class="slotBadge">当前使用</span>' : ''}
-            <span class="slotDiff">${(DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name}</span>
-            <span class="slotSeed">洞穴 #${s.seed} · ${fmtSaveTime(s.updatedAt)}</span>
-          </div>
-          <div class="slotMeta">探索 ${expPct} · 地点 ${discTxt} · 下潜 ${s.dives || 0} 次 · 最深 ${depthTxt}${cCnt ? ` · 遗体 ${cCnt} 具` : ''}</div>
-        </div>
-        <div class="slotActs">
-          ${active ? '' : `<button type="button" class="sm primary" data-slot-load="${i}">切换载入</button>`}
-          <button type="button" class="sm" data-slot-reset="${i}">重随新图</button>
-          <button type="button" class="sm danger" data-slot-del="${i}">删除</button>
-        </div>
-      </div>`;
-    }).join('');
-    openPanel(`<h2>存档管理（最多 ${MAX_SLOTS} 个存档位）</h2>
-      <p class="note">每个存档位都拥有独立随机生成的洞穴地图、探索进度、引导绳、存放气瓶与水下遗体记录。</p>
-      <div class="slotList">${cards}</div>`);
+    openPanel(logbookHTML(slots, selected), null, 'journal');
     const root = $('panelCard');
+    for (const b of root.querySelectorAll('[data-leaf]')) {
+      b.onclick = () => {
+        if (+b.dataset.leaf === selected) return;
+        const keyboard = b.matches(':focus-visible');
+        selected = +b.dataset.leaf;
+        render();
+        if (keyboard) root.querySelector(`[data-leaf="${selected}"]`).focus();
+        if (audio.ok) audio.click(.05);
+      };
+    }
     for (const b of root.querySelectorAll('[data-slot-new]')) {
       b.onclick = () => {
         const idx = parseInt(b.dataset.slotNew, 10);
@@ -726,7 +712,7 @@ function difficultyHTML(cur, title) {
 }
 function openDifficultyPanel(onPick, opts = {}) {
   let pick = DIFFICULTIES[opts.cur] ? opts.cur : 'normal';
-  openPanel(difficultyHTML(pick, opts.title || '选择难度'), opts.back);
+  openPanel(difficultyHTML(pick, opts.title || '选择难度'), opts.back, 'tags');
   const root = $('panelCard'), go = $('diffGo');
   const sync = () => {
     for (const b of root.querySelectorAll('[data-diff]')) { const on = b.dataset.diff === pick; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); }
@@ -794,8 +780,8 @@ $('btnContinue').onclick = () => {
 };
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
-$('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements));
-$('btnSettings').onclick = () => openPanel(settingsHTML());
+$('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements), null, 'cabinet');
+$('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel(firstDive = false) {
   const head = firstDive
@@ -803,22 +789,22 @@ function openPackPanel(firstDive = false) {
         <p>已装好一套基础装备。拖入补给或用 ＋ / − 调整数量。</p></div>
         <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
     : '<div class="packMenuTitle"><h2>背包与装备</h2><button class="sm" id="setClose">返回</button></div>';
-  openPanel(head + '<div id="packBox"></div>');
+  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, null, 'trunk');
   renderPack($('packBox'));
   $('panelCard').scrollTop = 0;
   if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
 }
 $('btnPack').onclick = () => openPackPanel();
-$('btnHelp').onclick = () => openPanel(helpHTML());
-$('btnCredits').onclick = () => openPanel(creditsHTML());
+$('btnHelp').onclick = () => openPanel(helpHTML(), null, 'manual');
+$('btnCredits').onclick = () => openPanel(creditsHTML(), null, 'audio');
 $('btnResume').onclick = () => { goFullscreen(); resume(); };
 // 暂停菜单里打开设置/说明：先收起暂停卡片，关闭后再回到暂停菜单（避免两层叠在一起）
-function openFromPause(html) {
+function openFromPause(html, prop) {
   $('pause').classList.add('hidden');
-  openPanel(html, () => { if (game.state === 'diving' && game.paused) $('pause').classList.remove('hidden'); });
+  openPanel(html, () => { if (game.state === 'diving' && game.paused) $('pause').classList.remove('hidden'); }, prop);
 }
-$('btnPSettings').onclick = () => openFromPause(settingsHTML());
-$('btnPHelp').onclick = () => openFromPause(helpHTML('ops'));
+$('btnPSettings').onclick = () => openFromPause(settingsHTML(), 'console');
+$('btnPHelp').onclick = () => openFromPause(helpHTML('ops'), 'manual');
 $('btnPGauges').onclick = () => { goFullscreen(); resume(); DiveGuide.openReadouts(); };
 $('btnFull').onclick = $('btnPFull').onclick = () => toggleFullscreen();
 $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscreen(); });
@@ -1309,10 +1295,14 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 // ---------- 输入 ----------
 addEventListener('keydown', (e) => {
   if (RestClock.isOpen || $('rescueDialog').open) return;
+  if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
+    if (!e.repeat && e.code === 'Escape') { e.preventDefault(); $('setClose')?.click(); }
+    return;
+  }
   if (game.state === 'shore') { Dock.key(e); return; }
   if (!$('entryModal').classList.contains('hidden')) {
     if (!e.repeat && e.code === 'Escape') { e.preventDefault(); showMenu(); }
-    else if (!e.repeat && e.code === 'Enter' && e.target !== $('entryGuide')) { e.preventDefault(); launchSelectedDive(); }
+    else if (!e.repeat && e.code === 'Enter' && !e.target.closest?.('input,button')) { e.preventDefault(); launchSelectedDive(); }
     return;
   }
   if (game.corpseOpen) {

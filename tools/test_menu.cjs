@@ -1,0 +1,125 @@
+// node build.js && node tools/test_menu.cjs
+// 开发测试需 puppeteer-core 和 Chrome，可用 CHROME_PATH 指向浏览器。仅操作临时用户目录。
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const puppeteer = require('puppeteer-core');
+
+async function run(browser) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.setViewport({width:1366, height:768});
+  const url = pathToFileURL(path.join(__dirname, '../洞穴潜水.html'));
+  url.search = '?debug&seed=2617';
+  const loaded = async () => {
+    await page.waitForFunction(() => window.__dbg?.renderer, {timeout:60000});
+    const gpu = await page.evaluate(() => {
+      const gl = __dbg.renderer.getContext();
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+    });
+    console.log('WebGL:', gpu || '未知渲染器');
+    assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu),
+      '没有确认硬件渲染，请换用可访问真实显卡的浏览器');
+    await page.waitForSelector('#loading.hidden', {timeout:90000});
+  };
+  const click = async selector => {
+    await page.waitForSelector(selector, {visible:true, timeout:5000});
+    await page.click(selector);
+    await page.evaluate(() => Promise.all(document.getAnimations()
+      .filter(a => ['unpack','turnLeaf'].includes(a.animationName)).map(a => a.finished.catch(() => {}))));
+  };
+  const reload = async selector => {
+    await Promise.all([page.waitForNavigation({waitUntil:'domcontentloaded', timeout:90000}), page.click(selector)]);
+    await loaded();
+  };
+  const slots = () => page.evaluate(() => __dbg.loadAllSlots().map(s => s && [s.seed,s.difficulty]));
+
+  await page.goto(url.href, {waitUntil:'domcontentloaded'});
+  await loaded();
+  const initial = await slots();
+  await click('#btnContinue');
+  await click('[data-diff=normal]');
+  await click('#diffGo');
+  await click('#btnKitGo');
+  await click('#btnEntryBack');
+
+  await click('#btnSlots');
+  await click('.leafTabs [data-leaf="2"]');
+  await click('[data-slot-new="2"]');
+  await click('[data-diff=casual]');
+  await reload('#diffGo');
+  assert.equal(await page.evaluate(() => __G.slot), 2);
+  assert.equal((await slots())[2][1], 'casual');
+  await click('#btnSlots');
+  await click('.bookIndex [data-leaf="0"]');
+  await reload('[data-slot-load="0"]');
+  assert.equal(await page.evaluate(() => __G.slot), 0);
+  assert.equal((await slots())[0][0], initial[0][0]);
+
+  await click('#btnSlots');
+  await click('.bookIndex [data-leaf="2"]');
+  const before = await slots();
+  page.once('dialog', d => d.dismiss());
+  await click('[data-slot-del="2"]');
+  assert.deepEqual(await slots(), before);
+  page.once('dialog', d => d.accept());
+  await click('[data-slot-reset="2"]');
+  await click('[data-diff=real]');
+  await click('#diffGo');
+  const after = await slots();
+  assert.notEqual(after[2][0], before[2][0]);
+  assert.equal(after[2][1], 'real');
+  page.once('dialog', d => d.accept());
+  await click('[data-slot-del="2"]');
+  assert.equal((await slots())[2], null);
+  await page.keyboard.press('Escape');
+
+  for (const name of ['Pack', 'Achievements', 'Settings', 'Help', 'Credits']) {
+    await click('#btn' + name);
+    if (name === 'Help') await click('[data-help-tab=diff]');
+    if (name === 'Settings') {
+      await click('#setInv');
+      assert(await page.evaluate(() => __dbg.settings.invertY));
+    }
+    if (name === 'Achievements') {
+      await page.evaluate(() => {
+        for (const id of ['firstDive','safeReturn','newExit','layLine','stageTank','stagedPickup','hundredMeters','abyssEmissary']) {
+          __G.achievements.add(id);
+        }
+        __G.dives = 1;
+      });
+    }
+    await click('#setClose');
+  }
+  await click('#btnContinue');
+  await click('#btnEntryBack');
+  await click('#btnObserve');
+  await click('.entryItem:nth-child(2)');
+  assert.equal(await page.$eval('.entryItem.active', e => e.dataset.cen), '1');
+  await click('#btnEntryBack');
+  await click('#btnContinue');
+  await click('#btnLaunchDive');
+  await page.waitForFunction(() => __G.state === 'shore');
+  await page.evaluate(() => { __dbg.beginDiving(); __dbg.doAction('Escape'); });
+  await click('#btnPSettings');
+  await click('#setInv');
+  await page.keyboard.press('Escape');
+  await click('#btnPHelp');
+  await click('[data-help-tab=know]');
+  await click('#setClose');
+  await page.waitForSelector('#pause:not(.hidden)', {timeout:3000});
+  assert(await page.evaluate(() => __G.paused));
+  assert.deepEqual(errors, []);
+  console.log('Menu, save slots, first dive, observation and pause passed');
+}
+
+async function main() {
+  const browser = await puppeteer.launch({
+    ...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {channel:'chrome'}),
+    args:process.platform === 'win32' ? ['--use-angle=d3d11','--force_high_performance_gpu'] : []
+  });
+  try { await run(browser); } finally { await browser.close(); }
+}
+main().catch(e => { console.error(e); process.exitCode = 1; });
