@@ -2,5 +2,6 @@
 .claude/
 _backup_before_ui_redesign/
 node_modules/
+/desktop/out/
 .DS_Store
 Thumbs.db

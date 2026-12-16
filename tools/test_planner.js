@@ -140,8 +140,8 @@ for (const interval of [0,45,720]) {
 }
 game.staged=Array.from({length:10},()=>({gas:'air',np:point(-100),bar:120,L:11}));
 const full=calc('exit:1',fast);
-assert.ok(full.support.overLimit); assert.equal(planner.verdict(full).cls,'bad');
-assert.equal(planner.apply('support:0'),false);
+assert.ok(full.support.steps.length > 0 && Number.isFinite(full.support.dives));
+assert.equal(planner.apply('support:0'),true);
 game.staged=[{gas:'ean',np:point(12,-28),bar:207,L:11}];
 assert.equal(calc('exit:1',fast).ev.rows.ean.caveL,207*11);
 game.staged=[]; delete game.restMinutes;

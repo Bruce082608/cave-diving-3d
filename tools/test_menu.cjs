@@ -116,6 +116,9 @@ async function run(browser) {
   if (await page.$eval('#entryGuide', e => e.checked)) await click('#entryGuide');
   await click('#btnLaunchDive');
   await page.waitForFunction(() => __G.state === 'shore');
+  assert.match(await page.$eval('#rollHint[open]', el => el.textContent), /←.*→.*Alt.*回正/s);
+  await click('#rollHint button');
+  assert(await page.evaluate(() => __dbg.settings.rollHintSeen.normal && !__dbg.Dock.busy));
   // 使用固定种子的栈桥，走到下水点，让正常入水流程初始化潜水日志和仪表。
   await page.evaluate(() => {
     for (let i=0; i<250 && __dbg.Dock.target() !== 'jump'; i++) {
@@ -126,6 +129,9 @@ async function run(browser) {
     __G.keys = {};
     if (__dbg.Dock.target() !== 'jump') throw Error('未到达下水点');
     document.querySelector('#dockUse').click();
+    if (__G.state !== 'entering') throw Error('未进入入水过场');
+    // 过场前 0.5 秒忽略跳过键，先推进模拟时钟，再通过真实按键跳过。
+    __dbg.step(12, 1/20);
   });
   await page.keyboard.press('Space');
   await page.waitForFunction(() => __G.state === 'diving' && document.getElementById('computer').width > 340);
@@ -134,6 +140,23 @@ async function run(browser) {
     return getComputedStyle(c).backgroundImage !== 'none' && box.width > 0 &&
       box.right < document.getElementById('quickHud').getBoundingClientRect().left;
   }));
+  const lamp = () => page.evaluate(() => {
+    __dbg.step(3);
+    const d = __G.diver;
+    return { kind:d.activeLightKind, intensity:__dbg.flashlight.intensity, bat:[...d.light.bat] };
+  });
+  if ((await lamp()).kind !== 'off') await page.keyboard.press('f');
+  await page.keyboard.press('f');
+  assert(['primary','dpv'].includes((await lamp()).kind));
+  await page.keyboard.press('b');
+  const backup = await lamp();
+  assert.equal(backup.kind, 'backup');
+  assert(backup.intensity > 0 && backup.bat[1] < 100 && backup.bat[2] === 100);
+  await page.keyboard.press('b');
+  const dark = await lamp();
+  assert.equal(dark.kind, 'off');
+  assert.equal(dark.intensity, 0);
+  assert.deepEqual((await lamp()).bat, dark.bat);
   await page.keyboard.press('Escape');
   await click('#btnPSettings');
   await click('#setInv');

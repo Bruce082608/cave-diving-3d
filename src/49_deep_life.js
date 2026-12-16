@@ -226,7 +226,7 @@ function deepMaterial(fish) {
             *(.41+.59*smoothstep(-1.,.6,vP.y));
         `}
         vec3 lit=base*cdFloodL(n,vW)+(base*(.15+.64*max(0.,dot(n,l)))+.07*spec)*light;
-        for(int i=0;i<4;i++) {
+        for(int i=0;i<uGlow.length();i++) {
           if(uGlow[i].w<=0.) continue;
           vec3 delta=uGlow[i].xyz-vW;
           lit+=base*uGlowCol*uGlow[i].w*.3/(dot(delta,delta)+.5);
@@ -414,17 +414,23 @@ class DeepLife {
       const c=this.nearby[i];
       lights[i].set(c.halo.x,c.halo.y,c.halo.z,c.variant*(1-smooth(36,144,c.distanceSq)));
     }
-    let nearest=null, distanceSq=22*22;
+    // 深水区独立计时。仅在鸣叫到期时查询远处鱼的位置，绘制仍按原距离裁剪。
+    const callDue=dt>0 && listener && (this.callIn-=dt)<=0;
+    let nearest=null, distanceSq=Infinity;
     for(const f of this.routes){
-      if(f.center.distanceToSquared(p)>48*48) continue;
+      const visible=f.center.distanceToSquared(p)<=48*48;
+      if(!visible && !callDue) continue;
       const a=f.phase+this.time*f.speed;
       this.position(f,a);
-      const dist=pose.position.distanceToSquared(p);
-      if(dist<distanceSq){
-        nearest=f;
-        distanceSq=dist;
-        this.source.copy(pose.position);
+      if(callDue){
+        const dist=pose.position.distanceToSquared(p);
+        if(dist<distanceSq){
+          nearest=f;
+          distanceSq=dist;
+          this.source.copy(pose.position);
+        }
       }
+      if(!visible) continue;
       const dx=-Math.sin(a)*f.rx*f.speed, dz=Math.cos(a)*f.rz*f.speed;
       const dy=.76*Math.cos(2*a+f.phase)*f.speed;
       pose.rotation.set(.06*Math.sin(a*3),-Math.atan2(dz,dx),Math.atan2(dy,Math.hypot(dx,dz)),'YZX');
@@ -438,20 +444,16 @@ class DeepLife {
       this.lure.set(.672,.319,0).applyMatrix4(pose.matrix);
       this.halo(this.lure,.67*f.size,this.lureColor,.069);
     }
-    // 一次只让附近最近的一条鱼发声。岩墙阻隔时延后重试。
-    if(dt>0 && listener && nearest && (this.callIn-=dt)<=0){
-      const ray=this.source.sub(p), distance=Math.sqrt(distanceSq);
-      let clear=true;
-      for(let i=1;i<distance;i++){
-        const t=i/distance;
-        if(WF.field(p.x+t*ray.x,p.y+t*ray.y,p.z+t*ray.z)<0){clear=false;break;}
-      }
-      this.callIn=1.5;
-      if(clear){
-        const pan=this.right.set(1,0,0).applyQuaternion(listener.quaternion).dot(ray.normalize());
-        nearest.callDuration=audio.lanternCall(pan,distance,nearest.size);
+    if(callDue && nearest){
+      const ray=this.source.sub(p).normalize();
+      const pan=this.right.set(1,0,0).applyQuaternion(listener.quaternion).dot(ray);
+      const duration=audio.lanternCall(pan,Math.sqrt(distanceSq),nearest.size);
+      // 巨鱼占用声场或录音尚未就绪时，短暂等待后重试。
+      this.callIn=1;
+      if(duration>0){
+        nearest.callDuration=duration;
         nearest.callAt=this.time;
-        this.callIn=13+Math.random()*13;
+        this.callIn=duration+3+Math.random()*4;
       }
     }
     for(const mesh of this.group.children) if(mesh.count){

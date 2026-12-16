@@ -31,17 +31,22 @@ function settleInterval(next,optional=false) {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   const pending=game.pendingRest;
   if (!optional && !pending) { next(); return; }
-  const clock = () => RestClock.open({required:!optional,onConfirm(minutes) {
-    if (!Number.isInteger(minutes) || minutes<0 || minutes>1440) return;
-    if (game.pendingRest !== (optional ? pending : 'rest')) return;
-    recordInterval(minutes);
-    game.restMinutes=minutes;
-    game.pendingRest='';
-    writeSave();
-    next();
-  }});
-  if (pending!=='rescue' && pending!=='interrupted') { clock(); return; }
-  const dialog=$('rescueDialog'), incident=pending==='rescue' || Deco.ceilGF(game.diver.T,GF_HI)>.3;
+  const clock = () => {
+    const expected = game.pendingRest;
+    const recovery = expected === 'rescue' ? RESCUE_MINUTES : 0;
+    RestClock.open({required:!optional, recovery, onConfirm(minutes) {
+      if (!Number.isInteger(minutes) || minutes<0 || minutes>1440 || game.pendingRest !== expected) return;
+      if (recovery) recordInterval(recovery,true);
+      recordInterval(minutes);
+      game.restMinutes=minutes;
+      game.pendingRest='';
+      writeSave();
+      next();
+    }});
+  };
+  // 本次出水直接在时钟说明救援时间；只有上次下潜中断时另行提示。
+  if (pending!=='interrupted') { clock(); return; }
+  const dialog=$('rescueDialog'), incident=Deco.ceilGF(game.diver.T,GF_HI)>.3;
   $('rescueTitle').textContent=incident ? '岸站救援 · 加压舱' : '上次下潜中断';
   $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。选择本次水面间隔，再回到岸上。';
   $('rescueTime').textContent=incident ? `恢复结束：${clockLabel(game.clockMinutes+RESCUE_MINUTES)}` : clockLabel(game.clockMinutes);

@@ -6,29 +6,36 @@ const RestClock = (() => {
   const find = selector => modal.querySelector(selector);
 
   const css = `
-#restClock{--rc-gap:18px;--rc-muted:#afbeb6;--rc-mint:#a1e0d9;--rc-edge:12px;
-  position:fixed;inset:0;margin:auto;padding:28px;box-sizing:border-box;width:808px;
+#restClock{--rc-gap:15px;--rc-muted:#bacbc5;--rc-mint:#8ee1cd;--rc-edge:12px;
+  position:fixed;inset:0;margin:auto;padding:48px 56px;box-sizing:border-box;width:980px;
   max-width:calc(100% - 2 * var(--rc-edge));max-height:calc(100% - 2 * var(--rc-edge));
   max-height:calc(100dvh - 2 * var(--rc-edge));overflow:auto;overscroll-behavior:contain;
-  border:1px solid var(--hair2);border-radius:16px;color:var(--line);font:14px/1.45 var(--f-sans);
-  font-variant-numeric:tabular-nums;background:radial-gradient(ellipse at 20% 22%,#153b40,transparent 60%),
-    linear-gradient(155deg,#0e2227,#060f12);box-shadow:0 24px 90px #000b,inset 0 1px #ffffff0d}
-#restClock::backdrop{background:#01090dcc;backdrop-filter:blur(5px)}
-#restClock[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,1fr);column-gap:32px;align-items:center}
+  border:0;border-radius:24px;color:var(--line);font:14px/1.45 var(--f-sans);
+  font-variant-numeric:tabular-nums;background:transparent var(--prop-restcase) center/100% 100% no-repeat;
+  filter:drop-shadow(0 22px 30px #000c)}
+#restClock::backdrop{background:radial-gradient(ellipse at 50% 40%,#03101272,#00080bea),var(--prop-desk) center/cover}
+#restClock[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,1fr);column-gap:24px;align-items:center}
 #restClock .rc-face{min-width:0;text-align:center}
-#restClock .rc-dial{width:100%;max-width:368px;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;
-  cursor:grab;-webkit-tap-highlight-color:transparent;background:radial-gradient(circle,#133239 0%,#081619 65%,transparent 69%)}
-#restClock .rc-dial svg{display:block;width:100%;pointer-events:none;font-family:var(--f-num)}
+#restClock .rc-dial{display:grid;place-items:center;width:100%;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;
+  cursor:grab;-webkit-tap-highlight-color:transparent;background:var(--prop-restbezel) center/contain no-repeat;
+  box-shadow:0 6px 9px #000a,0 1px 1px 2px #060e10}
+#restClock .rc-dial svg{display:block;width:81.5%;border-radius:50%;pointer-events:none;font-family:var(--f-num);
+  background:linear-gradient(145deg,#dafff916,transparent 48%),radial-gradient(circle,#0c393747,transparent 68%);box-shadow:inset 0 4px 12px #000c}
+#restClock .rc-hand{filter:drop-shadow(1px 3px 2px #000b)}
+#restClock .rc-arc{filter:drop-shadow(0 0 3px #ffb93e66)}
 #restClock .rc-dial:focus-visible,#restClock button:focus-visible{outline:2px solid var(--beam);outline-offset:3px}
 #restClock .rc-dial:active{cursor:grabbing}
 #restClock .rc-thumb{transition:fill 120ms var(--ease),stroke 120ms var(--ease)}
 #restClock .rc-dial:is(:active,:hover) .rc-thumb{fill:#fff5d8;stroke:#fed882}
-#restClock .rc-hint{margin:12px 0 0;font-size:13px;color:var(--rc-muted)}
-#restClock .rc-detail{display:grid;gap:var(--rc-gap);min-width:0}
+#restClock .rc-hint{margin:12px 0 0;font-size:13px;color:#e3e4d7;text-shadow:0 1px 3px #000}
+#restClock .rc-detail{display:grid;gap:var(--rc-gap);min-width:0;padding:22px 26px;border-radius:13px;
+  background:linear-gradient(155deg,#152d30,#071418 56%,#0a191d);border:3px solid #081215;
+  box-shadow:inset 0 4px 10px #000a,0 1px 0 2px #aeb7ad,0 0 0 5px #364043,0 2px 2px 6px #060f11,0 7px 13px #0008}
 #restClock h2{display:flex;align-items:center;gap:12px;font:600 26px/1.25 var(--f-serif);letter-spacing:.12em;color:#f4efdf;margin:0}
 #restClock h2::after{content:'';height:1px;background:var(--hair2);flex:1}
 #restClock h2 small{order:1;letter-spacing:.06em;color:var(--rc-muted);font:13px var(--f-sans)}
-#restClock .rc-value{display:flex;justify-content:center}
+#restClock .rc-value{display:flex;justify-content:center;padding:6px 0;border-radius:5px;
+  background:repeating-linear-gradient(#0002 0 1px,transparent 1px 4px),#051012;box-shadow:inset 0 2px 6px #000,0 1px #caeae229;text-shadow:0 0 12px #febc4d45}
 #restClock output{display:flex;align-items:baseline;gap:6px;font:14px var(--f-sans);color:var(--rc-muted)}
 #restClock output b{font:500 54px/1 var(--f-num);font-variant-numeric:tabular-nums;color:var(--beam)}
 #restClock button{touch-action:manipulation;min-height:44px;padding:6px 14px;transition:background 130ms var(--ease),transform 110ms var(--ease)}
@@ -48,11 +55,13 @@ const RestClock = (() => {
 #restClock td{font:16px/1.35 var(--f-num);font-variant-numeric:tabular-nums;color:var(--line)}
 #restClock td:last-child{color:var(--rc-mint)}
 #restClock footer{display:flex;gap:12px}
-#restClock footer button{flex:1}
-#restClock footer .primary{flex:2}
-@media(max-width:755px),(max-height:510px){
-  #restClock{--rc-gap:12px;padding:16px;font-size:13px}
-  #restClock[open]{column-gap:16px}
+#restClock footer button{flex:1;border:1px solid #647779;background:linear-gradient(#34474b,#18262a);box-shadow:0 3px 0 #030709,inset 0 1px #ffffff36}
+#restClock footer .primary{flex:2;background:linear-gradient(#ffdc89,#e8ad48);border-color:#f5c975;color:#23180c}
+#restClock footer button:hover{filter:brightness(1.15)}
+@media(max-width:900px),(max-height:590px){
+  #restClock{--rc-gap:10px;padding:38px 5.5vw;font-size:13px;width:min(860px,149dvh)}
+  #restClock[open]{column-gap:18px}
+  #restClock .rc-detail{padding:16px}
   #restClock h2{font-size:22px}
   #restClock output b{font-size:40px}
   #restClock .rc-times{padding-block:10px;gap:6px}
@@ -62,7 +71,7 @@ const RestClock = (() => {
   #restClock td{font-size:15px}
 }
 @media(max-width:539px),(max-width:659px) and (orientation:portrait){
-  #restClock{width:412px;background:radial-gradient(ellipse at 40% 15%,#14373d,transparent 55%),#081619}
+  #restClock{width:412px;padding:38px 26px;background:linear-gradient(#0b1d20af,#041114ed),var(--prop-restcase) center/100% 100%;box-shadow:inset 0 0 0 5px #465353}
   #restClock[open]{grid-template-columns:minmax(0,1fr);gap:var(--rc-gap)}
   #restClock .rc-detail{display:contents}
   #restClock h2{grid-row:1}
@@ -70,7 +79,10 @@ const RestClock = (() => {
   #restClock .rc-hint{margin-top:4px}
 }
 @media(max-height:438px),(max-width:539px) and (max-height:650px){
-  #restClock{--rc-gap:8px;--rc-edge:6px;padding:12px}
+  #restClock{--rc-gap:7px;--rc-edge:6px;padding:24px 28px;width:min(100%,165dvh)}
+  #restClock .rc-detail{padding:9px 12px}
+  #restClock .rc-value{padding:1px 0}
+  #restClock output b{font-size:34px}
   #restClock h2{font-size:20px}
   #restClock .rc-times{gap:4px;padding-block:6px}
   #restClock .rc-times>div{gap:8px}
@@ -83,14 +95,14 @@ const RestClock = (() => {
   #restClock .rc-dial{max-width:clamp(160px,calc(100dvh - 366px),280px)}
 }
 @media(max-height:354px){
-  #restClock{--rc-gap:5px;padding:8px}
+  #restClock{--rc-gap:4px;padding:19px 23px}
   #restClock h2{font-size:18px}
   #restClock .rc-times{padding-block:4px;gap:2px}
   #restClock td,#restClock th{padding:0}
   #restClock button{min-height:36px}
 }
 @media(min-width:460px) and (max-width:539px) and (orientation:landscape){
-  #restClock{width:100%;padding:8px}
+  #restClock{width:100%;padding:20px}
   #restClock[open]{grid-template-columns:minmax(0,1fr) minmax(242px,1.3fr);column-gap:8px}
   #restClock .rc-detail{display:grid}
   #restClock .rc-dial{max-width:260px}
@@ -125,7 +137,8 @@ const RestClock = (() => {
       }
     }
     return `<svg viewBox="-180 -180 360 360" aria-hidden="true" fill="none">
-      <circle r="174" stroke="#73928d" stroke-opacity=".5"/>
+      <defs><linearGradient id="rc-brass"><stop stop-color="#ad692f"/><stop offset=".4" stop-color="#fff5be"/><stop offset=".62" stop-color="#f9c36a"/><stop offset="1" stop-color="#bd712a"/></linearGradient></defs>
+      <circle r="174" stroke="#b2935f" stroke-opacity=".55"/>
       <circle r="163" stroke="#263f43" stroke-width="7"/>
       <circle class="rc-arc" r="163" stroke="var(--beam)" stroke-width="6" pathLength="1440" transform="rotate(-90)"/>
       <g fill="var(--line)" text-anchor="middle" dominant-baseline="central" font-weight="500">
@@ -137,14 +150,16 @@ const RestClock = (() => {
       <g stroke="#7fafab" stroke-width="2" stroke-linecap="round" opacity=".78">
         <path d="M-15 -50a15 15 0 0 1 30 0M-32 -50h64M-21 -44h42M-10 -38h20M0 -71v-5M-15 -65l-4 -4M15 -65l4 -4M-21 -57h-6M21 -57h6"/>
       </g>
-      <g class="rc-hand" fill="var(--beam)">
-        <path d="M-4 23L-2 -85H-6L0 -102L6 -85H2L4 23Z" stroke="#071114" stroke-width="1.5"/>
+      <g class="rc-hand" fill="url(#rc-brass)">
+        <path d="M-6 27L-3 -82H-7L0 -103L7 -82H3L6 27Z" stroke="#231d13" stroke-width="1.5"/>
+        <path d="M0 -24V-80" stroke="#ffdf94" stroke-width="2"/>
         <path d="M0 -136v-24" stroke="var(--beam)" stroke-width="4"/>
         <circle cy="-163" r="16" fill="#071114" fill-opacity=".75"/>
         <circle cy="-163" class="rc-thumb" r="11.5" stroke="#fff0c6" stroke-width="2"/>
         <circle cy="-163" r="4" fill="#59431e"/>
       </g>
-      <circle r="11" fill="#071114" stroke="var(--beam)" stroke-width="2"/><circle r="5" fill="var(--beam)"/>
+      <circle r="13" fill="url(#rc-brass)" stroke="#090f11" stroke-width="2"/><circle r="8" fill="#132529"/><circle r="5" fill="url(#rc-brass)"/>
+      <path stroke="#48301c" stroke-width="1.6" d="M-3 3L3 -3"/>
     </svg>`;
   }
 
@@ -183,7 +198,7 @@ const RestClock = (() => {
     find('output b:last-child').textContent = pad(mins);
     find('.primary').textContent = minutes ? '确认休息' : '不休息，继续';
     showTime(find('.rc-end'), start + minutes);
-    bodyColumn(3, restedBody(game.diver.T, game.diver.cns, minutes));
+    bodyColumn(3, restedBody(startBody.T, startBody.cns, minutes));
   }
 
   // 从正上方顺时针，直接用分钟作角度单位。中心附近忽略抖动。
@@ -262,6 +277,7 @@ const RestClock = (() => {
       </div>
       <div class="rc-detail">
         <h2 id="rc-title">岸上休息<small>0–24 小时</small></h2>
+        <div class="rc-recovery" hidden>减压事故：先在加压舱恢复 24 小时，再按下方时长休息。</div>
         <div class="rc-value">
           <output aria-label="休息时长" aria-live="off"><b></b>小时<b></b>分</output>
         </div>
@@ -302,14 +318,19 @@ const RestClock = (() => {
     }
   }
 
+  let startBody;
   function open(options = {}) {
     if (!modal) mount();
     endDrag();
     ({ required = false, onConfirm, onCancel } = options);
     find('.rc-cancel').hidden = required;
-    start = game.clockMinutes;
+    const recovery = options.recovery || 0;
+    find('.rc-recovery').hidden = !recovery;
+    find('thead th:nth-child(2)').textContent = recovery ? '恢复后' : '当前';
+    start = game.clockMinutes + recovery;
+    startBody = recovery ? restedBody(game.diver.T, game.diver.cns, recovery) : game.diver;
     showTime(find('.rc-start'), start);
-    bodyColumn(2, game.diver);
+    bodyColumn(2, startBody);
     minutes = null;
     select(DAY / 2);
     if (!modal.open) modal.showModal();

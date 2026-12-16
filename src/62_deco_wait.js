@@ -22,12 +22,14 @@ function ffBlock(d,inp,stop=d.plan.firstStop) {
   return '';
 }
 function stopDecoSkip(d,reason,success=false) {
+  game.coop?.stopped();
   decoFF.on=game.timeWarp=false; decoFF.stable=0; decoFF.notice=2.5;
   d.ffStatus=reason; d.planTimer=0;
   if (success) audio.beep(1700,2,.04);
   UI.toast(reason,success?'':'warn',2600);
 }
-function toggleDecoSkip(d) {
+function toggleDecoSkip(d,fromRoom=false) {
+  if (game.coop && !fromRoom) return;
   if (game.state!=='diving' || game.observer || game.paused) return;
   if (decoFF.on) { stopDecoSkip(d,'已取消快进'); return; }
   const reason=ffBlock(d,readSwimInput(game.keys));
@@ -54,7 +56,7 @@ function updateDecoSkip(d,dt,inp,env,events) {
   if (reason) { stopDecoSkip(d,reason); return false; }
   ff.t+=dt;
   ff.rate=ff.est/ff.dur*(.15+.85*smooth(0,.7,ff.t));
-  let remaining=Math.min(2.5,dt*ff.rate)/DECO_NORMAL_RATE;
+  let remaining=(game.coop ? game.coop.budget() : Math.min(2.5,dt*ff.rate))/DECO_NORMAL_RATE;
   const mix=d.gasDef, P=ambP(d.depth);
   const done=()=>Math.ceil(d.ceil/3)*3<ff.stop;
   while (remaining>1e-7 && !done()) {

@@ -685,6 +685,67 @@ def cookie():
 
 
 
+def restcase():
+    # Cast enamel chassis with a rubber shock boot and replaceable corner guards.
+    enamel = material('214347', .48, .39, .44)
+    slab(black,0,0,0,9.98,5.58,.46,.22)
+    slab(gun,0,0,.13,9.88,5.48,.36,.17)
+    slab(brass,0,0,.22,9.78,5.38,.25,.11)
+    slab(black,0,0,.255,9.72,5.32,.23,.10)
+    slab(enamel,0,0,.31,9.68,5.28,.21,.095)
+    for s in (-1,1):
+        for t in (-1,1):
+            x,y = s*4.64,t*2.44
+            disk(black,x,y,.414,.124,.025)
+            ring(brass,x,y,.433,.104,.014)
+            screw(x,y,.438,.084)
+            for k in range(4):
+                slab(rubber,s*4.91,t*(1.74+k*.19),.22,.17,.136,.32,.06)
+            for k in range(6):
+                slab(black,s*4.73,t*(1.45+k*.117),.415,.105,.054,.027)
+        for k in range(3):
+            x = (k-1)*2.64
+            slab(gun,x,s*2.685,.325,1.26,.19,.14,.064)
+            for i in range(8):
+                slab(rubber,x+(i-3.5)*.143,s*2.7,.38,.109,.162,.092,.036)
+        for y in (-1,0,1):
+            screw(s*4.728,y,.421,.053)
+        slab(brass,0,s*2.428,.421,1.55,.16,.044)
+        label('SURFACE   /   SI - 24' if s>0 else 'WATER RESISTANT',black,0,s*2.428,.446,.098)
+        for x in (-.698,.698):
+            disk(steel,x,s*2.428,.449,.028,.016)
+
+
+def restbezel():
+    # Keep the crystal concentric with the live SVG. Inner radius: 2.055 of 2.5.
+    face = material('0b2024', .17, .48, .14)
+    disk(black,0,0,0,2.49,.25,192,bevel=.10)
+    disk(gun,0,0,.11,2.445,.22,192,bevel=.075)
+    ring(steel,0,0,.216,2.397,.019)
+    disk(brass,0,0,.194,2.36,.128,192,bevel=.048)
+    disk(gun,0,0,.231,2.31,.107,192,bevel=.04)
+    for k in range(120):
+        a = k*tau/120
+        slab(gun,2.422*sin(a),2.422*cos(a),.204,.076,.114,.075,.024,-a)
+    for k in range(8):
+        a = (k+.5)*tau/8
+        x,y = 2.214*sin(a),2.214*cos(a)
+        disk(black,x,y,.283,.089,.015)
+        screw(x,y,.298,.065)
+    for k in range(24):
+        a = k*tau/24
+        slab(amber if k==0 else ivory if k%6==0 else brass,2.23*sin(a),2.23*cos(a),.286,
+             .095 if k%6==0 else .028,.112 if k%6==0 else .063,.018,.007,-a)
+    ring(gold,0,0,.279,2.119,.034)
+    ring(black,0,0,.281,2.066,.032)
+    disk(face,0,0,.289,2.047,.018,192)
+    ring(brass,0,0,.3,2.037,.012)
+    for r in (1.038,1.017,.38,.36,.34):
+        ring(gun,0,0,.298,r,.004)
+
+
+bake(restcase,10,5.6,2400)
+bake(restbezel,5,5,1440)
 bake(computer,10,6.2,1600)
 bake(braided,.8,4.2,96)
 bake(eyelet,2.4,4.96,264)

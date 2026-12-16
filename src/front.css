@@ -1,3 +1,13 @@
+#rollHint{width:min(440px,90vw);max-height:90dvh;box-sizing:border-box;padding:clamp(18px,4vw,32px);margin:auto;
+  border:1px solid #788879;border-radius:14px;background:linear-gradient(145deg,#17353a,#071519 70%);
+  box-shadow:0 16px 64px #000a,inset 0 0 0 5px #05141780;color:var(--line);font:15px/1.8 var(--f-sans)}
+#rollHint::backdrop{background:#020c10ad;backdrop-filter:blur(4px)}
+#rollHint small{color:var(--beam);letter-spacing:.15em}
+#rollHint h2{font:600 26px/1.4 var(--f-serif);letter-spacing:.09em;margin:5px 0 14px}
+#rollHint p{margin:12px 0}
+#rollHint kbd{padding:2px 6px;border:1px solid #879b94;border-bottom-width:2px;border-radius:4px;color:#ffdb92;background:#071519}
+#rollHint button{width:100%;min-height:44px;margin-top:8px}
+
 /* Shore title: a single belayed line carries the menu. All marker positions
    are relative to the actual buttons, including when a label wraps. */
 #menu{

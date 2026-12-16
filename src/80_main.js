@@ -88,6 +88,7 @@ function serializeCorpse(cp) {
   };
 }
 function writeSave() {
+  if (game.coop) return;
   if (game.observer || !game.world || !game.explore) return;
   const d = game.diver, w = game.world;
   const namedTotal = w.nodes.filter(n => n.name).length;
@@ -104,7 +105,9 @@ function writeSave() {
     inWater:['diving','dying','exiting'].includes(game.state) && game.history[0]?.num !== game.dives,
     loadout: game.loadout, loadoutGrid: game.loadoutGrid, discSq: [...game.discSq],
     history: game.history,
-    staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive })),
+    supplyInstalled: true,
+    staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
+    glowsticks: game.glowsticks.map(g => g.pos.toArray()),
     achievements: [...game.achievements],
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
@@ -240,7 +243,8 @@ function warmDiveFrame() {
 
 async function boot() {
   resize();
-  const save = loadSave();
+  await Coop.prepare();
+  const save = game.coop ? {seed: Coop.trip.seed, difficulty: Coop.trip.difficulty} : loadSave();
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
   const musicP = decodeMusic().catch(e => console.warn(e));
@@ -291,7 +295,6 @@ async function boot() {
 
   setLoad('注水…', 0.95); await nextFrame();
   buildSurfaces(world, worldGroup);
-  buildGodRays(world, worldGroup);
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
@@ -308,6 +311,7 @@ async function boot() {
   // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
   deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
+  const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
   for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
 
@@ -331,6 +335,12 @@ async function boot() {
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
+  if (!save?.supplyInstalled) stockSupplyLine(supplyLine);
+  if (Array.isArray(save?.glowsticks)) {
+    for (const pos of save.glowsticks.slice(-GLOW_LIMIT)) {
+      if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) spawnGlow(new THREE.Vector3(...pos));
+    }
+  }
   const packed = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
   const packedLoadout = PackGrid.toLoadout(packed);
   game.loadoutTrimmed = packUsed(packedLoadout) < packUsed(game.loadout);
@@ -350,6 +360,7 @@ async function boot() {
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
   showMenu();
+  await Coop.finishBoot();
   $('hud').inert = false;
   $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
   setTimeout(() => $('loading').classList.add('hidden'), 1000);
@@ -738,6 +749,7 @@ function setDifficulty(id, force = false) {
 }
 
 function showMenu() {
+  if (game.coop?.started) { Coop.leave(); return; }
   game.state = 'menu';
   resetFrameTiming();
   syncIdleMusic();
@@ -810,6 +822,7 @@ $('btnPGauges').onclick = () => { goFullscreen(); resume(); DiveGuide.openReadou
 $('btnFull').onclick = $('btnPFull').onclick = () => toggleFullscreen();
 $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscreen(); });
 $('btnAbort').onclick = () => {
+  if (game.coop) { Coop.leave(); return; }
   if (game.observer) { endObservation(); return; }
   $('pause').classList.add('hidden');
   game.paused = false; audio.setPaused(false);
@@ -991,6 +1004,7 @@ function resume() {
 }
 function pause() {
   if (game.state !== 'diving' || game.paused) return;
+  if (game.coop) { game.keys = {}; Coop.release(); }
   if (decoFF.on) stopDecoSkip(game.diver,'已暂停');
   togglePack(false); toggleMap(false); closeCorpseModal();
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
@@ -1033,9 +1047,6 @@ function endDive(save = true) {
   if (d.reel.laying) stopReel();
   game.totalDist = (game.totalDist || 0) + d.dist;
   game.maxDepthEver = Math.max(game.maxDepthEver || 0, d.maxDepth);
-  for (const g of game.glowsticks) { worldGroup.remove(g.mesh); }
-  game.glowsticks = [];
-  glowLights.forEach(l => l.intensity = 0); U.uGlow.value.forEach(v => v.w = 0);
   stopDiveAudio();
   if (document.pointerLockElement) document.exitPointerLock();
   writeSave();
@@ -1053,7 +1064,7 @@ function surfaceOut(cen) {
   let dcsNote = '';
   if (d.ceil > 0.3 || d.dcs > 35) {
     if (severity > 55) { die('dcs_surface'); return; }
-    dcsNote = '<p class="dcsNote"><b>减压事故</b>本潜已中止。岸站救援队接管，需完成加压舱救援和恢复，无法直接再次下水。</p>';
+    dcsNote = '<p class="dcsNote"><b>减压事故</b>岸站救援队已完成加压舱救援，恢复用时 1 个游戏日。</p>';
   }
   if (d.reel.laying) stopReel();
   game.state = 'exiting';
@@ -1064,7 +1075,6 @@ function surfaceOut(cen) {
     p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: false };
 }
 function surfaceCard(cen, dcsNote) {
-  const d = game.diver;
   DiveRecords.end(dcsNote ? 'dcs' : 'surface', cen.name);
   game.state = 'surface';
   Dock.record(dcsNote ? 'dcs' : 'safe', cen.id);
@@ -1072,6 +1082,10 @@ function surfaceCard(cen, dcsNote) {
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
   endDive();
+  settleInterval(() => showSurfaceReport(cen, dcsNote));
+}
+function showSurfaceReport(cen, dcsNote) {
+  const d = game.diver;
   const used = START_BAR - d.tanks[0].bar;
   const stageTxt = d.tanks.slice(1).map(t => t.name + ' ' + Math.round(Math.max(0, t.bar)) + ' bar').join('<br>');
   const opts = discoveredCenotes().map(c => `<option value="${c.id}" ${c.id === cen.id ? 'selected' : ''}>${cenoteOptionLabel(c)}</option>`).join('');
@@ -1092,17 +1106,18 @@ function surfaceCard(cen, dcsNote) {
         ${row('本次新发现', game.diveDisc + ' 处')}
         ${row('总探索度', (game.explore.frac * 100).toFixed(1) + '%')}
       </dl>
-      <p class="slateNote">${clockLabel(game.clockMinutes)} · ${dayPhase(game.clockMinutes)}<br>拖动指针选择水面间隔，休整后补齐装备。残余负荷带入下一潜，洞中存瓶仍需亲自取回。</p>
+      <p class="slateNote">${clockLabel(game.clockMinutes)} · ${dayPhase(game.clockMinutes)}<br>残余负荷将带入下一潜，洞中存瓶仍需亲自取回。</p>
     </section>
     <div class="surfActions">
       <div class="row"><span>下一潜从</span><select id="nextCen">${opts}</select></div>
-      <div class="btnRow"><button id="btnRedive" class="primary">${dcsNote ? '进入岸站救援' : '选择休息时间'}</button><button id="btnSurfMenu">保存并返回菜单</button></div>
+      <div class="btnRow"><button id="btnRedive" class="primary">回到岸上</button><button id="btnSurfMenu">保存并返回菜单</button></div>
     </div>
     </div>
   </div>`;
   $('surface').classList.remove('hidden');
   $('nextCen').onchange = () => { game.lastCenote = parseInt($('nextCen').value, 10) || 0; };
-  $('btnRedive').onclick = () => settleInterval(() => { goFullscreen(); Dock.enter(game.lastCenote); });
+  $('btnRedive').onclick = () => { goFullscreen(); Dock.enter(game.lastCenote); };
+  if (game.coop) { $('btnRedive').hidden = true; $('btnSurfMenu').textContent = '离开远征'; }
   $('btnSurfMenu').onclick = () => { writeSave(); $('surface').classList.add('hidden'); game.hasSave = true; showMenu(); };
 }
 
@@ -1264,20 +1279,26 @@ function showDeath() {
   // 在出事地点留下遗体与未用完的装备（地图不标出，下次路过可捡）
   Dock.record('lost');
   const corpse = leaveCorpse(game.deathCause);
-  for (const g of game.glowsticks) worldGroup.remove(g.mesh);
-  game.glowsticks = []; glowLights.forEach(l => l.intensity = 0); U.uGlow.value.forEach(v => v.w = 0);
   d.T = Deco.tissues(); d.cns = 0;
+  game.pendingRest = 'rest';
   writeSave();
+  settleInterval(() => showDeathReport(corpse));
+}
+function showDeathReport(corpse) {
   const discCens = discoveredCenotes();
   if (!discCens.some(c => c.id === game.lastCenote)) game.lastCenote = discCens[0].id;
   const retryOpts = discCens.map(c => `<option value="${c.id}" ${c.id === game.lastCenote ? 'selected' : ''}>${cenoteOptionLabel(c)}</option>`).join('');
   const retryPick = discCens.length > 1 ? `<div class="row"><label for="retryCen">下潜入口</label><select id="retryCen">${retryOpts}</select></div>` : '';
   drawLastDive($('lastDive'));
   $('deathCard').innerHTML = game.lastReport + `
-    <p class="lossNote">探索进度与引导绳已保留。${corpse ? '遗体和剩余装备留在了洞中。' : ''}</p>
+    <p class="lossNote">${clockLabel(game.clockMinutes)} · ${dayPhase(game.clockMinutes)}<br>探索进度与引导绳已保留。${corpse ? '遗体和剩余装备留在了洞中。' : ''}</p>
     ${retryPick}
     <div class="btnRow"><button id="btnRetry" class="primary">回到岸上 · ${game.world.cenotes[game.lastCenote].name}</button><button id="btnDeathMenu">返回菜单</button></div>`;
   $('death').classList.remove('hidden');
+  if (game.coop) {
+    $('btnRetry').hidden = true; $('btnDeathMenu').textContent = '离开远征';
+    $('deathCard').querySelector('.lossNote').textContent = '本次潜水结束，队友仍可继续远征。';
+  }
   $('death').scrollTop = 0;
   $('deathCard').focus({preventScroll:true});
   updateClickHint();
@@ -1370,7 +1391,7 @@ function doAction(code, directTank = false) {
     return;
   }
   switch (code) {
-    case 'KeyT': toggleDecoSkip(d); break;
+    case 'KeyT': if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
     case 'KeyF': toggleLight('primary'); break;
     case 'KeyB': toggleLight('backup'); break;
     case 'KeyE': interact(); break;
@@ -1458,6 +1479,8 @@ function toggleMap(force) {
   updateClickHint();
 }
 addEventListener('keyup', (e) => { game.keys[e.code] = false; });
+addEventListener('keyup', e => { if (game.coop && e.code === 'KeyT') Coop.release(); });
+addEventListener('blur', () => { if (game.coop) { game.keys = {}; Coop.release(); } });
 addEventListener('blur', () => { game.keys = {}; resetDesktopLook(45); });
 addEventListener('focus', () => resetDesktopLook(45));
 
@@ -1622,25 +1645,25 @@ function toggleLight(which, handheld = false) {
     } else L.mode = L.mode === 'primary' ? 'off' : 'primary';
     handSwitchPulse = 1;
   } else {
-    if (L.mode === 'backup') {
-      const other = L.backupIdx === 1 ? 2 : 1;
-      if (L.bat[other] > 0) { L.backupIdx = other; handSwitchPulse = 1; UI.toast('切换到备用灯 ' + other); }
-      else L.mode = 'off';
-    } else {
-      const idx = L.bat[1] > 0 ? 1 : L.bat[2] > 0 ? 2 : 0;
-      if (!idx) { UI.toast('备用灯也没电了', 'bad'); return; }
-      L.backupIdx = idx; L.mode = 'backup'; handSwitchPulse = 1;
-      UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）');
-    }
+    // B 只开关当前备用灯；背包和快捷栏可明确选择另一支。
+    const idx = L.mode === 'backup' || L.bat[L.backupIdx] > 0 ? L.backupIdx : 3 - L.backupIdx;
+    if (L.mode !== 'backup' && L.bat[idx] <= 0) { UI.toast('备用灯也没电了', 'bad'); return; }
+    setBackupLamp(idx);
   }
   if (game.packOpen) renderDivePack();
 }
-function toggleBackupLamp(idx) {
-  const L = game.diver.light;
-  audio.click(0.12);
+function setBackupLamp(idx) {
+  const d = game.diver, L = d.light;
   if (L.mode === 'backup' && L.backupIdx === idx) L.mode = 'off';
   else if (L.bat[idx] > 0) { L.backupIdx = idx; L.mode = 'backup'; UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）'); }
-  else UI.toast('备用灯 ' + idx + ' 没电了', 'warn');
+  else { UI.toast('备用灯 ' + idx + ' 没电了', 'warn'); return; }
+  // 关闭或耗尽时不能让被临时遮蔽的车灯重新亮起。
+  if (d.dpvHeld) d.dpvLightOn = false;
+  handSwitchPulse = 1;
+}
+function toggleBackupLamp(idx) {
+  audio.click(0.12);
+  setBackupLamp(idx);
   if (game.packOpen) renderDivePack();
 }
 function startReel() {
@@ -1654,6 +1677,7 @@ function startReel() {
   const start = near ? np.clone() : hand.clone();
   const line = { pts: [start, hand.clone()], exitAtStart: true, permanent: false };
   game.lines.push(line);
+  game.coop?.lineUpdate(line);
   d.reel.laying = true; d.reel.line = line;
   d.reel.left -= start.distanceTo(hand);
   audio.click(0.15);
@@ -1678,6 +1702,7 @@ function stopReel() {
   for (let i = 0; i < line.pts.length - 1; i++) LineIndex.addSeg(line, i);
   line.indexed = line.pts.length;
   rebuildLaidLines();
+  game.coop?.lineUpdate(line);
   d.syncReelInv();
   audio.click(0.15);
   UI.toast('布线结束，余线 ' + Math.round(d.reel.left) + ' m');
@@ -1691,22 +1716,28 @@ function dropGlow(specificItem = null) {
   let item = specificItem && d.inv.includes(specificItem) ? specificItem : null;
   if (!item) {
     const glows = d.inv.filter(it => it.type === 'glow');
-    item = glows.find(it => (it.sticks ?? 2) === 1) || glows[glows.length - 1] || null;
+    item = glows.find(it => it.sticks < GLOW_PACK) || glows.at(-1) || null;
   }
   if (item) {
-    item.sticks = (item.sticks ?? 2) - 1;
+    item.sticks = (item.sticks ?? GLOW_PACK) - 1;
     if (item.sticks <= 0) { const idx = d.inv.indexOf(item); if (idx >= 0) d.inv.splice(idx, 1); }
   }
-  if (game.glowsticks.length >= 4) { const old = game.glowsticks.shift(); worldGroup.remove(old.mesh); }
   d.glows--;
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.15, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.2, 0.45) }));
-  const pos = d.handPos(new THREE.Vector3());
-  mesh.position.copy(pos); mesh.rotation.set(Math.random() * 3, 0, Math.random() * 3);
-  worldGroup.add(mesh);
-  game.glowsticks.push({ mesh, pos: mesh.position, vel: d.forward(new THREE.Vector3()).multiplyScalar(0.6), settled: false, born: game.t });
+  const pos = d.handPos(new THREE.Vector3()), dir = d.forward(new THREE.Vector3());
+  game.coop?.glow(pos,dir);
+  spawnGlow(pos,dir);
   audio.click(0.08);
   UI.toast('已放下荧光棒，剩 ' + d.glows + ' 支');
   if (game.packOpen) renderDivePack();
+}
+const glowGeometry = new THREE.CylinderGeometry(.017, .017, .21, 10);
+const glowMaterial = new THREE.MeshBasicMaterial({color:new THREE.Color(.65, 3.8, .58)});
+function spawnGlow(pos, dir = null) {
+  if (game.glowsticks.length >= GLOW_LIMIT) worldGroup.remove(game.glowsticks.shift().mesh);
+  const mesh = new THREE.Mesh(glowGeometry, glowMaterial);
+  mesh.position.copy(pos); mesh.rotation.set(Math.random() * 3, 0, Math.random() * 3);
+  worldGroup.add(mesh);
+  game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, born:game.t - (dir ? 0 : 1)});
 }
 function interact() {
   const d = game.diver;
@@ -1940,6 +1971,8 @@ function loop(now) {
     const interval = fps ? 1000 / fps : 0;
     if (!nextFrameAt || now >= nextFrameAt + interval) nextFrameAt = now;
     nextFrameAt += interval;
+    dynamicResolution.sample(lastFrameAt ? now - lastFrameAt : 0, fps || 60, silt?.vis > .25,
+      game.state === 'diving' && !game.packOpen && !game.mapOpen);
     const dt = lastFrameAt ? clamp((now - lastFrameAt) / 1000, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
     lastFrameAt = now;
     frame(dt);
@@ -2139,6 +2172,7 @@ function frame(dt) {
   pc.uFade.value = fadeV; pc.uDesat.value = desat; pc.uDamage.value = dmg; pc.uBlur.value = blur;
   pc.uVert.value = game.state === 'diving' ? (d.vertigo || 0) : 0; pc.uSpin.value = d.spinDir || 1;
   pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
+  game.coop?.render(dt);
   post.render(scene, camera, dt);
 }
 
@@ -2323,11 +2357,11 @@ function updateGlowsticks(dt) {
       if (WF.field(g.pos.x, g.pos.y, g.pos.z) < 0.05) { WF.grad(g.pos.x, g.pos.y, g.pos.z, _g3); g.pos.x += _g3[0] * 0.05; g.pos.y += _g3[1] * 0.05; g.pos.z += _g3[2] * 0.05; g.settled = true; }
     }
     const age = game.t - g.born;
-    const k = Math.min(1, age * 2) * (1 - smooth(600, 900, age));
-    glowLights[i].position.copy(g.pos); glowLights[i].intensity = 1.6 * k;
+    const k = Math.min(1, age * 3) * 1.65;
+    glowLights[i].position.copy(g.pos); glowLights[i].intensity = 2.1 * k;
     U.uGlow.value[i].set(g.pos.x, g.pos.y, g.pos.z, k);
   });
-  for (let i = game.glowsticks.length; i < 4; i++) { glowLights[i].intensity = 0; U.uGlow.value[i].w = 0; }
+  for (let i = game.glowsticks.length; i < GLOW_LIMIT; i++) { glowLights[i].intensity = 0; U.uGlow.value[i].w = 0; }
 }
 
 // ---------- 潜水员带动的水流（给泥团平流用） ----------
@@ -2546,9 +2580,9 @@ function updateDecoCard(d, atStop, dt) {
   let state, line;
   if (decoFF.on) {
     state = 'ff';
-    line = `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
+    line = game.coop ? '全员减压快进中 · 松开 T 停止' : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
   } else if (atStop) {
-    state = 'ready'; line = press + '快进这一站';
+    state = 'ready'; line = game.coop ? '全员按住 T 快进这一站' : press + '快进这一站';
   } else if (Math.abs(off) < 1.6) {
     state = 'settle'; line = d.ffStatus || '请稳定悬停';
   } else {
@@ -2595,6 +2629,7 @@ function updateDiving(dt) {
   }
   const previousDist = d.dist, previousDiveTime = d.diveTime;
   const ev = d.update(dt, inp, env);
+  game.coop?.updateVote(d, inp, env);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · ← / → 滚转'),'warn',2300);
@@ -2701,6 +2736,7 @@ function updateDiving(dt) {
   if (d.reel.laying) {
     const line = d.reel.line;
     if (ev.lineGrew) {
+      game.coop?.lineUpdate(line);
       d.syncReelInv();
       rebuildLaidLines();
       for (let i = line.indexed || 0; i < line.pts.length - 1; i++) LineIndex.addSeg(line, i);
@@ -3180,7 +3216,7 @@ function packItemInnerHTML(it, mode) {
       `<span class="piLabel">线轴</span><span class="piSub" data-live="reel-${it.id}">${meters} m</span>`;
   }
   if (it.type === 'glow') {
-    const st = it.sticks ?? 2;
+    const st = it.sticks ?? GLOW_PACK;
     return `${packItemSVG('glow')}<span class="piLabel">荧光棒</span><span class="piSub">×${st}</span>`;
   }
   return '';
@@ -3566,7 +3602,7 @@ function discardPackItem(item) {
         d.dpvThrust = d.dpvBat = 0;
         break;
       case 'bat': d.spareBat--; break;
-      case 'glow': d.glows -= item.sticks ?? 2; break;
+      case 'glow': d.glows -= item.sticks ?? GLOW_PACK; break;
       case 'reel':
         if (d.reel.laying && d.inv.findLast(it => it.type === 'reel') === item) stopReel();
         // 收尾时最后一段线可能刚好用尽这一卷。
@@ -4042,17 +4078,18 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
   if (kind === 'glow') {
     if (!(l.glow > 0)) return false;
     let take = 0;
-    // 先补满只有 1 支的荧光棒包
+    // 优先把已拆封的包补满，再占用新格子。
     for (const it of d.inv) {
-      if (it.type === 'glow' && (it.sticks ?? 2) < 2 && l.glow > 0) {
-        it.sticks = (it.sticks ?? 1) + 1; d.glows++; l.glow--; take++;
+      if (it.type === 'glow' && it.sticks < GLOW_PACK && l.glow > 0) {
+        const add = Math.min(GLOW_PACK - it.sticks, l.glow);
+        it.sticks += add; d.glows += add; l.glow -= add; take += add;
       }
     }
     while (l.glow > 0) {
       let slot = PackGrid.findSlot(d.inv, 1, 1);
       if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, 1, 1);
       if (!slot) break;
-      const add = Math.min(2, l.glow);
+      const add = Math.min(GLOW_PACK, l.glow);
       const it = PackGrid.makeItem('glow', slot.x, slot.y);
       it.sticks = add;
       d.inv.push(it);
@@ -4134,13 +4171,16 @@ function renderCorpseModal() {
 }
 $('corpseModal').addEventListener('click', (e) => { if (e.target === $('corpseModal')) closeCorpseModal(); });
 
-function pickStaged(st) {
+function pickStaged(st, confirmed = false) {
+  if (!game.staged.includes(st)) return;
   const d = game.diver;
   if (d.stages >= STAGE_MAX) { UI.toast('身上已经挂了 ' + d.stages + ' 个侧挂瓶，挂不下了', 'warn'); return; }
+  if (game.coop && !confirmed) return Coop.request('take',st);
   worldGroup.remove(st.mesh, st.tether);
   game.staged.splice(game.staged.indexOf(st), 1);
   const gas = st.gas || 'air', type = GAS_TANK_ITEM[gas], def = PACK_ITEMS[type];
   const tank = { name: '', short: '', L: st.L, bar: st.bar, gas };
+  if (game.coop) tank.netKey = st.netKey;
   d.tanks.push(tank);
   d.renumber();
   let slot = PackGrid.findSlot(d.inv, def.w, def.h);
@@ -4154,7 +4194,7 @@ function pickStaged(st) {
   }
   audio.clank(0.3);
   UI.toast('取下' + tank.name + '（' + GASES[gas].short + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
-  if (st.bar > 3 && st.placedDive < game.dives && earnAchievement('stagedPickup')) writeSave();
+  if (!st.supply && st.bar > 3 && st.placedDive < game.dives && earnAchievement('stagedPickup')) writeSave();
   if (game.packOpen) renderDivePack();
 }
 
@@ -4194,7 +4234,6 @@ function stageTank(specificTank = null, target = null) {
   const np = new THREE.Vector3();
   const near = LineIndex.nearest(d.pos, 2.2, np);
   if (!near) { UI.toast('附近没有引导绳 —— 气瓶要系在绳上，下次才找得到', 'warn'); return; }
-  if (game.staged.length >= 10) { UI.toast('洞里已经存放了 10 个气瓶，先取回一些'); return; }
   if (!specificTank && d.stages > 1) { openStagePicker(); return; }
   const idx = specificTank ? d.tanks.indexOf(specificTank) : 1;
   if (idx < 1) return;
@@ -4209,6 +4248,7 @@ function stageTank(specificTank = null, target = null) {
     return;
   }
   const t = d.tanks[idx], tName = t.name;
+  if (game.coop) return Coop.request('put',t,hook);
   if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
   addStaged(hook.np, t.bar, t.L, hook.dir, t.gas || 'air').line = view.line;
   audio.clank(0.35);
@@ -4352,7 +4392,7 @@ function syncDiveUI() {
   $('tWrist').classList.toggle('hidden', !wrist);
   Wrist.syncHint();
   UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
-  UI.setText('btnAbort', observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
+  UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
   QuickBar.sync(diving && game.hud && !observing && !game.paused && !game.mapOpen && !game.packOpen && !game.stagePickerOpen && !game.corpseOpen, game.diver);
   if (!IS_TOUCH) return;
@@ -4441,7 +4481,7 @@ function setupTouch() {
   dc.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     try { dc.setPointerCapture(e.pointerId); } catch (err) {}
-    toggleDecoSkip(game.diver);
+    if (!game.coop) toggleDecoSkip(game.diver);
   });
   for (const b of document.querySelectorAll('#mapZoom [data-zoom]')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); zoomMapAt(parseFloat(b.dataset.zoom)); });
@@ -4514,6 +4554,7 @@ addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   resetDesktopLook(45);
   if (document.hidden) {
+    game.coop?.release();
     stopGameFrames();
     if (game.state === 'diving' && !game.paused && !DEBUG) pause();
     if (audio.ctx) audio.ctx.suspend();
@@ -4535,6 +4576,8 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
+    Deco, ffBlock,
+    Coop, startReel, stopReel, dropGlow, cineSkip, startDive,
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };

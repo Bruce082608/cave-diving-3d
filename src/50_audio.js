@@ -586,12 +586,13 @@ class AudioEngine {
       this.abyssUntil = ctx.currentTime + duration;
       this.fishVoice?.gain.setTargetAtTime(0, ctx.currentTime, .08);
     } else this.lastCall = source.buffer;
-    const far = giant ? smooth(8, 75, distance) : smooth(2, 22, distance);
+    // 远处仍保留可辨认的中频和底音量，让玩家先听见、再看见提灯鱼。
+    const far = giant ? smooth(8, 75, distance) : smooth(3, 55, distance);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = lerp(2000, 480, far);
+    lp.frequency.value = lerp(2000, giant ? 480 : 850, far);
     const level = this.fishVoice = ctx.createGain();
-    level.gain.value = giant ? .76 / (1 + distance * .033) : .46 * (1 - .78 * far);
+    level.gain.value = giant ? .76 / (1 + distance * .033) : lerp(.46, .24, far);
     const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : ctx.createGain();
     if (pan.pan) pan.pan.value = direction * .9;
     source.connect(lp); lp.connect(level); level.connect(pan); pan.connect(this.sfx);
