@@ -744,6 +744,102 @@ def restbezel():
         ring(gun,0,0,.298,r,.004)
 
 
+def fieldnotes():
+    """The expedition's update binder, framed at 12 x 7.6. Keep the live type off the rings."""
+    from math import exp
+    hide = material('125052', .05, .62, .76)
+    piping = material('092c2c', 0, .58, .52)
+    wax = material('c6ac73', 0, .71, .32)
+    parchment = material('f4e3be', 0, .86, .24)
+    ribbon = material('b33418', 0, .62, .52)
+    edge = material('baa47c', 0, .68, .28)
+
+    def corners(x, y, w, h, r):
+        return [(x+(w/2-r)*sx+r*cos(a), y+(h/2-r)*sy+r*sin(a))
+                for k,(sx,sy) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1)))
+                for a in [(k+j/12)*pi/2 for j in range(13)]]
+
+    plate(piping, corners(0,0,11.03,7.17,.25), -.16,.22,.055)
+    plate(hide, corners(0,0,10.97,7.11,.23), .034,.1,.032)
+    slab(lining,0,0,.148,.96,7.04,.09,.044)
+    slab(gun,0,0,.211,.77,6.89,.09,.04)
+    for y in (-3.33,3.33):
+        screw(0,y,.261,.064)
+    # Waxed saddle stitching follows the cover, including the rolled corners.
+    for sign in (-1,1):
+        line(piping,[(x,y,.138) for x,y in corners(2.906*sign,0,4.99,6.95,.17)],.014,True)
+        for j in range(55):
+            y=(j-27)*.118
+            for t in (-1,1):
+                if j<42:
+                    x=sign*(.55+j*.114)
+                    line(wax,[(x-.035,t*3.46,.15),(x+.035,t*3.47,.15)],.009)
+            line(wax,[(sign*5.39,y-.04,.15),(sign*5.4,y+.04,.15)],.009)
+        for t in (-1,1):
+            x,y=sign*5.245,t*3.318
+            plate(brass,corners(x,y,.506,.436,.105),.148,.06,.019)
+            disk(gold,sign*5.39,t*3.414,.22,.055,.022)
+            disk(brass,sign*5.39,t*3.414,.235,.024,.009)
+        for i in range(22):
+            plate((edge,card,ivory,parchment)[i%4],
+                  corners(sign*(2.705-.0028*i),U(-.024,.024),5.116-i*.003,6.69-.004*i,.095),
+                  .213+i*.011,.011,.003).rotation_euler.z=U(-.006,.006)
+
+        # A tessellated sheet lifts over the hinge, with a slightly curled free edge.
+        nx,ny=112,80
+        verts,faces=[],[]
+        for j in range(ny+1):
+            y=6.52*(j/ny-.5)
+            for i in range(nx+1):
+                u=i/nx
+                x=.094+5.04*u
+                z=.471+.094*exp(-((u-.086)/.095)**2)+.018*sin(y+u*5)*u**4
+                z+=.044*exp(-((1-u)*14)**2)*(.74+.26*sin(2*y))+.062*(u*abs(y/3.26))**9
+                verts.append((sign*x,y,z))
+                if i and j:
+                    k=len(verts)-1
+                    face=(k-nx-2,k-nx-1,k,k-1)
+                    faces.append(face if sign==1 else face[::-1])
+        sheet=bpy.data.meshes.new('Bent uncoated paper')
+        sheet.from_pydata(verts,[],faces)
+        sheet.update()
+        for poly in sheet.polygons:
+            poly.use_smooth=True
+        leaf=bpy.data.objects.new('Field sheet',sheet)
+        scene.collection.objects.link(leaf)
+        finish(leaf,parchment)
+        leaf.modifiers.new('Paper thickness','SOLIDIFY').thickness=.009
+    # Paired brass loops, reinforced punched holes and a split in each clasp.
+    for y in (-2.77,-2.39,-1.105,-.725,.725,1.105,2.39,2.77):
+        for s in (-1,1):
+            disk(edge,s*.279,y,.548,.106,.014)
+            disk(lining,s*.279,y,.559,.078,.012)
+            ring(brass,s*.279,y,.566,.08,.014)
+            line(gold,[(s*.279*cos(a),y+.018*sin(a),.561+.31*sin(a))
+                       for a in [i*pi/144 for i in range(73)]],.038)
+        clasp=disk(brass,0,y+.018,.871,.043,.049,48)
+        clasp.rotation_euler.y=pi/2
+    # A woven marker and three shielded index tabs between the signatures.
+    plate(ribbon,[(-4.5,-3.759),(-4.334,-3.62),(-4.17,-3.759),(-4.17,-3.02),(-4.5,-3.02)],.397,.018,.004)
+    for y,m in ((2.33,rust),(1.39,amber),(.45,cloth)):
+        plate(m,corners(5.267,y,.744,.79,.087),.389,.043,.012)
+        for x in (5.373,5.422,5.471):
+            slab(ivory,x,y,.414,.016,.32,.007,.003)
+    # Hexagonal survey pencil captured in two stitched pen loops.
+    pencil(-5.58,-.31,.31,.017)
+    for y in (-1.21,.72):
+        slab(lining,-5.545,y,.191,.53,.395,.171,.074)
+        slab(hide,-5.548,y,.398,.44,.389,.095,.043)
+        for t in (-1,1):
+            line(wax,[(-5.715,y+t*.145,.45),(-5.375,y+t*.145,.45)],.008)
+    # A bent wire clip over the left margin, not a painted icon.
+    clip=[(-4.61,3.32,.425),(-4.61,3.36,.58),(-4.61,2.79,.58)]
+    clip.extend([(-4.505-.105*cos(i*pi/40),2.79-.105*sin(i*pi/40),.58) for i in range(41)])
+    clip.extend([(-4.4,3.31,.58),(-4.4,3.31,.44),(-4.55,3.31,.44),(-4.55,3.31,.57),(-4.55,2.86,.57)])
+    line(gold,clip,.017)
+
+
+bake(fieldnotes,12,7.6,3072)
 bake(restcase,10,5.6,2400)
 bake(restbezel,5,5,1440)
 bake(computer,10,6.2,1600)

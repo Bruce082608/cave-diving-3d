@@ -57,6 +57,21 @@ const CoopUI = (() => {
       #coopDialog p{margin:6px 0;line-height:1.5}
       #coopSeats>div{padding:6px 0}
     }
+    #teamTrade{box-sizing:border-box;margin:auto;width:min(780px,96vw);max-width:none;max-height:93dvh;padding:clamp(12px,2.5vw,26px);background:linear-gradient(135deg,#123537f7,#05181cf7);color:#ecf5ee;border:1px solid #83b4aa92;border-radius:9px;box-shadow:0 22px 80px #0009;overflow:hidden;font:15px/1.45 var(--f-sans)}
+    #teamTrade[open]{display:flex;flex-direction:column;gap:12px}
+    #teamTrade::backdrop{background:#010a1044}
+    #teamTrade header,#teamTrade .tradeCols button{display:flex;justify-content:space-between;align-items:center;gap:10px}
+    #teamTrade h2,#teamTrade p{margin:0}#teamTrade h2{font:600 21px/1.5 var(--f-serif);overflow-wrap:anywhere}
+    #teamTrade small,#teamTrade p{letter-spacing:.05em;color:#b1cfc9;font-size:13px}
+    #teamTrade .tradeCols{display:grid;grid-template-columns:1fr 1fr;gap:16px;min-height:0;overflow:auto;overscroll-behavior:contain}
+    #teamTrade h3{margin:0 0 6px;font-size:15px;color:#8ee5cd;border-bottom:1px solid #b0d3ce50;padding-bottom:7px}
+    #teamTrade .tradeCols section+section :is(h3,b){color:#ffae87}
+    #teamTrade .tradeCols button{font-size:14px;width:100%;min-height:50px;margin:4px 0;padding:4px 10px;text-align:left}
+    #teamTrade .tradeCols svg{flex:none;width:39px;height:40px}#teamTrade .tradeCols span{flex:1}
+    #teamTrade .tradeCols b{white-space:nowrap;color:#8ee5cd}#tradeClose{padding:8px 12px;white-space:nowrap}
+    #teamTrade p{margin-top:12px}#tradeNotice{color:#ffcf80;font-size:14px;min-height:1.5em}
+    @media(max-width:580px){#teamTrade .tradeCols{display:block}#teamTrade .tradeCols section+section{margin-top:16px}#teamTrade .tradeCols>section>div{max-height:30dvh;overflow:auto}}
+    @media(max-height:500px){#teamTrade[open]{gap:5px;padding:10px 14px}#teamTrade small{display:none}}
     #coopDialog [hidden],#coopHud:empty{display:none!important}`;
     document.head.append(style);
     $('btnContinue').insertAdjacentHTML('afterend',`<button id="btnCoop" type="button" aria-haspopup="dialog">
@@ -69,7 +84,7 @@ const CoopUI = (() => {
       <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
       <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
       <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
-      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
+      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
     if (info.web) {

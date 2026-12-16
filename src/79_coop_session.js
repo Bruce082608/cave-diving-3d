@@ -8,7 +8,7 @@ const Coop = (() => {
   function fingerprint(world) {
     let hash=world.seed|0;
     for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
-    return `${world.voxel}:${world.prims.length}:${hash>>>0}`;
+    return `contact-v2:${world.voxel}:${world.prims.length}:${hash>>>0}`;
   }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0, hostAt=0;
   let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, lastPermit=0;
@@ -129,7 +129,7 @@ const Coop = (() => {
     if (started || !online || !trip) return;
     hostAt=now();
     started=true; CoopUI.close(); Dock.enter(0,false);
-    toast('合作远征 · 同伴可交错通过，减压需全员按住 T');
+    toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
   }
   async function leave() {
     if (leaving || !room) return;
@@ -156,6 +156,8 @@ const Coop = (() => {
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
       light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
       ...RemoteDivers.motion(d,cine),
+      seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
+      busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
       n:++sent,at:now()};
   }
@@ -170,11 +172,16 @@ const Coop = (() => {
   }
   function applyBook(next) {
     if (!next || !Number.isSafeInteger(next.rev) || next.rev<=book.rev || !Array.isArray(next.receipts) || !Array.isArray(next.tanks) ||
-      !next.tanks.every(t=>validKit(t) && R.vector(t.np) && R.vector(t.dir))) return;
+      !next.tanks.every(t=>validKit(t) && (t.owner!==null || (R.vector(t.np) && R.vector(t.dir)))) ||
+      !Array.isArray(next.moves) || next.moves.length>4 || !next.moves.every(m=>m && (m.id===m.from || m.id===m.to) &&
+        Number.isSafeInteger(m.rev) && m.rev<=next.rev && CoopTrade.valid(m.item))) return;
+    const move=R.lastMove(next,room.me), previous=book.rev;
     book=next;
+    if (move && move.rev>previous) CoopTrade.apply(move);
     const receipt=R.receipt(book,room.me), d=game.diver;
     if (pending && receipt?.seq===pending.seq) {
-      if (receipt.error) toast(receipt.error);
+      if (receipt.error && pending.peer) CoopTrade.notify(receipt.error,true);
+      else if (receipt.error) toast(receipt.error);
       else if (pending.kind==='put') {
         const idx=d.tanks.findIndex(t=>t.netKey===pending.key);
         if (idx>0 && d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
@@ -197,21 +204,31 @@ const Coop = (() => {
   }
   function decide(id,op,p) {
     if (!host()) return;
+    const peer=op?.peer===room.me ? sample() : peers.get(op?.peer);
     const next=R.decide(book,id,op,p,now(),STAGE_MAX,a=>{
       const np=new THREE.Vector3(...a);
       return !!LineIndex.nearest(np,.12,new THREE.Vector3()) && stageClear(np,stageCenter(np));
-    });
+    },{peer,clear:CoopTrade.clear,valid:CoopTrade.valid,fits:CoopTrade.fits});
     applyBook(next); broadcast({type:'book',book});
   }
   function request(kind,tank,hook) {
-    if (pending) return toast('正在确认上一次气瓶操作');
+    if (pending) return toast('正在确认上一次装备操作');
     sample();
     const key=tank.netKey;
     pending={kind,key,version:book.tanks.find(t=>t.key===key)?.version||0,seq:++seq,np:hook?.np.toArray(),dir:hook?.dir.toArray()};
     submit();
   }
+  function exchange(kind,peer,key) {
+    if (pending || !started || detached || !CoopTrade.target(peer) || !['give','grab'].includes(kind)) return;
+    pending={kind,peer,key,version:book.tanks.find(t=>t.key===key)?.version||0,seq:++seq};
+    submit();
+  }
   function submit() {
     const p=sample();
+    if (pending.peer) {
+      p.busy=game.paused || game.packOpen || !!game.corpseOpen || game.stagePickerOpen || decoFF.on;
+      if (pending.kind==='give') p.offer=CoopTrade.offer(game.diver,pending.key);
+    }
     if (host()) decide(room.me,pending,p); else send(room.host,{type:'request',op:pending,p});
   }
   function lineUpdate(line) {
@@ -321,6 +338,7 @@ const Coop = (() => {
   function tick() {
     if (!roomsReady() || !room || leaving) return;
     const time=now();
+    if (started) CoopTrade.refresh();
     if (!trip) {
       if (!net.web && time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
       return;
@@ -357,7 +375,7 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
-  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,render,lineUpdate,updateVote,budget,release,
+  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,exchange,render,lineUpdate,updateVote,budget,release,
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },
     stopped:()=>{held=false; grant=null;},

@@ -1030,7 +1030,7 @@ function lockPointer() {
 }
 function canDesktopLook() {
   return !IS_TOUCH && !document.hidden && (game.state === 'diving' || Dock.walking()) && !game.paused &&
-    !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen;
+    !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen && !CoopTrade.active;
 }
 function updateClickHint() {
   syncDiveUI();
@@ -1449,9 +1449,10 @@ addEventListener('keydown', (e) => {
 });
 // 键盘与触屏按钮共用的动作
 function doAction(code, directTank = false) {
-  if (game.state !== 'diving' || game.stagePickerOpen) return;
+  if (game.state !== 'diving' || game.stagePickerOpen || CoopTrade.active) return;
   if (code === 'Pause') { pause(); return; }
   if (game.paused) return;
+  if (game.coop?.pending?.peer && code!=='Escape') return UI.toast('正在确认装备交接','warn');
   // 自由观察：交互键回起点，换电池键切穿墙，回正键切全局照明
   if (game.observer) {
     if (code === 'interact') { resetObservationPosition(); return; }
@@ -1826,6 +1827,8 @@ function interact() {
   if (DiveGuide.needsRelease) {
     d.onLine = false; d.lineInfo = null; audio.click(.08); DiveGuide.next(); return;
   }
+  const peer=game.coop && !DiveGuide.needsGrip && CoopTrade.target();
+  if (peer) return CoopTrade.open(peer);
   const at = atSurfaceCenote();
   if (at) { surfaceOut(at); return; }
   if (!DiveGuide.needsGrip) {
@@ -3044,6 +3047,7 @@ function updateDiving(dt) {
           ? '<kbd>' + K('interact') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
           : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
+      if (game.coop && CoopTrade.target()) prompt = '<kbd>' + K('interact') + '</kbd> 交接装备 · 赠送 / 抢取侧挂瓶';
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
       if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
       UI.setText('prompt', prompt);
@@ -3725,7 +3729,7 @@ function toggleCCR() {
 
 function togglePack(force) {
   const open = force != null ? force : !game.packOpen;
-  if (open && (game.state !== 'diving' || game.observer)) return;
+  if (open && (game.state !== 'diving' || game.observer || game.coop?.pending?.peer || CoopTrade.active)) return;
   if (game.packOpen === open) return;
   game.packOpen = open;
   if (open) {
@@ -4525,7 +4529,8 @@ function tbSet(id, text, cls) {
 }
 function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   const grab = !!(nearLine && nearLine.dist < 1.6);
-  if (wristMode()) tbSet('tAct', '交互', '');
+  if (game.coop && CoopTrade.target()) tbSet('tAct','交接','lit');
+  else if (wristMode()) tbSet('tAct', '交互', '');
   else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : '交互', atCen || stN || cpN || grab || d.onLine ? 'lit' : 'dim');
   $('tAct').classList.toggle('guideKey', DiveGuide.needsGrip || DiveGuide.needsRelease);
   tbSet('tTank', '换气', d.tanks.some((t, i) => i !== d.active && t.bar > 3) ? (d.outOfGas && !wristMode() ? 'lit' : '') : 'dim');

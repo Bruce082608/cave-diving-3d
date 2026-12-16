@@ -597,6 +597,14 @@ class Diver {
       touch = true; this.touchN = ch;
     }
     if (this.pos.y > -0.3) { this.pos.y = -0.3; if (this.vel.y > 0) this.vel.y = 0; }
+    // 对最终位移做扫掠，避免岩壁/装饰物的回推把人送过队友。滑动没有安全余量就停在原处。
+    if (game.coop && CoopCollision.sweep(prevPos, this.pos, fwd, this.vel)) {
+      const p = this.pos;
+      if (p.y > -.3 || WF.field(p.x, p.y, p.z) < Math.min(effR, openNow) - 1e-4 || Colliders.resolve(p.clone(), effR * .75)) {
+        p.copy(prevPos);
+        this.vel.set(0, 0, 0);
+      }
+    }
     this.touching = touch ? Math.min(1, this.vel.length()) : 0;
     this.impact = impact;
     this.dist += this.pos.distanceTo(prevPos);

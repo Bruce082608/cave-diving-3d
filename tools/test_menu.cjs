@@ -38,8 +38,29 @@ async function run(browser) {
 
   await page.goto(url.href, {waitUntil:'domcontentloaded'});
   await loaded();
-  assert(await page.$eval('#updateLog', el => el.open && el.textContent.includes('共享扬沙')));
-  await click('#updateLog button');
+  const note = () => page.$eval('#updateLog article', el => el.querySelector('time').dateTime);
+  assert(await page.$eval('#updateLog', el => el.open && getComputedStyle(el).backgroundImage.includes('data:image/webp')));
+  const latest = await note();
+  if (process.env.DIVE_PREVIEW) await page.screenshot({path:process.env.DIVE_PREVIEW+'notes.png'});
+  assert.match(latest,/T\d\d:\d\d:\d\d\+08:00$/);
+  await click('#notesNext');
+  assert(await page.$eval('#updateLog article',el=>el.textContent.includes('共享扬沙')));
+  assert(Date.parse(await note())<Date.parse(latest));
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await note(),latest);
+  await click('#updateLog [data-issue="1"]');
+  assert(await page.$eval('#notesNext',el=>el.disabled));
+  await page.setViewport({width:390,height:844});
+  await page.evaluate(()=>{
+    const d=document.querySelector('#updateLog');
+    const touch=x=>new Touch({identifier:1,target:d,clientX:x,clientY:240});
+    d.dispatchEvent(new TouchEvent('touchstart',{touches:[touch(60)]}));
+    d.dispatchEvent(new TouchEvent('touchend',{changedTouches:[touch(240)]}));
+  });
+  assert.equal(await note(),latest);
+  assert(await page.$eval('#updateLog article',el=>el.scrollWidth<=el.clientWidth+1));
+  await click('#notesClose');
+  await page.setViewport({width:1366,height:768});
   await click('#btnUpdates');
   assert(await page.$eval('#updateLog', el => el.open));
   await page.keyboard.press('Escape');

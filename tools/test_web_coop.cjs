@@ -26,7 +26,7 @@ async function run(browser, url) {
     await page.goto(url + '?debug&seed=' + seed, {waitUntil:'domcontentloaded', timeout:90000})
     await loaded(page)
     assert(await page.$eval('#updateLog',d=>d.open))
-    await page.click('#updateLog button')
+    await page.click('#notesClose')
     await page.click('#btnCoop')
     return page
   }))
@@ -235,6 +235,7 @@ async function run(browser, url) {
     await guest.keyboard.up('ShiftLeft')
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet) && !__dbg.scene.getObjectByName('DiverWake').visible,{timeout:12000})
     console.log('DPV idle, thrust, current and wake decay verified')
+    await testContactAndTrade(host,guest,capture)
     await host.close()
     await guest.waitForFunction(() => __G.coop.room.host===__G.coop.room.me && __G.coop.room.members.length===1)
     await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}), guest.evaluate(() => __G.coop.leave())])
@@ -248,6 +249,61 @@ async function run(browser, url) {
       [window.__G?.state,document.querySelector('#coopTitle')?.textContent,document.querySelector('#coopError')?.textContent]))
     throw e
   }
+}
+async function testContactAndTrade(host,guest,capture) {
+  const pages=[host,guest]
+  await Promise.all(pages.map((page,i)=>page.evaluate(lead=>{
+    const d=__G.diver
+    d.resetDive(false,lead?{stage:1,bat:1,glow:1,reel:1,dpv:1,ccr:1}:{stage:0,bat:0,glow:0,reel:0,dpv:0,ccr:0})
+    __dbg.tp(0,-5,lead?0:3.5)
+    if (lead) {
+      d.dpvOn=false; d.dpvBat=46; d.reel.left=18.5; d.glows=4
+      d.inv.find(it=>it.type==='glow').sticks=4
+      d.tanks[1].bar=111; d.switchToTank(1)
+    }
+  },i===0)))
+  await guest.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.breathing && p.p[2]===0))
+  await guest.keyboard.down('w')
+  await guest.waitForFunction(()=>__G.diver.pos.z<2.45,{timeout:6000})
+  await guest.evaluate(()=>{ window.contactAt=__G.t })
+  await guest.waitForFunction(()=>__G.t>contactAt+.7)
+  await guest.keyboard.up('w')
+  const gap=await guest.evaluate(()=>__G.diver.pos.z)
+  assert(gap>2.29 && gap<2.46,`尾随碰撞间距 ${gap}`)
+  await host.evaluate(()=>__dbg.tp(0,-5,0,Math.PI))
+  await guest.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.f[2]>.95))
+  await guest.keyboard.down('w')
+  await guest.waitForFunction(()=>__G.diver.pos.z<.82,{timeout:7000})
+  await guest.keyboard.up('w')
+  assert(await guest.evaluate(()=>__G.diver.pos.z>.67 && __dbg.scene.getObjectByName('RemoteDiver').children[0].material.opacity===1))
+  console.log('Solid teammate, rear and face-to-face contact verified',gap)
+  await guest.keyboard.press('f')
+  await guest.waitForSelector('#teamTrade[open] #tradeKit button',{visible:true,timeout:5000})
+  const move=async (page,selector)=>{
+    const rev=await page.evaluate(()=>__G.coop.book.rev)
+    await page.waitForSelector(selector+':enabled',{visible:true,timeout:5000})
+    await page.click(selector)
+    await Promise.all(pages.map(p=>p.waitForFunction(r=>__G.coop.book.rev>r && !__G.coop.pending &&
+      [...__G.coop.peers.values()].every(m=>m.seen>r && !m.busy),{timeout:6000},rev)))
+    const err=await page.evaluate(()=>__G.coop.book.receipts.find(r=>r.id===__G.coop.room.me)?.error)
+    assert.equal(err,'',selector+': '+err)
+  }
+  await move(guest,'#tradeKit button')
+  assert(await host.evaluate(()=>__G.diver.tanks.length===1 && __G.diver.active===0))
+  assert(await guest.evaluate(()=>__G.diver.stages===1 && Math.abs(__G.diver.tanks[1].bar-111)<3))
+  await move(guest,'#tradeOwn [data-type=stage]')
+  assert(await host.evaluate(()=>__G.diver.stages===1 && __G.diver.tanks[1].netKey===__G.coop.book.moves[0].item.key))
+  await guest.keyboard.press('Escape')
+  await host.keyboard.press('f')
+  await host.waitForSelector('#teamTrade[open] #tradeOwn button',{visible:true,timeout:5000})
+  await capture(host,'trade')
+  for (const type of ['glow','reel','bat','dpv','ccr']) await move(host,`#tradeOwn [data-type=${type}]`)
+  const inventory=p=>p.evaluate(()=>{const d=__G.diver; return [d.glows,d.reel.left,d.spareBat,d.hasDpv,d.dpvBat,d.hasCCR,d.inv.length]})
+  assert.deepEqual(await inventory(host),[0,0,0,false,0,false,1])
+  assert.deepEqual(await inventory(guest),[4,18.5,1,true,46,true,5])
+  await guest.evaluate(()=>__dbg.tp(0,-5,7))
+  await host.waitForSelector('#teamTrade:not([open])',{timeout:3000})
+  console.log('Grab active tank, give it back, transfer all gear and close at distance verified')
 }
 async function main() {
   let server, browser, url=process.argv[2]

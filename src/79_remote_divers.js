@@ -1,4 +1,4 @@
-// 远端潜水员仅参与渲染。原点在面镜，局部 -Z 为视线，躯干独立从站姿转到泳姿。
+// 远端潜水员的渲染；碰撞使用未平滑的快照。原点在面镜，局部 -Z 为视线，躯干独立从站姿转到泳姿。
 const RemoteDivers = (() => {
   const pool = [], colors = [0xffb83e, 0x46e0cd, 0xff7150, 0x89aaff];
   const forward = new THREE.Vector3(), offset = new THREE.Vector3(), origin = new THREE.Vector3();
@@ -8,12 +8,11 @@ const RemoteDivers = (() => {
   function suitMaterial(options) {
     const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false });
     const water = mat.onBeforeCompile;
-    // 整套装备使用同一屏幕网点渐隐，保留不透明深度，防止看到背面和重叠零件。
+    // 仅在远端裁剪区使用屏幕网点渐隐，近处始终保持实体。
     mat.onBeforeCompile = shader => {
       water(shader);
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
-        float coverage = opacity * smoothstep(.13, .48, distance(cameraPosition, vCdW));
-        if (coverage < 1.0 && coverage <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))))) discard;
+        if (opacity < 1.0 && opacity <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))))) discard;
         #include <map_fragment>`).replace('#include <opaque_fragment>', `
         // 陆地背光时，天空反射勾出深色潜水衣的轮廓。
         if (vCdW.y > 0.) {
@@ -195,12 +194,8 @@ const RemoteDivers = (() => {
     targetRotation.setFromEuler(angles.set(d.pitch*d.wet,d.yaw,p.roll*d.wet,'YXZ'));
     root.quaternion.slerp(targetRotation, blend);
     forward.set(0, 0, -1).applyQuaternion(root.quaternion);
-    // 相机可能从背后穿过蛙鞋，需按整条身体轴线而非只按头部测距。
-    offset.subVectors(camera.position, root.position);
-    const dist = offset.length();
-    const axis=origin.set(0,-Math.cos(half*d.wet),Math.sin(half*d.wet)).applyQuaternion(root.quaternion);
-    offset.addScaledVector(axis,-clamp(offset.dot(axis),p.dpv ? -.62 : -.14,1.6+.45*d.wet));
-    const fade = smooth(.26, .72, offset.length()) * (1 - smooth(48, 60, dist));
+    const dist = camera.position.distanceTo(root.position);
+    const fade = 1 - smooth(48, 60, dist);
     root.visible = fade > 0;
     spot.intensity = 0;
     if (!reset && d.state==='entering' && d.lastY>=0 && root.position.y<0 && dist<18) {

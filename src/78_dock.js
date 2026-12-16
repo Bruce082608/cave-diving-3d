@@ -1,7 +1,7 @@
 // 岸上只更新步行和相机。入水时才创建本潜装备、启动生理时钟和计数。
 const Dock = (() => {
   let sh, guide, panel = '', stride = 0;
-  const local = new THREE.Vector3();
+  const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel;
 
@@ -48,6 +48,15 @@ const Dock = (() => {
     if (v < .63 && Math.abs(u - sh.gearU) <= .86) return 'gear';
     return '';
   }
+  // 平台局部坐标；沿桌沿、扶梯滑动。队友改变步行方向后也必须留在同一可行区域。
+  function deckPoint(out, u, v) {
+    u = clamp(u, sh.front + .22, .22);
+    v = clamp(v, -1.27, 1.27);
+    if (u > -4.35 && u < -.65) v = Math.max(v, -.48);
+    if (u < sh.front + .65) v = Math.min(v, .47);
+    out.copy(sh.origin).addScaledVector(sh.u,u).addScaledVector(sh.v,v);
+    out.y = sh.stand.y;
+  }
   function update(dt) {
     const now = Math.floor(game.clockMinutes);
     if ($('dockClock')._minute !== now) {
@@ -65,13 +74,14 @@ const Dock = (() => {
     const len = Math.hypot(f, s), step = dt * 1.85 / Math.max(len, 1);
     const t = d.yaw - sh.yaw, cs = Math.cos(t), sn = Math.sin(t);
     local.subVectors(d.pos, sh.origin);
-    // 平台局部坐标，面朝天坑时前方是 -u，右方是 -v。沿桌沿、扶梯滑动。
-    const u = clamp(local.dot(sh.u) - (cs * f + sn * s) * step, sh.front + .22, .22);
-    let v = clamp(local.dot(sh.v) + (sn * f - cs * s) * step, -1.27, 1.27);
-    if (u > -4.35 && u < -.65) v = Math.max(v, -.48);
-    if (u < sh.front + .65) v = Math.min(v, .47);
-    d.pos.copy(sh.origin).addScaledVector(sh.u,u).addScaledVector(sh.v,v);
-    d.pos.y = sh.stand.y;
+    // 面朝天坑时前方是 -u，右方是 -v。
+    deckPoint(next, local.dot(sh.u) - (cs * f + sn * s) * step, local.dot(sh.v) + (sn * f - cs * s) * step);
+    if (game.coop && len && CoopCollision.sweep(d.pos, next)) {
+      local.subVectors(next, sh.origin);
+      deckPoint(local, local.dot(sh.u), local.dot(sh.v));
+      if (local.distanceToSquared(next) > 1e-12) next.copy(d.pos);
+    }
+    d.pos.copy(next);
     stride += len * step * 5;
     camera.position.copy(d.pos); camera.position.y += Math.sin(stride) * .019;
     camera.rotation.set(d.vp = d.pitch, d.vy = d.yaw, 0);

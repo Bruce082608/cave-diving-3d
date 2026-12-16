@@ -41,3 +41,34 @@ assert.equal(apply('D',{...take,seq:3,version:3}),'');
 assert.equal(book.tanks[0].bar,72);
 assert.equal(book.tanks[0].owner,'D');
 console.log('PASS: unanimous 2/3/4, stale votes, contested tank, capacity, distance, duplicate & delayed packets, gas conservation');
+
+// 面对面抢瓶只读取原主人的同步瓶组，不能伪造道具或从过时快照再次扣走。
+const a={...diver(),p:[0,-5,0],f:[0,0,1],kit:[kit],seen:0};
+const b={...diver(),p:[0,-5,1],f:[0,0,-1],kit:[],seen:0};
+const grab={kind:'grab',peer:'A',key:kit.key,seq:1,version:0};
+const trade=(ledger,who,req,me,peer,clear=true,fits=true)=>rules.decide(ledger,who,req,me,1050,5,()=>true,
+  {peer,clear:()=>clear,valid:()=>true,fits:()=>fits});
+for (const bad of [{at:100},{p:[0,-5,5]},{f:[0,0,1]},{stages:5},{state:'shore'}]) {
+  assert(rules.receipt(trade(rules.empty(),'B',grab,{...b,...bad},a),'B').error);
+}
+assert(rules.receipt(trade(rules.empty(),'B',grab,b,a,false),'B').error);
+const stolen=trade(rules.empty(),'B',grab,b,a);
+assert.equal(stolen.tanks[0].owner,'B');
+assert.equal(stolen.tanks[0].bar,117);
+assert.equal(trade(stolen,'B',grab,b,a),stolen);
+assert(rules.receipt(trade(stolen,'C',grab,b,a),'C').error);
+const restage=(ledger,seq,np)=>rules.decide(ledger,'B',{...op,seq,version:1,np},{...b,seen:1,kit:[kit]},1050,5,()=>true);
+const distant=restage(stolen,2,op.np);
+assert.equal(rules.receipt(distant,'B').error,'挂点不可用');
+const again=restage(distant,3,[0,-5,2]);
+assert.equal(rules.receipt(again,'B').error,'');
+assert.equal(again.tanks[0].owner,null);
+const give={kind:'give',peer:'B',key:'gear:8',seq:1,version:0};
+const sender={...a,offer:{type:'glow',key:give.key,amount:3}};
+assert(rules.receipt(trade(rules.empty(),'A',give,sender,b,true,false),'A').error);
+const gifted=trade(rules.empty(),'A',give,sender,b);
+assert.equal(rules.lastMove(gifted,'B').item.amount,3);
+assert.equal(trade(gifted,'A',give,sender,b),gifted);
+assert(rules.receipt(trade(gifted,'A',{...give,seq:2},sender,b),'A').error);
+assert(rules.receipt(trade(rules.empty(),'B',{...grab,key:give.key},b,sender),'B').error);
+console.log('PASS: trade reach, occlusion, stale inventory, contested theft, restaging, capacity and retries');

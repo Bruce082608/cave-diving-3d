@@ -133,16 +133,65 @@
 }
 #btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
 #btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}
-#updateLog{box-sizing:border-box;margin:auto;width:min(520px,93vw);max-height:90dvh;overflow:auto;padding:clamp(18px,4vw,34px);border:1px solid #7ab3ad80;border-top:3px solid #f3b455;border-radius:5px;background:linear-gradient(150deg,#123335,#061619 78%);color:#f2f3e8;box-shadow:0 22px 90px #000b;font:15px/1.75 var(--f-sans)}
-#updateLog::backdrop{background:#01090acc}
-#updateTitle{display:flex;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #aedada38;letter-spacing:.18em;color:#a3d6cd;font-size:13px}
-#updateLog h2{font:600 clamp(18px,4.5vw,24px)/1.5 var(--f-sans);margin:20px 0 12px}
-#updateLog small{font:14px monospace;color:#ffc879;white-space:nowrap;margin-right:14px}
-#updateLog p{margin:14px 0;color:#c7dcd9;text-align:left}
-#updateLog strong{margin-right:.85em;color:#ffda99;white-space:nowrap}
-#updateLog form{display:flex;justify-content:flex-end;margin-top:24px}
-#updateLog button{border:1px solid #ffda99;border-radius:3px;background:#ffca73;color:#112528;font:600 15px var(--f-sans);padding:11px 24px;cursor:pointer}
-#updateLog button:hover{background:#ffe1a8}
+/* fieldnotes 的正交画幅为 12 × 7.6，纸张从中心向左右各展开 5.04。 */
+#updateLog{
+  --ink:#143c3e;--rust:#95391e;--rule:#34463d57;
+  width:min(98vw,152dvh,1170px);aspect-ratio:12/7.6;max-width:none;max-height:none;
+  margin:auto;padding:0;border:0;overflow:hidden;background:var(--prop-fieldnotes) center/100% 100% no-repeat;
+  color:var(--ink);filter:drop-shadow(0 6px 3px #0008) drop-shadow(5px 20px 30px #0009);
+  font:16px/1.55 var(--f-sans);text-align:left;container-type:inline-size;touch-action:pan-y;
+  scrollbar-width:thin;scrollbar-color:#63533275 transparent
+}
+#updateLog::backdrop{background:radial-gradient(ellipse,#07151788,#020c0edb)}
+#updateLog button{color:inherit;cursor:pointer;background:transparent;border:0;padding:0;border-radius:2px;letter-spacing:.04em}
+#updateLog button:focus-visible,#updateLog article:focus-visible{outline:2px dashed var(--rust);outline-offset:-2px}
+#updateLog button:enabled:hover{color:var(--rust);background:#9036070e}
+#updateLog .notesIndex,#updateLog .notesPage{position:absolute;top:11.6%;bottom:11.4%;display:flex;flex-direction:column;width:35%;font-size:clamp(14px,1.51cqw,18px)}
+#updateLog .notesIndex{left:10.7%;top:14%}
+#updateLog .notesPage{left:54.55%}
+#updateLog .notesCode,#updateLog time,#updateLog output{font:600 clamp(11px,1.19cqw,15px)/1.45 Consolas,monospace;letter-spacing:.05em}
+#updateLog .notesIndex .notesCode{letter-spacing:.18em;color:#43625b}
+#updateLog h2{color:var(--ink);font:700 1.65em/1.3 var(--f-serif);letter-spacing:.04em;margin:.58em 0 .23em}
+#updateLog .notesIndex h2{font:700 2.6em/1.18 var(--f-pencil);letter-spacing:.16em;margin:.25em 0 0}
+#updateLog figure{position:relative;width:94%;margin:6% auto 7%;transform:rotate(-2.2deg);border:.43em solid #fff8df;background:#fff8df;box-shadow:1px 2px 4px #37210d66}
+#updateLog figure svg{display:block;width:100%}
+#updateLog figure::before,#updateLog figure::after{content:'';position:absolute;top:-4%;left:-7%;width:25%;height:15%;background:#c6ac72aa;transform:rotate(-35deg);box-shadow:0 1px 1px #311c0933}
+#updateLog figure::after{inset:auto -7% -4% auto}
+#updateLog nav,#updateLog article{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#63533275 transparent}
+#updateLog nav{border-top:2px solid var(--ink)}
+#updateLog nav button{display:flex;gap:5%;width:100%;align-items:center;padding:.7em .27em;text-align:left;border-bottom:1px solid var(--rule);font-weight:600}
+#updateLog nav b{font:italic 1.6em Georgia,serif}
+#updateLog nav time{display:block;color:#4f574b;font-weight:400;margin-top:.18em}
+#updateLog nav i{margin-left:auto;font:1.55em Georgia,serif}
+#updateLog nav [aria-current=page]{color:var(--rust);background:linear-gradient(100deg,#bc62231a,transparent)}
+#updateLog header,#updateLog footer{display:flex;flex:none;align-items:center;justify-content:space-between;gap:3px}
+#updateLog header{border-bottom:2px solid var(--ink);padding-bottom:.43em}
+#updateLog #notesClose{font-size:.88em;display:flex;align-items:center;gap:.5em;min-height:32px;padding:0 .45em;color:var(--rust);border:1px solid;transform:rotate(1.8deg);font-weight:bold}
+#notesClose span{font:1.4em Georgia,serif}
+#updateLog article{flex:1;min-height:0;padding:0 .28em .5em 0;line-height:1.68}
+#updateLog .notesDate{font-size:.8em;color:#654b34;white-space:nowrap}
+#updateLog h3{display:flex;align-items:center;gap:.55em;margin:1.05em 0 .13em;color:var(--rust);font:bold 1.09em/1.4 var(--f-serif)}
+#updateLog h3::before{content:'';display:block;width:1.15em;height:.78em;transform:rotate(-6deg);background:linear-gradient(34deg,#ac4228 42%,#fff7df 43% 56%,#ac4228 57%)}
+#updateLog p{margin:0;color:#253b36}
+#updateLog footer{border-top:1px solid var(--rule);padding-top:.36em;font-weight:600}
+#updateLog footer button{min-height:36px;padding:0 .34em}
+#updateLog output{color:#625747}
+#updateLog .turningSheet{position:absolute;pointer-events:none;transform-origin:left center;left:50.7%;top:7.2%;width:42%;height:85.6%;padding:9% 3.4% 0 3.85%;overflow:hidden;box-sizing:border-box;font-size:clamp(14px,1.51cqw,18px);line-height:1.68;background:linear-gradient(90deg,#bda680,#f6eaca 10%,#f4e8c8 91%,#e4d6b7);box-shadow:4px 8px 18px #25160255}
+@media(max-height:540px) and (min-width:701px){
+  #updateLog{width:min(98vw,182dvh);height:99dvh}
+  #updateLog .notesIndex{top:13%}#updateLog .notesIndex h2{font-size:2em}
+  #updateLog figure{width:68%;margin:4% auto 5%}
+  #updateLog h2{font-size:1.35em;margin-top:.35em}#updateLog h3{margin:.65em 0 .1em}
+  #updateLog nav button{padding:.4em .2em}#updateLog article{line-height:1.5}
+}
+@media(max-width:700px){
+  #updateLog{width:min(99vw,470px);height:min(96dvh,166vw,720px);aspect-ratio:auto;background-size:195% 100%;background-position:right center}
+  #updateLog .notesIndex{display:none}
+  #updateLog .notesPage{left:11%;width:75%;font-size:clamp(14px,3.95vw,17px);top:10%;bottom:11%}
+  #updateLog .turningSheet{left:4%;width:82%;font-size:clamp(14px,3.95vw,17px);padding:15% 3% 0 7%}
+  #updateLog h2{font-size:1.4em}#updateLog h3{margin-top:.86em}#updateLog footer button{min-height:40px}
+  #updateLog #notesClose{min-height:36px}#updateLog article{line-height:1.58}
+}
 @media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){
   .mbtns button,.mbtns svg,.mbtns button::after,.mbtns button:enabled:is(:hover,:focus-visible,:active)::after{transition:none}

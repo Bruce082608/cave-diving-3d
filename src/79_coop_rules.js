@@ -9,16 +9,46 @@ const CoopRules = (() => {
     const all = ids.length >= 2 && ids.length <= 4 && yes.length === ids.length && yes.every(p => p.stop === yes[0].stop);
     return {count:yes.length, all, stop:all ? yes[0].stop : 0, est:all ? Math.min(...yes.map(p=>p.est)) : 0};
   }
-  const empty = () => ({rev:0,tanks:[],receipts:[]});
+  const empty = () => ({rev:0,tanks:[],receipts:[],moves:[]});
+  // 两人的面镜都必须朝向对方。由房主在相同坐标系内再检查一次洞壁。
+  function facing(a,b,now,clear) {
+    if (!fresh(a,now) || !fresh(b,now) || !vector(a.p) || !vector(b.p) || !vector(a.f) || !vector(b.f)) return false;
+    const r=distance(a.p,b.p);
+    if (r<.1 || r>2.2) return false;
+    const toward=(p,q)=>p.f.reduce((n,f,i)=>n+f*(q.p[i]-p.p[i]),0)>.56*r*Math.hypot(...p.f);
+    return toward(a,b) && toward(b,a) && clear(a.p,b.p);
+  }
+  const lastMove=(book,id)=>book.moves.find(m=>m.id===id);
+  const synced=(book,id,p)=>!lastMove(book,id) || p.seen>=lastMove(book,id).rev;
   const receipt = (book,id) => book.receipts.find(r => r.id === id);
   // A single in-flight operation per diver. Keep receipts even for rejected requests.
-  function decide(book,id,op,p,now,limit,canPlace) {
+  function decide(book,id,op,p,now,limit,canPlace,trade) {
     if (!op || !Number.isSafeInteger(op.seq) || op.seq < 1 || typeof op.key !== 'string' || op.key.length > 96) return book;
     if (op.seq <= (receipt(book,id)?.seq || 0)) return book;
     const t = book.tanks.find(t=>t.key===op.key);
-    let error = '', next;
+    let error = '', next, moves=book.moves;
     if (!fresh(p,now) || !vector(p.p)) error='位置已过期，请重试';
+    else if (!synced(book,id,p)) error='背包同步中，请稍后再试';
     else if ((t?.version || 0) !== op.version) error='气瓶已经被移动';
+    else if (op.kind==='give' || op.kind==='grab') {
+      const grab=op.kind==='grab', other=trade?.peer;
+      const from=grab?op.peer:id, to=grab?id:op.peer, donor=grab?other:p, receiver=grab?p:other;
+      const tank=donor?.kit?.find(k=>k.key===op.key);
+      // 仅本人发起的赠送能使用 offer；抢取必须从对方实际同步的侧挂列表中选择。
+      const item=tank ? {type:'tank',key:tank.key,gas:tank.gas,bar:tank.bar,L:tank.L} : !grab && p.offer;
+      if (id===op.peer || !facing(p,other,now,trade?.clear)) error='请在 2.2 米内面对面交接';
+      else if (!synced(book,op.peer,other) || (receipt(book,op.peer)?.rev||0)>(other.seen||0) || other.busy || p.busy) error='队友正在整理装备，请稍后重试';
+      else if (!item || item.key!==op.key || (!tank && (item.type==='tank' || t)) || !trade.valid(item)) error='装备已移动或正在使用';
+      else if (tank && (t ? t.owner!==from || t.gas!==item.gas || t.L!==item.L || item.bar>t.bar+.001 : !item.key.startsWith(from+':'))) error='气瓶归属或气量已变化';
+      else if (tank && (!Number.isInteger(receiver.stages) || receiver.stages>=limit)) error='接收方侧挂位已满';
+      else if (!tank && !trade.fits(receiver,item)) error='接收方已携带该装备或背包空间不足';
+      else {
+        if (tank) next={key:item.key,gas:item.gas,bar:item.bar,L:item.L,owner:to};
+        // 每人最多保留一条交接记录。收到双方已应用的姿态后方能覆盖，重发不重复扣发。
+        moves=moves.filter(m=>m.id!==from && m.id!==to);
+        for (const who of [from,to]) moves.push({id:who,rev:book.rev+1,from,to,item,grab});
+      }
+    }
     else if (op.kind === 'take') {
       if (!t || t.owner !== null) error='气瓶已被队友取走';
       else if (!Number.isInteger(p.stages) || p.stages >= limit) error='侧挂位已满';
@@ -32,7 +62,7 @@ const CoopRules = (() => {
       else next={key:op.key,owner:null,np:op.np,dir:op.dir,bar:item.bar,L:item.L,gas:item.gas};
     } else return book;
     const tanks = next ? [...book.tanks.filter(b=>b.key!==op.key), {...next,version:op.version+1}] : book.tanks;
-    return {rev:book.rev+1,tanks,receipts:[...book.receipts.filter(r=>r.id!==id),{id,seq:op.seq,error}]};
+    return {rev:book.rev+1,tanks,moves,receipts:[...book.receipts.filter(r=>r.id!==id),{id,seq:op.seq,rev:book.rev+1,error}]};
   }
-  return {vector, fresh, vote, empty, receipt, decide};
+  return {vector, fresh, facing, vote, empty, receipt, lastMove, decide};
 })();
