@@ -29,7 +29,11 @@ const GUIDE_INSTRUMENTS = [
       ['「6 m  2′」', '出现减压停留时，大数字变为下一站的深度和时长。图中要在 6 米停留约 2 个游戏分钟。', [9, 62, 47, 32]],
       ['「天花板 5.1 m」和「出水需 5′」', '上浮时至少保持 5.1 米深。预计约 5 个游戏分钟完成余下停留和上升。', [61, 73, 35, 19]],
     ],
-    note: IS_TOUCH ? '到达停留深度并稳住后，按住 <kbd>⏩</kbd> 快进。回到天坑水面可点 <kbd>出水</kbd> 补给。' : '到达停留深度并稳住后，按住 <kbd>' + K('deco') + '</kbd> 快进。回到天坑水面按 <kbd>' + K('interact') + '</kbd> 出水补给。',
+    get note() {
+      const key = IS_TOUCH ? '减压卡' : '<kbd>' + K('deco') + '</kbd>';
+      const action = game.coop ? '全员在同一站按住' : '到站后轻按';
+      return action + key + '快进本站。回到天坑水面按 <kbd>' + (IS_TOUCH ? '出水' : K('interact')) + '</kbd> 出水补给。';
+    },
   },
 ];
 

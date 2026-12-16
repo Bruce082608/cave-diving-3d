@@ -323,8 +323,8 @@ const Coop = (() => {
     if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止全员快进');
     if (trip && started) broadcast({type:'pose',p:sample()});
   }
-  function updateVote(d,inp,env) {
-    eligible=!env.stuck && !ffBlock(d,inp) && (decoFF.on || DIFF().id==='casual' || decoFF.stable>=.8);
+  function updateVote(d,env) {
+    eligible=!env.stuck && !ffBlock(d);
     if (!held || !eligible || !grant || now()-grant.at>450 || grant.stop!==d.plan.firstStop) {
       if (decoFF.on) release();
       return;

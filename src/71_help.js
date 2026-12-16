@@ -46,9 +46,9 @@ const Help = (() => {
     ['Tab:w15', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P'],
     ['Caps:w18', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L'],
     ['Shift:w23', 'Z', 'X', 'C', 'V', 'B', 'N', 'M'],
-    ['Alt:w15', 'Space:w60'],
+    ['Alt:w15', 'Space:w60', '·', '↑', '↓'],
   ];
-  const CAP_CODE = { Esc: 'Escape', Tab: 'Tab', Caps: 'CapsLock', Shift: 'ShiftLeft', Alt: 'AltLeft', Space: 'Space' };
+  const CAP_CODE = { Esc: 'Escape', Tab: 'Tab', Caps: 'CapsLock', Shift: 'ShiftLeft', Alt: 'AltLeft', Space: 'Space', '↑': 'ArrowUp', '↓': 'ArrowDown' };
   // 某个键上绑了哪些动作（单键和 Shift 组合都算）
   function capInfo(k) {
     const code = CAP_CODE[k] || (/^\d$/.test(k) ? 'Digit' + k : 'Key' + k);
@@ -125,9 +125,9 @@ const Help = (() => {
         '按 3 切换 2D 平面 / 3D 立体',
         '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('map'))}
       ${card('deco', '屏幕中央的减压站卡片', '减压站', [
-        '停在提示深度。正常与完全拟真要先稳定悬停，拟真看腕表状态',
-        `${IS_TOUCH ? '点快进按钮或减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
-        '仍消耗气体和电量，累计氧暴露。游动、翻转、换气或异常会中断'], kb('deco'))}
+        '进入提示的停留层即可快进，完全拟真模式看腕表',
+        `${IS_TOUCH ? '点减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
+        '可游动、滚转和调节浮力。离站、换气或资源不足会中断'], kb('deco'))}
     </div>`;
   }
 
@@ -288,7 +288,7 @@ const Help = (() => {
       ['地图标记与导航', '✓', '✗', '✗'],
       ['握绳知道出口方向', '✓', '✓', '只能摸线箭头'],
       ['滚转', '保持水平', '可开启自动回正', '不自动回正'],
-      ['减压快进', '到站轻按', '稳定后轻按', '稳定后轻按，查看腕表'],
+      ['减压快进', '到站轻按', '到站轻按', '到站轻按，查看腕表'],
       ['提示与建议', '✓', '✓', '✗'],
       ['浮力', '简化', '写实（可改）', '写实（锁定）'],
     ];

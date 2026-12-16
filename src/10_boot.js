@@ -84,9 +84,9 @@ const DIFFICULTIES = {
   casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
     desc: '保持水平。水下可看草图，设目的地后有箭头引路。到减压站后可快进。', buoy: 'easy' },
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
-    desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。减压站稳定悬停后可快进。', buoy: 'real' },
+    desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。到减压站后可快进。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,
-    desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。减压站稳定悬停后可快进，状态见腕表。', buoy: 'real' },
+    desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。到减压站后可快进，状态见腕表。', buoy: 'real' },
 };
 const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
 const buoyReal = () => DIFF().lockBuoy || SETTINGS.buoyancy === 'real';

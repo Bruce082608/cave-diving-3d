@@ -29,8 +29,8 @@ const KEY_ACTIONS = [
   { id: 'battery', name: '换电池（主灯与推进器通用）', short: '换电池', def: 'KeyN', group: 'light' },
   { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
   { id: 'stage', name: '把侧挂瓶系在引导绳上', short: '挂瓶', def: 'KeyK', group: 'gas' },
-  { id: 'inflate', name: 'BCD 充气', short: '充气', def: 'Shift+KeyE', group: 'body' },
-  { id: 'deflate', name: 'BCD 放气', short: '放气', def: 'Shift+KeyF', group: 'body' },
+  { id: 'inflate', name: 'BCD 充气', short: '充气', def: 'ArrowUp', group: 'body' },
+  { id: 'deflate', name: 'BCD 放气', short: '放气', def: 'ArrowDown', group: 'body' },
   { id: 'calm', name: '按住：停下稳住呼吸', short: '稳呼吸', def: 'KeyV', group: 'body' },
   { id: 'deco', name: '减压站快进', short: '加快减压', def: 'KeyT', group: 'body' },
   { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
@@ -52,6 +52,16 @@ const Keys = (() => {
   const held = new Set(), touchHeld = {};
   const norm = c => c === 'ShiftRight' ? 'ShiftLeft' : c;
   const get = id => (SETTINGS.keymap && SETTINGS.keymap[id]) || byId[id].def;
+  // 旧存档可能已把方向键分给别的动作。保留这些自定义键，仅给冲突的默认 BCD 键另找空位。
+  for (const id of ['inflate', 'deflate']) {
+    if (SETTINGS.keymap[id]) continue;
+    const used = new Set(KEY_ACTIONS.filter(a => a.id !== id).map(a => get(a.id).replace(/^Shift\+/, '')));
+    if (!used.has(get(id))) continue;
+    const free = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(k => 'Key' + k)
+      .concat('BracketLeft', 'BracketRight', 'Minus', 'Equal', 'Comma', 'Period')
+      .find(code => !used.has(code));
+    if (free) SETTINGS.keymap[id] = free;
+  }
   const parse = b => b.startsWith('Shift+') ? { shift: true, code: b.slice(6) } : { shift: false, code: b };
   const codeLabel = c => c.startsWith('Key') ? c.slice(3) : c.startsWith('Digit') ? c.slice(5)
     : c.startsWith('Numpad') ? '小键盘' + c.slice(6) : KEY_NAME[c] || c;

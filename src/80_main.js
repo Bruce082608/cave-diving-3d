@@ -708,7 +708,7 @@ function difficultyHTML(cur, title) {
   // [图标, 名称, 状态]：true 有 / false 没有 / 字符串 = 有限制
   const feats = D => [
     ['map', '水下地图', D.map], ['nav', '导航箭头', D.nav], ['line', '绳上出口方向', D.lineHint === 'always' ? true : '摸箭头'],
-    ['ff','减压快进',D.id==='casual'?'一键':'条件式'], ['tip','提示建议',D.advice], ['buoy','简化浮力',D.lockBuoy ? false : D.buoy==='easy' ? true : '可选'],
+    ['ff','减压快进',true], ['tip','提示建议',D.advice], ['buoy','简化浮力',D.lockBuoy ? false : D.buoy==='easy' ? true : '可选'],
     ['line','姿态回正',D.id==='casual'?'自动':D.id==='normal'?'可选':false],
   ];
   const cards = Object.values(DIFFICULTIES).map(D => {
@@ -849,7 +849,7 @@ function prepareDiveView() {
   Wrist.reset();
   game.paused = false; audio.setPaused(false);
   game.hud = true; game.keys = {}; game.dmg = 0; game.timeWarp = false; decoFF.on = false; decoCard.stop = 0; decoCard.key = ''; $('decoCard').className = 'hidden';
-  decoFF.stable = decoFF.notice = touch.turn = 0;
+  decoFF.notice = touch.turn = 0;
   touch.twist = null; game.diver.ffStatus = '';
   Nav.resetSession(); lineFeel.t = 0;
   $('toasts').replaceChildren();
@@ -1417,7 +1417,7 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
-  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && (e.code==='ArrowLeft'||e.code==='ArrowRight')) e.preventDefault();
+  if (game.state==='diving' && !game.paused && !game.mapOpen && !game.packOpen && e.code.startsWith('Arrow')) e.preventDefault();
   if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
@@ -2645,7 +2645,7 @@ function updateObservation(dt) {
 }
 
 // 减压卡：有减压义务、接近或停在减压站时出现在提示条上方。
-// 接近：告诉玩家要停在几米；停稳：T 键闪烁提示可以快进；快进中：时钟、倍速和进度条
+// 接近：告诉玩家要停在几米；到站：按键闪烁提示可以快进；快进中：时钟、倍速和进度条
 const decoCard = { el: null, key: '', bar: -1, stop: 0, flashT: 0 };
 function updateDecoCard(d, atStop, dt) {
   const c = decoCard;
@@ -2655,7 +2655,7 @@ function updateDecoCard(d, atStop, dt) {
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
   const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
-  // 刚停稳在一个新的减压站：提示音 + 卡片闪一下
+  // 刚到达一个新的减压站：提示音 + 卡片闪一下
   if (atStop && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
   if (wristMode()) {
     c.el.className = IS_TOUCH && atStop ? 'wristWarp' : 'hidden';
@@ -2665,11 +2665,11 @@ function updateDecoCard(d, atStop, dt) {
   let state, line;
   if (decoFF.on) {
     state = 'ff';
-    line = game.coop ? '全员减压快进中 · 松开 T 停止' : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
+    line = game.coop ? `全员减压快进中 · 松开 ${K('deco')} 停止` : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
   } else if (atStop) {
-    state = 'ready'; line = game.coop ? '全员按住 T 快进这一站' : press + '快进这一站';
+    state = 'ready'; line = game.coop ? `全员按住 ${K('deco')} 快进这一站` : press + '快进这一站';
   } else if (Math.abs(off) < 1.6) {
-    state = 'settle'; line = d.ffStatus || '请稳定悬停';
+    state = 'settle'; line = d.ffStatus || '暂不可快进';
   } else {
     state = 'rise'; line = '上升到 ' + stop + ' m 停留';
   }
@@ -2715,7 +2715,7 @@ function updateDiving(dt) {
   }
   const previousDist = d.dist, previousDiveTime = d.diveTime;
   const ev = d.update(dt, inp, env);
-  game.coop?.updateVote(d, inp, env);
+  game.coop?.updateVote(d, env);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
@@ -4563,15 +4563,16 @@ function setupTouch() {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  // 减压卡本身就是快进按钮：点一下启动，再点一下取消。
+  // 减压卡单人点按切换，联机按住投票，松开或触摸中断即撤票。
   // 挪进触屏层（在 HUD 之上、排在视角拖动层之后），否则点到的是拖动层
   const dc = $('decoCard');
   $('touchUI').appendChild(dc);
   dc.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     try { dc.setPointerCapture(e.pointerId); } catch (err) {}
-    if (!game.coop) toggleDecoSkip(game.diver);
+    if (game.coop) Coop.hold(); else toggleDecoSkip(game.diver);
   });
+  dc.addEventListener('lostpointercapture', () => { if (game.coop) Coop.release(); });
   for (const b of document.querySelectorAll('#mapZoom [data-zoom]')) {
     b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); zoomMapAt(parseFloat(b.dataset.zoom)); });
   }

@@ -236,6 +236,29 @@ async function run(browser, url) {
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet) && !__dbg.scene.getObjectByName('DiverWake').visible,{timeout:12000})
     console.log('DPV idle, thrust, current and wake decay verified')
     await testContactAndTrade(host,guest,capture)
+    // 用同一站的真实减压计划验证：持续滚转也能投票，一人松键全员停止。
+    await Promise.all(pages.map(async (p,i)=>{
+      const stop=await p.evaluate(x=>{
+        const d=__G.diver, {Deco}=__dbg
+        d.resetDive(true,{stage:0,bat:0,glow:0,reel:0,dpv:0,ccr:0})
+        __dbg.tp(x,-6,0)
+        d.bcd=4.6*1.6-4.2
+        Deco.step(d.T,24,38)
+        const r=Deco.ceiling(d.T,0)
+        d.anchor=r.anchor; d.ceil=r.c
+        d.plan=Deco.plan(d.T,d.depth,d.anchor,d.gasDef)
+        return d.plan.firstStop
+      },i*3)
+      assert.equal(stop,6)
+      await p.keyboard.down('e')
+      await p.keyboard.down('t')
+    }))
+    await Promise.all(pages.map(p=>p.waitForFunction(()=>__G.keys.rollR && __dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:8000})))
+    await guest.keyboard.up('t')
+    await Promise.all(pages.map(p=>p.waitForFunction(()=>!__dbg.decoFF.on,{timeout:4000})))
+    await host.keyboard.up('t')
+    await Promise.all(pages.map(p=>p.keyboard.up('e')))
+    console.log('Co-op decompression while rolling and release verified')
     await host.close()
     await guest.waitForFunction(() => __G.coop.room.host===__G.coop.room.me && __G.coop.room.members.length===1)
     await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}), guest.evaluate(() => __G.coop.leave())])

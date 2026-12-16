@@ -114,7 +114,6 @@ const Attitude = (() => {
     const angle = Math.hypot(dp, dy, dr), scale = angle ? Math.sin(angle / 2) / angle : 0;
     a.body.multiply(delta.set(dp * scale, dy * scale, dr * scale, Math.cos(angle / 2))).normalize();
     a.view.slerp(a.body, 1 - Math.exp(-Math.max(2.3, 22 - narc * 11.5 - v * 3) * dt)).normalize();
-    a.turnRate = angle / dt;
     mirror(d, a.body, false);
     a.apparent = mirror(d, a.view, true);
     return true;
@@ -210,6 +209,5 @@ const Attitude = (() => {
     const cap = 0.48 * fit.progress / (1 - fit.progress);
     if (speed > cap) d.vel.addScaledVector(fit.axis, (cap - speed) * fit.inward);
   }
-  const moving = d => active(d) && (state(d).turnRate || 0) > 0.16;
-  return { reset, active, look, moving, update, forward, right, up, camera, apparentRoll, balance, squeeze, limit };
+  return { reset, active, look, update, forward, right, up, camera, apparentRoll, balance, squeeze, limit };
 })();

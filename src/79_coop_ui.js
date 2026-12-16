@@ -84,7 +84,7 @@ const CoopUI = (() => {
       <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
       <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
       <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
-      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
+      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>全员在同一停留层按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
     if (info.web) {
@@ -160,7 +160,7 @@ const CoopUI = (() => {
   }
   function hud(p,size,votes,offline) {
     const text=offline?'已离线 · 独自返程':p.state==='diving' && (p.vote || votes || decoFF.on)?
-      (decoFF.on?'全员快进 · 松开 T 停止':`减压快进 ${votes}/${size} · 全员同层按住 T`):'';
+      (decoFF.on?`全员快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 全员同层按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
   return {mount,open,close,error,refresh,hud};

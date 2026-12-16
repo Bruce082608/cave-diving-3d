@@ -127,6 +127,9 @@ async function run(browser) {
     await click('#btn' + name);
     if (name === 'Help') await click('[data-help-tab=diff]');
     if (name === 'Settings') {
+      // 前面新建过休闲存档，共用的浮力设置仍为简化，切回写实才能操作 BCD。
+      await page.select('#setBuoy', 'real');
+      assert.equal(await page.evaluate(() => __dbg.settings.buoyancy), 'real');
       await click('#setInv');
       assert(await page.evaluate(() => __dbg.settings.invertY));
     }
@@ -173,13 +176,34 @@ async function run(browser) {
     return getComputedStyle(c).backgroundImage !== 'none' && box.width > 0 &&
       box.right < document.getElementById('quickHud').getBoundingClientRect().left;
   }));
+  // 冲刺、滚转与 BCD 同时按下，只有方向键控制充放气。
+  const bcd = () => page.evaluate(() => { __dbg.step(2); return __G.diver.bcd; });
+  const initialGas = await bcd();
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('e');
+  assert(await page.evaluate(() => __G.keys.boost && __G.keys.rollR && !__G.keys.inflate));
+  assert.equal(await bcd(), initialGas);
+  await page.keyboard.down('ArrowUp');
+  const inflated = await bcd();
+  assert(inflated > initialGas);
+  assert(await page.evaluate(() => __G.keys.boost && __G.keys.rollR && __G.keys.inflate));
+  await page.keyboard.up('ArrowUp');
+  await page.keyboard.up('e');
+  await page.keyboard.down('q');
+  await page.keyboard.down('ArrowDown');
+  assert((await bcd()) < inflated);
+  assert(await page.evaluate(() => __G.keys.boost && __G.keys.rollL && __G.keys.deflate));
+  await page.keyboard.up('ArrowDown');
+  await page.keyboard.up('q');
+  await page.keyboard.up('Shift');
+  console.log('Independent boost, roll and BCD controls passed');
   const lamp = () => page.evaluate(() => {
     __dbg.step(3);
     const d = __G.diver;
     return { kind:d.activeLightKind, intensity:__dbg.flashlight.intensity, bat:[...d.light.bat] };
   });
-  if ((await lamp()).kind !== 'off') await page.keyboard.press('f');
-  await page.keyboard.press('f');
+  if ((await lamp()).kind !== 'off') await page.keyboard.press('y');
+  await page.keyboard.press('y');
   assert(['primary','dpv'].includes((await lamp()).kind));
   await page.keyboard.press('b');
   const backup = await lamp();
