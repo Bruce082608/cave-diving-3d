@@ -1,4 +1,4 @@
-// 只有桌面桥接存在时才挂载，HTML 单机菜单保持原样。
+// 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
 const CoopUI = (() => {
   let api, status, modal, busy=false;
   const roomsReady=()=>status?.roomsReady===true;
@@ -7,7 +7,7 @@ const CoopUI = (() => {
     api=session; status=info;
     const style=document.createElement('style');
     style.textContent=`
-    /* 桌面端多一个绳标，给绳尾和底部署名留出空间。 */
+    /* 联机入口多一个绳标，给绳尾和底部署名留出空间。 */
     @media(min-width:701px){
       #menu:has(#btnCoop){--step:clamp(32px,5.23dvh,63px)}
       #menu:has(#btnCoop) .sub{margin-bottom:2dvh}
@@ -72,14 +72,25 @@ const CoopUI = (() => {
       <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
+    if (info.web) {
+      $('coopLan').textContent='创建在线房间';
+      $('coopHint').textContent='把 8 位加入码发给好友。队友打开同一试玩网址，输入加入码即可组队。';
+      $('coopCode').placeholder='输入 8 位加入码';
+      $('coopCode').setAttribute('aria-label','网页房间加入码');
+      $('coopCode').autocapitalize='characters';
+      $('coopCode').spellcheck=false;
+    }
     modal.addEventListener('keydown', e => e.stopPropagation());
     $('btnCoop').onclick=open;
     $('coopLan').onclick=()=>run(()=>api.connect());
     $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
     $('coopCopy').onclick=async()=>{
-      $('coopId').select();
-      try { await navigator.clipboard.writeText($('coopId').value); $('coopCopy').textContent='已复制'; }
-      catch { $('coopError').textContent='加入码已选中，请按 Ctrl+C 复制。'; }
+      $('coopId').focus(); $('coopId').select();
+      try {
+        if (navigator.clipboard) await navigator.clipboard.writeText($('coopId').value);
+        else if (!document.execCommand('copy')) throw Error();
+        $('coopCopy').textContent='已复制';
+      } catch { $('coopError').textContent='加入码已选中，请手动复制。'; }
     };
     $('coopReady').onclick=api.toggleReady; $('coopGo').onclick=api.launch;
     $('coopBack').onclick=()=>api.room?api.leave():close();

@@ -784,6 +784,7 @@ class Silt {
         rot: Math.random() * 6.2832, spin: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.6), boil: Math.random() * 20,
         nx: 0, ny: 1, nz: 0, nT: 0,
         seed: Math.random(), _d2: 0, _a: 0 });
+      if (game.coop?.started && game.state==='diving' && !o?.remote) DiverWash.record(this.p[this.p.length-1]);
     }
   }
 
@@ -797,14 +798,20 @@ class Silt {
     const fw = this.p.length ? camera.getWorldDirection(this._fw || (this._fw = new THREE.Vector3())) : null;
     const crowd = Math.max(0, this.p.length - Math.floor(this.max * 0.8));
     // 潜水员带动的水流
-    let fp = null, ff = null, fv = null, spd = 0, vdx = 0, vdy = 0, vdz = 0, kick = 0, jet = 0, tight = 0;
-    let finX = 0, finY = 0, finZ = 0, jX = 0, jY = 0, jZ = 0;
-    if (fl) {
-      fp = fl.p; ff = fl.f; fv = fl.v; kick = fl.kick || 0; jet = fl.dpv || 0; tight = fl.tight || 0;
-      spd = fv.length();
-      if (spd > 1e-3) { vdx = fv.x / spd; vdy = fv.y / spd; vdz = fv.z / spd; }
-      finX = fp.x - ff.x * 1.3; finY = fp.y - ff.y * 1.3 - 0.5; finZ = fp.z - ff.z * 1.3;   // 脚蹼
-      jX = fp.x + ff.x * 0.6; jY = fp.y + ff.y * 0.6 - 0.1; jZ = fp.z + ff.z * 0.6;           // 推进器桨叶
+    const flows = this._flows ||= [];
+    flows.length = 0;
+    if (fl && this.p.length) {
+      flows.push(fl);
+      if (game.coop?.started) DiverWash.addFlows(flows, cam);
+    }
+    // 每个水流源每帧只算一次蹼尖、桨叶和速度方向，不在逐粒子循环内分配对象。
+    for (const flow of flows) {
+      const {p, f, v} = flow;
+      flow.spd = v.length();
+      const inv = flow.spd > 1e-3 ? 1 / flow.spd : 0;
+      flow.vdx = v.x * inv; flow.vdy = v.y * inv; flow.vdz = v.z * inv;
+      flow.finX = p.x - f.x * 1.3; flow.finY = p.y - f.y * 1.3 - .5; flow.finZ = p.z - f.z * 1.3;
+      flow.jX = p.x + f.x * .6; flow.jY = p.y + f.y * .6 - .1; flow.jZ = p.z + f.z * .6;
     }
     for (let i = this.p.length - 1; i >= 0; i--) {
       const s = this.p[i];
@@ -818,7 +825,8 @@ class Silt {
       const uy = (Math.sin(X * 1.1 + T * 0.8) + Math.cos(Z * 0.9 - T * 0.6)) * amp * 0.55;
       const uz = (Math.sin(Y + T * 0.9) + Math.cos(X - T * 0.5)) * amp;
       // 2) 潜水员搅动的水：泥团速度向当地水流速度弛豫
-      if (fp) {
+      for (let k = 0; k < flows.length; k++) {
+        const {p:fp, f:ff, v:fv, kick, dpv:jet, tight, spd, vdx, vdy, vdz, finX, finY, finZ, jX, jY, jZ} = flows[k];
         const rx = s.x - fp.x, ry = s.y - fp.y, rz = s.z - fp.z, r2 = rx * rx + ry * ry + rz * rz;
         if (r2 < 100) {
           const r = Math.sqrt(r2) + 1e-4;

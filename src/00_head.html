@@ -1244,11 +1244,9 @@ button.tb.dim{opacity:.38}
 .supplyCtl button[disabled]{opacity:.22;pointer-events:none}
 
 /* 潜水中 Tab 格子背包 */
-#packOverlay{background:radial-gradient(ellipse at center,rgba(1,6,8,.5),rgba(1,6,8,.78));-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+#packOverlay{background:radial-gradient(ellipse at center,#01060870,#01060840);
   display:flex;align-items:center;justify-content:center;z-index:26;pointer-events:auto}
 body.touch #packOverlay,body.touch #wet{-webkit-backdrop-filter:none;backdrop-filter:none}
-.packModal{box-sizing:border-box;width:min(940px,94vw,calc(90dvh + 126px));max-height:90dvh;overflow-x:hidden;overflow-y:auto;padding:20px 24px 16px;border-radius:14px;color:var(--line);
-  background:linear-gradient(180deg,rgba(13,30,34,.96),rgba(5,13,16,.97));border:1px solid var(--hair);box-shadow:0 40px 110px rgba(0,0,0,.75),inset 0 1px 0 rgba(236,230,210,.07)}
 .packTop{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--hair)}
 .packTitle{font-family:var(--f-serif);font-weight:600;font-size:19px;letter-spacing:.14em;color:#f4efdf}
 .packTitle small{font-family:var(--f-sans);font-weight:400;font-size:12px;color:var(--silt);letter-spacing:.04em;margin-left:10px}
@@ -1344,7 +1342,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 #packTip em{color:#abd4c7;border-top:1px solid var(--hair);padding-top:6px;margin-top:7px;font-size:12px}
 #packTip small{float:right;color:#a9c7c4;font:13px/1.65 var(--f-num);letter-spacing:.08em}
 /* 全身装备图与引导绳 */
-.packModal{--rail:0px;--gap:clamp(10px,1.6vw,24px);width:min(96vw,calc(1060px + var(--rail)),calc(187dvh - 174px + var(--rail)));max-height:96dvh;padding:18px 22px 22px;background:radial-gradient(ellipse at 28% 35%,#132c31,#09191dfc 52%,#061115fc);border-color:#81b8bd40}
+.packModal{--rail:0px;--gap:clamp(10px,1.35vw,20px);color:var(--line)}
 .packModal:has(.ropeRack){--rail:106px}
 .packTop{padding-bottom:12px;margin-bottom:15px}
 .packTop .packClose{padding:0;width:32px;height:32px;font:22px/1 sans-serif}
@@ -1424,7 +1422,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 .hook svg{height:clamp(23px,6.2dvh,54px);margin:0}
 .hook span{margin:0}
 @media(max-height:610px),(max-width:900px){
- .packModal{padding:8px 10px;width:min(98vw,calc(193dvh - 100px + var(--rail)));--gap:9px}
+ .packModal{--gap:9px}
  .packModal:has(.ropeRack){--rail:74px}
  .packTop{padding-bottom:4px;margin-bottom:4px}
  .packTitle{font-size:16px}
@@ -1438,7 +1436,6 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
  .rigAux .backupBtn span{display:none}
 }
 @media(max-width:680px) and (orientation:portrait){
- .packModal{width:min(97vw,470px)}
  .packLayout{grid-template-columns:1fr}
  .packLayout:has(.ropeRack){grid-template-columns:60px 1fr}
  .ropeRack{grid-row:1/3}
@@ -1528,7 +1525,6 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 }
 @media(max-width:1130px){body:not(.touch) #quickHud{left:calc(50% + 64px);width:clamp(260px,calc(100vw - 600px),428px)}}
 @media(max-width:880px){body:not(.touch) #computer{--case:min(27vw,200px);left:8px}body:not(.touch) #spg{transform:scale(.68);transform-origin:right bottom}body:not(.touch) #quickHud{left:calc(50% + 50px);width:clamp(274px,calc(100vw - 416px),410px)}}
-.packModal{display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px;max-width:max(540px,calc(187dvh - 312px + var(--rail)))}
 .pack .quickEditor{position:sticky;bottom:0;z-index:3;background:#09191d}
 @media(max-height:590px) and (min-height:536px),(max-width:809px) and (min-height:536px),(max-width:654px){
   #packBox .quickEditor{position:static}
@@ -1555,7 +1551,6 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
  .quickBar{gap:3px;width:min(354px,100%)}
  .quickBar .quickSlot{height:46px;font-size:10px}
  .quickModel{height:25px}.quickTrack{width:3px;right:6%}.quickSlot kbd{font-size:11px;left:3px}
- .packModal{padding-bottom:7px;max-width:max(500px,calc(193dvh - 230px + var(--rail)))}
 }
 @media(max-width:550px){.quickEditor{flex-direction:column;gap:5px}.quickHelp{flex-direction:row;gap:10px;align-items:center}}
 /* 出水整备：日志保持原宽，余下视口优先留给人物、背包和快捷装备。 */
@@ -1803,7 +1798,7 @@ body.touch #dockUse::before{display:none}
 <div id="menu" class="ov hidden">
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
-    <div class="sub"><i aria-hidden="true"></i>洞穴潜水<span></span>开放探索</div>
+    <div class="sub"><i aria-hidden="true"></i>洞穴潜水<span></span>开放探索<button id="btnUpdates" type="button" aria-haspopup="dialog">更新日志</button></div>
     <nav class="mbtns" aria-label="主菜单">
       <button id="btnContinue">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8q9-4 18 0v6q0 4-6 3l-3-4-3 4q-6 1-6-3zM3 10H1v3h2m18-3h2v3h-2M7 10l-1 2m4-2-1 2"/></svg>

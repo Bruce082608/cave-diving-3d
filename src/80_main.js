@@ -251,7 +251,9 @@ async function boot() {
   prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
-  const world = generateWorld(seed, W);
+  const world = generateWorld(seed, W, !!game.coop);
+  // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
+  world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
   WF.setup(world.prims, world.seed, world.bounds);
   game.world = world;
   world.cenotes.forEach((c, i) => U.uCen.value[i].set(c.x, c.z, c.R + c.bell * 0.6, c.R));
@@ -266,7 +268,7 @@ async function boot() {
 
   setLoad('雕刻洞穴（并行生成网格）…', 0.1); await nextFrame();
   const t0 = performance.now();
-  const results = await meshWorld(world, Q().voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
+  const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
   const built = buildChunkMeshes(results, rockMat, worldGroup);
   chunkMeshes = built.meshes;
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
@@ -353,14 +355,17 @@ async function boot() {
   setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
+  if (game.coop) RemoteDivers.prepare(Coop.trip.ids.length - 1);
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
   warmDiveFrame();
+  if (game.coop) RemoteDivers.update(0, []);
   setLoad('完成', 1);
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
   showMenu();
   await Coop.finishBoot();
+  mountUpdates();
   $('hud').inert = false;
   $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
   setTimeout(() => $('loading').classList.add('hidden'), 1000);
@@ -784,7 +789,7 @@ function renderLogStats() {
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
 $('btnContinue').onclick = () => {
-  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel(true) : openDiveEntry());
+  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry());
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
     return;
@@ -796,13 +801,14 @@ $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements), null, 'cabinet');
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
-function openPackPanel(firstDive = false) {
+function openPackPanel({firstDive = false, onDockClose = null} = {}) {
   const head = firstDive
     ? `<div class="packMenuTitle kitStep"><div class="kitStepTxt"><h2>背包与装备</h2>
         <p>已装好一套基础装备。拖入补给或用 ＋ / − 调整数量。</p></div>
         <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
-    : '<div class="packMenuTitle"><h2>背包与装备</h2><button class="sm" id="setClose">返回</button></div>';
-  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, null, 'trunk');
+    : `<div class="packMenuTitle"><h2>${onDockClose ? '装备台 · 本次携带' : '背包与装备'}</h2>
+        <button class="sm" id="setClose">${onDockClose ? '完成整备' : '返回'}</button></div>`;
+  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, onDockClose, 'trunk');
   renderPack($('packBox'));
   $('panelCard').scrollTop = 0;
   if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
@@ -1202,17 +1208,44 @@ function cineIn(dt) {
     d.pos.y = c.sy - 1.55 * (1 - Math.exp(-3.6 * ts)) + Math.sin(ts * 1.3) * 0.02 * Math.min(1, ts);
     const k = 1 - Math.exp(-2 * ts);
     d.pos.x = c.sp.x + c.fwd.x * 0.6 * k; d.pos.z = c.sp.z + c.fwd.z * 0.6 * k;
-    d.pitch = lerp(c.spitch, -0.12, easeIO(ts / 1.9));
+    d.pitch = lerp(c.spitch, c.meet ? -.035 : -.12, easeIO(ts / 1.9));
+    if (c.meet) {
+      const turn = easeIO(clamp(ts / 2.1, 0, 1));
+      d.pos.x = lerp(d.pos.x, c.meet.pos.x, turn);
+      d.pos.z = lerp(d.pos.z, c.meet.pos.z, turn);
+      d.yaw = lerpAng(sh.yaw, c.meet.yaw, turn);
+    }
     if (ts > 0.3 && !c.bub2) { c.bub2 = true; audio.exhale(2.4, 1.1); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.25, 0)), 70, 0.7); }
     if (ts > 0.8) setCineLight(true);
     if (ts > 2.2) beginDiving();
   }
   return 0;
 }
+// 共享跳台，入水后按出发时的队序散开。所有客户端用相同的井壁净空检查，
+// 保证跳过过场或先后入水也能在同一圈内面对队友。
+function diveRendezvous(sh, ids, me) {
+  const n = ids.length, slot = ids.indexOf(me);
+  const center = sh.drop.clone().addScaledVector(sh.u, n === 2 ? -.9 : -2.05).setY(-1.6);
+  const places = ids.map((_,i) => {
+    const a = i * 2 * Math.PI / n;
+    const dir = sh.v.clone().multiplyScalar(Math.cos(a)).addScaledVector(sh.u, Math.sin(a));
+    return {dir, yaw:Math.atan2(dir.x, dir.z)};
+  });
+  for (const radius of [1.55, 1.2, .9, .65]) {
+    for (const p of places) p.pos = center.clone().addScaledVector(p.dir, radius);
+    if (places.every(({pos}) => WF.field(pos.x,pos.y,pos.z) > PLAYER_R + .25)) {
+      const place = places[slot];
+      if (n === 2) place.yaw += slot === 0 ? .28 : -.28;
+      return place;
+    }
+  }
+  return null;
+}
 function splashIn() {
   const d = game.diver, c = cine;
   c.splashed = true; c.ts = c.t; c.sy = Math.min(d.pos.y, 0); c.sp = d.pos.clone(); c.spitch = d.pitch;
   c.fwd = c.sh.drop.clone().sub(c.sh.edge).setY(0).normalize();
+  if (game.coop) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
   audio.splash();
   bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.5, 0)), 180, 1.5);
 }
@@ -1286,7 +1319,8 @@ function cineSkip() {
   if (!c || c.t < 0.5) return;
   if (c.kind === 'in') {
     if (!c.splashed) { d.pos.copy(c.sh.drop); d.pos.y = -0.05; splashIn(); }
-    d.pos.copy(c.sp).addScaledVector(c.fwd, 0.6); d.pos.y = c.sy - 1.5; d.yaw = c.sh.yaw; d.pitch = -0.12;
+    d.pos.copy(c.sp).addScaledVector(c.fwd, 0.6); d.pos.y = c.sy - 1.5; d.yaw = c.sh.yaw; d.pitch = c.meet ? -.035 : -.12;
+    if (c.meet) { d.pos.x = c.meet.pos.x; d.pos.z = c.meet.pos.z; d.yaw = c.meet.yaw; }
     d.vy = d.yaw; d.vp = d.pitch; cine.light = true;
     beginDiving();
   } else {
@@ -1358,7 +1392,9 @@ renderShortcuts();
 addEventListener('keydown', (e) => {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
-    if (!e.repeat && e.code === 'Escape') { e.preventDefault(); $('setClose')?.click(); }
+    if (!e.repeat && (e.code === 'Escape' || (game.state === 'shore' && Keys.is(e, 'interact')))) {
+      e.preventDefault(); $('setClose')?.click();
+    }
     return;
   }
   if (game.state === 'shore') { Dock.key(e); return; }
@@ -3769,13 +3805,13 @@ function renderDivePack(soft = false) {
 
   const usedCells = d.inv.reduce((s, it) => s + it.w * it.h, 0);
   const scrollTop = ov.querySelector('.packBody')?.scrollTop || 0;
-  ov.innerHTML = `<div class="packModal"><div class="packBody">
+  ov.innerHTML = `<div class="packModal"><div class="kitTray">
     <div class="packTop">
       <div class="packTitle">潜水装备</div>
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
-    <div class="packLayout">
+    <div class="packBody"><div class="packLayout">
       ${view ? ropeHTML(hooks) : ''}
       ${rigHTML(d)}
       <div class="packGridCol">
@@ -3784,7 +3820,7 @@ function renderDivePack(soft = false) {
         ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
     </div>
-  </div>${QuickBar.editorHTML()}</div>`;
+  </div>${QuickBar.editorHTML()}</div></div>`;
 
   bindRope(ov, hooks);
   bindPackTips(ov, true);
@@ -4625,7 +4661,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
-    Coop, startReel, stopReel, dropGlow, cineSkip, startDive,
+    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };

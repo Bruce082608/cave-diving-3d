@@ -6,9 +6,14 @@
   "scripts": {
     "start": "node desktop/start.cjs",
     "package:win": "node desktop/package.cjs",
-    "test:desktop": "node --test desktop/net.test.cjs"
+    "test:desktop": "node --test desktop/net.test.cjs",
+    "rooms": "node server/rooms.cjs",
+    "test:rooms": "node --test server/rooms.test.cjs"
   },
   "devDependencies": {
     "electron": "41.5.0"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
   }
 }

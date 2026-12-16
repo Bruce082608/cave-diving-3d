@@ -99,8 +99,17 @@ function addRoomPrimitive(prims, n, seed) {
   prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, relief, phase, 1, n.fk, 0);
 }
 
-function generateWorld(seed, W) {
+function generateWorld(seed, W, shared = false) {
   const rnd = mulberry32(seed * 7919 + 13);
+  function shuffle(list) {
+    // 旧存档保留原随机序列。联机不能让各浏览器的排序算法决定随机数消耗量。
+    if (!shared) return list.sort(() => rnd() - .5);
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
   const R = (a, b) => a + (b - a) * rnd();
   const pick = (arr) => arr[(rnd() * arr.length) | 0];
   W.seedNoise(seed);
@@ -164,7 +173,7 @@ function generateWorld(seed, W) {
   const stackedPairs = [];
   const upperNodes = nodes.filter(n => n.type !== 'cenote' && n.tier === 0);
   upperNodes.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-  const stackSeeds0 = [upperNodes[0], ...upperNodes.slice(1).sort(() => rnd() - 0.5)];
+  const stackSeeds0 = [upperNodes[0], ...shuffle(upperNodes.slice(1))];
   let madeMidStack = 0;
   for (const up of stackSeeds0) {
     if (!up || madeMidStack >= 6) break;
@@ -186,7 +195,7 @@ function generateWorld(seed, W) {
   }
 
   // 3) 深层节点（-62 ~ -90 m）：重度氮醉与高气体密度区
-  const midNodes = nodes.filter(n => n.tier === 1).slice().sort(() => rnd() - 0.5);
+  const midNodes = shuffle(nodes.filter(n => n.tier === 1));
   let madeDeepStack = 0;
   for (const mid of midNodes) {
     if (madeDeepStack >= 6) break;
@@ -210,7 +219,7 @@ function generateWorld(seed, W) {
   }
 
   // 4) 百米禁区 / 极深渊层（-98 ~ -132 m）：高难度极限深海洞系，强氮醉、强碳醉与幻觉区！
-  const deepNodes = nodes.filter(n => n.tier === 2).slice().sort(() => rnd() - 0.5);
+  const deepNodes = shuffle(nodes.filter(n => n.tier === 2));
   let madeAbyssStack = 0;
   for (const dn of deepNodes) {
     if (madeAbyssStack >= 6) break;

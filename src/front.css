@@ -131,6 +131,19 @@
   #menu .mbtns button{font-size:14px}
   #menu .mbtns #btnContinue{font-size:17px}
 }
+#btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
+#btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}
+#updateLog{box-sizing:border-box;margin:auto;width:min(520px,93vw);max-height:90dvh;overflow:auto;padding:clamp(18px,4vw,34px);border:1px solid #7ab3ad80;border-top:3px solid #f3b455;border-radius:5px;background:linear-gradient(150deg,#123335,#061619 78%);color:#f2f3e8;box-shadow:0 22px 90px #000b;font:15px/1.75 var(--f-sans)}
+#updateLog::backdrop{background:#01090acc}
+#updateTitle{display:flex;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #aedada38;letter-spacing:.18em;color:#a3d6cd;font-size:13px}
+#updateLog h2{font:600 clamp(18px,4.5vw,24px)/1.5 var(--f-sans);margin:20px 0 12px}
+#updateLog small{font:14px monospace;color:#ffc879;white-space:nowrap;margin-right:14px}
+#updateLog p{margin:14px 0;color:#c7dcd9;text-align:left}
+#updateLog strong{margin-right:.85em;color:#ffda99;white-space:nowrap}
+#updateLog form{display:flex;justify-content:flex-end;margin-top:24px}
+#updateLog button{border:1px solid #ffda99;border-radius:3px;background:#ffca73;color:#112528;font:600 15px var(--f-sans);padding:11px 24px;cursor:pointer}
+#updateLog button:hover{background:#ffe1a8}
+@media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){
   .mbtns button,.mbtns svg,.mbtns button::after,.mbtns button:enabled:is(:hover,:focus-visible,:active)::after{transition:none}
 }

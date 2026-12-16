@@ -38,6 +38,12 @@ async function run(browser) {
 
   await page.goto(url.href, {waitUntil:'domcontentloaded'});
   await loaded();
+  assert(await page.$eval('#updateLog', el => el.open && el.textContent.includes('共享扬沙')));
+  await click('#updateLog button');
+  await click('#btnUpdates');
+  assert(await page.$eval('#updateLog', el => el.open));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#updateLog:not([open])');
   const initial = await slots();
   const painted = id => page.waitForFunction(id =>
     getComputedStyle(document.getElementById(id), '::after').opacity === '1',
@@ -116,14 +122,13 @@ async function run(browser) {
   if (await page.$eval('#entryGuide', e => e.checked)) await click('#entryGuide');
   await click('#btnLaunchDive');
   await page.waitForFunction(() => __G.state === 'shore');
-  assert.match(await page.$eval('#rollHint[open]', el => el.textContent), /←.*→.*Alt.*回正/s);
-  await click('#rollHint button');
-  assert(await page.evaluate(() => __dbg.settings.rollHintSeen.normal && !__dbg.Dock.busy));
+  assert(await page.evaluate(() => __dbg.Dock.walking() && !document.querySelector('dialog[open]')));
   // 使用固定种子的栈桥，走到下水点，让正常入水流程初始化潜水日志和仪表。
   await page.evaluate(() => {
+    __G.diver.yaw=__dbg.shore.yaw;
     for (let i=0; i<250 && __dbg.Dock.target() !== 'jump'; i++) {
-      __G.keys.KeyW = i < 208;
-      __G.keys.KeyD = i >= 208;
+      const side=__G.diver.pos.clone().sub(__dbg.shore.origin).dot(__dbg.shore.v);
+      __G.keys=side>.05 ? {right:true} : {fwd:true};
       __dbg.Dock.update(1/60);
     }
     __G.keys = {};

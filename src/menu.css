@@ -113,11 +113,60 @@
 [data-prop=trunk]{--prop:var(--prop-trunk);--w:1300px;--fit:150dvh;--h:888px}
 .kitTray{position:absolute;inset:10.2% 6.8% 13.8%;padding:1.25% 1.8%;background:linear-gradient(125deg,#09161ace,#040c1099),repeating-linear-gradient(45deg,#1013176b 0 1px,transparent 1px 4px)}
 .kitTray .packMenuTitle h2{font-size:clamp(19px,2cqw,25px)}
-.kitTray .packMenuTitle h2::before{content:"";display:inline-block;width:29px;height:.83em;margin-right:12px;background:repeating-linear-gradient(-60deg,#ffbf53 0 4px,transparent 4px 8px)}
+.kitTray .packMenuTitle h2::before,.kitTray .packTitle::before{content:"";display:inline-block;width:29px;height:.83em;margin-right:12px;background:repeating-linear-gradient(-60deg,#ffbf53 0 4px,transparent 4px 8px)}
 .kitTray .packItem:not(.dragging,.active){background:radial-gradient(ellipse at 52% 44%,#444c49,#1e2728 82%);box-shadow:inset 0 2px 8px #0009}
 .kitTray .supplyTray{border-top:1px dashed #bbb99b5c}
 .kitTray .supplyCtl button{background:#2f3837;color:#ffcf78;border-color:#93836585}
 .kitTray .packBar i{background:#f8bd50}
+
+/* 潜水中的背包只用防水箱本体，保留周围的实时水下画面。 */
+body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
+.packModal{
+  --case-width:min(82vw,calc(1020px + var(--rail)),calc(126dvh - 94px + var(--rail)));
+  position:relative;width:var(--case-width);height:min(86dvh,calc(var(--case-width)*.69 + 50px));
+  background:var(--prop-trunk) center/100% 100% no-repeat;
+  filter:drop-shadow(0 12px 16px #0009)
+}
+.packModal .kitTray{
+  inset:10.2% 6.8% 13.8%;display:flex;flex-direction:column;
+  padding:1% 1.5%;min-width:0;overflow:hidden
+}
+.packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
+.packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
+.packModal .packLayout{
+  width:100%;max-width:max(510px,calc(199cqh - 12px + var(--rail)));
+  min-height:100%;margin:auto
+}
+.packModal .quickEditor{margin-top:6px;padding-top:6px;background:none}
+.packModal .ropeName small{display:block}
+@media(max-height:680px),(max-width:900px){
+  .packModal{--case-width:min(90vw,max(590px,calc(130dvh - 70px + var(--rail))));height:min(89dvh,78vw)}
+  .packModal .kitTray{padding:.65% 1.25%}
+  .packModal .packTop{padding-bottom:3px;margin-bottom:3px}
+  .packModal .quickEditor{padding-top:3px;margin-top:3px}
+  .packModal .packLayout{max-width:max(460px,calc(198cqh - 4px + var(--rail)))}
+}
+@media(max-height:460px) and (orientation:landscape){
+  .packModal .packLayout{zoom:.79}
+  .packModal .packHead{line-height:16px}
+  .packModal .quickHelp{display:none}
+}
+@container (max-width:215px){
+  .packModal .packItem[data-h="1"]{padding:1px}
+  .packModal .packItem[data-h="1"] svg{max-height:56%;height:56%}
+  .packModal .packItem[data-h="1"]:has(.piSub) .piLabel{display:none}
+  .packModal .packItem[data-type="bat"] .piLabel{display:block}
+}
+@media(max-width:680px) and (orientation:portrait){
+  .packModal{--case-width:min(92vw,540px);height:86dvh;container-type:size;background:none}
+  .packModal::before{content:"";position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;
+    background:var(--prop-trunk) center/100% 100% no-repeat;transform:translate(-50%,-50%) rotate(90deg)}
+  .packModal .kitTray{inset:6.8% 10.2% 6.8% 13.8%}
+  .packModal .packTop{gap:5px}
+  .packModal .packDiscard{padding:4px;font-size:11px}
+  .packModal .packTitle{font-size:14px}
+  .packModal .packTitle::before{width:17px;margin-right:5px}
+}
 [data-prop=console]{--prop:var(--prop-console);--fit:149dvh;--w:1200px;--ratio:65.8vw;--beam:#99e8d7}
 .controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;overflow:auto;overscroll-behavior:contain;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
 .controlGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6%;margin:1% 0 2%}

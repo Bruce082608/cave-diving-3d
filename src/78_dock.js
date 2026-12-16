@@ -5,6 +5,17 @@ const Dock = (() => {
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel;
 
+  // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
+  function teamStart(d) {
+    const ids = Coop.trip.ids, i = ids.indexOf(Coop.room.me);
+    const left = i % 2 === 0, near = i === 0 || i === 3;
+    const u = near ? -.5 : -3.65, v = left ? -.23 : .97;
+    d.pos.copy(sh.origin).addScaledVector(sh.u, u).addScaledVector(sh.v, v);
+    d.pos.y = sh.stand.y;
+    const dir = sh.u.clone().multiplyScalar(-2.075-u).addScaledVector(sh.v, .37-v);
+    d.yaw = d.vy = Math.atan2(-dir.x, -dir.z);
+  }
+
   function enter(id, withGuide = !DiveGuide.seen) {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
@@ -13,6 +24,7 @@ const Dock = (() => {
     prepareDiveView();
     d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
     d.yaw = d.vy = sh.yaw - .3; d.pitch = d.vp = -.24; d.roll = 0;
+    if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
     place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
@@ -87,8 +99,7 @@ const Dock = (() => {
     panel = action; game.keys = {}; updateClickHint();
     if (document.pointerLockElement) document.exitPointerLock();
     if (action === 'gear') {
-      openPanel('<div class="packMenuTitle"><h2>装备台 · 本次携带</h2><button class="sm" id="setClose">完成整备</button></div><div id="packBox"></div>', close);
-      renderPack($('packBox')); $('panelCard').scrollTop = 0;
+      openPackPanel({onDockClose: close});
     } else {
       camera.position.copy(sh.targets.computer).addScaledVector(sh.v, .62);
       camera.lookAt(sh.targets.computer);

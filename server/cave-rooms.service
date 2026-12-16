@@ -1,0 +1,20 @@
+[Unit]
+Description=Cave Dive browser rooms
+After=network.target
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/cave-rooms
+Environment=CAVE_ORIGIN=http://43.129.24.162:8080
+ExecStart=/opt/cave-rooms/node /opt/cave-rooms/server/rooms.cjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

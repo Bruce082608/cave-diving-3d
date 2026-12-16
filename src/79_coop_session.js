@@ -1,8 +1,15 @@
-// 房间持有共享场景；个人进度只在单机写入。刷新页面重建洞穴时连接留在桌面主进程。
+// 个人进度只在单机写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
 const Coop = (() => {
-  const net = window.caveNet, R = CoopRules, key='coop.departure.v1', protocol=1;
+  const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
+  const R = CoopRules, key='coop.departure.v1', protocol=1;
   const peers=new Map(), ready=new Set(), loaded=new Set(), lines=new Map();
   let room=null, trip=null, status={}, online=false, started=false, detached=false, leaving=false;
+  let terrain;
+  function fingerprint(world) {
+    let hash=world.seed|0;
+    for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
+    return `${world.voxel}:${world.prims.length}:${hash>>>0}`;
+  }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0, hostAt=0;
   let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, lastPermit=0;
   const now=()=>performance.now();
@@ -17,6 +24,10 @@ const Coop = (() => {
     if (!next || leaving || detached) return;
     const prior=room;
     room=next;
+    if (net.web) {
+      ready.clear();
+      for (const id of room.ready) ready.add(id);
+    }
     const members=ids();
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.includes(id)) {
       ready.delete(id); peers.delete(id); loaded.delete(id);
@@ -54,42 +65,50 @@ const Coop = (() => {
   }
   function toggleReady() {
     if (!room || trip) return;
+    if (net.web) return net.ready(!ready.has(room.me));
     if (ready.has(room.me)) ready.delete(room.me); else ready.add(room.me);
     broadcast({type:'ready',yes:ready.has(room.me)}); changed();
   }
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
+    if (net.web) return net.launch(game.world.seed,game.difficulty);
     const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id};
     broadcast({type:'launch',config}); depart(config);
   }
-  function depart(config) {
+  function depart(config,ticket) {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     flushSave(); reloadingForSlots=true;
-    sessionStorage.setItem(key,JSON.stringify({...config,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid}));
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid}));
     location.reload();
   }
   async function prepare() {
     if (!net) return;
     try {
       const raw=sessionStorage.getItem(key); sessionStorage.removeItem(key);
-      status={...await net.status()};
+      const cfg=raw && JSON.parse(raw);
+      status={...await net.status(cfg)};
       if (!roomsReady()) return;
       net.onEvent(event);
-      if (raw && status.room) {
-        const cfg=JSON.parse(raw);
+      if (cfg && status.room) {
+        delete cfg.ticket;
         if (cfg.me===status.room.me && cfg.room===status.room.id) {
           trip=cfg; room=status.room; game.coop=api;
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }
-    } catch { status={}; }
+    } catch(e) {
+      if (!net.web) { status={}; return; }
+      status={...await net.status(),error:e.message};
+      net.onEvent(event);
+    }
   }
   async function finishBoot() {
     if (!net) return;
     CoopUI.mount(api,status);
     if (!roomsReady()) return;
     online=true;
+    if (status.error) CoopUI.error(status.error);
     if (trip) {
       game.diffChosen=true;
       // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
@@ -102,6 +121,7 @@ const Coop = (() => {
       if (current?.roomsReady!==true) return unavailable();
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
       loaded.add(room.me); hostAt=now(); CoopUI.open();
+      terrain=fingerprint(game.world);
     }
     setInterval(tick,65);
   }
@@ -134,7 +154,8 @@ const Coop = (() => {
     const d=game.diver, dive=game.state==='diving';
     const kit=d.tanks.slice(1).map(t=>({key:t.netKey ||= room.me+':'+(++serial),gas:t.gas||'air',bar:t.bar,L:t.L}));
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
-      light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:!!d.dpvHeld,stages:d.stages,kit,
+      light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
+      ...RemoteDivers.motion(d,cine),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
       n:++sent,at:now()};
   }
@@ -145,6 +166,7 @@ const Coop = (() => {
     if (!p || !R.vector(p.p) || !R.vector(p.f) || !Array.isArray(p.kit) || p.kit.length>STAGE_MAX || !p.kit.every(validKit) ||
       ![p.n,p.roll,p.speed,p.light,p.stop,p.est].every(Number.isFinite) || p.n<=(peers.get(from)?.n||0)) return;
     peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:now()});
+    if (p.state==='diving' && Array.isArray(p.mud)) DiverWash.receive(p);
   }
   function applyBook(next) {
     if (!next || !Number.isSafeInteger(next.rev) || next.rev<=book.rev || !Array.isArray(next.receipts) || !Array.isArray(next.tanks) ||
@@ -216,7 +238,9 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='closed') return disconnect(e.reason);
+    if (e.type==='error') return CoopUI.error(e.message);
     if (e.type==='room') return setRoom(e.room);
+    if (net.web && e.type==='launch') return depart(e.config,e.ticket);
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
@@ -233,9 +257,20 @@ const Coop = (() => {
     }
     if (m.run!==trip.run || !ids().includes(from)) return;
     if (owner) hostAt=now();
-    if (m.type==='loaded') { loaded.add(from); if (started && host()) send(from,{type:'go'}); return; }
+    if (m.type==='loaded' || (owner && m.type==='go')) {
+      // 载入较快的一端会重发 loaded；只在本端地图就绪后确认。
+      if (!terrain) return;
+      if (m.terrain!==terrain) {
+        loaded.delete(from);
+        if (!started) CoopUI.error('队伍的洞穴地图不一致，请全员退出并更新到同一版本后重试。');
+        return;
+      }
+      if (m.type==='go') return start();
+      loaded.add(from);
+      if (started && host()) send(from,{type:'go',terrain});
+      return;
+    }
     if (!online) return;
-    if (owner && m.type==='go') return start();
     if (!started) return;
     switch(m.type) {
       case 'pose': acceptPose(from,m.p); break;
@@ -287,17 +322,24 @@ const Coop = (() => {
     if (!roomsReady() || !room || leaving) return;
     const time=now();
     if (!trip) {
-      if (time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
+      if (!net.web && time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
       return;
     }
     if (!started) {
       if (time-lastSync>400) {
-        lastSync=time; broadcast({type:'loaded'}); changed();
-        if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go'}); start(); }
+        lastSync=time; broadcast({type:'loaded',terrain}); changed();
+        if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go',terrain}); start(); }
       }
       return;
     }
-    const p=sample(); peers.set(room.me,p); broadcast({type:'pose',p});
+    const p=sample();
+    if (p.state==='diving' && !game.paused) {
+      const flow=siltFlowCtx();
+      p.flow=[...flow.v.toArray(),flow.kick,flow.dpv,flow.tight].map(v=>Math.round(v*100)/100);
+    }
+    const mud=DiverWash.flush();
+    if (mud.length && p.state==='diving') p.mud=mud;
+    peers.set(room.me,p); broadcast({type:'pose',p});
     if (host()) coordinate(time);
     if (time-lastSync>1000) {
       lastSync=time;
@@ -309,8 +351,10 @@ const Coop = (() => {
   }
   function render(dt) {
     if (!started) return;
+    RemoteDivers.advance(game.diver,dt);
     const time=now(), list=[];
-    for (const [id,p] of peers) if (id!==room.me && R.fresh(p,time)) list.push(p);
+    // 短时网络抖动只延缓显示更新，不放宽减压投票和气瓶交易的时效。
+    for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
   const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,render,lineUpdate,updateVote,budget,release,

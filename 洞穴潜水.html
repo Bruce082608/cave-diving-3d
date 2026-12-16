@@ -1244,11 +1244,9 @@ button.tb.dim{opacity:.38}
 .supplyCtl button[disabled]{opacity:.22;pointer-events:none}
 
 /* 潜水中 Tab 格子背包 */
-#packOverlay{background:radial-gradient(ellipse at center,rgba(1,6,8,.5),rgba(1,6,8,.78));-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+#packOverlay{background:radial-gradient(ellipse at center,#01060870,#01060840);
   display:flex;align-items:center;justify-content:center;z-index:26;pointer-events:auto}
 body.touch #packOverlay,body.touch #wet{-webkit-backdrop-filter:none;backdrop-filter:none}
-.packModal{box-sizing:border-box;width:min(940px,94vw,calc(90dvh + 126px));max-height:90dvh;overflow-x:hidden;overflow-y:auto;padding:20px 24px 16px;border-radius:14px;color:var(--line);
-  background:linear-gradient(180deg,rgba(13,30,34,.96),rgba(5,13,16,.97));border:1px solid var(--hair);box-shadow:0 40px 110px rgba(0,0,0,.75),inset 0 1px 0 rgba(236,230,210,.07)}
 .packTop{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--hair)}
 .packTitle{font-family:var(--f-serif);font-weight:600;font-size:19px;letter-spacing:.14em;color:#f4efdf}
 .packTitle small{font-family:var(--f-sans);font-weight:400;font-size:12px;color:var(--silt);letter-spacing:.04em;margin-left:10px}
@@ -1344,7 +1342,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 #packTip em{color:#abd4c7;border-top:1px solid var(--hair);padding-top:6px;margin-top:7px;font-size:12px}
 #packTip small{float:right;color:#a9c7c4;font:13px/1.65 var(--f-num);letter-spacing:.08em}
 /* 全身装备图与引导绳 */
-.packModal{--rail:0px;--gap:clamp(10px,1.6vw,24px);width:min(96vw,calc(1060px + var(--rail)),calc(187dvh - 174px + var(--rail)));max-height:96dvh;padding:18px 22px 22px;background:radial-gradient(ellipse at 28% 35%,#132c31,#09191dfc 52%,#061115fc);border-color:#81b8bd40}
+.packModal{--rail:0px;--gap:clamp(10px,1.35vw,20px);color:var(--line)}
 .packModal:has(.ropeRack){--rail:106px}
 .packTop{padding-bottom:12px;margin-bottom:15px}
 .packTop .packClose{padding:0;width:32px;height:32px;font:22px/1 sans-serif}
@@ -1424,7 +1422,7 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 .hook svg{height:clamp(23px,6.2dvh,54px);margin:0}
 .hook span{margin:0}
 @media(max-height:610px),(max-width:900px){
- .packModal{padding:8px 10px;width:min(98vw,calc(193dvh - 100px + var(--rail)));--gap:9px}
+ .packModal{--gap:9px}
  .packModal:has(.ropeRack){--rail:74px}
  .packTop{padding-bottom:4px;margin-bottom:4px}
  .packTitle{font-size:16px}
@@ -1438,7 +1436,6 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
  .rigAux .backupBtn span{display:none}
 }
 @media(max-width:680px) and (orientation:portrait){
- .packModal{width:min(97vw,470px)}
  .packLayout{grid-template-columns:1fr}
  .packLayout:has(.ropeRack){grid-template-columns:60px 1fr}
  .ropeRack{grid-row:1/3}
@@ -1528,7 +1525,6 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
 }
 @media(max-width:1130px){body:not(.touch) #quickHud{left:calc(50% + 64px);width:clamp(260px,calc(100vw - 600px),428px)}}
 @media(max-width:880px){body:not(.touch) #computer{--case:min(27vw,200px);left:8px}body:not(.touch) #spg{transform:scale(.68);transform-origin:right bottom}body:not(.touch) #quickHud{left:calc(50% + 50px);width:clamp(274px,calc(100vw - 416px),410px)}}
-.packModal{display:flex;flex-direction:column;overflow:hidden;padding-bottom:12px;max-width:max(540px,calc(187dvh - 312px + var(--rail)))}
 .pack .quickEditor{position:sticky;bottom:0;z-index:3;background:#09191d}
 @media(max-height:590px) and (min-height:536px),(max-width:809px) and (min-height:536px),(max-width:654px){
   #packBox .quickEditor{position:static}
@@ -1555,7 +1551,6 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
  .quickBar{gap:3px;width:min(354px,100%)}
  .quickBar .quickSlot{height:46px;font-size:10px}
  .quickModel{height:25px}.quickTrack{width:3px;right:6%}.quickSlot kbd{font-size:11px;left:3px}
- .packModal{padding-bottom:7px;max-width:max(500px,calc(193dvh - 230px + var(--rail)))}
 }
 @media(max-width:550px){.quickEditor{flex-direction:column;gap:5px}.quickHelp{flex-direction:row;gap:10px;align-items:center}}
 /* 出水整备：日志保持原宽，余下视口优先留给人物、背包和快捷装备。 */
@@ -1814,11 +1809,60 @@ body.touch #dockUse::before{display:none}
 [data-prop=trunk]{--prop:var(--prop-trunk);--w:1300px;--fit:150dvh;--h:888px}
 .kitTray{position:absolute;inset:10.2% 6.8% 13.8%;padding:1.25% 1.8%;background:linear-gradient(125deg,#09161ace,#040c1099),repeating-linear-gradient(45deg,#1013176b 0 1px,transparent 1px 4px)}
 .kitTray .packMenuTitle h2{font-size:clamp(19px,2cqw,25px)}
-.kitTray .packMenuTitle h2::before{content:"";display:inline-block;width:29px;height:.83em;margin-right:12px;background:repeating-linear-gradient(-60deg,#ffbf53 0 4px,transparent 4px 8px)}
+.kitTray .packMenuTitle h2::before,.kitTray .packTitle::before{content:"";display:inline-block;width:29px;height:.83em;margin-right:12px;background:repeating-linear-gradient(-60deg,#ffbf53 0 4px,transparent 4px 8px)}
 .kitTray .packItem:not(.dragging,.active){background:radial-gradient(ellipse at 52% 44%,#444c49,#1e2728 82%);box-shadow:inset 0 2px 8px #0009}
 .kitTray .supplyTray{border-top:1px dashed #bbb99b5c}
 .kitTray .supplyCtl button{background:#2f3837;color:#ffcf78;border-color:#93836585}
 .kitTray .packBar i{background:#f8bd50}
+
+/* 潜水中的背包只用防水箱本体，保留周围的实时水下画面。 */
+body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
+.packModal{
+  --case-width:min(82vw,calc(1020px + var(--rail)),calc(126dvh - 94px + var(--rail)));
+  position:relative;width:var(--case-width);height:min(86dvh,calc(var(--case-width)*.69 + 50px));
+  background:var(--prop-trunk) center/100% 100% no-repeat;
+  filter:drop-shadow(0 12px 16px #0009)
+}
+.packModal .kitTray{
+  inset:10.2% 6.8% 13.8%;display:flex;flex-direction:column;
+  padding:1% 1.5%;min-width:0;overflow:hidden
+}
+.packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
+.packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
+.packModal .packLayout{
+  width:100%;max-width:max(510px,calc(199cqh - 12px + var(--rail)));
+  min-height:100%;margin:auto
+}
+.packModal .quickEditor{margin-top:6px;padding-top:6px;background:none}
+.packModal .ropeName small{display:block}
+@media(max-height:680px),(max-width:900px){
+  .packModal{--case-width:min(90vw,max(590px,calc(130dvh - 70px + var(--rail))));height:min(89dvh,78vw)}
+  .packModal .kitTray{padding:.65% 1.25%}
+  .packModal .packTop{padding-bottom:3px;margin-bottom:3px}
+  .packModal .quickEditor{padding-top:3px;margin-top:3px}
+  .packModal .packLayout{max-width:max(460px,calc(198cqh - 4px + var(--rail)))}
+}
+@media(max-height:460px) and (orientation:landscape){
+  .packModal .packLayout{zoom:.79}
+  .packModal .packHead{line-height:16px}
+  .packModal .quickHelp{display:none}
+}
+@container (max-width:215px){
+  .packModal .packItem[data-h="1"]{padding:1px}
+  .packModal .packItem[data-h="1"] svg{max-height:56%;height:56%}
+  .packModal .packItem[data-h="1"]:has(.piSub) .piLabel{display:none}
+  .packModal .packItem[data-type="bat"] .piLabel{display:block}
+}
+@media(max-width:680px) and (orientation:portrait){
+  .packModal{--case-width:min(92vw,540px);height:86dvh;container-type:size;background:none}
+  .packModal::before{content:"";position:absolute;left:50%;top:50%;width:100cqh;height:100cqw;
+    background:var(--prop-trunk) center/100% 100% no-repeat;transform:translate(-50%,-50%) rotate(90deg)}
+  .packModal .kitTray{inset:6.8% 10.2% 6.8% 13.8%}
+  .packModal .packTop{gap:5px}
+  .packModal .packDiscard{padding:4px;font-size:11px}
+  .packModal .packTitle{font-size:14px}
+  .packModal .packTitle::before{width:17px;margin-right:5px}
+}
 [data-prop=console]{--prop:var(--prop-console);--fit:149dvh;--w:1200px;--ratio:65.8vw;--beam:#99e8d7}
 .controls{position:absolute;inset:9% 10.1%;padding:2% 2.7%;overflow:auto;overscroll-behavior:contain;background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px);color:#eef3e9}
 .controlGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6%;margin:1% 0 2%}
@@ -2251,6 +2295,19 @@ body.touch #dockUse::before{display:none}
   #menu .mbtns button{font-size:14px}
   #menu .mbtns #btnContinue{font-size:17px}
 }
+#btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
+#btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}
+#updateLog{box-sizing:border-box;margin:auto;width:min(520px,93vw);max-height:90dvh;overflow:auto;padding:clamp(18px,4vw,34px);border:1px solid #7ab3ad80;border-top:3px solid #f3b455;border-radius:5px;background:linear-gradient(150deg,#123335,#061619 78%);color:#f2f3e8;box-shadow:0 22px 90px #000b;font:15px/1.75 var(--f-sans)}
+#updateLog::backdrop{background:#01090acc}
+#updateTitle{display:flex;justify-content:space-between;padding-bottom:10px;border-bottom:1px solid #aedada38;letter-spacing:.18em;color:#a3d6cd;font-size:13px}
+#updateLog h2{font:600 clamp(18px,4.5vw,24px)/1.5 var(--f-sans);margin:20px 0 12px}
+#updateLog small{font:14px monospace;color:#ffc879;white-space:nowrap;margin-right:14px}
+#updateLog p{margin:14px 0;color:#c7dcd9;text-align:left}
+#updateLog strong{margin-right:.85em;color:#ffda99;white-space:nowrap}
+#updateLog form{display:flex;justify-content:flex-end;margin-top:24px}
+#updateLog button{border:1px solid #ffda99;border-radius:3px;background:#ffca73;color:#112528;font:600 15px var(--f-sans);padding:11px 24px;cursor:pointer}
+#updateLog button:hover{background:#ffe1a8}
+@media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){
   .mbtns button,.mbtns svg,.mbtns button::after,.mbtns button:enabled:is(:hover,:focus-visible,:active)::after{transition:none}
 }
@@ -2381,7 +2438,7 @@ body.touch #dockUse::before{display:none}
 <div id="menu" class="ov hidden">
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
-    <div class="sub"><i aria-hidden="true"></i>洞穴潜水<span></span>开放探索</div>
+    <div class="sub"><i aria-hidden="true"></i>洞穴潜水<span></span>开放探索<button id="btnUpdates" type="button" aria-haspopup="dialog">更新日志</button></div>
     <nav class="mbtns" aria-label="主菜单">
       <button id="btnContinue">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8q9-4 18 0v6q0 4-6 3l-3-4-3 4q-6 1-6-3zM3 10H1v3h2m18-3h2v3h-2M7 10l-1 2m4-2-1 2"/></svg>
@@ -3369,8 +3426,17 @@ function addRoomPrimitive(prims, n, seed) {
   prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, relief, phase, 1, n.fk, 0);
 }
 
-function generateWorld(seed, W) {
+function generateWorld(seed, W, shared = false) {
   const rnd = mulberry32(seed * 7919 + 13);
+  function shuffle(list) {
+    // 旧存档保留原随机序列。联机不能让各浏览器的排序算法决定随机数消耗量。
+    if (!shared) return list.sort(() => rnd() - .5);
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
   const R = (a, b) => a + (b - a) * rnd();
   const pick = (arr) => arr[(rnd() * arr.length) | 0];
   W.seedNoise(seed);
@@ -3434,7 +3500,7 @@ function generateWorld(seed, W) {
   const stackedPairs = [];
   const upperNodes = nodes.filter(n => n.type !== 'cenote' && n.tier === 0);
   upperNodes.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
-  const stackSeeds0 = [upperNodes[0], ...upperNodes.slice(1).sort(() => rnd() - 0.5)];
+  const stackSeeds0 = [upperNodes[0], ...shuffle(upperNodes.slice(1))];
   let madeMidStack = 0;
   for (const up of stackSeeds0) {
     if (!up || madeMidStack >= 6) break;
@@ -3456,7 +3522,7 @@ function generateWorld(seed, W) {
   }
 
   // 3) 深层节点（-62 ~ -90 m）：重度氮醉与高气体密度区
-  const midNodes = nodes.filter(n => n.tier === 1).slice().sort(() => rnd() - 0.5);
+  const midNodes = shuffle(nodes.filter(n => n.tier === 1));
   let madeDeepStack = 0;
   for (const mid of midNodes) {
     if (madeDeepStack >= 6) break;
@@ -3480,7 +3546,7 @@ function generateWorld(seed, W) {
   }
 
   // 4) 百米禁区 / 极深渊层（-98 ~ -132 m）：高难度极限深海洞系，强氮醉、强碳醉与幻觉区！
-  const deepNodes = nodes.filter(n => n.tier === 2).slice().sort(() => rnd() - 0.5);
+  const deepNodes = shuffle(nodes.filter(n => n.tier === 2));
   let madeAbyssStack = 0;
   for (const dn of deepNodes) {
     if (madeAbyssStack >= 6) break;
@@ -8801,6 +8867,7 @@ class Silt {
         rot: Math.random() * 6.2832, spin: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.6), boil: Math.random() * 20,
         nx: 0, ny: 1, nz: 0, nT: 0,
         seed: Math.random(), _d2: 0, _a: 0 });
+      if (game.coop?.started && game.state==='diving' && !o?.remote) DiverWash.record(this.p[this.p.length-1]);
     }
   }
 
@@ -8814,14 +8881,20 @@ class Silt {
     const fw = this.p.length ? camera.getWorldDirection(this._fw || (this._fw = new THREE.Vector3())) : null;
     const crowd = Math.max(0, this.p.length - Math.floor(this.max * 0.8));
     // 潜水员带动的水流
-    let fp = null, ff = null, fv = null, spd = 0, vdx = 0, vdy = 0, vdz = 0, kick = 0, jet = 0, tight = 0;
-    let finX = 0, finY = 0, finZ = 0, jX = 0, jY = 0, jZ = 0;
-    if (fl) {
-      fp = fl.p; ff = fl.f; fv = fl.v; kick = fl.kick || 0; jet = fl.dpv || 0; tight = fl.tight || 0;
-      spd = fv.length();
-      if (spd > 1e-3) { vdx = fv.x / spd; vdy = fv.y / spd; vdz = fv.z / spd; }
-      finX = fp.x - ff.x * 1.3; finY = fp.y - ff.y * 1.3 - 0.5; finZ = fp.z - ff.z * 1.3;   // 脚蹼
-      jX = fp.x + ff.x * 0.6; jY = fp.y + ff.y * 0.6 - 0.1; jZ = fp.z + ff.z * 0.6;           // 推进器桨叶
+    const flows = this._flows ||= [];
+    flows.length = 0;
+    if (fl && this.p.length) {
+      flows.push(fl);
+      if (game.coop?.started) DiverWash.addFlows(flows, cam);
+    }
+    // 每个水流源每帧只算一次蹼尖、桨叶和速度方向，不在逐粒子循环内分配对象。
+    for (const flow of flows) {
+      const {p, f, v} = flow;
+      flow.spd = v.length();
+      const inv = flow.spd > 1e-3 ? 1 / flow.spd : 0;
+      flow.vdx = v.x * inv; flow.vdy = v.y * inv; flow.vdz = v.z * inv;
+      flow.finX = p.x - f.x * 1.3; flow.finY = p.y - f.y * 1.3 - .5; flow.finZ = p.z - f.z * 1.3;
+      flow.jX = p.x + f.x * .6; flow.jY = p.y + f.y * .6 - .1; flow.jZ = p.z + f.z * .6;
     }
     for (let i = this.p.length - 1; i >= 0; i--) {
       const s = this.p[i];
@@ -8835,7 +8908,8 @@ class Silt {
       const uy = (Math.sin(X * 1.1 + T * 0.8) + Math.cos(Z * 0.9 - T * 0.6)) * amp * 0.55;
       const uz = (Math.sin(Y + T * 0.9) + Math.cos(X - T * 0.5)) * amp;
       // 2) 潜水员搅动的水：泥团速度向当地水流速度弛豫
-      if (fp) {
+      for (let k = 0; k < flows.length; k++) {
+        const {p:fp, f:ff, v:fv, kick, dpv:jet, tight, spd, vdx, vdy, vdz, finX, finY, finZ, jX, jY, jZ} = flows[k];
         const rx = s.x - fp.x, ry = s.y - fp.y, rz = s.z - fp.z, r2 = rx * rx + ry * ry + rz * rz;
         if (r2 < 100) {
           const r = Math.sqrt(r2) + 1e-4;
@@ -17526,6 +17600,17 @@ const Dock = (() => {
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel;
 
+  // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
+  function teamStart(d) {
+    const ids = Coop.trip.ids, i = ids.indexOf(Coop.room.me);
+    const left = i % 2 === 0, near = i === 0 || i === 3;
+    const u = near ? -.5 : -3.65, v = left ? -.23 : .97;
+    d.pos.copy(sh.origin).addScaledVector(sh.u, u).addScaledVector(sh.v, v);
+    d.pos.y = sh.stand.y;
+    const dir = sh.u.clone().multiplyScalar(-2.075-u).addScaledVector(sh.v, .37-v);
+    d.yaw = d.vy = Math.atan2(-dir.x, -dir.z);
+  }
+
   function enter(id, withGuide = !DiveGuide.seen) {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
@@ -17534,6 +17619,7 @@ const Dock = (() => {
     prepareDiveView();
     d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
     d.yaw = d.vy = sh.yaw - .3; d.pitch = d.vp = -.24; d.roll = 0;
+    if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
     place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
@@ -17608,8 +17694,7 @@ const Dock = (() => {
     panel = action; game.keys = {}; updateClickHint();
     if (document.pointerLockElement) document.exitPointerLock();
     if (action === 'gear') {
-      openPanel('<div class="packMenuTitle"><h2>装备台 · 本次携带</h2><button class="sm" id="setClose">完成整备</button></div><div id="packBox"></div>', close);
-      renderPack($('packBox')); $('panelCard').scrollTop = 0;
+      openPackPanel({onDockClose: close});
     } else {
       camera.position.copy(sh.targets.computer).addScaledVector(sh.v, .62);
       camera.lookAt(sh.targets.computer);
@@ -18935,6 +19020,64 @@ const RestClock = (() => {
 
   return { open, close, get isOpen() { return !!modal?.open; } };
 })();
+// The static HTML stays offline on file://. HTTP players connect only when joining a room.
+function browserRooms() {
+  let socket, room, callback;
+  function write(message) {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  }
+  function connect(request) {
+    return new Promise((resolve,reject)=>{
+      const url=new URL('/coop', location.href);
+      url.protocol=location.protocol==='https:'?'wss:':'ws:';
+      const ws=socket=new WebSocket(url);
+      const fail=message=>{
+        clearTimeout(timer);
+        if (socket!==ws) return;
+        socket=null;
+        ws.close();
+        if (room) { room=null; callback?.({type:'closed',reason:message}); }
+        else reject(Error(message));
+      };
+      const timer=setTimeout(()=>fail('连接房间超时，请重试'),10000);
+      ws.onopen=()=>ws.send(JSON.stringify(request));
+      ws.onclose=()=>fail('房间服务连接中断，请检查网络后重试');
+      ws.onmessage=({data})=>{
+        if (socket!==ws) return;
+        const e=JSON.parse(data);
+        if (e.type==='error' && !room) return fail(e.message);
+        if (e.type==='room') {
+          clearTimeout(timer);
+          const first=!room;
+          room=e.room;
+          if (first) return resolve(room);
+        }
+        callback?.(e);
+      };
+    });
+  }
+  return {
+    web:true,
+    async status(cfg) {
+      if (cfg?.ticket) await connect({type:'resume',code:cfg.room,ticket:cfg.ticket});
+      return {web:true,roomsReady:true,room};
+    },
+    onEvent(fn) { callback=fn; },
+    create:()=>connect({type:'create'}),
+    join(code) {
+      code=code.toUpperCase().replace(/[\s-]/g,'');
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
+      return connect({type:'join',code});
+    },
+    ready:yes=>write({type:'ready',yes}),
+    launch:(seed,difficulty)=>write({type:'launch',seed,difficulty}),
+    send:(to,data)=>write({type:'packet',to,data}),
+    leave() {
+      write({type:'leave'});
+      socket?.close(); socket=null; room=null;
+    }
+  };
+}
 // 纯房间规则，不依赖 DOM 或 WebGL。只由当前房主串行裁决。
 const CoopRules = (() => {
   const vector = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 20000);
@@ -18973,11 +19116,18 @@ const CoopRules = (() => {
   }
   return {vector, fresh, vote, empty, receipt, decide};
 })();
-// 房间持有共享场景；个人进度只在单机写入。刷新页面重建洞穴时连接留在桌面主进程。
+// 个人进度只在单机写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
 const Coop = (() => {
-  const net = window.caveNet, R = CoopRules, key='coop.departure.v1', protocol=1;
+  const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
+  const R = CoopRules, key='coop.departure.v1', protocol=1;
   const peers=new Map(), ready=new Set(), loaded=new Set(), lines=new Map();
   let room=null, trip=null, status={}, online=false, started=false, detached=false, leaving=false;
+  let terrain;
+  function fingerprint(world) {
+    let hash=world.seed|0;
+    for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
+    return `${world.voxel}:${world.prims.length}:${hash>>>0}`;
+  }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0, hostAt=0;
   let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, lastPermit=0;
   const now=()=>performance.now();
@@ -18992,6 +19142,10 @@ const Coop = (() => {
     if (!next || leaving || detached) return;
     const prior=room;
     room=next;
+    if (net.web) {
+      ready.clear();
+      for (const id of room.ready) ready.add(id);
+    }
     const members=ids();
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.includes(id)) {
       ready.delete(id); peers.delete(id); loaded.delete(id);
@@ -19029,42 +19183,50 @@ const Coop = (() => {
   }
   function toggleReady() {
     if (!room || trip) return;
+    if (net.web) return net.ready(!ready.has(room.me));
     if (ready.has(room.me)) ready.delete(room.me); else ready.add(room.me);
     broadcast({type:'ready',yes:ready.has(room.me)}); changed();
   }
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
+    if (net.web) return net.launch(game.world.seed,game.difficulty);
     const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id};
     broadcast({type:'launch',config}); depart(config);
   }
-  function depart(config) {
+  function depart(config,ticket) {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     flushSave(); reloadingForSlots=true;
-    sessionStorage.setItem(key,JSON.stringify({...config,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid}));
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid}));
     location.reload();
   }
   async function prepare() {
     if (!net) return;
     try {
       const raw=sessionStorage.getItem(key); sessionStorage.removeItem(key);
-      status={...await net.status()};
+      const cfg=raw && JSON.parse(raw);
+      status={...await net.status(cfg)};
       if (!roomsReady()) return;
       net.onEvent(event);
-      if (raw && status.room) {
-        const cfg=JSON.parse(raw);
+      if (cfg && status.room) {
+        delete cfg.ticket;
         if (cfg.me===status.room.me && cfg.room===status.room.id) {
           trip=cfg; room=status.room; game.coop=api;
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }
-    } catch { status={}; }
+    } catch(e) {
+      if (!net.web) { status={}; return; }
+      status={...await net.status(),error:e.message};
+      net.onEvent(event);
+    }
   }
   async function finishBoot() {
     if (!net) return;
     CoopUI.mount(api,status);
     if (!roomsReady()) return;
     online=true;
+    if (status.error) CoopUI.error(status.error);
     if (trip) {
       game.diffChosen=true;
       // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
@@ -19077,6 +19239,7 @@ const Coop = (() => {
       if (current?.roomsReady!==true) return unavailable();
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
       loaded.add(room.me); hostAt=now(); CoopUI.open();
+      terrain=fingerprint(game.world);
     }
     setInterval(tick,65);
   }
@@ -19109,7 +19272,8 @@ const Coop = (() => {
     const d=game.diver, dive=game.state==='diving';
     const kit=d.tanks.slice(1).map(t=>({key:t.netKey ||= room.me+':'+(++serial),gas:t.gas||'air',bar:t.bar,L:t.L}));
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
-      light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:!!d.dpvHeld,stages:d.stages,kit,
+      light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
+      ...RemoteDivers.motion(d,cine),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
       n:++sent,at:now()};
   }
@@ -19120,6 +19284,7 @@ const Coop = (() => {
     if (!p || !R.vector(p.p) || !R.vector(p.f) || !Array.isArray(p.kit) || p.kit.length>STAGE_MAX || !p.kit.every(validKit) ||
       ![p.n,p.roll,p.speed,p.light,p.stop,p.est].every(Number.isFinite) || p.n<=(peers.get(from)?.n||0)) return;
     peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:now()});
+    if (p.state==='diving' && Array.isArray(p.mud)) DiverWash.receive(p);
   }
   function applyBook(next) {
     if (!next || !Number.isSafeInteger(next.rev) || next.rev<=book.rev || !Array.isArray(next.receipts) || !Array.isArray(next.tanks) ||
@@ -19191,7 +19356,9 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='closed') return disconnect(e.reason);
+    if (e.type==='error') return CoopUI.error(e.message);
     if (e.type==='room') return setRoom(e.room);
+    if (net.web && e.type==='launch') return depart(e.config,e.ticket);
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
@@ -19208,9 +19375,20 @@ const Coop = (() => {
     }
     if (m.run!==trip.run || !ids().includes(from)) return;
     if (owner) hostAt=now();
-    if (m.type==='loaded') { loaded.add(from); if (started && host()) send(from,{type:'go'}); return; }
+    if (m.type==='loaded' || (owner && m.type==='go')) {
+      // 载入较快的一端会重发 loaded；只在本端地图就绪后确认。
+      if (!terrain) return;
+      if (m.terrain!==terrain) {
+        loaded.delete(from);
+        if (!started) CoopUI.error('队伍的洞穴地图不一致，请全员退出并更新到同一版本后重试。');
+        return;
+      }
+      if (m.type==='go') return start();
+      loaded.add(from);
+      if (started && host()) send(from,{type:'go',terrain});
+      return;
+    }
     if (!online) return;
-    if (owner && m.type==='go') return start();
     if (!started) return;
     switch(m.type) {
       case 'pose': acceptPose(from,m.p); break;
@@ -19262,17 +19440,24 @@ const Coop = (() => {
     if (!roomsReady() || !room || leaving) return;
     const time=now();
     if (!trip) {
-      if (time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
+      if (!net.web && time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
       return;
     }
     if (!started) {
       if (time-lastSync>400) {
-        lastSync=time; broadcast({type:'loaded'}); changed();
-        if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go'}); start(); }
+        lastSync=time; broadcast({type:'loaded',terrain}); changed();
+        if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go',terrain}); start(); }
       }
       return;
     }
-    const p=sample(); peers.set(room.me,p); broadcast({type:'pose',p});
+    const p=sample();
+    if (p.state==='diving' && !game.paused) {
+      const flow=siltFlowCtx();
+      p.flow=[...flow.v.toArray(),flow.kick,flow.dpv,flow.tight].map(v=>Math.round(v*100)/100);
+    }
+    const mud=DiverWash.flush();
+    if (mud.length && p.state==='diving') p.mud=mud;
+    peers.set(room.me,p); broadcast({type:'pose',p});
     if (host()) coordinate(time);
     if (time-lastSync>1000) {
       lastSync=time;
@@ -19284,8 +19469,10 @@ const Coop = (() => {
   }
   function render(dt) {
     if (!started) return;
+    RemoteDivers.advance(game.diver,dt);
     const time=now(), list=[];
-    for (const [id,p] of peers) if (id!==room.me && R.fresh(p,time)) list.push(p);
+    // 短时网络抖动只延缓显示更新，不放宽减压投票和气瓶交易的时效。
+    for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
   const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,render,lineUpdate,updateVote,budget,release,
@@ -19297,7 +19484,7 @@ const Coop = (() => {
     get pending(){return pending;},get voteCount(){return voteCount;},get peers(){return peers;},get book(){return book;}};
   return api;
 })();
-// 只有桌面桥接存在时才挂载，HTML 单机菜单保持原样。
+// 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
 const CoopUI = (() => {
   let api, status, modal, busy=false;
   const roomsReady=()=>status?.roomsReady===true;
@@ -19306,7 +19493,7 @@ const CoopUI = (() => {
     api=session; status=info;
     const style=document.createElement('style');
     style.textContent=`
-    /* 桌面端多一个绳标，给绳尾和底部署名留出空间。 */
+    /* 联机入口多一个绳标，给绳尾和底部署名留出空间。 */
     @media(min-width:701px){
       #menu:has(#btnCoop){--step:clamp(32px,5.23dvh,63px)}
       #menu:has(#btnCoop) .sub{margin-bottom:2dvh}
@@ -19371,14 +19558,25 @@ const CoopUI = (() => {
       <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>减压快进：全员在同一停留层按住 T，松开即停。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
+    if (info.web) {
+      $('coopLan').textContent='创建在线房间';
+      $('coopHint').textContent='把 8 位加入码发给好友。队友打开同一试玩网址，输入加入码即可组队。';
+      $('coopCode').placeholder='输入 8 位加入码';
+      $('coopCode').setAttribute('aria-label','网页房间加入码');
+      $('coopCode').autocapitalize='characters';
+      $('coopCode').spellcheck=false;
+    }
     modal.addEventListener('keydown', e => e.stopPropagation());
     $('btnCoop').onclick=open;
     $('coopLan').onclick=()=>run(()=>api.connect());
     $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
     $('coopCopy').onclick=async()=>{
-      $('coopId').select();
-      try { await navigator.clipboard.writeText($('coopId').value); $('coopCopy').textContent='已复制'; }
-      catch { $('coopError').textContent='加入码已选中，请按 Ctrl+C 复制。'; }
+      $('coopId').focus(); $('coopId').select();
+      try {
+        if (navigator.clipboard) await navigator.clipboard.writeText($('coopId').value);
+        else if (!document.execCommand('copy')) throw Error();
+        $('coopCopy').textContent='已复制';
+      } catch { $('coopError').textContent='加入码已选中，请手动复制。'; }
     };
     $('coopReady').onclick=api.toggleReady; $('coopGo').onclick=api.launch;
     $('coopBack').onclick=()=>api.room?api.leave():close();
@@ -19437,6 +19635,370 @@ const CoopUI = (() => {
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
   return {mount,open,close,error,refresh,hud};
+})();
+// 米制坐标，原点为双眼中点。所有零件在绑定姿势中合成一个带骨骼的网格，
+// 软管在头和躯干之间混合权重，硬质装备与各自的骨骼刚性绑定。
+function buildDiverModel(material, accent) {
+  const bones = [], positions = [], normals = [], colors = [], indices = [], joints = [], weights = [];
+  const black=0x0b1118, seam=0x384c59, suit=0x192936, panel=0x293e4d, steel=0xa2b7bc;
+  const brass=0xd59b49, white=0xcbd9d5, glass=0x116086, half=Math.PI/2;
+  const v = (x,y,z) => new THREE.Vector3(x,y,z);
+  function bone(parent,name,x=0,y=0,z=0) {
+    const node=new THREE.Bone();
+    node.position.set(x,y,z);
+    node.name=name;
+    node.userData.index=bones.length;
+    bones.push(node);
+    if (parent) parent.add(node);
+    node.updateWorldMatrix(true,false);
+    return node;
+  }
+  const body=bone(null,'Body'), head=bone(null,'Head'), dpv=bone(null,'Scooter');
+  const markers=[], limbs=[];
+  function add(parent,geo,color,x=0,y=0,z=0,rx=0,ry=0,rz=0,other=null) {
+    const base=positions.length/3, col=new THREE.Color(color);
+    const matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx,ry,rz));
+    matrix.setPosition(x,y,z).premultiply(parent.matrixWorld);
+    geo.applyMatrix4(matrix);
+    const {position:p, normal:n, uv}=geo.attributes;
+    for (let i=0;i<p.count;i++) {
+      positions.push(p.getX(i),p.getY(i),p.getZ(i));
+      normals.push(n.getX(i),n.getY(i),n.getZ(i));
+      colors.push(col.r,col.g,col.b);
+      const w=other?smooth(.18,.9,uv.getX(i)):0;
+      joints.push(parent.userData.index,other?.userData.index||0,0,0);
+      weights.push(1-w,w,0,0);
+    }
+    if (color===accent) markers.push([base,base+p.count]);
+    for (let i=0;i<geo.index.count;i++) indices.push(base+geo.index.getX(i));
+    geo.dispose();
+  }
+  const oval=(b,c,x,y,z,w,h,l,...r)=>add(b,new THREE.SphereGeometry(.5,16,12).scale(w,h,l),c,x,y,z,...r);
+  const box=(b,c,x,y,z,w,h,l,...r)=>add(b,new THREE.BoxGeometry(w,h,l),c,x,y,z,...r);
+  const cyl=(b,c,x,y,z,r,h,rx=0,rz=0)=>add(b,new THREE.CylinderGeometry(r,r,h,24),c,x,y,z,rx,0,rz);
+  const ring=(b,c,x,y,z,r,t,rx=0,ry=0)=>add(b,new THREE.TorusGeometry(r,t,8,28),c,x,y,z,rx,ry);
+  function pipe(b,c,r,points,other=null) {
+    const curve=new THREE.CatmullRomCurve3(points.map(a=>v(...a)));
+    add(b,new THREE.TubeGeometry(curve,Math.max(8,points.length*4),r,8),c,0,0,0,0,0,0,other);
+  }
+  // 横截面由上向下排列；可调整每一圈的椭圆长短轴、中心、圆角程度。
+  function loft(b,c,rows,shape=1,x=0,y=0,z=0,rx=0) {
+    const pos=[],ix=[],N=24, power=a=>Math.sign(a)*Math.pow(Math.abs(a),shape);
+    for (const [height,w,h,depth=0] of rows) {
+      for (let j=0;j<N;j++) {
+        const a=j*Math.PI*2/N;
+        pos.push(w*power(Math.cos(a)),height,depth+h*power(Math.sin(a)));
+      }
+    }
+    const last=(rows.length-1)*N;
+    for (let j=0;j<N;j++) {
+      const k=(j+1)%N;
+      for (let i=0;i<last;i+=N) ix.push(i+j,i+k,i+j+N,i+k,i+k+N,i+j+N);
+      if (j>0 && j<N-1) ix.push(0,k,j,last,last+j,last+k);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    geo.setIndex(ix); geo.computeVertexNormals();
+    add(b,geo,c,x,y,z,rx);
+  }
+  // 头套、双镜片面裙和减压调节器。
+  loft(head,suit,[[.139,.026,.04,.022],[.123,.076,.09,.02],[.081,.105,.117,.018],
+    [.025,.116,.13,.018],[-.056,.108,.114,.018],[-.114,.083,.092,.01],[-.143,.055,.068]],.87);
+  oval(body,black,0,-.143,.039,.189,.192,.192);
+  cyl(body,seam,0,-.139,.04,.105,.037);
+  cyl(body,black,0,-.132,.04,.109,.018);
+  box(head,black,0,.006,-.105,.193,.073,.045);
+  oval(head,black,0,-.026,-.131,.056,.071,.057);
+  for (const s of [-1,1]) {
+    // 镜框包边、偏蓝的玻璃和镜片上缘反射。
+    const lensX=s*.051;
+    for (const [c,w,h,z] of [[black,.054,.049,-.125],[seam,.049,.044,-.138],[glass,.044,.039,-.144]]) {
+      loft(head,c,[[h,w*.58,.007],[h*.75,w,.011],[-h*.36,w*.93,.012],[-h,w*.51,.007]],.42,lensX,.008,z);
+    }
+    pipe(head,0x7cc7d9,.003,[[s*.017,.027,-.154],[s*.03,.039,-.155],[s*.078,.037,-.154]]);
+    box(head,black,s*.11,.008,.003,.021,.045,.156);
+    box(head,accent,s*.116,.006,-.051,.022,.028,.032);
+    oval(head,black,s*.109,-.01,.04,.027,.09,.089);
+    ring(head,seam,s*.121,-.01,.04,.028,.004,0,half);
+    pipe(head,seam,.003,[[s*.069,.076,-.086],[s*.066,.119,-.03],[s*.055,.126,.059],[s*.052,.078,.119]]);
+  }
+  cyl(head,black,0,-.075,-.141,.046,.062,half);
+  ring(head,steel,0,-.075,-.173,.04,.004);
+  cyl(head,seam,0,-.075,-.175,.03,.009,half);
+  for(let i=-2;i<=2;i++) box(head,black,0,-.075+i*.009,-.181,.047-Math.abs(i)*.008,.005,.004);
+  cyl(head,black,0,.108,-.068,.034,.136,half);
+  cyl(head,accent,0,.108,-.121,.036,.02,half);
+  ring(head,seam,0,.108,-.136,.032,.005);
+  pipe(head,black,.012,[[.03,-.076,-.145],[.147,-.083,-.13],[.248,-.135,.026],[.218,-.123,.207],[.1,-.117,.258]],body);
+  cyl(head,brass,.053,-.075,-.144,.016,.025,0,half);
+  // 干衣、防寒领、浮力背心、肩带、胸扣、腰封。
+  loft(body,suit,[[-.106,.08,.076,.05],[-.15,.19,.119,.055],[-.225,.224,.142,.054],
+    [-.32,.209,.148,.051],[-.46,.174,.116,.046],[-.57,.156,.11,.046],
+    [-.638,.185,.121,.052],[-.707,.183,.108,.053],[-.762,.142,.08,.058]],.84);
+  loft(body,black,[[-.15,.154,.08,.155],[-.234,.237,.107,.158],[-.446,.219,.11,.158],[-.61,.187,.074,.153]],.65);
+  loft(body,black,[[-.548,.185,.131,.046],[-.617,.19,.134,.046]],.72);
+  box(body,steel,0,-.58,-.091,.094,.052,.014);
+  box(body,black,0,-.58,-.1,.072,.036,.01);
+  box(body,accent,0,-.58,-.107,.04,.018,.007);
+  box(body,black,0,-.323,-.101,.274,.035,.02);
+  box(body,steel,0,-.323,-.116,.055,.031,.019);
+  cyl(body,seam,0,-.232,-.093,.036,.03,half);
+  cyl(body,black,0,-.232,-.111,.027,.012,half);
+  for (const s of [-1,1]) {
+    const x=s*.096;
+    loft(body,black,[[-.127,.034,.069,.041],[-.18,.034,.125,.033],[-.31,.032,.145,.042],
+      [-.404,.03,.135,.041],[-.527,.027,.118,.048],[-.565,.029,.124,.046]],.38,s*.132);
+    box(body,accent,s*.132,-.243,-.105,.047,.096,.012,.135);
+    box(body,white,s*.132,-.271,-.115,.045,.012,.006,.135);
+    box(body,seam,s*.132,-.366,-.099,.071,.036,.028);
+    ring(body,steel,s*.132,-.405,-.114,.025,.005);
+    box(body,panel,s*.18,-.526,.011,.068,.105,.138);
+    pipe(body,accent,.005,[[s*.165,-.134,.103],[s*.19,-.135,.005],[s*.169,-.19,-.063],[s*.17,-.274,-.09]]);
+    // 铝瓶、瓶阀、气路、双束带与瓶底保护套。
+    loft(body,steel,[[-.164,.026,.026],[-.18,.06,.06],[-.207,.082,.082],[-.235,.088,.088],
+      [-.652,.088,.088],[-.703,.083,.083],[-.726,.059,.059]],1,x,0,.271);
+    cyl(body,black,x,-.146,.271,.028,.06);
+    cyl(body,brass,x,-.127,.271,.021,.089,0,half);
+    cyl(body,seam,x+s*.058,-.127,.271,.026,.034,0,half);
+    cyl(body,accent,x+s*.074,-.127,.271,.025,.008,0,half);
+    ring(body,steel,x,-.176,.271,.047,.006,half);
+    for (const y of [-.294,-.536]) {
+      cyl(body,black,x,y,.271,.091,.044);
+      cyl(body,seam,x,y,.271,.092,.018);
+      box(body,steel,x,y,.362,.042,.032,.009);
+    }
+    cyl(body,accent,x,-.616,.271,.089,.07);
+    cyl(body,white,x,-.65,.271,.09,.011);
+    cyl(body,black,x,-.696,.271,.089,.063);
+    for (const y of [-.681,-.701,-.721]) ring(body,seam,x,y,.271,.089,.0025,half);
+    pipe(body,black,.011,[[x,-.145,.244],[s*.191,-.135,.22],[s*.226,-.234,.138],[s*.204,-.411,.095],[s*.171,-.515,.012]]);
+  }
+  cyl(body,steel,0,-.127,.271,.016,.175,0,half);
+
+  for (const s of [-1,1]) {
+    const side=s<0?'Left':'Right';
+    const arm=bone(body,side+'Shoulder',s*.223,-.206,.055);
+    const elbow=bone(arm,side+'Elbow',0,-.301,0);
+    const wrist=bone(elbow,side+'Wrist',0,-.257,0);
+    oval(arm,panel,0,0,0,.176,.18,.184);
+    loft(arm,suit,[[.03,.077,.079],[-.05,.082,.09],[-.178,.074,.076],[-.255,.06,.066],[-.305,.063,.062]]);
+    cyl(arm,accent,0,-.08,0,.087,.047);
+    cyl(arm,white,0,-.11,0,.084,.012);
+    oval(elbow,black,0,0,0,.131,.136,.134);
+    loft(elbow,panel,[[0,.06,.062],[-.066,.069,.076],[-.13,.065,.066],[-.222,.046,.049],[-.261,.047,.046]]);
+    for (let i=0;i<3;i++) cyl(elbow,black,0,-.032-i*.019,0,.068+i*.002,.008);
+    cyl(elbow,black,0,-.197,0,.058,.065);
+    cyl(elbow,accent,0,-.239,0,.053,.021);
+    if(s<0) {
+      box(elbow,black,-.048,-.192,0,.042,.072,.088);
+      box(elbow,0x4dc7c2,-.071,-.192,0,.006,.049,.065);
+      for (let j=0;j<3;j++) box(elbow,steel,-.055,-.212+j*.02,-.044,.017,.01,.009);
+    }
+    oval(wrist,black,0,0,0,.089,.092,.082);
+    loft(wrist,suit,[[0,.039,.04],[-.058,.038,.054],[-.103,.03,.05]],.67);
+    oval(wrist,black,s*.026,-.057,0,.033,.089,.088);
+    for(let j=0;j<4;j++) {
+      const len=[.079,.091,.087,.066][j], z=(j-1.5)*.024;
+      oval(wrist,black,-s*.008,-.096-len*.33,z,.032,len,.025,0,0,-s*.22);
+      oval(wrist,panel,s*.022,-.091,z,.023,.031,.022);
+      oval(wrist,black,-s*.029,-.097-len*.69,z,.044,.029,.023,0,0,s*.42);
+    }
+    oval(wrist,black,-s*.018,-.06,-.054,.04,.083,.035,.46,0,-s*.35);
+    const hip=bone(body,side+'Hip',s*.103,-.693,.052);
+    const knee=bone(hip,side+'Knee',0,-.43,0);
+    const ankle=bone(knee,side+'Ankle',0,-.391,0);
+    const blade=bone(ankle,side+'Fin',0,-.055,-.125);
+    const tip=bone(blade,side+'FinTip',0,0,-.225);
+    limbs.push({s,arm,elbow,wrist,hip,knee,ankle,blade,tip});
+    loft(hip,suit,[[.035,.075,.098],[-.033,.104,.12],[-.153,.102,.113],[-.306,.079,.091],[-.43,.071,.076]]);
+    box(hip,panel,s*.09,-.178,0,.05,.174,.15);
+    box(hip,black,s*.106,-.129,0,.035,.058,.159);
+    box(hip,accent,s*.124,-.131,0,.007,.019,.098);
+    pipe(hip,seam,.004,[[s*.069,-.04,-.089],[s*.073,-.185,-.077],[s*.064,-.3,-.055],[s*.051,-.388,-.054]]);
+    oval(knee,black,0,0,0,.156,.181,.164);
+    oval(knee,panel,0,.01,-.057,.13,.171,.083);
+    for(let j=-1;j<=1;j++) box(knee,black,0,j*.023,-.096,.089,.009,.009);
+    loft(knee,suit,[[0,.069,.069],[-.084,.078,.09,.014],[-.151,.079,.089,.019],[-.262,.063,.068,.006],[-.356,.051,.057],[-.4,.05,.05]]);
+    cyl(knee,black,0,-.31,0,.064,.051);
+    cyl(knee,accent,0,-.301,0,.065,.025);
+    loft(ankle,black,[[.063,.053,.064],[.001,.062,.085,-.02],[-.043,.065,.137,-.068],[-.081,.063,.14,-.069]],.65);
+    box(ankle,seam,0,-.077,-.067,.125,.016,.26);
+    pipe(ankle,seam,.009,[[-.063,-.032,-.08],[-.062,-.02,.013],[0,-.015,.065],[.062,-.02,.013],[.063,-.032,-.08]]);
+    // 蹼面两段弯曲，凹槽、侧筋和反光条随蹼尖一起运动。
+    loft(blade,black,[[0,.064,.009],[-.085,.081,.012],[-.23,.094,.008]],.42,0,0,0,half);
+    loft(tip,panel,[[.009,.094,.008],[-.187,.111,.008],[-.238,.103,.005]],.4,0,0,0,half);
+    box(tip,accent,0,.002,-.197,.213,.016,.046);
+    for(const e of [-1,1]) {
+      pipe(blade,accent,.009,[[e*.056,0,0],[e*.075,0,-.086],[e*.09,0,-.225]]);
+      pipe(tip,accent,.008,[[e*.09,0,0],[e*.105,0,-.186],[e*.102,0,-.24]]);
+      box(blade,seam,e*.038,.009,-.114,.009,.012,.223);
+      box(tip,black,e*.038,.008,-.086,.01,.013,.177);
+    }
+  }
+  // 推进器与握把。
+  cyl(dpv,panel,0,0,-.08,.107,.42,half);
+  oval(dpv,black,0,0,-.281,.215,.21,.154);
+  cyl(dpv,accent,0,0,-.246,.109,.052,half);
+  cyl(dpv,black,0,0,.105,.131,.102,half);
+  ring(dpv,steel,0,0,.161,.127,.008);
+  for(let i=0;i<5;i++) box(dpv,seam,0,0,.16,.247,.011,.01,0,0,i*Math.PI/5);
+  box(dpv,steel,0,.042,.086,.405,.033,.033);
+  for(const s of [-1,1]) cyl(dpv,black,s*.177,.042,.086,.022,.105,0,half);
+
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(joints,4));
+  geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
+  geo.setIndex(indices);
+  const mesh = new THREE.SkinnedMesh(geo,material);
+  mesh.add(body,head,dpv);
+  mesh.bind(new THREE.Skeleton(bones));
+  mesh.boundingSphere=new THREE.Sphere(v(0,0,0),2.3);
+  mesh.receiveShadow=true;
+  function setColor(hex) {
+    const attr=geo.attributes.color, col=new THREE.Color(hex);
+    for (const [a,b] of markers) for (let i=a;i<b;i++) attr.setXYZ(i,col.r,col.g,col.b);
+    attr.needsUpdate=true;
+  }
+  return {mesh,body,head,dpv,limbs,setColor};
+}
+
+// 扬沙由触底的一端决定。每个姿态包只捎带新泥团的初始状态，后续由各自的水流推进。
+const DiverWash = (() => {
+  const pending=[], point=new THREE.Vector3(), side=new THREE.Vector3();
+  const limit=12, capacity=192;
+  let mesh, cursor=0;
+  const waves=[];
+  const currents=[];
+  function addFlows(flows,cam) {
+    const now=performance.now();
+    for (const [id,p] of game.coop.peers) {
+      const a=p.flow;
+      if (id===game.coop.room.me || p.state!=='diving' || now-p.at>300 ||
+          !Array.isArray(a) || a.length!==6 || !a.every(Number.isFinite)) continue;
+      const flow=currents[p.slot] ||= {p:new THREE.Vector3(),v:new THREE.Vector3(),f:new THREE.Vector3()};
+      if (flow.p.fromArray(p.p).distanceToSquared(cam)>36*36) continue;
+      flow.v.fromArray(a).clampLength(0,6);
+      flow.f.fromArray(p.f).normalize();
+      flow.kick=clamp(a[3],0,1); flow.dpv=clamp(a[4],0,1); flow.tight=clamp(a[5],0,1);
+      flows.push(flow);
+    }
+  }
+  function record(s) {
+    if (pending.length>=limit) return;
+    pending.push([s.x,s.y,s.z,s.vx,s.vy,s.vz,s.s,s.maxS,s.amax,s.ttl,s.turb,s.vw].map(x=>Math.round(x*100)/100));
+  }
+  function receive(p) {
+    if (p.mud.length>limit) return;
+    for (const row of p.mud) {
+      if (!Array.isArray(row) || row.length!==12 || !row.every(Number.isFinite)) continue;
+      const [x,y,z,vx,vy,vz,size,maxS,amax,ttl,turb,vw]=row;
+      point.set(x,y,z);
+      if (y>0 || point.distanceToSquared(camera.position)>36*36 || Math.hypot(x-p.p[0],y-p.p[1],z-p.p[2])>8 ||
+          Math.hypot(vx,vy,vz)>4 || size<=0 || size>3 || maxS<=0 || maxS>4 || amax<=0 || amax>1.5 ||
+          ttl<=0 || ttl>160 || turb<0 || turb>2 || vw<0 || vw>1.5) continue;
+      silt.spawn(x,y,z,1,vx,vy,vz,0,1,{remote:true,maxS,ttl,turb,vw});
+      // 覆盖 spawn 为本地粒子随机化的分量，避免二次散布。
+      Object.assign(silt.p[silt.p.length-1],{x,y,z,vx,vy,vz,fx:vx,fy:vy,fz:vz,s:size,amax,ttl,remote:true});
+    }
+  }
+
+  // 一次绘制所有队友的涡纹。蹼尖甩出的水在世界空间扩散，转弯时不会跟着人转向。
+  function prepare() {
+    if (mesh) return;
+    const geo=new THREE.InstancedBufferGeometry();
+    const quad=new THREE.PlaneGeometry(2,2);
+    geo.setIndex(quad.index);
+    geo.setAttribute('position',quad.attributes.position);
+    geo.setAttribute('center',new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3));
+    geo.setAttribute('wave',new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4));
+    geo.instanceCount=0;
+    const mat=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+      uniforms:{uAbsorb:U.uAbsorb,uTurb:U.uTurb,uCamDay:U.uCamDay,uLDir:U.uLDir,uLPos:U.uLPos,uLCol:U.uLCol},
+      vertexShader:`
+        attribute vec3 center;
+        attribute vec4 wave;
+        uniform vec3 uAbsorb,uLDir,uLCol,uLPos;
+        uniform float uTurb,uCamDay;
+        varying vec2 uvw;
+        varying vec3 tint;
+        varying float age;
+        void main(){
+          vec4 eye=modelViewMatrix*vec4(center,1.);
+          float d=length(eye.xyz);
+          vec3 ray=center-uLPos;
+          float beam=smoothstep(.82,.99,dot(normalize(ray),uLDir));
+          float light=min(1.,length(uLCol)*beam/(4.+dot(ray,ray)));
+          tint=vec3(.57,.87,1.)*(.012+.16*uCamDay+.23*light)*wave.z*exp(-(uAbsorb+uTurb)*d)*smoothstep(.28,.9,d);
+          age=wave.y;
+          uvw=position.xy;
+          float c=cos(wave.w),s=sin(wave.w);
+          eye.xy+=mat2(c,s,-s,c)*(uvw*vec2(1.,.64))*wave.x;
+          gl_Position=projectionMatrix*eye;
+        }`,
+      fragmentShader:`
+        varying vec2 uvw;
+        varying vec3 tint;
+        varying float age;
+        void main(){
+          float a=atan(uvw.y,uvw.x)+age*2.2;
+          float r=length(uvw)+.065*sin(3.*a)+.04*sin(7.*a-age*5.);
+          float rim=1.-smoothstep(.015,.13,abs(r-.72));
+          float foam=(1.-smoothstep(.15,.88,r))*(.3+.16*sin(18.*r+a*4.));
+          gl_FragColor=vec4(tint*(rim*smoothstep(-.5,.95,sin(2.*a)) + foam),1.);
+        }`
+    });
+    mesh=new THREE.Mesh(geo,mat);
+    mesh.name='DiverWake'; mesh.frustumCulled=false; mesh.renderOrder=10;
+    scene.add(mesh);
+  }
+  function emit(d,p,forward,dt,reset,dist) {
+    const jet=p.jet===true;
+    if (reset || dist>26 || p.state!=='diving' || p.still || performance.now()-p.at>300 || p.speed<.09) {
+      d.wash=0; return;
+    }
+    const strength=smooth(.08,1.8,p.speed)*(jet?1:p.kick?.8:.3);
+    d.wash+=dt*(4+strength*10);
+    if (d.wash<1) return;
+    d.wash%=1;
+    side.set(1,0,0).applyQuaternion(d.root.quaternion);
+    for (const limb of d.limbs) {
+      if (jet) d.dpv.getWorldPosition(point).addScaledVector(side,limb.s*.075).addScaledVector(forward,-.26);
+      else limb.tip.getWorldPosition(point).addScaledVector(forward,-.14);
+      if (point.y>=0 || WF.field(point.x,point.y,point.z)<.04) continue;
+      const w=waves[cursor] ||= {pos:new THREE.Vector3(),vel:new THREE.Vector3()};
+      cursor=(cursor+1)%capacity;
+      w.pos.copy(point);
+      w.vel.copy(forward).multiplyScalar(jet?-2.7:-.35-strength*.6).addScaledVector(side,limb.s*(jet?.22:.16));
+      w.vel.y+=jet?.04:limb.s*Math.cos(d.cycle)*strength*.28;
+      w.life=0; w.ttl=jet?1.65:1.18; w.strength=strength; w.spin=limb.s; w.angle=Math.random()*6.28;
+    }
+  }
+  function update(dt) {
+    if (!mesh) return;
+    const {center,wave}=mesh.geometry.attributes;
+    let n=0;
+    for (const w of waves) {
+      if (w.life>=w.ttl) continue;
+      w.life+=dt;
+      w.pos.addScaledVector(w.vel,dt);
+      const {x,y,z}=w.pos;
+      if (y>=0 || WF.field(x,y,z)<0) { w.life=w.ttl; continue; }
+      const t=clamp(w.life/w.ttl,0,1);
+      center.setXYZ(n,x,y,z);
+      wave.setXYZW(n++,.12+t*(.38+.28*w.strength),t,w.strength*(1-t)*(1-t),w.angle+w.spin*t*1.7);
+    }
+    mesh.visible=n>0; mesh.geometry.instanceCount=n;
+    if (n) center.needsUpdate=wave.needsUpdate=true;
+  }
+  function clear() {
+    if (mesh) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh=null; }
+    waves.length=pending.length=cursor=0;
+  }
+  return {record,flush:()=>pending.splice(0),receive,addFlows,prepare,emit,update,clear};
 })();
 // 所有装备界面共享同一组透明模型图。只解码一次，拖动时仅复制引用。
 const packItemSVG = (() => {
@@ -19947,7 +20509,7 @@ const QuickBar = (() => {
   }
   return { activate, sync, editorHTML, bind, drop, icon, update };
 })();
-// 远端潜水员仅参与渲染。原点在面镜，局部 -Z 为视线，+Y 为背部。
+// 远端潜水员仅参与渲染。原点在面镜，局部 -Z 为视线，躯干独立从站姿转到泳姿。
 const RemoteDivers = (() => {
   const pool = [], colors = [0xffb83e, 0x46e0cd, 0xff7150, 0x89aaff];
   const forward = new THREE.Vector3(), offset = new THREE.Vector3(), origin = new THREE.Vector3();
@@ -19963,7 +20525,14 @@ const RemoteDivers = (() => {
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
         float coverage = opacity * smoothstep(.13, .48, distance(cameraPosition, vCdW));
         if (coverage < 1.0 && coverage <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))))) discard;
-        #include <map_fragment>`);
+        #include <map_fragment>`).replace('#include <opaque_fragment>', `
+        // 陆地背光时，天空反射勾出深色潜水衣的轮廓。
+        if (vCdW.y > 0.) {
+          float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+          outgoingLight += smoothstep(0., .45, vCdW.y) * uSkyLight *
+            (diffuseColor.rgb * .43 + (.012 + .084 * edge) * (.58 + .42 * normal.y));
+        }
+        #include <opaque_fragment>`);
     };
     ALL_PATCHED.push(mat);
     return mat;
@@ -20010,139 +20579,149 @@ const RemoteDivers = (() => {
     return beam;
   }
 
+
+  const visibleState = s => ['shore','entering','diving','exiting','surface'].includes(s);
+  const last = new THREE.Vector3();
+  let prevState, stride=0, along=0, across=0, cycle=0;
+  // 由发起动作的客户端量出实际位移，抵住桌沿时不会继续原地踏步。
+  function advance(d,dt) {
+    const ground=game.state==='shore' && prevState==='shore';
+    const dx=d.pos.x-last.x, dz=d.pos.z-last.z;
+    const distance=ground ? Math.hypot(dx,dz) : 0;
+    const scale=distance>0 && distance<.5 ? 1/Math.max(distance,dt*1.85,.001) : 0;
+    if (scale) stride+=distance*4.9;
+    along=damp(along,(-dx*Math.sin(d.yaw)-dz*Math.cos(d.yaw))*scale,24,dt);
+    across=damp(across,(dx*Math.cos(d.yaw)-dz*Math.sin(d.yaw))*scale,24,dt);
+    cycle+=dt*(1.55+5.6*(d.kicking ? .65+.35*smooth(0,1.6,d.speed) : 0));
+    last.copy(d.pos); prevState=game.state;
+  }
+  function motion(d,c) {
+    const entering=c?.kind==='in', exiting=c?.kind==='out';
+    const wet=entering ? (c.splashed?smooth(0,1.1,c.t-c.ts):0)
+      : exiting ? (c.ph===0?1-smooth(0,c.riseT,c.t):0) : +(game.state==='diving');
+    const jump=entering ? smooth(.15,.56,c.t)*(1-wet) : 0;
+    const climb=exiting && c.ph===2;
+    return {wet,jump,cycle,stride:climb?c.pt*7:stride,along:climb?1:along,across,
+      kick:!!d.kicking && !game.paused,jet:d.dpvThrust>.1 && !game.paused,still:game.paused,climb};
+  }
+
   function makeDiver() {
-    const root = new THREE.Group(), rig = new THREE.Group(), legs = [];
-    const suit = 0x1d2831, rubber = 0x10181e, steel = 0xa6b3b5, trim = null;
-    const material = suitMaterial({ roughness: .58, metalness: .12 });
-    const batches = [];
-    function joint(parent, x, y, z) {
-      const node = new THREE.Object3D();
-      node.position.set(x, y, z);
-      parent.add(node);
-      return node;
-    }
-    // 骨架独立于场景，按几何形状合批，关节动画只上传实例矩阵。
-    function shape(geo) {
-      const parts = [];
-      batches.push({ geo, parts });
-      return (parent, color, x, y, z, w, h, l, rx = 0, ry = 0, rz = 0) => {
-        const node = joint(parent, x, y, z);
-        node.rotation.set(rx, ry, rz);
-        node.scale.set(w, h, l);
-        node.updateMatrix();
-        node.matrixAutoUpdate = false;
-        parts.push({ node, color });
-      };
-    }
-    const oval = shape(new THREE.SphereGeometry(.5, 12, 8));
-    const box = shape(new THREE.BoxGeometry());
-    const tube = shape(new THREE.CylinderGeometry(.5, .5, 1, 16).rotateX(Math.PI / 2));
-    oval(rig, suit, 0, -.064, .41, .414, .28, .744);
-    oval(rig, rubber, 0, -.052, .28, .48, .31, .45);
-    box(rig, rubber, 0, -.06, .61, .37, .245, .076);
-    oval(rig, suit, 0, 0, .018, .232, .272, .265);
-    box(rig, rubber, 0, .012, -.094, .207, .096, .069);
-    tube(rig, rubber, 0, -.071, -.118, .087, .087, .068);
-    tube(rig, steel, 0, -.071, -.154, .054, .054, .009);
-    tube(rig, rubber, 0, lamp.y, -.069, .08, .08, .13);
-    tube(rig, trim, 0, lamp.y, -.119, .083, .083, .018);
-    for (const s of [-1, 1]) {
-      oval(rig, 0x477888, s*.049, .016, -.129, .091, .069, .024);
-      box(rig, trim, s*.111, .015, -.01, .019, .034, .129);
-      // 双瓶、瓶肩、阀门、束带和队色环。
-      const x = s * .091;
-      tube(rig, steel, x, .145, .435, .162, .162, .52);
-      oval(rig, steel, x, .145, .177, .162, .162, .129);
-      tube(rig, rubber, x, .145, .106, .061, .061, .056);
-      tube(rig, trim, x, .145, .647, .165, .165, .067);
-      for (const z of [.282, .542]) tube(rig, rubber, x, .145, z, .171, .171, .038);
-      tube(rig, rubber, x, .145, .693, .164, .164, .04);
-      oval(rig, suit, s*.23, -.143, .15, .14, .14, .349, -.55, -s*.25);
-      oval(rig, trim, s*.255, -.211, .043, .132, .132, .084, -.55);
-      oval(rig, suit, s*.224, -.224, -.09, .116, .115, .334, 0, s*.31);
-      oval(rig, rubber, s*.164, -.22, -.264, .114, .104, .153, 0, s*.35);
-      const hip = joint(rig, s*.098, -.077, .652);
-      const knee = joint(hip, 0, 0, .404), ankle = joint(knee, 0, 0, .377);
-      oval(hip, suit, 0, 0, .184, .184, .202, .536);
-      oval(knee, rubber, 0, -.023, 0, .156, .144, .18);
-      oval(knee, suit, 0, 0, .175, .142, .155, .452);
-      oval(ankle, rubber, 0, 0, .06, .118, .112, .255);
-      box(ankle, rubber, 0, -.021, .272, .173, .021, .412);
-      box(ankle, trim, 0, -.021, .444, .175, .025, .051);
-      for (const side of [-1, 1]) box(ankle, suit, side*.078, -.012, .26, .014, .037, .4);
-      legs.push({ s, hip, knee, ankle });
-    }
-    const dpv = joint(rig, 0, -.272, -.367);
-    tube(dpv, suit, 0, 0, -.084, .213, .213, .425);
-    oval(dpv, trim, 0, 0, -.293, .214, .214, .169);
-    tube(dpv, rubber, 0, 0, .114, .265, .265, .093);
-    box(dpv, steel, 0, .047, .089, .365, .03, .032);
-    for (const batch of batches) {
-      const mesh = batch.mesh = new THREE.InstancedMesh(batch.geo, material, batch.parts.length);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, .6), 1.55);
-      mesh.receiveShadow = true;
-      root.add(mesh);
-    }
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(.03, 12, 8),
-      suitMaterial({ color: 0xb3c7ce, emissive: 0xfff6e5 }));
+    const root=new THREE.Group();
+    root.name='RemoteDiver';
+    const material=suitMaterial({vertexColors:true,roughness:.53,metalness:.16});
+    const model=buildDiverModel(material,colors[0]);
+    const lens=new THREE.Mesh(new THREE.SphereGeometry(.027,16,10),
+      suitMaterial({color:0xa3c5cd,emissive:0xfff6e5}));
     lens.position.copy(lamp);
-    lens.scale.z = .35;
-    const beam = makeBeam();
-    root.add(lens, beam);
-    // 灯与可隐藏的模型平级，人数、开关和渐隐都不改变场景灯数。
-    const spot = new THREE.SpotLight(0xfff6e5, 0, range, angle, .55, 1.7);
+    lens.scale.z=.35;
+    const beam=makeBeam();
+    model.head.add(lens,beam);
+    const contact=new THREE.Mesh(new THREE.PlaneGeometry(.82,.63),new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,
+      vertexShader:`varying vec2 p;
+        void main(){p=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader:`varying vec2 p;
+        void main(){float shade=1.-smoothstep(.0,1.,dot(p,p)); gl_FragColor=vec4(.005,.01,.012,.48*shade);}`
+    }));
+    contact.rotation.x=-Math.PI/2;
+    contact.position.set(0,-1.594,0);
+    root.add(model.mesh,contact);
+    const spot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
     scene.add(root, spot, spot.target);
-    return { root, rig, legs, dpv, material, batches, lens, beam, spot, id: null, slot: -1 };
+    return {root,...model,material,lens,beam,spot,contact,id:null,slot:-1};
   }
 
-  const tint = new THREE.Color();
-  function pose(d, p, dt) {
-    const drive = p.dpv ? 0 : smooth(.04, 1.35, p.speed);
-    d.phase += dt * (1.55 + 5.8 * drive);
-    for (const { s, hip, knee, ankle } of d.legs) {
-      const kick = s * Math.sin(d.phase), lag = s * Math.cos(d.phase);
-      hip.rotation.set(.095 + kick * (.033 + .24 * drive), s*.075, 0);
-      knee.rotation.x = -.29 + .17 * (p.dpv ? 1 : 0) - drive * (.19 + lag*.18);
-      ankle.rotation.x = .165 + lag * (.048 + .29 * drive);
+  const half=Math.PI/2;
+  function pose(d,p,blend) {
+    const {body,head,dpv}=d;
+    const wet=d.wet;
+    const read=(key,fallback=0)=>Number.isFinite(p[key])?p[key]:fallback;
+    for (const key of ['along','across','jump','stride','cycle']) {
+      const value=read(key);
+      d[key]=blend===1 ? value : lerp(d[key],value,blend);
     }
-    d.dpv.scale.setScalar(p.dpv ? 1 : 0);
-    d.rig.updateMatrixWorld(true);
-    for (const { mesh, parts } of d.batches) {
-      let count = 0;
-      for (const { node, color } of parts) {
-        if (!p.dpv && node.parent === d.dpv) continue;
-        if (d.slot !== p.slot || count >= mesh.count) mesh.setColorAt(count, tint.setHex(color ?? colors[p.slot]));
-        mesh.setMatrixAt(count++, node.matrixWorld);
-      }
-      if (d.slot !== p.slot || count > mesh.count) mesh.instanceColor.needsUpdate = true;
-      mesh.count = count;
-      mesh.instanceMatrix.needsUpdate = true;
+    const jump=clamp(d.jump,0,1);
+    const gait=clamp(Math.hypot(d.along,d.across),0,1)*(1-wet)*(1-jump);
+    const drive=p.kick ? .68+.32*smooth(0,1.6,p.speed) : .14*smooth(.1,1.1,p.speed);
+    d.drive=blend===1 ? drive : lerp(d.drive,drive,blend);
+    const swim=d.drive, paddle=p.dpv?0:swim;
+    const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
+    head.rotation.x=d.pitch*(1-wet)*.65;
+    body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
+    body.rotation.set(-half*wet-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
+    dpv.scale.setScalar(p.dpv ? 1 : .00001);
+    dpv.position.set(0,-.33,-.39);
+    for (const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip} of d.limbs) {
+      const swing=s*step, lift=Math.max(0,s*Math.cos(d.stride))*gait;
+      const kick=s*Math.sin(d.cycle), lag=s*Math.cos(d.cycle);
+      // 大步跨出平台后双腿前后分开，入水后再转为髋部带动的交替打腿。
+      const thigh=.39*swing*d.along+.23*lift+jump*(.22+s*.46);
+      const bend=-.52*lift-jump*(.31-s*.19);
+      hip.rotation.set(lerp(thigh,.115+kick*(.035+.29*swim),wet),0,
+        lerp(s*.045+.25*swing*d.across,s*.095,wet));
+      knee.rotation.x=lerp(bend,-.28-swim*(.16+.23*lag),wet);
+      ankle.rotation.x=lerp(-thigh-bend-.23*lift,-1.38+.34*lag*swim,wet);
+      // 软蹼尖相对脚踝滞后，水阻在换向时使叶片弯曲。
+      blade.scale.setScalar(Math.max(.00001,smooth(.08,.72,jump+wet)));
+      blade.rotation.x=.105*lag*swim;
+      tip.rotation.x=.045+.28*kick*swim;
+      // 握持推进器时双腕落在握把上，正常游动时前伸、外划、屈肘收回。
+      const pull=Math.sin(d.cycle*.5+s*.42), sweep=Math.cos(d.cycle*.5+s*.42);
+      const groundArm=p.climb ? 1.77+.68*swing : .13-.41*swing*d.along;
+      const reach=p.dpv ? 2.29 : 2.08+paddle*(.15+.51*pull)+.064*breath;
+      const brace=s>0?1.16:.5;
+      arm.rotation.set(lerp(lerp(groundArm,brace,jump),reach,wet),0,
+        s*lerp(.16-.08*jump,p.dpv ? .07:.29+.28*paddle*(1+sweep),wet));
+      elbow.rotation.set(lerp(.22+.24*lift+(s>0?1.98:1.28)*jump,
+        p.dpv ? .87:.96-.33*paddle*pull,wet),s*wet*.13,
+        -s*lerp(.09+.46*jump,p.dpv ? .17:.46+.25*paddle*sweep,wet));
+      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13-.36*paddle*sweep,wet),
+        -s*(.3+.9*wet),-s*(.06+.23*paddle*wet));
     }
-    d.slot = p.slot;
+    if (d.slot!==p.slot) d.setColor(colors[p.slot]);
+    d.slot=p.slot;
   }
-
+  const targetRotation = new THREE.Quaternion(), angles = new THREE.Euler();
   function draw(d, p, dt) {
     const { root, spot, beam, lens } = d;
-    if (d.id !== p.id) {
+    const target=offset.fromArray(p.p);
+    const reset = d.id !== p.id || p.at - d.lastAt > 650 || root.position.distanceToSquared(target)>2.25;
+    if (reset) {
       d.id = p.id;
-      d.phase = p.slot * 1.87;
       d.yaw = 0;
     }
-    root.position.fromArray(p.p);
+    d.lastAt = p.at;
+    // 在两次网络更新之间平滑移动。同步判定仍然使用收到的原始坐标。
+    const blend = reset ? 1 : 1 - Math.exp(-dt * 22);
+    root.position.lerp(target, blend);
+    if (!reset && p.state==='diving' && WF.field(root.position.x,root.position.y,root.position.z)<.08) {
+      root.position.copy(target);
+    }
     forward.fromArray(p.f).normalize();
     const horizontal = Math.hypot(forward.x, forward.z);
     if (horizontal > .0001) d.yaw = Math.atan2(-forward.x, -forward.z);
-    root.rotation.set(Math.atan2(forward.y, horizontal), d.yaw, p.roll, 'YXZ');
+    const wet=Number.isFinite(p.wet) ? clamp(p.wet,0,1) : +(p.state==='diving');
+    d.wet=reset ? wet : lerp(d.wet,wet,blend);
+    d.pitch=Math.atan2(forward.y,horizontal);
+    targetRotation.setFromEuler(angles.set(d.pitch*d.wet,d.yaw,p.roll*d.wet,'YXZ'));
+    root.quaternion.slerp(targetRotation, blend);
+    forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     // 相机可能从背后穿过蛙鞋，需按整条身体轴线而非只按头部测距。
     offset.subVectors(camera.position, root.position);
     const dist = offset.length();
-    offset.addScaledVector(forward, clamp(-offset.dot(forward), p.dpv ? -.62 : -.14, 1.84));
+    const axis=origin.set(0,-Math.cos(half*d.wet),Math.sin(half*d.wet)).applyQuaternion(root.quaternion);
+    offset.addScaledVector(axis,-clamp(offset.dot(axis),p.dpv ? -.62 : -.14,1.6+.45*d.wet));
     const fade = smooth(.26, .72, offset.length()) * (1 - smooth(48, 60, dist));
     root.visible = fade > 0;
     spot.intensity = 0;
+    if (!reset && d.state==='entering' && d.lastY>=0 && root.position.y<0 && dist<18) {
+      bubbles.spawn(root.position.clone().setY(-.35),70,.46);
+    }
+    d.state=p.state; d.lastY=root.position.y;
+    d.contact.visible=p.state==='shore' || p.state==='surface';
+    pose(d,p,blend);
+    DiverWash.emit(d,p,forward,dt,reset,dist);
     if (!root.visible) return;
-    pose(d, p, dt);
     d.material.opacity = lens.material.opacity = fade;
     const power = p.light * (p.dpv ? DPV_I : PRIMARY_I) * .68 * (1 - .8 * U.uFlood.value);
     lens.material.emissiveIntensity = power * .12;
@@ -20161,8 +20740,21 @@ const RemoteDivers = (() => {
     beam.material.uniforms.power.value = power * fade;
   }
 
+  // 灯数决定整个场景的着色器变体。载入合作洞穴时固定灯数，并让预热帧实际画到
+  // 带骨骼和顶点色的潜水服、灯镜和光束，避免首位队友入水时重新编译。
+  function prepare(count) {
+    DiverWash.prepare();
+    while (pool.length < count) pool.push(makeDiver());
+    for (const d of pool) {
+      d.pitch=0; d.wet=1;
+      pose(d, {slot:0, speed:0, dpv:true}, 1);
+      d.root.position.set(0, 0, -4).applyQuaternion(camera.quaternion).add(camera.position);
+      d.root.quaternion.copy(camera.quaternion);
+      d.root.visible = d.beam.visible = true;
+    }
+  }
+
   function update(dt, peers) {
-    if (!pool.length && peers.length) for (let i = 0; i < 3; i++) pool.push(makeDiver());
     for (const d of pool) {
       if (d.id !== null && peers.some(p => p.id === d.id)) continue;
       d.id = null;
@@ -20173,12 +20765,16 @@ const RemoteDivers = (() => {
       const d = pool.find(a => a.id === p.id) || pool.find(a => a.id === null);
       if (d) draw(d, p, dt);
     }
+    DiverWash.update(dt);
   }
 
   function clear() {
     for (const d of pool) {
       scene.remove(d.root, d.spot, d.spot.target);
-      for (const { mesh, geo } of d.batches) { mesh.dispose(); geo.dispose(); }
+      d.mesh.skeleton.dispose();
+      d.mesh.geometry.dispose();
+      d.contact.geometry.dispose();
+      d.contact.material.dispose();
       for (const mat of [d.material, d.lens.material]) {
         const index = ALL_PATCHED.indexOf(mat);
         if (index >= 0) ALL_PATCHED.splice(index, 1);
@@ -20190,10 +20786,36 @@ const RemoteDivers = (() => {
       d.spot.dispose();
     }
     pool.length = 0;
+    DiverWash.clear();
   }
 
-  return { update, clear };
+  return { prepare, update, clear, visibleState, motion, advance };
 })();
+// 发布新一期时在最前面添加条目，已读标记不随存档切换。
+function mountUpdates() {
+  const issues=[{
+    id:'01', title:'跟着队友的水流进洞',
+    items:[
+      ['洞口对齐','不同画质下的队友现在共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。'],
+      ['水下尾流','踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。'],
+      ['共享扬沙','贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。']
+    ]
+  }];
+  const key='cave.updates.read', latest=issues[0].id;
+  const dialog=document.createElement('dialog');
+  dialog.id='updateLog'; dialog.setAttribute('aria-labelledby','updateTitle');
+  dialog.innerHTML=`<header id="updateTitle">更新日志 <span>好友远征</span></header>
+    ${issues.map(issue=>`<article><h2><small>№ ${issue.id}</small>${issue.title}</h2>
+      ${issue.items.map(([title,text])=>`<p><strong>${title}</strong>${text}</p>`).join('')}</article>`).join('')}
+    <form method="dialog"><button autofocus>我知道了</button></form>`;
+  document.body.append(dialog);
+  dialog.addEventListener('keydown',e=>e.stopPropagation());
+  dialog.onclose=()=>{ try { localStorage.setItem(key,latest); } catch {} };
+  $('btnUpdates').onclick=()=>dialog.showModal();
+  let read=false;
+  try { read=localStorage.getItem(key)===latest; } catch {}
+  if (!read && !game.coop && !document.querySelector('dialog[open]')) dialog.showModal();
+}
 // =====================================================================
 //  主流程：加载生成 → 菜单 → 潜水循环 → 出水/死亡；存档
 // =====================================================================
@@ -20447,7 +21069,9 @@ async function boot() {
   prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
-  const world = generateWorld(seed, W);
+  const world = generateWorld(seed, W, !!game.coop);
+  // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
+  world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
   WF.setup(world.prims, world.seed, world.bounds);
   game.world = world;
   world.cenotes.forEach((c, i) => U.uCen.value[i].set(c.x, c.z, c.R + c.bell * 0.6, c.R));
@@ -20462,7 +21086,7 @@ async function boot() {
 
   setLoad('雕刻洞穴（并行生成网格）…', 0.1); await nextFrame();
   const t0 = performance.now();
-  const results = await meshWorld(world, Q().voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
+  const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
   const built = buildChunkMeshes(results, rockMat, worldGroup);
   chunkMeshes = built.meshes;
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
@@ -20549,14 +21173,17 @@ async function boot() {
   setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
+  if (game.coop) RemoteDivers.prepare(Coop.trip.ids.length - 1);
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
   warmDiveFrame();
+  if (game.coop) RemoteDivers.update(0, []);
   setLoad('完成', 1);
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
   showMenu();
   await Coop.finishBoot();
+  mountUpdates();
   $('hud').inert = false;
   $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
   setTimeout(() => $('loading').classList.add('hidden'), 1000);
@@ -20980,7 +21607,7 @@ function renderLogStats() {
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
 $('btnContinue').onclick = () => {
-  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel(true) : openDiveEntry());
+  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry());
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
     return;
@@ -20992,13 +21619,14 @@ $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements), null, 'cabinet');
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
-function openPackPanel(firstDive = false) {
+function openPackPanel({firstDive = false, onDockClose = null} = {}) {
   const head = firstDive
     ? `<div class="packMenuTitle kitStep"><div class="kitStepTxt"><h2>背包与装备</h2>
         <p>已装好一套基础装备。拖入补给或用 ＋ / − 调整数量。</p></div>
         <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
-    : '<div class="packMenuTitle"><h2>背包与装备</h2><button class="sm" id="setClose">返回</button></div>';
-  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, null, 'trunk');
+    : `<div class="packMenuTitle"><h2>${onDockClose ? '装备台 · 本次携带' : '背包与装备'}</h2>
+        <button class="sm" id="setClose">${onDockClose ? '完成整备' : '返回'}</button></div>`;
+  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, onDockClose, 'trunk');
   renderPack($('packBox'));
   $('panelCard').scrollTop = 0;
   if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
@@ -21398,17 +22026,44 @@ function cineIn(dt) {
     d.pos.y = c.sy - 1.55 * (1 - Math.exp(-3.6 * ts)) + Math.sin(ts * 1.3) * 0.02 * Math.min(1, ts);
     const k = 1 - Math.exp(-2 * ts);
     d.pos.x = c.sp.x + c.fwd.x * 0.6 * k; d.pos.z = c.sp.z + c.fwd.z * 0.6 * k;
-    d.pitch = lerp(c.spitch, -0.12, easeIO(ts / 1.9));
+    d.pitch = lerp(c.spitch, c.meet ? -.035 : -.12, easeIO(ts / 1.9));
+    if (c.meet) {
+      const turn = easeIO(clamp(ts / 2.1, 0, 1));
+      d.pos.x = lerp(d.pos.x, c.meet.pos.x, turn);
+      d.pos.z = lerp(d.pos.z, c.meet.pos.z, turn);
+      d.yaw = lerpAng(sh.yaw, c.meet.yaw, turn);
+    }
     if (ts > 0.3 && !c.bub2) { c.bub2 = true; audio.exhale(2.4, 1.1); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.25, 0)), 70, 0.7); }
     if (ts > 0.8) setCineLight(true);
     if (ts > 2.2) beginDiving();
   }
   return 0;
 }
+// 共享跳台，入水后按出发时的队序散开。所有客户端用相同的井壁净空检查，
+// 保证跳过过场或先后入水也能在同一圈内面对队友。
+function diveRendezvous(sh, ids, me) {
+  const n = ids.length, slot = ids.indexOf(me);
+  const center = sh.drop.clone().addScaledVector(sh.u, n === 2 ? -.9 : -2.05).setY(-1.6);
+  const places = ids.map((_,i) => {
+    const a = i * 2 * Math.PI / n;
+    const dir = sh.v.clone().multiplyScalar(Math.cos(a)).addScaledVector(sh.u, Math.sin(a));
+    return {dir, yaw:Math.atan2(dir.x, dir.z)};
+  });
+  for (const radius of [1.55, 1.2, .9, .65]) {
+    for (const p of places) p.pos = center.clone().addScaledVector(p.dir, radius);
+    if (places.every(({pos}) => WF.field(pos.x,pos.y,pos.z) > PLAYER_R + .25)) {
+      const place = places[slot];
+      if (n === 2) place.yaw += slot === 0 ? .28 : -.28;
+      return place;
+    }
+  }
+  return null;
+}
 function splashIn() {
   const d = game.diver, c = cine;
   c.splashed = true; c.ts = c.t; c.sy = Math.min(d.pos.y, 0); c.sp = d.pos.clone(); c.spitch = d.pitch;
   c.fwd = c.sh.drop.clone().sub(c.sh.edge).setY(0).normalize();
+  if (game.coop) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
   audio.splash();
   bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.5, 0)), 180, 1.5);
 }
@@ -21482,7 +22137,8 @@ function cineSkip() {
   if (!c || c.t < 0.5) return;
   if (c.kind === 'in') {
     if (!c.splashed) { d.pos.copy(c.sh.drop); d.pos.y = -0.05; splashIn(); }
-    d.pos.copy(c.sp).addScaledVector(c.fwd, 0.6); d.pos.y = c.sy - 1.5; d.yaw = c.sh.yaw; d.pitch = -0.12;
+    d.pos.copy(c.sp).addScaledVector(c.fwd, 0.6); d.pos.y = c.sy - 1.5; d.yaw = c.sh.yaw; d.pitch = c.meet ? -.035 : -.12;
+    if (c.meet) { d.pos.x = c.meet.pos.x; d.pos.z = c.meet.pos.z; d.yaw = c.meet.yaw; }
     d.vy = d.yaw; d.vp = d.pitch; cine.light = true;
     beginDiving();
   } else {
@@ -21554,7 +22210,9 @@ renderShortcuts();
 addEventListener('keydown', (e) => {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
-    if (!e.repeat && e.code === 'Escape') { e.preventDefault(); $('setClose')?.click(); }
+    if (!e.repeat && (e.code === 'Escape' || (game.state === 'shore' && Keys.is(e, 'interact')))) {
+      e.preventDefault(); $('setClose')?.click();
+    }
     return;
   }
   if (game.state === 'shore') { Dock.key(e); return; }
@@ -23965,13 +24623,13 @@ function renderDivePack(soft = false) {
 
   const usedCells = d.inv.reduce((s, it) => s + it.w * it.h, 0);
   const scrollTop = ov.querySelector('.packBody')?.scrollTop || 0;
-  ov.innerHTML = `<div class="packModal"><div class="packBody">
+  ov.innerHTML = `<div class="packModal"><div class="kitTray">
     <div class="packTop">
       <div class="packTitle">潜水装备</div>
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
-    <div class="packLayout">
+    <div class="packBody"><div class="packLayout">
       ${view ? ropeHTML(hooks) : ''}
       ${rigHTML(d)}
       <div class="packGridCol">
@@ -23980,7 +24638,7 @@ function renderDivePack(soft = false) {
         ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
     </div>
-  </div>${QuickBar.editorHTML()}</div>`;
+  </div>${QuickBar.editorHTML()}</div></div>`;
 
   bindRope(ov, hooks);
   bindPackTips(ov, true);
@@ -24821,7 +25479,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
-    Coop, startReel, stopReel, dropGlow, cineSkip, startDive,
+    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };
