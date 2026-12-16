@@ -59,17 +59,16 @@ function ropeHooks(view, radius = 2) {
 }
 
 function ropeHTML(hooks) {
-  const full = game.staged.length >= 10;
   const slots = hooks.map(({ st, free }, i) => {
     if (st) {
       const g = GASES[st.gas] || GASES.air;
-      const label = g.short + ' · ' + Math.round(st.bar) + ' bar';
+      const label = (st.supply ? '岸站补给 · ' : '') + g.short + ' · ' + Math.round(st.bar) + ' bar';
       return `<button class="hook stored" data-pick="${i}" data-tip="${label} · ${g.mix} · ${g.range}<br>点击取回" aria-label="取回${label}">${tankSVG(g.id)}<small style="color:${g.color}">${g.tag}${Math.round(st.bar)}</small></button>`;
     }
-    if (full || !free) return `<div class="hook blocked" data-tip="${full ? '洞内已存满 10 瓶' : '与相邻气瓶距离过近'}"><span>×</span></div>`;
+    if (!free) return `<div class="hook blocked" data-tip="与相邻气瓶距离过近"><span>×</span></div>`;
     return `<div class="hook dropZone" data-hook="${i}" data-drop="stage" data-accepts="${Object.keys(TANK_ITEM_GAS)}" data-tip="将侧挂瓶拖到此处存放"><span>+</span></div>`;
   });
-  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>${full ? '已存满' : ''}</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
+  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>已存 ${game.staged.length} 瓶</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
 }
 
 function bindRope(ov, hooks) {
@@ -146,7 +145,32 @@ function restoreStaged(st) {
       .sort((a,b) => Math.abs(a.s - view.center) - Math.abs(b.s - view.center))[0];
     if (hook) { np = hook.np; dir = hook.dir; }
   }
-  addStaged(np, st.bar, st.L, dir, st.gas || 'air', st.placedDive || 0).line = near?.seg.line;
+  const tank = addStaged(np, st.bar, st.L, dir, st.gas || 'air', st.placedDive || 0);
+  tank.line = near?.seg.line;
+  tank.supply = !!st.supply;
+}
+
+// 出发平台的固定补给绳。与玩家布线分开保存，取走的瓶不会在下次下水时补满。
+function installSupplyLine(shore) {
+  const top = shore.drop.clone().addScaledVector(shore.v, .85).setY(-.1);
+  const pts = Array.from({length:7}, (_,i) => top.clone().setY(top.y-i*HOOK_STEP));
+  const line = {pts, permanent:true, exitAtStart:true};
+  game.lines.push(line);
+  LineIndex.addLine(line);
+  const mesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',
+    new THREE.BufferAttribute(polylinesToSegments([line]),3)), lineMaterial(0xffca5a));
+  worldGroup.add(mesh);
+  return line;
+}
+function stockSupplyLine(line) {
+  const view = ropeWindow({seg:{line,i:0,a:line.pts[0]}},line.pts[0]);
+  let count = 0;
+  for (const hook of ropeHooks(view,6)) {
+    if (!hook.free || hook.s < 2*HOOK_STEP || WF.field(hook.np.x,hook.np.y-.3,hook.np.z)<.5) continue;
+    const st = addStaged(hook.np, STAGE_BAR, STAGE_L, hook.dir, 'air', 0);
+    Object.assign(st,{line,supply:true,netKey:'station:'+count});
+    if (++count === 3) break;
+  }
 }
 
 // 正面装备示意图。人物、引线和装备槽共享 560 × 520 的坐标系。

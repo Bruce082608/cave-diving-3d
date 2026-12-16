@@ -17,8 +17,38 @@ const Dock = (() => {
     place.textContent = sh.cen.name;
     place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
     $('fade').style.opacity = 0;
-    resetDesktopLook(45); lockPointer();
+    resetDesktopLook(45);
     update(0);
+    if (!showRollHint()) lockPointer();
+  }
+  function showRollHint() {
+    const {id, name} = DIFF();
+    if (id === 'casual' || SETTINGS.rollHintSeen?.[id]) return false;
+    panel = 'roll'; game.keys = {};
+    if (document.pointerLockElement) document.exitPointerLock();
+    const dialog = document.createElement('dialog');
+    dialog.id = 'rollHint';
+    dialog.setAttribute('aria-labelledby', 'rollTitle');
+    const controls = IS_TOUCH ? '在右侧视角区放上两根手指，像拧旋钮一样旋转。' :
+      '按住 <kbd>←</kbd> 或 <kbd>→</kbd> 向左或向右滚转。也可以按住 <kbd>Alt</kbd> 再按 <kbd>A</kbd> 或 <kbd>D</kbd>，用鼠标侧键微调。';
+    const level = id === 'real' ? '完全拟真模式不会自动回正。反向滚转，让视野恢复水平。' :
+      (IS_TOUCH ? '' : '按住 <kbd>L</kbd> 回正。') + '可在设置中开关自动回正。';
+    dialog.innerHTML = `<small>${name}模式 · 入水前提示</small><h2 id="rollTitle">水下滚转</h2>
+      <p>${controls}</p><p>通过窄缝时，先对准通道，再侧身让气瓶避开岩壁。</p>
+      <p>${level}</p><button class="primary" autofocus>知道了</button>`;
+    const dismiss = () => {
+      dialog.close(); dialog.remove();
+      panel = ''; game.keys = {};
+      (SETTINGS.rollHintSeen ??= {})[id] = true;
+      if (game.state === 'shore') { resetDesktopLook(45); updateClickHint(); lockPointer(); }
+      saveSettings();
+    };
+    dialog.onkeydown = e => e.stopPropagation();
+    dialog.oncancel = e => { e.preventDefault(); dismiss(); };
+    dialog.querySelector('button').onclick = dismiss;
+    document.body.append(dialog);
+    dialog.showModal();
+    return true;
   }
   function leave() {
     if (!walking()) return;

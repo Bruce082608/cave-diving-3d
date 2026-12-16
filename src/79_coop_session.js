@@ -95,6 +95,11 @@ const Coop = (() => {
     online=true;
     if (trip) {
       game.diffChosen=true;
+      // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
+      if (!book.rev) book.tanks = game.staged.filter(st=>st.supply).map(st=>({
+        key:st.netKey, version:1, owner:null, np:st.np.toArray(), dir:st.dir.toArray(),
+        bar:st.bar, L:st.L, gas:st.gas
+      }));
       let current;
       try { current=await net.status(); } catch { return unavailable(); }
       if (current?.roomsReady!==true) return unavailable();
@@ -146,7 +151,7 @@ const Coop = (() => {
   }
   function applyBook(next) {
     if (!next || !Number.isSafeInteger(next.rev) || next.rev<=book.rev || !Array.isArray(next.receipts) || !Array.isArray(next.tanks) ||
-      next.tanks.length>4*STAGE_MAX || !next.tanks.every(t=>validKit(t) && R.vector(t.np) && R.vector(t.dir))) return;
+      !next.tanks.every(t=>validKit(t) && R.vector(t.np) && R.vector(t.dir))) return;
     book=next;
     const receipt=R.receipt(book,room.me), d=game.diver;
     if (pending && receipt?.seq===pending.seq) {

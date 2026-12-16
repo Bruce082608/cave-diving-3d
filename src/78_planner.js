@@ -347,18 +347,16 @@ const DivePlanner = (() => {
   }
   // 按实际顺序走完每一潜。只在相邻潜次间调用同一个水面休息模型，绝不等待 GF 自动清零。
   function sequence(route, body, cave, plain = false) {
-    const interval = game.restMinutes ?? 720, free = Math.max(0, 10 - game.staged.length);
+    const interval = game.restMinutes ?? 720;
     const steps = [], sent = byGas(() => 0);
-    let ev = evaluate(route, body, cave, plain), overLimit = false, error = '', stored = 0;
-    // 每轮只补新增缺口，至少送一瓶；洞内上限约束总趟数。每批后用继承的组织、CNS 复算目标潜。
+    let ev = evaluate(route, body, cave, plain), error = '';
+    // 每批后用继承的组织、CNS 复算目标潜，运送次数由实际缺口决定。
     while (GAS_ORDER.some(g => sent[g] < ev.pre[g])) {
-      const missing = GAS_ORDER.reduce((sum,g) => sum + Math.max(0, ev.pre[g] - sent[g]), 0);
-      if (stored + missing > free) { overLimit = true; error = `需预存 ${stored + missing} 瓶，洞内只剩 ${free} 个空位。`; break; }
       for (const g of ['air','o2','ean','tx','deep']) {
         while (sent[g] < ev.pre[g]) {
           const k = delivery(route, g, ev.pre[g] - sent[g], body, plain);
-          if (!k) { error = `运送${GASES[g].short}时装不下自用气和备气瓶。`; break; }
-          steps.push(k); sent[g] += k.n; stored += k.n;
+          if (!k || k.n <= 0) { error = `运送${GASES[g].short}时装不下自用气和备气瓶。`; break; }
+          steps.push(k); sent[g] += k.n;
           body = restedBody(k.own.sim.T, k.own.sim.cns, interval);
         }
         if (error) break;
@@ -366,7 +364,7 @@ const DivePlanner = (() => {
       ev = evaluate(route, body, cave, plain);
       if (error) break;
     }
-    const support = steps.length || ev.preTotal ? {steps, sent, free, overLimit, dives:error ? Infinity : steps.length} : null;
+    const support = steps.length || ev.preTotal ? {steps, sent, dives:error ? Infinity : steps.length} : null;
     if (!error && (steps.length || game.staged.length)) error = supplyError(ev, steps);
     const runs = [...steps.map(k => k.own), ev];
     const minutes = runs.reduce((sum,x) => sum + x.sim.t, 0), rest = steps.length * interval;

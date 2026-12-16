@@ -6,6 +6,7 @@ const TS = 6;                 // 生理时间压缩：现实 1 秒 = 潜水 6 �
 const TANK_L = 24;            // 双瓶 2×12 L
 const START_BAR = 230;
 const STAGE_L = 11, STAGE_BAR = 207;   // 侧挂瓶（铝 80）
+const GLOW_PACK = 10;
 const STAGE_MAX = 5;                   // 身上最多挂几个侧挂瓶
 // ---------- 气体：余量（bar）和深度适配度（适用深度区间）是两个独立属性 ----------
 // 氮醉按“等效氮分压”算（氦的麻醉性约为氮的 0.23）；碳醉按气体密度算（氦很轻，深处呼吸阻力小得多）。
@@ -72,7 +73,7 @@ const PACK_ITEMS = {
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, desc: '占 2×2 四格，双手持握。按住 <kbd>Shift</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>F</kbd> 开关），与主灯共用通用电池（<kbd>N</kbd> 更换）；<kbd>U</kbd> 或背包内收放（极窄洞内暂停）' },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, desc: `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>N</kbd> 更换` },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, desc: `每卷 ${REEL_UNIT} m，双击或按 <kbd>R</kbd> 布线` },
-  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: '每包 2 支，双击或按 <kbd>G</kbd> 丢下标记位置' },
+  glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, desc: `每包 ${GLOW_PACK} 支，双击或按 <kbd>G</kbd> 投放。最近 5 支常亮，上岸后保留。` },
 };
 const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
@@ -280,7 +281,7 @@ class Diver {
     this.loadout = lo;
     for (const it of this.inv) {
       if (isTankItem(it.type)) { const t = { name: '', short: '', L: STAGE_L, bar: STAGE_BAR, gas: TANK_ITEM_GAS[it.type] }; this.tanks.push(t); it.tankRef = t; }
-      else if (it.type === 'glow') it.sticks = 2;
+      else if (it.type === 'glow') it.sticks = GLOW_PACK;
     }
     this.renumber();
     this.overflowStages = [];
@@ -308,7 +309,7 @@ class Diver {
     this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1, failed: false, failAt: -1,
       flickerSource: null, nextDip: 0, dipTime: 0, dipLevel: 1 };
     this.reel = { left: lo.reel * REEL_UNIT, laying: false, line: null };
-    this.glows = lo.glow * 2;
+    this.glows = lo.glow * GLOW_PACK;
     this.batWarned = false;
     this.onLine = false; this.lineInfo = null;
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;

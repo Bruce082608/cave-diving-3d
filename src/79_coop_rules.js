@@ -27,7 +27,6 @@ const CoopRules = (() => {
     } else if (op.kind === 'put') {
       const item = p.kit?.find(k=>k.key===op.key);
       if (!item || (t ? t.owner!==id : !op.key.startsWith(id+':'))) error='气瓶归属不符';
-      else if (book.tanks.filter(b=>b.owner===null).length>=10) error='绳上气瓶已满';
       else if (!vector(op.np) || !vector(op.dir) || distance(p.p,op.np)>5 || !canPlace(op.np)) error='挂点不可用';
       else if (t && (t.gas !== item.gas || t.L !== item.L || item.bar>t.bar+.001)) error='气瓶数据不一致';
       else next={key:op.key,owner:null,np:op.np,dir:op.dir,bar:item.bar,L:item.L,gas:item.gas};

@@ -295,7 +295,7 @@ void main(){
   vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3;
   float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
   vec3 lit = uColor * (uLCol * (sp * 0.9 + 0.015) / (ld * ld + 0.5) + uDayCol * cdDay(vW) * 0.4 + 0.002 + cdFloodL(vec3(0.0, 1.0, 0.0), vW) * 0.8);
-  for (int i = 0; i < 4; i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float d = length(g.xyz - vW); lit += uColor * uGlowCol * g.w / (d * d + 0.5) * 0.3; } }
+  for (int i = 0; i < uGlow.length(); i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float d = length(g.xyz - vW); lit += uColor * uGlowCol * g.w / (d * d + 0.5) * 0.3; } }
   gl_FragColor = vec4(cdWater(lit, vW), 1.0);
 }`;
 function lineMaterial(col) {
@@ -415,64 +415,6 @@ function buildSurfaces(world, group) {
   }
 }
 
-// ---------- 光柱 ----------
-function buildGodRays(world, group) {
-  const mat = waterShader({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `
-      uniform vec3 uSunDir;
-      attribute float aSeed; varying vec2 vUv; varying vec3 vW; varying float vSeed;
-      void main(){
-        vUv = uv; vSeed = aSeed;
-        vec4 w = modelMatrix * vec4(position, 1.);
-        // 保持光柱顶端不动，按水面折射后的斜率偏移柱底。
-        vec2 tangent = uSunDir.xz * .75;
-        w.xz += (w.y + .2) * tangent * inversesqrt(1. - dot(tangent, tangent));
-        vW = w.xyz;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: `
-      varying vec2 vUv; varying vec3 vW; varying float vSeed;
-      void main(){
-        float u = clamp(vUv.x, 0.0, 1.0);
-        float v = clamp(vUv.y, 0.0, 1.0);
-        float s = sin(3.14159265 * u);
-        float edge = s * s;
-        float fall = v > 0.0 ? pow(v, 1.6) : 0.0;
-        float fl = 0.55 + 0.45 * sin(uTime * (0.6 + vSeed * 0.5) + vSeed * 17.0) * sin(uTime * 0.37 + vSeed * 5.0);
-        float d = length(vW - cameraPosition);
-        vec3 col = vec3(.6, .95, 1.) * uKeyLight * edge * fall * fl * .039 * smoothstep(.5, 4., d);
-        col *= smoothstep(.18, .57, uSunDir.y);
-        col *= exp(-uAbsorb * d) * (cameraPosition.y > 0.0 ? 0.35 : cdDayFade(cameraPosition.y));
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-  });
-  const rnd = mulberry32(world.seed + 7);
-  for (const c of world.cenotes) {
-    const geos = [];
-    for (let i = 0; i < 14; i++) {
-      const a = rnd() * 6.283, r = Math.sqrt(rnd()) * c.R * 0.85;
-      const len = -c.bottom + 6;
-      const w = 1 + rnd() * 3.5;
-      const g = new THREE.PlaneGeometry(w, len, 1, 1);
-      g.translate(0, -len / 2, 0);
-      const seed = rnd();
-      g.setAttribute('aSeed', new THREE.Float32BufferAttribute([seed, seed, seed, seed], 1));
-      const g2 = g.clone(); g2.rotateY(Math.PI / 2);
-      const m = new THREE.Matrix4();
-      const tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 3);
-      m.compose(new THREE.Vector3(c.x + Math.cos(a) * r, -0.2, c.z + Math.sin(a) * r), tilt, new THREE.Vector3(1, 1, 1));
-      g.applyMatrix4(m); g2.applyMatrix4(m);
-      geos.push(g, g2);
-    }
-    const merged = mergeGeos(geos);
-    merged.computeBoundingSphere();
-    merged.boundingSphere.radius += (-c.bottom + 6) * 1.14; // 顶点着色器的最大侧移
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.renderOrder = 5;
-    group.add(mesh);
-  }
-}
 function mergeGeos(geos) {
   let n = 0, ni = 0;
   for (const g of geos) { n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
@@ -651,7 +593,7 @@ class Silt {
       // 面向相机的实例化公告板 + 逐像素打光：硬件按三角形裁剪，杜绝 GL_POINTS 出屏整团闪灭
       vertexShader: `
         attribute vec3 aCenter; attribute float aSize; attribute float aAlpha; attribute float aSeed; attribute vec2 aRB;
-        uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform vec4 uGlow[4]; uniform vec3 uGlowCol;
+        uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol;
         varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
         ${DAYLIGHT_GLSL}
         void main(){
@@ -671,7 +613,7 @@ class Silt {
           float dv = cdDay(aCenter);
           vDay = dv;
           vec3 amb = uDayCol * dv * 0.55 + 0.003 * cdDayFade(aCenter.y);
-          for (int i = 0; i < 4; i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
+          for (int i = 0; i < uGlow.length(); i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
           vAmb = amb;
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -755,7 +697,7 @@ class Silt {
         uniform sampler2D uGTex; uniform vec3 uGO; uniform float uPx; uniform vec3 uGDrift;
         uniform float uTime; uniform float uTurb; uniform vec3 uAbsorb;
         uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol; uniform vec4 uCen[6]; uniform vec3 uDayCol;
-        uniform vec4 uGlow[4]; uniform vec3 uGlowCol;
+        uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol;
         varying vec3 vCol; varying float vA;
         const float GN = ${SILT_GN.toFixed(1)};
         const float GC = ${SILT_GC.toFixed(3)};
@@ -794,7 +736,7 @@ class Silt {
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
           vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
           vec3 lit = uDayCol * cdDay(p) * .05;
-          for (int i = 0; i < 4; i++) { vec4 gl = uGlow[i]; if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
+          for (int i = 0; i < uGlow.length(); i++) { vec4 gl = uGlow[i]; if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
           vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
           vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);
           vec4 mv = viewMatrix * vec4(p, 1.0);

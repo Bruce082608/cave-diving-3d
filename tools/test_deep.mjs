@@ -62,13 +62,22 @@ for (const seed of [2617, 2601]) {
   life.update(.01,near,listener);
   assert.equal(calls.length,1);
   assert.ok(calls[0][0] > .95 && calls[0][1] < 1 && calls[0][2] === fish.size);
-  assert.ok(life.callIn > 12 && life.callIn <= 26);
+  assert.ok(life.callIn >= 5.5 && life.callIn <= 9.5);
   life.update(1.8,near,listener);
   assert.equal(life.fish.instanceColor.getY(0),1);
   life.update(.8,near,listener);
   assert.equal(life.fish.instanceColor.getY(0),0);
   assert.equal(calls.length,1);
-  life.update(.1,new THREE.Vector3(shaft.x,-12,shaft.z));
+  // 玩家静止，所有鱼都在绘制范围以外，仍能连续听见不同轮次的叫声。
+  const far = new THREE.Vector3(Math.max(...life.routes.map(f=>f.center.x))+80,-90,hall.z);
+  life.update(0,far,listener);
+  assert.equal(calls.length,1);
+  for(let i=0;i<200;i++) life.update(.1,far,listener);
+  assert.equal(life.fish.count,0);
+  assert.ok(calls.length>=3 && calls.slice(1).every(([pan,d])=>Math.abs(pan)<=1 && d>48));
+  const count=calls.length;
+  life.update(30,new THREE.Vector3(shaft.x,-12,shaft.z),listener);
+  assert.equal(calls.length,count);
   assert.ok(!life.group.visible && U.uFluorite.value.every(v=>v.w===0));
   assert.ok(restoreAchievements({achievements:['abyssEmissary']},world).has('abyssEmissary'));
   assert.equal(Object.values(ACHIEVEMENTS).at(-1).name,'凝视深渊');

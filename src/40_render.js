@@ -3,6 +3,7 @@
 // =====================================================================
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: MOBILE_RENDER ? 'low-power' : 'high-performance', stencil: false });
+const GLOW_LIMIT = 5;
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -105,7 +106,7 @@ const U = {
   uDockLights: { value: emptyDockLights },
   uCamDay: { value: 0 },
   uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
-  uGlow: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uGlow: { value: Array.from({ length: GLOW_LIMIT }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
@@ -188,7 +189,7 @@ uniform vec4 uFluorite[3];
 uniform float uSiltScat; uniform float uTurb;
 ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
-uniform vec4 uGlow[4]; uniform vec3 uGlowCol; uniform float uHalo;
+uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
 uniform vec4 uSolar;
 uniform vec3 uSunDir, uKeyLight, uSkyLight, uSkyTop, uHorizon;
@@ -319,6 +320,51 @@ vec3 cdConeI(vec3 O, vec3 rd, float c, float tMax, float b0, float H){
   }
   return s;
 }
+// 沿可见水段积分，终点由实际可见表面决定。井口到水面走空气光路，水面以下按折射方向回投。
+vec3 cdSunShafts(vec3 ro, vec3 rd, float tMax){
+  if (ro.y > 0. || ro.y < -40. || uSunDir.y <= .12 || tMax < .05) return vec3(0.);
+  vec3 cen = cdNearCen(ro);
+  vec2 origin = ro.xz - cen.xy;
+  if (length(origin) > cen.z + 38.) return vec3(0.);
+  vec2 tangent = uSunDir.xz * .75;
+  vec3 sun = vec3(tangent.x, sqrt(1. - dot(tangent,tangent)), tangent.y);
+  vec2 slope = tangent / sun.y;
+  vec2 rim = 7.5 * uSunDir.xz / uSunDir.y;
+  float endT = min(tMax, 38.);
+  if (rd.y > .001) endT = min(endT, -ro.y / rd.y);
+  // 裁剪到水面投影穿过井口的区段，在逆光方向保留细小的亮缝。
+  vec2 entry = origin - ro.y * slope, delta = rd.xz - rd.y * slope;
+  float a = max(dot(delta,delta), 1e-6), b = dot(entry,delta);
+  float disc = b*b - a*(dot(entry,entry) - (cen.z+1.)*(cen.z+1.));
+  if (disc <= 0.) return vec3(0.);
+  float halfRange = sqrt(disc);
+  float startT = max(0., (-b-halfRange)/a);
+  endT = min(endT, (-b+halfRange)/a);
+  if (endT <= startT) return vec3(0.);
+  const int steps = 16 - CD_LOW * 8;
+  float ds = (endT-startT)/float(steps);
+  float jitter = cdIGN();
+  vec3 sum = vec3(0.);
+  vec2 drift = vec2(.053,-.032)*uTime;
+  for (int i=0; i<steps; i++) {
+    float t = startT + (float(i)+jitter)*ds;
+    float depth = max(0., -ro.y - rd.y*t);
+    vec2 q = entry + delta*t;
+    float aperture = 1. - smoothstep(cen.z-2.3,cen.z+.6,max(length(q),length(q+rim)));
+    float wall = 1. - smoothstep(cen.z-.5,cen.z+3.,length(origin+rd.xz*t));
+    // 树冠留出宽窄不同的空隙；波面扰动只改变细节，不让整个光柱脉动。
+    vec2 uv = q + cen.xy;
+    uv += .17*sin(uv.yx*1.2 + drift*7.);
+    float canopy = cdVN((uv+rim)*.27);
+    float ripple = cdVN(uv*1.23+drift);
+    float light = .055 + smoothstep(.39,.80,canopy+.32*(ripple-.5))*(.25+.95*ripple);
+    float path = depth/sun.y + t;
+    sum += aperture*wall*light*(1.-smoothstep(13.,24.,depth))*exp(-(uAbsorb + .016 + uTurb)*path);
+  }
+  float mu = dot(rd,sun);
+  float phase = .42 + .38*inversesqrt(pow(max(.22,1.36-1.2*mu),3.));
+  return sum*ds*.013*phase*vec3(.74,.96,1.)*uKeyLight*smoothstep(.12,.46,uSunDir.y);
+}
 vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   vec3 acc = vec3(0.0);
   if (uLCol.r + uLCol.g + uLCol.b > 0.0) {
@@ -343,13 +389,13 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
       acc += cdSand(beam + .88 * uLCol * halo / H) * uSiltScat;
     }
   }
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < uGlow.length(); i++) {
     vec4 g = uGlow[i]; if (g.w <= 0.0) continue;
     vec3 lp = g.xyz - ro; float b = dot(lp, rd); float h = sqrt(max(dot(lp, lp) - b * b, 0.04));
     float I = (atan((tMax - b) / h) + atan(b / h)) / h;
     acc += uGlowCol * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
   }
-  return acc;
+  return acc + cdSunShafts(ro, rd, tMax);
 }
 float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
 vec3 cdWater(vec3 col, vec3 wp, float worldDay){
@@ -492,7 +538,7 @@ function patchMaterial(mat, opts = {}) {
           float specAmt = smoothF * smoothF * (0.004 + 0.028 * metalnessFactor) + metalnessFactor * 0.008;
           float fresAmt = smoothF * smoothF * (0.004 + 0.010 * metalnessFactor);
           reflectedLight.indirectSpecular += specTint * uLCol * (pow(ndh, specPow) * specAmt + fres * fresAmt) * siltBoost;
-          for (int i = 0; i < 4; i++) {
+          for (int i = 0; i < uGlow.length(); i++) {
             vec4 gg = uGlow[i];
             if (gg.w > 0.0) {
               vec3 gv = gg.xyz - vCdW;
@@ -626,7 +672,7 @@ scene.add(bounce);
 const corona = new THREE.SpotLight(0xfff0e0, 0, 45, 0.75, 0.9, 1.7);
 scene.add(corona); scene.add(corona.target);
 const glowLights = [];
-for (let i = 0; i < 4; i++) { const l = new THREE.PointLight(0x66ff55, 0, 10, 2); scene.add(l); glowLights.push(l); }
+for (let i = 0; i < GLOW_LIMIT; i++) { const l = new THREE.PointLight(0x66ff55, 0, 13, 2); scene.add(l); glowLights.push(l); }
 
 // 主角右手与主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 
@@ -919,12 +965,44 @@ class Post {
   }
 }
 const post = new Post();
+// 只看实际绘制帧间隔，不用经过物理步长截断的 dt。降档快、恢复慢，避免频繁重建渲染目标。
+const dynamicResolution = {
+  scale: 1, elapsed: 0, frames: 0, stable: 0, cooldown: 0,
+  reset() {
+    this.elapsed = this.frames = this.stable = this.cooldown = 0;
+  },
+  sample(ms, target, muddy, active) {
+    let next = this.scale;
+    if (!active) {
+      this.reset();
+      next = 1;
+    } else {
+      if (ms <= 0 || ms > 500) { this.reset(); return; }
+      if (this.cooldown > 0) { this.cooldown -= ms; return; }
+      this.elapsed += ms;
+      this.frames++;
+      if (this.elapsed < (muddy ? 420 : 850) || this.frames < 4) return;
+      const ratio = 1000 * this.frames / (this.elapsed * target);
+      this.stable = ratio >= .965 ? this.stable + this.elapsed : 0;
+      this.elapsed = this.frames = 0;
+      if (ratio < .87) next = Math.max(.6, this.scale - (muddy && ratio < .72 ? .2 : .1));
+      else if (this.stable >= 3000) next = Math.min(1, this.scale + .1);
+    }
+    next = Math.round(next * 10) / 10;
+    if (next === this.scale) return;
+    this.scale = next;
+    this.stable = 0;
+    this.cooldown = 350;
+    resize();
+  },
+};
 function resize() {
   const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
   let s = Q().scale;
   const maxPx = MOBILE_RENDER ? (SETTINGS.quality === 'high' ? 900000 : SETTINGS.quality === 'medium' ? 600000 : 360000) : 4.2e6;
   if (MOBILE_RENDER) s *= Math.min(1.25, window.devicePixelRatio || 1);
   s = Math.min(s, Math.sqrt(maxPx / (vw * vh)), renderer.capabilities.maxTextureSize / Math.max(vw, vh));
+  s *= dynamicResolution.scale;
   const w = Math.max(1, Math.floor(vw * s)), h = Math.max(1, Math.floor(vh * s));
   if (w !== post.w || h !== post.h) renderer.setSize(w, h, false);
   canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';

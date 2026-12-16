@@ -24,7 +24,7 @@ function restoreAchievements(save, world) {
   if (save.dives > 0) earned.add('firstDive');
   if ((save.discovered || []).some(id => world.nodes[id]?.type === 'cenote' && id !== 0)) earned.add('newExit');
   if (save.maxDepthEver >= 100) earned.add('hundredMeters');
-  if ((save.staged || []).some(tank => tank.bar > 3)) earned.add('stageTank');
+  if ((save.staged || []).some(tank => !tank.supply && tank.bar > 3)) earned.add('stageTank');
   if ((save.laid || []).some(coords => {
     let length = 0;
     for (let i = 3; i + 2 < coords.length; i += 3) {
