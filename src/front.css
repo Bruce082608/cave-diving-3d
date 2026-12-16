@@ -158,8 +158,29 @@
 #updateLog figure::before,#updateLog figure::after{content:'';position:absolute;top:-4%;left:-7%;width:25%;height:15%;background:#c6ac72aa;transform:rotate(-35deg);box-shadow:0 1px 1px #311c0933}
 #updateLog figure::after{inset:auto -7% -4% auto}
 #updateLog nav,#updateLog article{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#63533275 transparent}
-#updateLog nav{border-top:2px solid var(--ink)}
-#updateLog nav button{display:flex;gap:5%;width:100%;align-items:center;padding:.7em .27em;text-align:left;border-bottom:1px solid var(--rule);font-weight:600}
+#updateLog nav{border-top:2px solid var(--ink);flex:1;min-height:0;overflow-wrap:anywhere}
+#updateLog nav p{padding:1em 0}
+#updateLog nav button{display:flex;gap:4%;width:100%;align-items:center;padding:.37em .27em;text-align:left;border-bottom:1px solid var(--rule);font-size:.92em;font-weight:600}
+#updateLog nav span{min-width:0;line-height:1.32}
+#updateLog .indexHeading,#updateLog .notesFind,#updateLog .indexPager{display:flex;align-items:center;justify-content:space-between;gap:.45em;flex:none}
+#updateLog .indexHeading h2{font-size:2.1em}
+#updateLog .notesIndex figure{width:65%;margin:3% auto 4%}
+#updateLog .notesFind{padding:.32em 0 .5em}
+#updateLog .notesFind input,#updateLog select{font:inherit;color:var(--ink);border:1px solid var(--rule);border-radius:3px;background:#fff9df59;padding:.28em .45em;min-width:0;box-sizing:border-box}
+#updateLog .notesFind input{flex:1;font-size:.86em;user-select:text;min-height:32px}
+#updateLog input::placeholder{color:#475c56}
+#updateLog :is(input,select):focus{outline:2px solid #45706a;outline-offset:1px}
+#updateLog #notesLatest,#updateLog #notesReturn,#updateLog #notesBrowse{color:var(--rust);font-weight:bold;font-size:.86em;white-space:nowrap;min-height:32px}
+#updateLog #notesBrowse,#updateLog #notesReturn{display:none}
+#updateLog .indexPager{border-top:1px solid var(--rule);font-size:.81em;min-height:34px;white-space:nowrap;gap:.2em}
+#updateLog .indexPager button{font:1.75em Georgia,serif;min-width:32px;min-height:32px}
+#updateLog .indexPager select{cursor:pointer;padding:.2em}
+#updateLog .indexPager:has(select[hidden]){justify-content:center}
+#updateLog .indexPager:has(select[hidden]) button{display:none}
+#updateLog article,#updateLog .turningSheet{overflow-wrap:anywhere}
+#updateLog article p{white-space:pre-line}
+body.touch #updateLog :is(article,nav),body.touch #updateLog :is(article,nav) *{touch-action:pan-y}
+body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-select:text}
 #updateLog nav b{font:italic 1.6em Georgia,serif}
 #updateLog nav time{display:block;color:#4f574b;font-weight:400;margin-top:.18em}
 #updateLog nav i{margin-left:auto;font:1.55em Georgia,serif}
@@ -184,7 +205,16 @@
   #updateLog h2{font-size:1.35em;margin-top:.35em}#updateLog h3{margin:.65em 0 .1em}
   #updateLog nav button{padding:.4em .2em}#updateLog article{line-height:1.5}
 }
+@media(max-height:540px) and (min-width:701px), (min-width:701px) and (max-width:890px){
+  #updateLog .notesIndex figure{display:none}
+}
 @media(max-width:700px){
+  #updateLog #notesBrowse,#updateLog #notesReturn{display:block}
+  #updateLog.browsing .notesPage,#updateLog.browsing .turningSheet,#updateLog.browsing figure{display:none}
+  #updateLog.browsing .notesIndex{display:flex;left:11%;width:75%;top:11%;bottom:11%;font-size:clamp(14px,3.95vw,17px)}
+  #updateLog .indexHeading h2{font-size:1.7em;letter-spacing:.04em}
+  #updateLog .notesFind input{font-size:16px}
+  #updateLog .notesIndex .notesCode{display:none}
   #updateLog{width:min(99vw,470px);height:min(96dvh,166vw,720px);aspect-ratio:auto;background-size:195% 100%;background-position:right center}
   #updateLog .notesIndex{display:none}
   #updateLog .notesPage{left:11%;width:75%;font-size:clamp(14px,3.95vw,17px);top:10%;bottom:11%}

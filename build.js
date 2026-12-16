@@ -6,6 +6,10 @@ const dir = path.join(__dirname, 'src');
 const files = fs.readdirSync(dir).filter(f => /^\d\d_.*\.(html|js)$/.test(f)).sort();
 let out = '';
 for (const f of files) {
+  if (f === '79_updates.js') {
+    const issues = require('./tools/updates.cjs').archive();
+    out += `const UPDATE_ARCHIVE = ${JSON.stringify(issues).replace(/</g, '\\u003c')};\n`;
+  }
   out += fs.readFileSync(path.join(dir, f), 'utf8');
   if (!out.endsWith('\n')) out += '\n';
 }

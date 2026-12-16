@@ -43,14 +43,21 @@ async function run(browser) {
   const latest = await note();
   if (process.env.DIVE_PREVIEW) await page.screenshot({path:process.env.DIVE_PREVIEW+'notes.png'});
   assert.match(latest,/T\d\d:\d\d:\d\d\+08:00$/);
+  const issues = require('./updates.cjs').archive();
+  assert.equal(await page.$eval('#updateLog output', el=>el.textContent), `1 / ${issues.length}`);
+  assert.equal(latest,issues[0].at);
   await click('#notesNext');
-  assert(await page.$eval('#updateLog article',el=>el.textContent.includes('共享扬沙')));
-  assert(Date.parse(await note())<Date.parse(latest));
+  assert.equal(await note(),issues[1].at);
   await page.keyboard.press('ArrowLeft');
   assert.equal(await note(),latest);
-  await click('#updateLog [data-issue="1"]');
+  await page.type('#notesSearch','共享扬沙');
+  await click(`#updateLog [data-issue="${issues.length-1}"]`);
   assert(await page.$eval('#notesNext',el=>el.disabled));
+  assert.equal(await note(),issues.at(-1).at);
   await page.setViewport({width:390,height:844});
+  await click('#notesBrowse');
+  await click('#notesLatest');
+  await click('#notesNext');
   await page.evaluate(()=>{
     const d=document.querySelector('#updateLog');
     const touch=x=>new Touch({identifier:1,target:d,clientX:x,clientY:240});

@@ -1,40 +1,73 @@
-// 新一期放在最前面。发布时写入北京时间，不取玩家本机时间或构建时间。
-function mountUpdates() {
-  const issues=[{
-    id:'02', at:'2026-12-16T17:43:00+08:00', title:'窄洞排队，面对面交接',
-    items:[
-      ['窄洞要排队了','队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。'],
-      ['面对面交接','靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。'],
-      ['岸站手记','每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。']
-    ]
-  },{
-    id:'01', at:'2026-12-16T17:01:28+08:00', title:'跟着队友的水流进洞',
-    items:[
-      ['洞口对齐','不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。'],
-      ['水下尾流','踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。'],
-      ['共享扬沙','贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。']
-    ]
-  }];
+// 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
+function mountUpdates(issues=UPDATE_ARCHIVE) {
+  const pageSize=5;
+  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const key='cave.updates.read', latest=issues[0].id;
   const stamp=issue=>`<time datetime="${issue.at}">${issue.at.slice(0,10).replaceAll('-','.')}　${issue.at.slice(11,16)}</time>`;
   const dialog=document.createElement('dialog');
   dialog.id='updateLog'; dialog.setAttribute('aria-label','更新日志');
   dialog.innerHTML=`<section class="notesIndex">
       <div class="notesCode">CAVE DIVING　 /　 FIELD NOTES</div>
-      <h2>更新日志</h2>
+      <div class="indexHeading"><h2>更新日志</h2><button id="notesReturn">返回正文 ›</button></div>
       <figure aria-hidden="true">${expeditionSketch()}</figure>
-      <nav aria-label="更新目录">${issues.map((issue,i)=>`<button data-issue="${i}"><b>${issue.id}</b>
-          <span>${issue.title}${stamp(issue)}</span><i aria-hidden="true">›</i></button>`).join('')}</nav>
+      <div class="notesFind"><input type="search" id="notesSearch" aria-label="搜索更新日志" placeholder="搜索标题、正文或日期" autocomplete="off">
+        <button id="notesLatest">回到最新</button></div>
+      <nav aria-label="更新目录"></nav>
+      <div class="indexPager"><button id="indexPrev" aria-label="上一页目录">‹</button>
+        <span id="indexCount" role="status"></span><select id="indexJump" aria-label="跳转目录页"></select>
+        <button id="indexNext" aria-label="下一页目录">›</button></div>
     </section>
     <section class="notesPage">
-      <header><span class="notesCode"></span><button id="notesClose" autofocus>合上手记 <span aria-hidden="true">×</span></button></header>
+      <header><button id="notesBrowse">‹ 目录</button><span class="notesCode"></span><button id="notesClose" autofocus>合上手记 <span aria-hidden="true">×</span></button></header>
       <article aria-live="polite" aria-atomic="true" tabindex="0"></article>
-      <footer><button id="notesPrev">‹ 上一页</button><output></output><button id="notesNext">下一页 ›</button></footer>
+      <footer><button id="notesPrev">‹ 上一期</button><output></output><button id="notesNext">下一期 ›</button></footer>
     </section>`;
   document.body.append(dialog);
-  const article=dialog.querySelector('article'), buttons=[...dialog.querySelectorAll('[data-issue]')];
+  const article=dialog.querySelector('article'), nav=dialog.querySelector('nav');
+  const search=$('notesSearch'), jump=$('indexJump'), mobile=matchMedia('(max-width:700px)');
+  const all=issues.map((_,i)=>i);
+  const normalize=s=>s.toLowerCase().replace(/(\d)[年/月.]/g,'$1-').replace(/(\d)日/g,'$1');
+  const searchable=issues.map(i=>normalize([i.id,i.title,i.at.slice(0,16).replace('T',' '),...i.items.flat()].join(' ')));
+  let matches=all, page=0;
   const prev=$('notesPrev'), next=$('notesNext'), close=$('notesClose');
   let current=0, touchStart=null, turning;
+  // 目录分页和阅读位置独立。目录只创建当前页的按钮，原始档案不裁剪。
+  function directory(wanted) {
+    const count=Math.ceil(matches.length/pageSize);
+    page=Math.max(0,Math.min(wanted,count-1));
+    const start=page*pageSize;
+    nav.innerHTML=matches.slice(start,start+pageSize).map(i=>{
+      const issue=issues[i];
+      return `<button data-issue="${i}" aria-current="${i===current?'page':'false'}"><b>${issue.id}</b>
+        <span>${escape(issue.title)}${stamp(issue)}</span><i aria-hidden="true">›</i></button>`;
+    }).join('') || '<p>没有匹配的记录，请换个关键词。</p>';
+    nav.scrollTop=0;
+    $('indexCount').textContent=matches===all?`共 ${issues.length} 期`:`找到 ${matches.length} / ${issues.length} 期`;
+    $('indexPrev').disabled=page===0;
+    $('indexNext').disabled=page+1>=count;
+    if (jump.options.length!==count) {
+      jump.replaceChildren(...Array.from({length:count},(_,i)=>new Option(`第 ${i+1} / ${count} 页`,i)));
+    }
+    jump.hidden=count<2;
+    jump.selectedIndex=page;
+    nav.querySelector('[aria-current=page]')?.scrollIntoView({block:'nearest'});
+  }
+  function browse(on) {
+    dialog.classList.toggle('browsing',on);
+    if (mobile.matches && dialog.open) (on?$('notesReturn'):$('notesBrowse')).focus({preventScroll:true});
+  }
+  function turnIndex(direction) { directory(page+direction); }
+  $('indexPrev').onclick=()=>turnIndex(-1);
+  $('indexNext').onclick=()=>turnIndex(1);
+  jump.onchange=()=>directory(jump.selectedIndex);
+  search.oninput=()=>{
+    const query=normalize(search.value.trim());
+    matches=query?all.filter(i=>searchable[i].includes(query)):all;
+    directory(0);
+  };
+  $('notesBrowse').onclick=()=>{ browse(true); directory(page); };
+  $('notesReturn').onclick=()=>browse(false);
+  $('notesLatest').onclick=()=>{ search.value=''; matches=all; directory(0); browse(false); show(0); article.scrollTop=0; };
   function show(index,animate=true) {
     if (!issues[index] || (animate && current===index)) return;
     const issue=issues[index];
@@ -54,43 +87,56 @@ function mountUpdates() {
       anim.onfinish=()=>leaf.remove();
     }
     current=index;
-    dialog.querySelector('.notesPage .notesCode').textContent=`更新日志　/　№ ${issue.id}`;
-    article.innerHTML=`<h2>${issue.title}</h2><div class="notesDate">${stamp(issue)}　北京时间</div>
-      ${issue.items.map(([title,text])=>`<section><h3>${title}</h3><p>${text}</p></section>`).join('')}`;
+    dialog.querySelector('.notesPage .notesCode').textContent=`第 ${issue.id} 期`;
+    article.innerHTML=`<h2>${escape(issue.title)}</h2><div class="notesDate">${stamp(issue)}　北京时间</div>
+      ${issue.items.map(([title,text])=>`<section><h3>${escape(title)}</h3><p>${escape(text)}</p></section>`).join('')}`;
     if (turning && !turning.hasChildNodes()) turning.innerHTML=article.innerHTML;
     article.scrollTop=0;
-    buttons.forEach((b,i)=>b.setAttribute('aria-current',i===index?'page':'false'));
-    if (animate && buttons[index].offsetWidth) buttons[index].scrollIntoView({block:'nearest'});
+    const row=matches.indexOf(index);
+    if (row<0) { search.value=''; matches=all; }
+    directory(Math.floor((row<0?index:row)/pageSize));
     dialog.querySelector('output').textContent=`${index+1} / ${issues.length}`;
     const focused=document.activeElement;
     prev.disabled=index===0; next.disabled=index===issues.length-1;
     if (focused===prev && prev.disabled) next.focus();
     if (focused===next && next.disabled) prev.focus();
   }
-  buttons.forEach((b,i)=>b.onclick=()=>show(i));
+  nav.onclick=e=>{
+    const button=e.target.closest('[data-issue]');
+    if (!button) return;
+    browse(false); show(Number(button.dataset.issue));
+    if (!mobile.matches) nav.querySelector('[aria-current=page]')?.focus({preventScroll:true});
+  };
   prev.onclick=()=>show(current-1); next.onclick=()=>show(current+1);
   close.onclick=()=>dialog.close();
   dialog.addEventListener('keydown',e=>{
     e.stopPropagation();
+    if (e.target===search || e.target===jump) return;
+    if (mobile.matches && dialog.classList.contains('browsing')) {
+      if (e.key==='ArrowLeft' || e.key==='ArrowRight') turnIndex(e.key==='ArrowRight'?1:-1);
+      return;
+    }
     if (e.key==='ArrowLeft' || e.key==='ArrowRight') {
       e.preventDefault(); show(current+(e.key==='ArrowRight'?1:-1));
     }
   });
   dialog.addEventListener('touchstart',e=>{
-    touchStart=e.touches.length===1 ? e.touches[0] : null;
+    touchStart=e.touches.length===1 && !e.target.closest('input,select,button') ? e.touches[0] : null;
   },{passive:true});
   dialog.addEventListener('touchend',e=>{
     if (!touchStart) return;
     const dx=e.changedTouches[0].clientX-touchStart.clientX, dy=e.changedTouches[0].clientY-touchStart.clientY;
     touchStart=null;
-    if (Math.abs(dx)>45 && Math.abs(dx)>Math.abs(dy)*1.6) show(current+(dx<0?1:-1));
+    if (Math.abs(dx)<=45 || Math.abs(dx)<=Math.abs(dy)*1.6) return;
+    const step=dx<0?1:-1;
+    if (e.target.closest('.notesIndex')) turnIndex(step); else show(current+step);
   },{passive:true});
   dialog.onclose=()=>{
     turning?.remove(); touchStart=null;
     try { localStorage.setItem(key,latest); } catch {}
   };
   function open() {
-    show(0,false); dialog.querySelector('nav').scrollTop=0; dialog.showModal();
+    browse(false); search.value=''; matches=all; show(0,false); dialog.showModal();
   }
   $('btnUpdates').onclick=open;
   let read=false;
