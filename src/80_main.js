@@ -3267,7 +3267,7 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? 'Shift推进·自带手电' : it.type === 'bat' ? `${PRIMARY_MIN}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : '2 支';
+    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·自带手电' : it.type === 'bat' ? `${PRIMARY_MIN}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
     return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
