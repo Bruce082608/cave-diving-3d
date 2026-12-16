@@ -750,13 +750,14 @@ function showMenu() {
   HoloMap.show(game, $('menu'));
   cullTimer = 0;
   placeMenuCamera(game.t);
-  $('btnContinue').textContent = game.hasSave ? '继续探索' : '开始探索';
+  $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
   const observationUnlocked = hasAllAchievements(game.achievements);
   $('btnObserve').disabled = !observationUnlocked;
   $('observeLock').classList.toggle('hidden', observationUnlocked);
   $('observeProgress').textContent = `${game.achievements.size}/${ACHIEVEMENT_IDS.length}`;
-  $('btnSlots').textContent = `存档管理（当前：存档位 ${game.slot + 1}/${MAX_SLOTS}）`;
-  $('btnAchievements').textContent = `成就（${game.achievements.size}/${ACHIEVEMENT_IDS.length}）`;
+  $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
+  $('achievementLabel').textContent = `${game.achievements.size} / ${ACHIEVEMENT_IDS.length}`;
+  $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
 function renderLogStats() {
   const w = game.world;
@@ -4370,7 +4371,7 @@ const isFullscreen = () => !!(document.fullscreenElement || document.webkitFulls
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function updateFullscreenUI() {
   const fs = isFullscreen();
-  for (const b of document.querySelectorAll('.fsBtn')) { b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs)); if (b.id !== 'tFull') b.textContent = fs ? '退出全屏' : '全屏'; }
+  for (const b of document.querySelectorAll('.fsBtn')) { b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs)); if (b.id !== 'tFull') (b.querySelector('span') || b).textContent = fs ? '退出全屏' : '全屏'; }
   const hint = $('fsHint');
   if (!FS_OK && IS_TOUCH && !STANDALONE) { hint.textContent = '此浏览器不支持网页全屏（如 iPhone）：可在 Safari 点「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。'; hint.classList.remove('hidden'); }
 }

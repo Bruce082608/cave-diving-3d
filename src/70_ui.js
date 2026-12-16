@@ -66,8 +66,8 @@ const UI = {
   fmtMin(m) { return m >= 99 ? '99+' : Math.floor(m) + "'"; },
 
   // 仪表画布按设备像素比绘制（高分屏不发虚），逻辑坐标不变
-  hiDPI(g, w, h) {
-    const k = Math.min(MOBILE_RENDER ? 1.5 : 2, Math.max(1, window.devicePixelRatio || 1)), cv = g.canvas;
+  hiDPI(g, w, h, minScale = 1) {
+    const k = Math.min(MOBILE_RENDER ? 1.5 : 2, Math.max(minScale, window.devicePixelRatio || 1)), cv = g.canvas;
     const pw = Math.round(w * k), ph = Math.round(h * k);
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     g.setTransform(k, 0, 0, k, 0, 0);
@@ -79,35 +79,56 @@ const UI = {
     if (stroke) { g.save(); g.globalAlpha = 0.7; g.strokeStyle = stroke; g.lineWidth = 1; g.stroke(); g.restore(); }
   },
 
-  drawComputer(d, blink, context = this.comp) {
-    const W = 340, H = 200, g = this.hiDPI(context, W, H);
-    const { ink: C, dim: DIM, warn: WARN, bad: BAD } = HUDC, N = HUDF.num, J = HUDF.cjk;
-    g.clearRect(0, 0, W, H);
-    // 机身：深色玻璃面 + 一圈细边 + 顶部一道反光
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, 'rgba(11,26,30,0.86)'); bg.addColorStop(1, 'rgba(3,9,11,0.9)');
-    g.fillStyle = bg; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 16); g.fill();
-    g.strokeStyle = 'rgba(236,230,210,0.16)'; g.lineWidth = 1; g.stroke();
-    g.strokeStyle = 'rgba(236,230,210,0.08)'; g.beginPath(); g.moveTo(22, 4.5); g.lineTo(W - 22, 4.5); g.stroke();
+  // 两种模式共用密封玻璃和坐标系，外壳只需由 CSS 合成一次。
+  instrumentScreen(context, alarm = false) {
+    // 面板在不同宽度下会缩放。在普通屏也对数字超采样，减轻细笔画发虚。
+    const g = this.hiDPI(context, 340, 200, 2);
+    g.clearRect(0, 0, 340, 200);
+    const glass = g.createLinearGradient(58, -30, 170, 218);
+    glass.addColorStop(0, '#13363c');
+    glass.addColorStop(.45, '#072127');
+    glass.addColorStop(.46, '#061d23');
+    glass.addColorStop(1, '#021116');
+    g.fillStyle = glass;
+    g.beginPath(); g.roundRect(0, 0, 340, 200, 9); g.fill();
+    g.strokeStyle = alarm ? '#ff8059' : '#68b9b485'; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(4.5, 4.5, 331, 191, 6); g.stroke();
+    g.fillStyle = '#80d2cb38';
+    g.fillRect(33, 12, 1, 176);
+    g.fillRect(40, 117, 285, 1);
+    g.fillStyle = alarm ? '#ff8661' : '#73e5d0';
+    g.fillRect(40, 117, 34, 2);
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
-    // 上升速度：左侧竖条，越往上越危险
-    const ar = d.ascRate;
+    return g;
+  },
+
+  drawComputer(d, blink, context = this.comp) {
+    const W = 340, viol = d.violation > .4;
+    const g = this.instrumentScreen(context, blink && (d.gasBad || viol || d.ascRate > 12));
+    const C = '#f5fff3', DIM = '#abd0cd', WARN = '#ffb356', BAD = '#ff685e', N = HUDF.num, J = HUDF.cjk;
+    // 升速柱：五个阈值不变，未亮段保留标尺。
     for (let i = 0; i < 5; i++) {
-      const on = ar > 2 + i * 3.2;
-      g.fillStyle = on ? (i >= 3 ? BAD : i >= 2 ? WARN : C) : 'rgba(236,230,210,0.1)';
-      g.beginPath(); g.roundRect(17, 146 - i * 24, 7, 19, 2); g.fill();
+      const on = d.ascRate > 2 + i * 3.2;
+      const color = i >= 3 ? BAD : i >= 2 ? WARN : '#76efd9';
+      const y = 141 - i * 26;
+      g.fillStyle = on ? color : '#305056';
+      for (let j = 0; j < 3; j++) g.fillRect(13, y+j*8, 10, 6);
+      g.fillStyle = color; g.fillRect(25, y, 3, 2);
     }
-    g.fillStyle = DIM; g.font = '10px ' + J; g.textAlign = 'center'; g.fillText('升速', 20.5, 183);
-    // 标签行
-    g.font = '12px ' + J; g.textAlign = 'left'; g.fillText('深度', 40, 27);
-    g.textAlign = 'center'; g.fillText('时刻', 226, 27);
+    g.strokeStyle = DIM; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(14,26); g.lineTo(19,20); g.lineTo(24,26); g.stroke();
+    g.fillStyle = DIM; g.font = '11px ' + J; g.textAlign = 'center'; g.fillText('升速', 19, 183);
+    g.fillStyle = '#80d2cb38'; g.fillRect(191, 13, 1, 97); g.fillRect(265, 14, 1, 46);
+    g.fillStyle = DIM; g.font = '600 13px ' + J;
+    g.textAlign = 'left'; g.fillText('深度', 42, 27);
+    g.textAlign = 'center'; g.fillText('时刻', 228, 27);
     g.textAlign = 'right'; g.fillText('已潜时长', W - 16, 27);
     // 当前气体（不适合所在深度时闪烁警示）
     if (d.gas) {
       const bad = d.gasBad, col = bad ? (blink ? BAD : WARN) : d.gas.color;
       const label = (bad ? '⚠ ' : '') + (d.ccrOn ? 'CCR · ' : '') + d.gas.mix;
       g.font = '600 12px ' + N;
-      const tw = Math.min(122, g.measureText(label).width + 27), px = 133 - tw / 2;
+      const tw = Math.min(111, g.measureText(label).width + 25), px = 185 - tw;
       this.pill(g, px, 13, tw, 19, bad ? 'rgba(255,85,68,0.16)' : 'rgba(236,230,210,0.06)', col);
       g.fillStyle = col; g.beginPath(); g.arc(px + 10, 22.5, 3, 0, 7); g.fill();
       g.textAlign = 'left'; g.fillText(label, px + 18, 27, tw - 27);
@@ -118,18 +139,18 @@ const UI = {
     const dw = Math.min(132, g.measureText(depthStr).width);
     g.fillText(depthStr, 37, 85, 132);
     g.fillStyle = DIM; g.font = '20px ' + N; g.fillText('m', 42 + dw, 85);
-    g.font = '12px ' + J; g.fillText('最大 ' + d.maxDepth.toFixed(1) + ' m', 40, 105);
+    g.font = '12px ' + J; g.fillText('最大 ' + d.maxDepth.toFixed(1) + ' m', 40, 105, 80);
     if (d.ascRate > 12) { g.fillStyle = blink ? BAD : WARN; g.font = '600 12px ' + J; g.fillText('上升过快', 126, 105); }
     else if (d.depth > 95 && d.ascRate < -2) {   // 深处显示下降速度：太快会引发高压神经综合征
       const fast = d.ascRate < -14;
       g.fillStyle = fast ? (blink ? BAD : WARN) : DIM; g.font = (fast ? '600 ' : '') + '12px ' + N;
-      g.fillText('↓ ' + Math.round(-d.ascRate) + ' m/min', 126, 105);
+      g.fillText('↓ ' + Math.round(-d.ascRate) + ' m/min', 125, 105, 60);
     }
     // 右侧：时间、温度与醒目心率胶囊、PO2 与 CNS
-    g.textAlign = 'center'; g.fillStyle = '#8fd4e6'; g.font = '600 22px ' + N;
-    g.fillText(clockHHMM(d.clockMinutes), 226, 58, 66);
+    g.textAlign = 'center'; g.fillStyle = '#7de3ea'; g.font = '600 23px ' + N;
+    g.fillText(clockHHMM(d.clockMinutes), 228, 58, 63);
     g.textAlign = 'right'; g.fillStyle = C; g.font = '600 30px ' + N;
-    g.fillText(Math.floor(d.diveTime / 60) + '′', W - 16, 61, 58);
+    g.fillText(Math.floor(d.diveTime / 60) + '′', W - 16, 61, 54);
     // 心率胶囊（按实时 BPM 跳动，心率越高越醒目）
     const hr = Math.round(d.heart);
     const hrPhase = performance.now() * 0.001 * (Math.max(50, d.heart) / 60) * Math.PI * 2;
@@ -163,14 +184,14 @@ const UI = {
     // 水温（随深度下降，低温逐渐偏冷蓝）
     const tempCol = d.temp < 12 ? '#6ec4ff' : d.temp < 19 ? '#8fd4e6' : '#b7c9c4';
     g.fillStyle = tempCol; g.font = '600 13px ' + N;
-    g.fillText(d.temp.toFixed(1) + '°C', hrX - 8, 84);
+    g.fillText(d.temp.toFixed(1) + '°C', hrX - 8, 84, 55);
     const cnsStr = 'CNS ' + Math.round(d.cns) + '%';
     g.font = '13px ' + N;
     g.fillStyle = d.cns > 70 ? (blink ? BAD : WARN) : DIM;
     g.fillText(cnsStr, W - 16, 107);
     const cw = g.measureText(cnsStr).width + 12;
     g.fillStyle = d.po2 > 1.4 ? ((d.po2 > 1.6 && blink) ? BAD : WARN) : DIM;
-    g.fillText('PO₂ ' + d.po2.toFixed(2), W - 16 - cw, 107);
+    g.fillText('PO₂ ' + d.po2.toFixed(2), W - 16 - cw, 107, 128 - cw);
     // 极深氮醉时的轻微读数重影幻视
     const narcLv = d.narc || 0;
     if (narcLv > 0.95 && blink) {
@@ -182,9 +203,6 @@ const UI = {
       g.fillText((d.depth + jitter * 0.6).toFixed(1), 37 + jitter, 85 - jitter * 0.5, 132);
       g.restore();
     }
-    // 分隔线
-    g.strokeStyle = 'rgba(236,230,210,0.12)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(40, 117.5); g.lineTo(W - 16, 117.5); g.stroke();
     // 氮醉 / 碳醉（出现症状时显示）
     const co2Pct = Math.round((d.co2 || 0) * 100);
     let tag = '';
@@ -195,47 +213,49 @@ const UI = {
     if (tag) {
       const col = (co2Pct >= 65 || narcLv >= 1.05 || hpnsPct >= 65) ? (blink ? BAD : WARN) : WARN;
       g.font = '600 11px ' + J;
-      const tw = g.measureText(tag).width + 18;
-      this.pill(g, W - 16 - tw, 127, tw, 18, 'rgba(255,164,58,0.12)', col);
-      g.fillStyle = col; g.textAlign = 'right'; g.fillText(tag, W - 25, 140);
+      // 多种症状同时出现时，让出左侧的越界警报位置。
+      const tw = Math.min(viol ? 149 : 206, g.measureText(tag).width + 14);
+      this.pill(g, W - 16 - tw, 126, tw, 19, 'rgba(255,164,58,0.12)', col);
+      g.fillStyle = col; g.textAlign = 'right'; g.fillText(tag, W - 23, 140, tw - 14);
     }
-    // 减压 / 免减压
     g.textAlign = 'left';
     if (d.ceil > 0.05 || d.plan.firstStop > 0) {
-      const viol = d.violation > 0.4;
-      g.fillStyle = viol ? (blink ? BAD : '#b8402f') : WARN;
+      g.fillStyle = viol ? (blink ? BAD : '#ff967e') : WARN;
       g.font = '600 13px ' + J;
-      g.fillText(viol ? '越过减压天花板，下潜！' : '减压停留', 40, 140);
+      g.fillText(viol ? '越过减压天花板，下潜！' : '减压停留', 40, 140, 130);
       const st = (d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm';
+      const minutes = Math.max(1, Math.ceil(d.plan.firstTime)) + '′';
       g.fillStyle = viol ? BAD : WARN; g.font = '600 34px ' + N;
-      g.fillText(st, 40, 179);
-      g.fillText(Math.max(1, Math.ceil(d.plan.firstTime)) + "'", 40 + g.measureText(st).width + 22, 179);
-      g.font = '12px ' + J; g.fillStyle = DIM; g.textAlign = 'right';
-      g.fillText('天花板 ' + d.ceil.toFixed(1) + ' m', W - 16, 161);
-      g.fillText('出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + "'", W - 16, 179);
+      g.fillText(st+'  '+minutes, 40, 181, 173);
+      g.font = '13px ' + J; g.fillStyle = DIM; g.textAlign = 'right';
+      g.fillText('天花板 ' + d.ceil.toFixed(1) + ' m', W - 16, 162, 105);
+      g.fillText('出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', W - 16, 182, 105);
     } else {
-      g.fillStyle = DIM; g.font = '12px ' + J; g.fillText('免减压时间', 40, 140);
-      g.fillStyle = d.ndl < 5 ? WARN : C; g.font = '600 34px ' + N;
-      g.fillText(this.fmtMin(d.ndl), 40, 179);
-      g.font = '12px ' + J; g.textAlign = 'right';
-      if (d.depth > 2 && d.depth < 7 && d.maxDepth > 10) { g.fillStyle = HUDC.beam; g.fillText('建议安全停留 5 m', W - 16, 161); }
+      g.fillStyle = DIM; g.font = '600 13px ' + J; g.fillText('免减压时间', 40, 140);
+      const ndlColor = d.ndl < 5 ? WARN : '#79efd1';
+      g.fillStyle = ndlColor; g.font = '600 38px ' + N;
+      g.fillText(this.fmtMin(d.ndl), 40, 182, 69);
+      // 与 99+ 读数同一量程的余量指示。
+      for (let i=0; i<10; i++) {
+        g.fillStyle = d.ndl > i*10 ? ndlColor : '#234044';
+        g.fillRect(116+i*7, 169-i, 5, 10+i);
+      }
+      g.font = '13px ' + J; g.textAlign = 'right';
+      const stop = d.depth > 2 && d.depth < 7 && d.maxDepth > 10;
+      g.fillStyle = stop ? HUDC.beam : DIM;
+      if (stop) g.fillText('建议安全停留 5 m', W - 16, 161, 130);
+      else if (d.gas) g.fillText('适用深度  ' + d.gas.range, W - 16, 161, 130);
       g.fillStyle = DIM;
-      g.fillText('GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100) + (d.gas ? '   ' + d.gas.range : ''), W - 16, 179);
+      const gf = 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100);
+      g.fillText(gf + (stop && d.gas ? '   ' + d.gas.range : ''), W - 16, 181, 130);
     }
     g.textAlign = 'left';
   },
 
   // 自由观察模式的观察仪：深度 / 离底离顶（高度）/ 航向与俯仰 / 速度 / 碰撞开关
   drawObserver(o, blink, context = this.comp) {
-    const W = 340, H = 200, g = this.hiDPI(context, W, H);
-    const { ink: C, dim: DIM, warn: WARN, beam: BEAM, ok: OK } = HUDC, N = HUDF.num, J = HUDF.cjk;
-    g.clearRect(0, 0, W, H);
-    const bg = g.createLinearGradient(0, 0, 0, H);
-    bg.addColorStop(0, 'rgba(11,26,30,0.86)'); bg.addColorStop(1, 'rgba(3,9,11,0.9)');
-    g.fillStyle = bg; g.beginPath(); g.roundRect(3, 3, W - 6, H - 6, 16); g.fill();
-    g.strokeStyle = 'rgba(236,230,210,0.16)'; g.lineWidth = 1; g.stroke();
-    g.strokeStyle = 'rgba(236,230,210,0.08)'; g.beginPath(); g.moveTo(22, 4.5); g.lineTo(W - 22, 4.5); g.stroke();
-    g.textBaseline = 'alphabetic';
+    const W = 340, g = this.instrumentScreen(context);
+    const { ink: C, warn: WARN, beam: BEAM, ok: OK } = HUDC, DIM = '#abd0cd', N = HUDF.num, J = HUDF.cjk;
     // 左侧竖条：在洞底与洞顶（或水面）之间所处的高度
     const barT = 40, barB = 166, bx = 17;
     g.fillStyle = 'rgba(236,230,210,0.1)'; g.beginPath(); g.roundRect(bx, barT, 7, barB - barT, 3); g.fill();
@@ -258,12 +278,12 @@ const UI = {
     g.textAlign = 'left'; g.fillText(mode, mx + 18, 27);
     // 深度
     const depthStr = o.depth.toFixed(1);
-    g.fillStyle = C; g.font = '600 58px ' + N; g.fillText(depthStr, 37, 85);
-    const dw = g.measureText(depthStr).width;
+    g.fillStyle = C; g.font = '600 58px ' + N; g.fillText(depthStr, 37, 85, 132);
+    const dw = Math.min(132, g.measureText(depthStr).width);
     g.fillStyle = DIM; g.font = '20px ' + N; g.fillText('m', 42 + dw, 85);
     g.font = '12px ' + J;
     if (o.inRock) { g.fillStyle = blink ? WARN : '#c98a3a'; g.font = '600 12px ' + J; g.fillText('岩层内', 40, 105); }
-    else g.fillText('海面以下' + (o.where ? ' · ' + o.where : ''), 40, 105);
+    else g.fillText('海面以下' + (o.where ? ' · ' + o.where : ''), 40, 105, 144);
     // 航向（度数 + 八方位）与俯仰
     g.textAlign = 'right'; g.fillStyle = C; g.font = '600 32px ' + N;
     g.fillText(String(Math.round(o.heading) % 360).padStart(3, '0') + '°', W - 16, 61);
@@ -276,10 +296,7 @@ const UI = {
     g.textAlign = 'right'; g.fillStyle = DIM; g.font = '600 13px ' + N;
     g.fillText(Math.abs(pt) < 2 ? '水平' : (pt > 0 ? '仰 ' : '俯 ') + Math.abs(pt) + '°', cx - 8, 84);
     g.font = '12px ' + J;
-    g.fillText(o.home > 2 ? '回起点 ' + Math.round(o.home) + ' m · ' + String(Math.round(o.homeHeading) % 360).padStart(3, '0') + '°' : '在起点', W - 16, 107);
-    // 分隔线
-    g.strokeStyle = 'rgba(236,230,210,0.12)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(40, 117.5); g.lineTo(W - 16, 117.5); g.stroke();
+    g.fillText(o.home > 2 ? '回起点 ' + Math.round(o.home) + ' m · ' + String(Math.round(o.homeHeading) % 360).padStart(3, '0') + '°' : '在起点', W - 16, 107, 133);
     // 离底 / 离顶
     const dist = (v, x, label) => {
       g.textAlign = 'left'; g.fillStyle = DIM; g.font = '12px ' + J; g.fillText(label, x, 140);

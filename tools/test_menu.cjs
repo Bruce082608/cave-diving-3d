@@ -39,6 +39,19 @@ async function run(browser) {
   await page.goto(url.href, {waitUntil:'domcontentloaded'});
   await loaded();
   const initial = await slots();
+  const painted = id => page.waitForFunction(id =>
+    getComputedStyle(document.getElementById(id), '::after').opacity === '1',
+    {timeout:2000}, id);
+  assert(await page.$eval('#btnObserve', b => b.disabled));
+  await page.hover('#btnSlots');
+  await painted('btnSlots');
+  await page.mouse.move(0, 0);
+  await page.focus('#btnContinue');
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'btnPack');
+  await painted('btnPack');
+  assert(await page.$eval('#btnPack', b => getComputedStyle(b, '::before').backgroundImage !==
+    getComputedStyle(document.getElementById('btnContinue'), '::before').backgroundImage));
   await click('#btnContinue');
   await click('[data-diff=normal]');
   await click('#diffGo');
@@ -100,9 +113,28 @@ async function run(browser) {
   assert.equal(await page.$eval('.entryItem.active', e => e.dataset.cen), '1');
   await click('#btnEntryBack');
   await click('#btnContinue');
+  if (await page.$eval('#entryGuide', e => e.checked)) await click('#entryGuide');
   await click('#btnLaunchDive');
   await page.waitForFunction(() => __G.state === 'shore');
-  await page.evaluate(() => { __dbg.beginDiving(); __dbg.doAction('Escape'); });
+  // 使用固定种子的栈桥，走到下水点，让正常入水流程初始化潜水日志和仪表。
+  await page.evaluate(() => {
+    for (let i=0; i<250 && __dbg.Dock.target() !== 'jump'; i++) {
+      __G.keys.KeyW = i < 208;
+      __G.keys.KeyD = i >= 208;
+      __dbg.Dock.update(1/60);
+    }
+    __G.keys = {};
+    if (__dbg.Dock.target() !== 'jump') throw Error('未到达下水点');
+    document.querySelector('#dockUse').click();
+  });
+  await page.keyboard.press('Space');
+  await page.waitForFunction(() => __G.state === 'diving' && document.getElementById('computer').width > 340);
+  assert(await page.$eval('#computer', c => {
+    const box = c.getBoundingClientRect();
+    return getComputedStyle(c).backgroundImage !== 'none' && box.width > 0 &&
+      box.right < document.getElementById('quickHud').getBoundingClientRect().left;
+  }));
+  await page.keyboard.press('Escape');
   await click('#btnPSettings');
   await click('#setInv');
   await page.keyboard.press('Escape');

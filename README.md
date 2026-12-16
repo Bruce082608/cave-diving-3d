@@ -338,8 +338,9 @@ node build.js        # 生成 洞穴潜水.html
 | `src/80_main.js` | 主循环、界面与游戏流程 |
 | `docs/images/` | README 用的游戏截图 |
 | `assets/help/` | 面板用的截图缩略图，`node tools/embed_help_images.js` 生成 `src/16_help_img.js` |
-| `src/menu.css`、`src/79_logbook.js` | 主菜单道具布局、五页存档索引和深度剖面 |
-| `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `journal cabinet`）仅重绘指定道具，随后运行 `node build.js` |
+| `src/front.css`、`src/menu.css`、`src/79_logbook.js` | 主菜单引绳和白漆选中效果、道具布局、五页存档索引和深度剖面 |
+| `tools/paint_menu.cjs` | 主标题笔画和白漆笔刷。仅重绘时需要 `@napi-rs/canvas`，运行 `node tools/paint_menu.cjs` 后重新构建 |
+| `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `computer braided eyelet marker cookie`）仅重绘指定道具，随后运行 `node build.js` |
 | `tools/test_menu.cjs` | 用 Chrome 和 `puppeteer-core` 在临时用户目录测试菜单、存档与暂停流程。构建后运行 `node tools/test_menu.cjs`，可用 `CHROME_PATH` 指定浏览器 |
 | `tools/build_gear.cjs` | 背包装备三维模型与离线渲染。修改模型后，在装有 Chrome、playwright-core 和硬件加速的环境中运行 `node tools/build_gear.cjs` 更新 `src/17_gear.js`，再按常规构建 |
 | `tools/` | 配乐剪辑与内嵌脚本 |

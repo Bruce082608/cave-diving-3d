@@ -557,6 +557,139 @@ def liner():
 
 
 
+def plate(m, points, z, height, bevel):
+    """Extrude an outline with a milled bevel."""
+    n = len(points)
+    verts = [(x, y, z+dz) for dz in (0, height) for x, y in points]
+    faces = [tuple(reversed(range(n))), tuple(range(n, n*2))]
+    for i in range(n):
+        j = (i+1) % n
+        faces.append((i, j, j+n, i+n))
+    mesh = bpy.data.meshes.new('Plate')
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new('Plate', mesh)
+    scene.collection.objects.link(obj)
+    return finish(obj, m, bevel)
+
+
+def computer():
+    # The active glass is 8.5 x 5 units in a 10 x 6.2 frame.
+    def shell(m, x, y, cut, z, h, r):
+        plate(m, [(x-cut,y), (-x+cut,y), (-x,y-cut), (-x,cut-y),
+                  (cut-x,-y), (x-cut,-y), (x,cut-y), (x,y-cut)], z,h,r)
+    graphite = material('232d32',.48,.41,.15)
+    nickel = material('819397',.87,.34,.18)
+    switch = material('f87915',.21,.36,.23)
+    shell(black,4.82,3.045,.54,-.42,.66,.128)
+    shell(switch,4.794,3.011,.526,.21,.112,.031)
+    shell(rubber,4.784,2.968,.52,.31,.294,.084)
+    shell(nickel,4.674,2.913,.45,.58,.18,.065)
+    shell(graphite,4.635,2.88,.447,.68,.151,.06)
+    shell(black,4.421,2.643,.264,.8,.097,.035)
+    shell(nickel,4.341,2.579,.218,.851,.095,.031)
+    shell(black,4.298,2.536,.19,.908,.094,.026)
+    shell(lining,4.25,2.5,.175,.968,.044,.012)
+    # Knurled side buttons, stepped rubber guards and exposed countersunk fasteners.
+    for s in [-1,1]:
+        for t in [-1,1]:
+            x,y=s*4.58,t*2.55
+            slab(black,x,y*.785,.41,.58,.78,.74,.135)
+            for i in range(3):
+                slab(rubber,s*4.68,t*(1.847+i*.167),.76,.297,.074,.084,.03)
+            disk(gun,s*4.298,t*2.587,.822,.238,.153,8,pi/8,.046)
+            ring(black,s*4.298,t*2.587,.901,.162,.031)
+            screw(s*4.298,t*2.587,.919,.119)
+            y=t*.97
+            slab(black,s*4.738,y,.38,.46,1.113,.82,.106)
+            slab(switch if s*t==1 else gun,s*4.787,y,.729,.343,.897,.275,.082)
+            for j in range(-3,4):
+                slab(brass if s*t==1 else nickel,s*4.814,y+j*.099,.866,.21,.036,.027,.013)
+            for j in range(9):
+                slab(black,s*(2.14+j*.209),t*2.764,.841,.107,.155,.032,.012,-.41*s*t)
+        for i in range(-2,3):
+            slab(nickel,s*4.539,i*.104,.844,.119,.035,.028)
+        for j in range(4):
+            slab(switch,s*(1.06+.18*j),-2.755,.843,.091,.125,.024,.009,-.46)
+    label('K A R S T    /    D I V E',ivory,0,2.748,.84,.182)
+    label('D C   -   0 3',ivory,0,-2.75,.84,.159)
+    for s in [-1,1]:
+        slab(nickel,s*1.564,2.756,.85,.62,.028,.015)
+
+
+# One three-strand line. Each ply also twists around its own centreline.
+def braid(path, turns, steps):
+    flax = material('e5d6ab',0,.83,.66)
+    for strand in range(3):
+        for yarn in range(7):
+            pts=[]
+            for i in range(steps+1):
+                f = i/steps
+                theta = turns*tau*f
+                a = theta+strand*tau/3
+                b = -theta*2+yarn*tau/6
+                x,y,dx,dy = path(f)
+                r = .147*cos(a) + (.076*cos(b) if yarn else 0)
+                z = .147*sin(a) + (.076*sin(b) if yarn else 0)
+                pts.append((x+dx*r,y+dy*r,z))
+            m = cloth if strand==1 and yarn in [4,5] else [ivory,flax,card][strand]
+            line(m,pts,.049)
+
+
+def braided():
+    # Three periods inside the frame, plus an overrun at each end for tiling.
+    braid(lambda t:(0, 3.5-7*t, 1,0), 5, 330)
+
+
+def eyelet():
+    # Doubled, whipped eye with a stainless thimble inside the rope.
+    def bend(f):
+        a = f*tau
+        x,y = -.68*sin(a), -1.035+1.14*cos(a)
+        v = Vector((1.14*sin(a),-.68*cos(a))).normalized()
+        return x,y,*v
+    braid(bend,6,450)
+    line(steel,[(-.438*sin(i*tau/120),-1.035+.926*cos(i*tau/120),.053)
+                for i in range(120)],.087,True)
+    braid(lambda t:(0,3.1-3.15*t,1,0),2.25,144)
+    braid(lambda t:(-.372,1.58-1.64*t,1,0),1.17,96)
+    line(rubber,[(-.37,1.71,0),(-.37,1.55,0)],.253)
+    for i in range(13):
+        coil = ring([cloth,amber,cloth][i//5],-.174,.179+i*.1,0,.362,.078)
+        coil.rotation_euler.x=pi/2
+        coil.scale.x=1.36
+
+
+def marker():
+    # Offset slotted directional line marker, mounted at the vertical centre.
+    plate(amber,[(1.31,0),(-.72,1),(-.86,.93),(-.47,.19),(-.47,-.19),
+                 (-.86,-.93),(-.72,-1)],0,.25,.057)
+    for sign in [-1,1]:
+        y=.354*sign
+        slab(brass,-.115,y,.253,.55,.162,.065,.028)
+        for i in range(3):
+            slab(black,-.2+i*.096,y,.302,.082,.212,.117,.03)
+    disk(black,.327,0,.248,.105,.042)
+    ring(brass,.327,0,.272,.105,.02)
+
+
+def cookie():
+    disk(rubber,0,0,0,.698,.22,64,bevel=.08)
+    disk(card,0,0,.138,.619,.182,64,bevel=.055)
+    ring(ivory,0,0,.237,.532,.038)
+    disk(black,0,0,.217,.303,.064)
+    ring(brass,0,0,.25,.312,.028)
+    for i in [-1,1]:
+        slab(rubber,0,i*.515,.243,.236,.252,.057)
+        slab(steel,0,i*.506,.28,.325,.061,.045)
+
+
+
+bake(computer,10,6.2,1600)
+bake(braided,.8,4.2,96)
+bake(eyelet,2.4,4.96,264)
+bake(marker,2.8,2.24,336)
+bake(cookie,1.6,1.6,192)
 bake(journal,11.6,6.8,2320)
 bake(desk,21,13,2310)
 bake(cabinet,11,7.4,2200)
