@@ -135,6 +135,7 @@ class DeepLife {
     this.callIn=2.6;
     this.source=new THREE.Vector3();
     this.right=new THREE.Vector3();
+    this.nose=new THREE.Vector3();
     this.haloMatrix=new THREE.Matrix4();
     for (const n of world.nodes) {
       if (n.y > -86) continue;
@@ -245,17 +246,17 @@ class DeepLife {
   }
   seedFish(n,rnd,count) {
     const pit=n.type==='hiddenAbyss', V=THREE.Vector3, start=this.routes.length;
-    for(let i=0;i<count*12 && this.routes.length-start<count;i++){
+    for(let i=0;i<count*42 && this.routes.length-start<count;i++){
       const a=6.283*rnd(), r=.53*rnd();
       const center=new V(n.x+Math.cos(a)*r*n.rx,n.y+(rnd()-.38)*n.ry*.88,n.z+Math.sin(a)*r*n.rz);
       if(pit) center.y=n.floorY+4+rnd()*8;
-      const size=(.94+rnd()*.37)*(n.earthHall ? .62 : 1);
+      const size=(1.43+rnd()*.48)*(n.earthHall ? .68 : 1);
       const rx=Math.min(8,n.rx*(.18+.19*rnd())), rz=Math.min(7,n.rz*(.17+.2*rnd()));
       const phase=6.283*rnd(), speed=(rnd()<.5?-1:1)*(.36+.22*rnd())/Math.sqrt(rx*rz);
       // 即使游到相邻路线的最近点，鱼之间也保留至少六米。
       const radius=Math.hypot(Math.max(rx,rz),.38);
       if(center.y>-86 || this.routes.some(f=>f.center.distanceTo(center)<f.radius+radius+6)) continue;
-      const f={center,rx,rz,phase,size,speed,radius,callAt:-10,offset:0,beat:phase,alert:0,escape:0,bitten:false};
+      const f={center,rx,rz,phase,size,speed,radius,callAt:-10,offset:0,beat:phase,escape:0,bitten:false};
       let clear=true;
       for(let j=0;j<48;j++){
         const p=this.position(f,j*Math.PI/24);
@@ -276,14 +277,11 @@ class DeepLife {
       if(f.dive!==game.dives){
         f.dive=game.dives;
         f.bitten=false;
-        f.escape=f.alert=0;
+        f.escape=0;
       }
-      // 灯光引起转头和张口警戒。只有真正贴近才能触发扑咬。
-      const close=distance<1.34*f.size && fishClear(pos,p,.04);
-      const alert=!f.escape && ((!f.bitten && close) ||
-        fishLit(pos,8,new THREE.Vector3(dx,dy,dz).normalize(),f.size));
-      f.alert=damp(f.alert,alert?1:0,alert?5:2,dt);
-      if(close && !f.bitten){
+      // 只在接触时扑咬。体长放大后，贴近躯干不应在数米外触发攻击。
+      const nose=this.nose.set(dx,dy,dz).normalize().multiplyScalar(.84*f.size).add(pos);
+      if(!f.bitten && (distance<.86 || nose.distanceTo(p)<.82) && fishClear(pos,p,.04)){
         f.bitten=true;
         // 沿远离玩家的切向游走。反转时补偿累计角度，防止位置跳变。
         if(dx*aim.x+dy*aim.y+dz*aim.z>0){
@@ -292,7 +290,6 @@ class DeepLife {
           dx=-dx; dy=-dy; dz=-dz;
         }
         f.escape=4;
-        f.alert=1;
         diver.gas=Math.max(0,diver.gas-12*diver.tanks[diver.active].L);
         diver.stress=Math.min(1,diver.stress+.46);
         diver.heart=Math.max(diver.heart,Math.min(185,diver.heart+43));
@@ -301,7 +298,7 @@ class DeepLife {
       }
     }
     const sprint=smooth(0,1.5,f.escape), strike=smooth(3.57,3.88,f.escape);
-    const turn=Math.max(strike,f.alert);
+    const turn=strike;
     const yaw=-Math.atan2(dz,dx);
     const delta=-Math.atan2(aim.z,aim.x)-yaw;
     const facing=yaw+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -310,9 +307,9 @@ class DeepLife {
     f.offset+=dt*f.speed*(5.6*sprint*(1-strike)-.78*turn);
     f.beat+=dt*(4.3+9*sprint);
     f.escape=Math.max(0,f.escape-dt);
-    const gape=f.escape ? smooth(3.79,3.93,f.escape) : .43*f.alert;
+    const gape=smooth(3.79,3.93,f.escape);
     return {yaw:facing,pitch,dir:aim,sprint,gape,
-      lunge:Math.min(.12*f.size,distance-1.245*f.size)*strike};
+      lunge:clamp(distance-1.15*f.size,-.36,.12*f.size)*strike};
   }
   halo(p,size,color,intensity) {
     const i=this.halos.count++, m=this.haloMatrix;
@@ -374,6 +371,7 @@ class DeepLife {
       pose.position.addScaledVector(reaction.dir,reaction.lunge);
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
+      (f.matrix ||= new THREE.Matrix4()).copy(pose.matrix);
       fish.setMatrixAt(fish.count,pose.matrix);
       // 录音在后半段达到峰值，按实际播放时长控制张口和收颌。
       const progress=f.callDuration ? (this.time-f.callAt)/f.callDuration : 1;

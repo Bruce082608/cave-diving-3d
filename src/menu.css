@@ -499,3 +499,64 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   #medalTurn{min-width:6em;padding:.5em .25em}
   .secretMedal i{width:48cqw;font-size:28cqw}
 }
+
+/* 洞潜图鉴：沿用存档本，左页索引，右页为首次照明的现场照片。 */
+.atlasIndex,.atlasLeaf{position:absolute;inset:12% 54.7% 12% 11.3%;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.atlasLeaf{left:54.6%;right:11.3%;background:repeating-linear-gradient(0deg,#22565413 0 1px,transparent 1px 26px)}
+.atlasIndex header,.atlasStats,.atlasIndex footer,.atlasCode,#atlasTabs{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.station .atlasIndex h2,.station .atlasLeaf h2{font:700 clamp(24px,3.1cqw,42px)/1.22 var(--f-pencil);letter-spacing:.08em;margin:.1em 0}
+.station .atlasIndex button{background:none;border:0;border-radius:0;padding:.32em .5em;font-size:clamp(14px,1.52cqw,20px);box-shadow:none;letter-spacing:.06em}
+.station .atlasIndex button:enabled:hover{background-color:#255b5316}
+.atlasStats,.atlasCode,.atlasIndex footer{font:600 clamp(12px,1.18cqw,16px) var(--f-num);letter-spacing:.06em}
+.atlasStats{margin:3% 0 5%;white-space:nowrap}
+.atlasStats progress{flex:1;width:36%;height:6px;appearance:none;border:none;background:#29494920}
+.atlasStats progress::-webkit-progress-bar{background:#29494920}
+.atlasStats progress::-webkit-progress-value{background:#296966}
+#atlasTabs{border-bottom:2px solid var(--ink);gap:0}
+#atlasTabs button{flex:1;white-space:nowrap;font-weight:bold;border-radius:4px 4px 0 0}
+#atlasTabs button[aria-pressed=true]{background:var(--ink);color:#f9efd0}
+#atlasTabs small{font:500 .8em var(--f-num)}
+#atlasList{flex:1;display:grid;grid-template-rows:repeat(5,minmax(35px,1fr))}
+#atlasList button{display:flex;align-items:center;text-align:left;border-bottom:1px solid var(--rule);gap:5%;padding-inline:3% 1%;white-space:nowrap}
+#atlasList button[aria-pressed=true]{background:linear-gradient(177deg,transparent 6%,#dc9b384d 14% 83%,transparent 91%)}
+#atlasList i{font:500 1.16em var(--f-num);position:relative}
+#atlasList .lit i::before{content:"";position:absolute;inset:-10% -22%;border:1.8px solid var(--red);border-radius:49% 57% 46% 60%;transform:rotate(-12deg)}
+#atlasList b{color:var(--ink);font:700 1.05em var(--f-pencil)}
+#atlasList small{margin-left:auto;color:#385952;font-size:clamp(11px,1.07cqw,14px)}
+.atlasIndex footer{justify-content:center;gap:7%;margin-top:2%}
+.station .atlasIndex footer button{font:600 28px/1 var(--f-num);padding:2px 14px}
+.atlasIndex footer button:disabled{opacity:.28}
+.atlasCode{font-size:clamp(11px,1.1cqw,15px);letter-spacing:.15em;margin:2% 0 4%}
+.atlasCode span{color:var(--red);border:1.5px solid;padding:2px 7px;font-weight:700;transform:rotate(5deg);margin-right:3%}
+.atlasLeaf figure{position:relative;margin:4% auto;width:90%;background:#f6efd6;box-shadow:1px 3px 5px #23190c42;padding:2.2%;transform:rotate(-2deg)}
+.atlasLeaf figure::before{content:"";position:absolute;left:35%;top:-4%;width:29%;height:9%;background:#d3bd83a8;transform:rotate(4deg);z-index:1}
+.atlasLeaf :is(img,svg){width:100%;display:block}
+.atlasLeaf figcaption{font:600 clamp(13px,1.39cqw,19px) var(--f-pencil);text-align:center;margin-top:2%}
+.atlasLeaf p{font:500 clamp(14px,1.45cqw,20px)/1.72 var(--f-serif);margin:2% 0 0;text-align:justify}
+.atlasLeaf p b{color:var(--red)}
+.pauseCard:has(#btnPAtlas){overflow-y:auto;touch-action:pan-y}
+@media(max-width:760px){
+  .atlasIndex,.atlasLeaf{left:9%;right:17.5%;top:10%;bottom:10%}
+  .atlasIndex{bottom:auto;overflow:visible}
+  .atlasIndex h2,.atlasLeaf h2{font-size:22px!important}
+  .atlasStats{margin:2% 0}
+  #atlasList{display:flex;justify-content:space-between}
+  #atlasList button{flex:1;justify-content:center;padding:10px 0}
+  #atlasList i{font-size:14px}
+  #atlasList b,#atlasList small{display:none}
+  .atlasIndex footer{margin:0}
+  .atlasLeaf{top:calc(10% + 168px)}
+  .atlasLeaf figure{max-width:245px}
+  .atlasCode{margin-bottom:1%}
+}
+@media(max-height:540px) and (min-width:761px){
+  .atlasIndex h2,.atlasLeaf h2{font-size:23px!important}
+  .atlasStats,.atlasIndex footer{margin:1% 0}
+  .atlasLeaf figure{width:68%}
+  #atlasList{grid-template-rows:repeat(5,minmax(29px,1fr))}
+}
+@media(max-height:455px) and (max-width:760px){
+  .atlasStats{display:none}
+  .atlasLeaf{top:calc(10% + 130px)}
+  #atlasList button{padding:6px 0}
+}

@@ -11,7 +11,7 @@ const game = {
   glowsticks: [], keys: {}, paused: false, hud: true, mapOpen: false, packOpen: false, corpseOpen: null, stagePickerOpen: false, lastCenote: 0, dives: 0,
   explore: null, warnState: {}, t: 0, deathT: 0,
   loadout: Object.assign({}, DEFAULT_LOADOUT), loadoutGrid: null, staged: [], corpses: [], discSq: new Set(),
-  achievements: new Set(), observer: null,
+  achievements: new Set(), atlas: new DiveAtlas(), observer: null,
   history: [],
   clockMinutes:CLOCK_START, restMinutes:720, pendingRest:'',
   difficulty: 'normal', diffChosen: true,   // 难度（每个存档位单独记录）；新存档第一次下水前要先选
@@ -108,7 +108,7 @@ function writeSave() {
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => g.pos.toArray()),
-    achievements: [...game.achievements],
+    achievements: [...game.achievements], atlas: [...game.atlas.found.values()],
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
@@ -116,7 +116,13 @@ function writeSave() {
   try {
     const slots = loadAllSlots();
     slots[game.slot] = data;
-    saveAllSlots(slots);
+    try { saveAllSlots(slots); }
+    catch (err) {
+      if (err.name !== 'QuotaExceededError' || !data.atlas.some(r => r.photo)) throw err;
+      // 优先保留游戏进度与图鉴记录，空间不足时仅省略当前存档的缩略图。
+      data.atlas = data.atlas.map(({id,depth}) => ({id,depth}));
+      saveAllSlots(slots);
+    }
     localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
   } catch (e) {
     // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
@@ -335,6 +341,7 @@ async function boot() {
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
     game.achievements = restoreAchievements(save, world);
+    game.atlas = new DiveAtlas(save.atlas);
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
@@ -774,6 +781,7 @@ function showMenu() {
   $('observeLock').classList.toggle('hidden', observationUnlocked);
   $('observeProgress').textContent = `${mainAchievementCount(game.achievements)}/${ACHIEVEMENT_IDS.length}`;
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
+  $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
   $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
   $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
@@ -790,7 +798,7 @@ function renderLogStats() {
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
 $('btnContinue').onclick = () => {
-  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry());
+  const next = () => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry();
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
     return;
@@ -800,6 +808,8 @@ $('btnContinue').onclick = () => {
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = openAchievements;
+$('btnAtlas').onclick = () => openAtlas();
+$('btnPAtlas').onclick = () => openAtlas(true);
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel({firstDive = false, onDockClose = null} = {}) {
@@ -846,6 +856,7 @@ $('btnAbort').onclick = () => {
 
 // ---------- 下潜 ----------
 function prepareDiveView() {
+  game.atlas.reset();
   resetDpvPose();
   Wrist.reset();
   game.paused = false; audio.setPaused(false);
@@ -1054,6 +1065,7 @@ function pause() {
   if (game.coop) { game.keys = {}; Keys.clear(); Coop.release(); if (IS_TOUCH) resetTouch(); }
   if (decoFF.on) stopDecoSkip(game.diver,'已暂停');
   togglePack(false); toggleMap(false); closeCorpseModal();
+  game.atlas.reset();
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   Nav.hideMark();
@@ -1114,7 +1126,7 @@ function surfaceOut(cen) {
   let dcsNote = '';
   if (d.ceil > 0.3 || d.dcs > 35) {
     if (severity > 55) { die('dcs_surface'); return; }
-    dcsNote = '<p class="dcsNote"><b>减压事故</b>岸站救援队已完成加压舱救援，恢复用时 1 个游戏日。</p>';
+    dcsNote = '<p class="dcsNote"><b>减压事故</b>上岸后将先进行加压舱救援，恢复用时 1 个游戏日。</p>';
   }
   if (d.reel.laying) stopReel();
   game.state = 'exiting';
@@ -1133,7 +1145,7 @@ function surfaceCard(cen, dcsNote) {
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
   endDive();
-  settleInterval(() => showSurfaceReport(cen, dcsNote));
+  showSurfaceReport(cen, dcsNote);
 }
 function showSurfaceReport(cen, dcsNote) {
   const d = game.diver;
@@ -1369,7 +1381,7 @@ function showDeath() {
   d.T = Deco.tissues(); d.cns = 0;
   game.pendingRest = 'rest';
   writeSave();
-  settleInterval(() => showDeathReport(corpse));
+  showDeathReport(corpse);
 }
 function showDeathReport(corpse) {
   const discCens = discoveredCenotes();
@@ -2286,6 +2298,10 @@ function frame(dt) {
   pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
   game.coop?.render(dt);
   post.render(scene, camera, dt);
+  const lamp = d.activeLightKind;
+  game.atlas.update(dt, fishActive && !game.observer && !d.dead && !cine && !game.mapOpen &&
+    !game.packOpen && !game.corpseOpen && !game.stagePickerOpen && !document.hidden &&
+    camera.position.y < -.1 && (lamp === 'primary' || lamp === 'backup'));
 }
 
 const lightAim = new THREE.Vector3(), lensPos = new THREE.Vector3(), bounceTarget = new THREE.Vector3();
@@ -4672,6 +4688,7 @@ addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   resetDesktopLook(45);
   if (document.hidden) {
+    game.atlas.reset();
     game.coop?.release();
     stopGameFrames();
     if (game.state === 'diving' && !game.paused && !DEBUG) pause();

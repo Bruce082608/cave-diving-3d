@@ -315,10 +315,13 @@ async function testReturn(host,guest,capture) {
   await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='surface'},{timeout:8000})
   const finishRest=async()=>{
     await guest.waitForSelector('#restClock[open]')
+    assert(await guest.evaluate(()=>__G.state==='shore' && !__dbg.Dock.walking() &&
+      getComputedStyle(document.querySelector('#restClock'),'::backdrop').backgroundImage==='none'))
     await guest.click('#restClock button.primary')
+    await guest.waitForFunction(()=>__dbg.Dock.walking() && !__G.pendingRest)
   }
-  await finishRest()
   await guest.waitForSelector('#surface:not(.hidden) #teamRoster')
+  assert(!await guest.$('#restClock[open]'))
   await capture(guest,'report')
   for (const [width,height] of [[844,390],[667,375],[932,270]]) {
     await guest.setViewport({width,height})
@@ -332,6 +335,7 @@ async function testReturn(host,guest,capture) {
   await guest.click('#btnSurfMenu')
   await guest.click('#leaveCancel')
   await guest.click('#btnRedive')
+  await finishRest()
   await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.state==='shore'))
   assert(await host.evaluate(()=>__G.coop.room.members.length===2 && __G.state==='diving'))
   await host.evaluate(()=>{
@@ -354,10 +358,12 @@ async function testReturn(host,guest,capture) {
   for (const p of [host,guest]) assert(await p.evaluate(k=>!__G.staged.some(t=>t.netKey===k) && !__G.diver.tanks.some(t=>t.netKey===k),key))
   assert(await guest.evaluate(()=>__G.dives===2 && __G.coop.room.members.length===2))
   await guest.evaluate(()=>{__G.diver.ceil=7;__dbg.surfaceOut(__G.world.cenotes[0])})
-  await finishRest()
+  await guest.waitForSelector('#death:not(.hidden) #btnRetry')
+  assert(!await guest.$('#restClock[open]'))
   await guest.click('#btnDeathMenu')
   await guest.keyboard.press('Escape')
   await guest.click('#btnRetry')
+  await finishRest()
   assert(await guest.evaluate(()=>__dbg.Dock.walking() && __G.coop.room.members.length===2))
   console.log('Independent return, solo decompression, re-entry, spent supply and recovery verified')
 }

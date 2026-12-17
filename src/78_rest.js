@@ -13,7 +13,7 @@ const RestClock = (() => {
   border:0;border-radius:24px;color:var(--line);font:14px/1.45 var(--f-sans);
   font-variant-numeric:tabular-nums;background:transparent var(--prop-restcase) center/100% 100% no-repeat;
   filter:drop-shadow(0 22px 30px #000c)}
-#restClock::backdrop{background:radial-gradient(ellipse at 50% 40%,#03101272,#00080bea),var(--prop-desk) center/cover}
+#restClock::backdrop{background:transparent}
 #restClock[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,1fr);column-gap:24px;align-items:center}
 #restClock .rc-face{min-width:0;text-align:center}
 #restClock .rc-dial{display:grid;place-items:center;width:100%;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;

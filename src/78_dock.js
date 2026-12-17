@@ -27,11 +27,26 @@ const Dock = (() => {
     if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
-    place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
     $('fade').style.opacity = 0;
     resetDesktopLook(45);
     update(0);
-    lockPointer();
+    const ready = () => {
+      panel = '';
+      place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
+      resetDesktopLook(45);
+      lockPointer();
+    };
+    if (!game.pendingRest) { ready(); return; }
+    // 先用岸上相机绘制栈桥。等候时锁住步行、跳水与游戏时钟，确认后才交还控制。
+    panel = 'rest';
+    updateClickHint();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (panel !== 'rest' || game.state !== 'shore') return;
+      settleInterval(() => {
+        ready();
+        updateClickHint();
+      });
+    }));
   }
   function menu() {
     if (!walking()) return;
@@ -124,6 +139,7 @@ const Dock = (() => {
     }
   }
   function key(e) {
+    if (panel === 'rest') return;
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
       if (panel) close(); else if (e.code === 'Escape') menu(); else use();
@@ -178,13 +194,22 @@ const Dock = (() => {
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   for (const id of ['planDepth','planTime','planMix']) $(id).oninput = estimate;
   for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
-  $('pcRest').onclick = () => settleInterval(()=>{
-    DivePlanner.unmount();
-    $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
-    $('pcRoute').scrollTop=0;
-    page('pcPlan'); DivePlanner.mount($('pcRoute'));
-    $('pcTitle').textContent=sh.cen.name+'　/　岸站';
-  },true);
+  $('pcRest').onclick = () => {
+    const laptop = $('laptop');
+    laptop.classList.add('hidden');
+    const restore = () => {
+      laptop.classList.remove('hidden');
+      $('pcRest').focus({preventScroll:true});
+    };
+    settleInterval(()=>{
+      restore();
+      DivePlanner.unmount();
+      $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
+      $('pcRoute').scrollTop=0;
+      page('pcPlan'); DivePlanner.mount($('pcRoute'));
+      $('pcTitle').textContent=sh.cen.name+'　/　岸站';
+    },true,restore);
+  };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
 })();

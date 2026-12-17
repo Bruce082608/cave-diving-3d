@@ -89,9 +89,9 @@ function buildFlowstones(world,group,clear,low) {
         const slot=(hanging?0:4)+Math.floor(rnd()*4);
         batches[slot].push({matrix:pose.matrix.clone(),tint});
         if(rad>.075){
-          const mid=y-dir*len*.53;
-          Colliders.add(x,y,z,x,mid,z,rad*.83);
-          Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51));
+          const mid=y-dir*len*.53, id=hanging?'tite':'mite';
+          Colliders.add(x,y,z,x,mid,z,rad*.83,id);
+          Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51),id);
         }
         total++;
       }

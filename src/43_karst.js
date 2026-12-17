@@ -136,7 +136,7 @@ function buildKarst(world, group, clear, low) {
   const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
   ALL_PATCHED.push(boneMat);
   ALL_PATCHED.push(rockMat,gemMat);
-  const capsule = (a,b,r) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r);
+  const capsule = (a,b,r,id) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r,id);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
   let total = 0;
   for (const n of [...world.nodes,...pockets]) {
@@ -172,7 +172,7 @@ function buildKarst(world, group, clear, low) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);
         toe.y -= length*(.58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+a)+.06*wave);
-        capsule(anchors[j],toe,Math.max(.065,width/24));
+        capsule(anchors[j],toe,Math.max(.065,width/24),'drape');
       }
       return true;
     }
@@ -196,7 +196,7 @@ function buildKarst(world, group, clear, low) {
         const root = base.clone().addScaledVector(dir,-rad*1.4-.18);
         const tint = crystal ? mineral : (i%3 ? [.39,.45,.51] : [.56,.46,.35]);
         (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,a,crystal);
-        capsule(base,tip.addScaledVector(dir,-rad),rad*.94);
+        capsule(base,tip.addScaledVector(dir,-rad),rad*.94,crystal?'crystal':'col');
         made++;
       }
       return made>0;
@@ -215,7 +215,7 @@ function buildKarst(world, group, clear, low) {
       for (let j=-1;j<=1;j++) {
         const c = p.clone(); c.y += size*.08; c.z += j*size*.45;
         const v = new V(size*(j ? .39 : .66),0,0);
-        capsule(c.clone().sub(v),c.clone().add(v),size*.34);
+        capsule(c.clone().sub(v),c.clone().add(v),size*.34,kind);
       }
       return true;
     }
@@ -224,7 +224,7 @@ function buildKarst(world, group, clear, low) {
       const remains = buildFishRemains(n,bed,clear,low,world.seed);
       if (remains) {
         remains.mesh.flush(group,boneMat,'karst/fish-bones/'+(n.name || seed));
-        for (const [a,b,r] of remains.contacts) capsule(a,b,r);
+        for (const [a,b,r] of remains.contacts) capsule(a,b,r,'bones');
         made++;
       }
     }

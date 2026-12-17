@@ -2197,6 +2197,67 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .secretMedal i{width:48cqw;font-size:28cqw}
 }
 
+/* 洞潜图鉴：沿用存档本，左页索引，右页为首次照明的现场照片。 */
+.atlasIndex,.atlasLeaf{position:absolute;inset:12% 54.7% 12% 11.3%;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.atlasLeaf{left:54.6%;right:11.3%;background:repeating-linear-gradient(0deg,#22565413 0 1px,transparent 1px 26px)}
+.atlasIndex header,.atlasStats,.atlasIndex footer,.atlasCode,#atlasTabs{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.station .atlasIndex h2,.station .atlasLeaf h2{font:700 clamp(24px,3.1cqw,42px)/1.22 var(--f-pencil);letter-spacing:.08em;margin:.1em 0}
+.station .atlasIndex button{background:none;border:0;border-radius:0;padding:.32em .5em;font-size:clamp(14px,1.52cqw,20px);box-shadow:none;letter-spacing:.06em}
+.station .atlasIndex button:enabled:hover{background-color:#255b5316}
+.atlasStats,.atlasCode,.atlasIndex footer{font:600 clamp(12px,1.18cqw,16px) var(--f-num);letter-spacing:.06em}
+.atlasStats{margin:3% 0 5%;white-space:nowrap}
+.atlasStats progress{flex:1;width:36%;height:6px;appearance:none;border:none;background:#29494920}
+.atlasStats progress::-webkit-progress-bar{background:#29494920}
+.atlasStats progress::-webkit-progress-value{background:#296966}
+#atlasTabs{border-bottom:2px solid var(--ink);gap:0}
+#atlasTabs button{flex:1;white-space:nowrap;font-weight:bold;border-radius:4px 4px 0 0}
+#atlasTabs button[aria-pressed=true]{background:var(--ink);color:#f9efd0}
+#atlasTabs small{font:500 .8em var(--f-num)}
+#atlasList{flex:1;display:grid;grid-template-rows:repeat(5,minmax(35px,1fr))}
+#atlasList button{display:flex;align-items:center;text-align:left;border-bottom:1px solid var(--rule);gap:5%;padding-inline:3% 1%;white-space:nowrap}
+#atlasList button[aria-pressed=true]{background:linear-gradient(177deg,transparent 6%,#dc9b384d 14% 83%,transparent 91%)}
+#atlasList i{font:500 1.16em var(--f-num);position:relative}
+#atlasList .lit i::before{content:"";position:absolute;inset:-10% -22%;border:1.8px solid var(--red);border-radius:49% 57% 46% 60%;transform:rotate(-12deg)}
+#atlasList b{color:var(--ink);font:700 1.05em var(--f-pencil)}
+#atlasList small{margin-left:auto;color:#385952;font-size:clamp(11px,1.07cqw,14px)}
+.atlasIndex footer{justify-content:center;gap:7%;margin-top:2%}
+.station .atlasIndex footer button{font:600 28px/1 var(--f-num);padding:2px 14px}
+.atlasIndex footer button:disabled{opacity:.28}
+.atlasCode{font-size:clamp(11px,1.1cqw,15px);letter-spacing:.15em;margin:2% 0 4%}
+.atlasCode span{color:var(--red);border:1.5px solid;padding:2px 7px;font-weight:700;transform:rotate(5deg);margin-right:3%}
+.atlasLeaf figure{position:relative;margin:4% auto;width:90%;background:#f6efd6;box-shadow:1px 3px 5px #23190c42;padding:2.2%;transform:rotate(-2deg)}
+.atlasLeaf figure::before{content:"";position:absolute;left:35%;top:-4%;width:29%;height:9%;background:#d3bd83a8;transform:rotate(4deg);z-index:1}
+.atlasLeaf :is(img,svg){width:100%;display:block}
+.atlasLeaf figcaption{font:600 clamp(13px,1.39cqw,19px) var(--f-pencil);text-align:center;margin-top:2%}
+.atlasLeaf p{font:500 clamp(14px,1.45cqw,20px)/1.72 var(--f-serif);margin:2% 0 0;text-align:justify}
+.atlasLeaf p b{color:var(--red)}
+.pauseCard:has(#btnPAtlas){overflow-y:auto;touch-action:pan-y}
+@media(max-width:760px){
+  .atlasIndex,.atlasLeaf{left:9%;right:17.5%;top:10%;bottom:10%}
+  .atlasIndex{bottom:auto;overflow:visible}
+  .atlasIndex h2,.atlasLeaf h2{font-size:22px!important}
+  .atlasStats{margin:2% 0}
+  #atlasList{display:flex;justify-content:space-between}
+  #atlasList button{flex:1;justify-content:center;padding:10px 0}
+  #atlasList i{font-size:14px}
+  #atlasList b,#atlasList small{display:none}
+  .atlasIndex footer{margin:0}
+  .atlasLeaf{top:calc(10% + 168px)}
+  .atlasLeaf figure{max-width:245px}
+  .atlasCode{margin-bottom:1%}
+}
+@media(max-height:540px) and (min-width:761px){
+  .atlasIndex h2,.atlasLeaf h2{font-size:23px!important}
+  .atlasStats,.atlasIndex footer{margin:1% 0}
+  .atlasLeaf figure{width:68%}
+  #atlasList{grid-template-rows:repeat(5,minmax(29px,1fr))}
+}
+@media(max-height:455px) and (max-width:760px){
+  .atlasStats{display:none}
+  .atlasLeaf{top:calc(10% + 130px)}
+  #atlasList button{padding:6px 0}
+}
+
 /* Shore title: a single belayed line carries the menu. All marker positions
    are relative to the actual buttons, including when a label wraps. */
 #menu{
@@ -2589,6 +2650,10 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h5l4 7m7-7h-5l-4 7M4 2l5 8m11-8-5 8"/><circle cx="12" cy="15.5" r="6.5"/><path d="m12 13 1 2 2 .4-2 1 .5 2-1.5-1-1.5 1 .5-2-2-1 2-.4Z" fill="currentColor" stroke="none"/></svg>
         成就<small id="achievementLabel"></small>
       </button>
+      <button id="btnAtlas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v16H2zM6 4v16M9 12q5-7 10 0-5 7-10 0l-1 2v-4z"/><circle cx="16" cy="12" r=".6"/></svg>
+        洞潜图鉴<small id="atlasLabel"></small>
+      </button>
       <button id="btnSettings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4m5 0h11M2 12h12m5 0h3M2 18h6m5 0h9"/><circle cx="8.5" cy="6" r="2.4"/><circle cx="16.5" cy="12" r="2.4"/><circle cx="10.5" cy="18" r="2.4"/></svg>
         设置
@@ -2673,6 +2738,7 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
   <div class="lineList">
     <button id="btnResume" class="primary">继续潜水</button>
     <button id="btnPSettings">设置</button>
+    <button id="btnPAtlas">洞潜图鉴</button>
     <button id="btnPHelp">操作说明</button>
     <button id="btnPGauges">查看仪表说明</button>
     <button id="btnPFull" class="fsBtn">全屏</button>
@@ -7788,9 +7854,9 @@ function buildFlowstones(world,group,clear,low) {
         const slot=(hanging?0:4)+Math.floor(rnd()*4);
         batches[slot].push({matrix:pose.matrix.clone(),tint});
         if(rad>.075){
-          const mid=y-dir*len*.53;
-          Colliders.add(x,y,z,x,mid,z,rad*.83);
-          Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51));
+          const mid=y-dir*len*.53, id=hanging?'tite':'mite';
+          Colliders.add(x,y,z,x,mid,z,rad*.83,id);
+          Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51),id);
         }
         total++;
       }
@@ -7955,7 +8021,7 @@ function buildKarst(world, group, clear, low) {
   const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
   ALL_PATCHED.push(boneMat);
   ALL_PATCHED.push(rockMat,gemMat);
-  const capsule = (a,b,r) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r);
+  const capsule = (a,b,r,id) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r,id);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
   let total = 0;
   for (const n of [...world.nodes,...pockets]) {
@@ -7991,7 +8057,7 @@ function buildKarst(world, group, clear, low) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);
         toe.y -= length*(.58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+a)+.06*wave);
-        capsule(anchors[j],toe,Math.max(.065,width/24));
+        capsule(anchors[j],toe,Math.max(.065,width/24),'drape');
       }
       return true;
     }
@@ -8015,7 +8081,7 @@ function buildKarst(world, group, clear, low) {
         const root = base.clone().addScaledVector(dir,-rad*1.4-.18);
         const tint = crystal ? mineral : (i%3 ? [.39,.45,.51] : [.56,.46,.35]);
         (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,a,crystal);
-        capsule(base,tip.addScaledVector(dir,-rad),rad*.94);
+        capsule(base,tip.addScaledVector(dir,-rad),rad*.94,crystal?'crystal':'col');
         made++;
       }
       return made>0;
@@ -8034,7 +8100,7 @@ function buildKarst(world, group, clear, low) {
       for (let j=-1;j<=1;j++) {
         const c = p.clone(); c.y += size*.08; c.z += j*size*.45;
         const v = new V(size*(j ? .39 : .66),0,0);
-        capsule(c.clone().sub(v),c.clone().add(v),size*.34);
+        capsule(c.clone().sub(v),c.clone().add(v),size*.34,kind);
       }
       return true;
     }
@@ -8043,7 +8109,7 @@ function buildKarst(world, group, clear, low) {
       const remains = buildFishRemains(n,bed,clear,low,world.seed);
       if (remains) {
         remains.mesh.flush(group,boneMat,'karst/fish-bones/'+(n.name || seed));
-        for (const [a,b,r] of remains.contacts) capsule(a,b,r);
+        for (const [a,b,r] of remains.contacts) capsule(a,b,r,'bones');
         made++;
       }
     }
@@ -8708,8 +8774,8 @@ class Fish {
 const Colliders = {
   list: [], cell: 6, map: new Map(),
   key(ix, iy, iz) { return ix + ',' + iy + ',' + iz; },
-  add(ax, ay, az, bx, by, bz, r) {
-    const c = { ax, ay, az, bx, by, bz, r };
+  add(ax, ay, az, bx, by, bz, r, atlas = null) {
+    const c = { ax, ay, az, bx, by, bz, r, atlas };
     const i = this.list.push(c) - 1;
     const cs = this.cell;
     for (let x = Math.floor((Math.min(ax, bx) - r) / cs); x <= Math.floor((Math.max(ax, bx) + r) / cs); x++)
@@ -8872,10 +8938,10 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
       const width = Math.max(it.sx,it.sz);
       if (!clear(a,b,width+it.sy*Math.abs(it.tilt||0))) continue;
       if (Colliders.resolve(a.clone(),Math.min(width,.55))) continue;
-      if (type === 'rock') Colliders.add(it.x,it.y,it.z,it.x,it.y,it.z,it.sy*.75);
+      if (type === 'rock') Colliders.add(it.x,it.y,it.z,it.x,it.y,it.z,it.sy*.75,type);
       else if (type === 'col' || width > (type === 'mite' ? .12 : .09)) {
         b.lerp(a,type==='col'?0:.16);
-        Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,width*.72);
+        Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,width*.72,type);
       }
       const key = type + ',' + Math.floor(it.x / cellSize) + ',' + Math.floor(it.y / cellSize) + ',' + Math.floor(it.z / cellSize);
       let batch = batches.get(key);
@@ -11408,7 +11474,7 @@ class WhaleFall {
         const t=i/steps, v=t*(radii.length-1), k=Math.min(radii.length-2,Math.floor(v));
         const r=lerp(radii[k],radii[k+1],v-k), p=path[i];
         const world=p.clone().applyMatrix4(group.matrix);
-        if (i && Math.max(r,lastR)>.115) Colliders.add(prev.x,prev.y,prev.z,world.x,world.y,world.z,(lastR+r)*.43);
+        if (i && Math.max(r,lastR)>.115) Colliders.add(prev.x,prev.y,prev.z,world.x,world.y,world.z,(lastR+r)*.43,'whale');
         prev=world; lastR=r;
         for (let j=0;j<sides;j++) {
           const a=j*2*Math.PI/sides;
@@ -11723,6 +11789,12 @@ function deepFishGeometry(cat) {
   const ink=new C(0x110e13), ivory=new C(0xeee1c6);
   let lower=false;
   function vertex(p,c,texture=0,bend=0) {
+    // 鳃褶、鳍根与躯干共享截面变形，肩部宽厚，向尾柄和吻端平滑收细。
+    if(!cat){
+      const trunk=smooth(-1.22,-.54,p.x)*(1-smooth(.12,.77,p.x));
+      p.y*=1.16+.57*trunk;
+      p.z*=1.16+.68*trunk;
+    }
     xyz.push(p.x,p.y,p.z);
     colors.push(c.r,c.g,c.b);
     jaw.push(lower?smooth(.55,.98,p.x):0);
@@ -12148,6 +12220,7 @@ class DeepLife {
     this.callIn=2.6;
     this.source=new THREE.Vector3();
     this.right=new THREE.Vector3();
+    this.nose=new THREE.Vector3();
     this.haloMatrix=new THREE.Matrix4();
     for (const n of world.nodes) {
       if (n.y > -86) continue;
@@ -12258,17 +12331,17 @@ class DeepLife {
   }
   seedFish(n,rnd,count) {
     const pit=n.type==='hiddenAbyss', V=THREE.Vector3, start=this.routes.length;
-    for(let i=0;i<count*12 && this.routes.length-start<count;i++){
+    for(let i=0;i<count*42 && this.routes.length-start<count;i++){
       const a=6.283*rnd(), r=.53*rnd();
       const center=new V(n.x+Math.cos(a)*r*n.rx,n.y+(rnd()-.38)*n.ry*.88,n.z+Math.sin(a)*r*n.rz);
       if(pit) center.y=n.floorY+4+rnd()*8;
-      const size=(.94+rnd()*.37)*(n.earthHall ? .62 : 1);
+      const size=(1.43+rnd()*.48)*(n.earthHall ? .68 : 1);
       const rx=Math.min(8,n.rx*(.18+.19*rnd())), rz=Math.min(7,n.rz*(.17+.2*rnd()));
       const phase=6.283*rnd(), speed=(rnd()<.5?-1:1)*(.36+.22*rnd())/Math.sqrt(rx*rz);
       // 即使游到相邻路线的最近点，鱼之间也保留至少六米。
       const radius=Math.hypot(Math.max(rx,rz),.38);
       if(center.y>-86 || this.routes.some(f=>f.center.distanceTo(center)<f.radius+radius+6)) continue;
-      const f={center,rx,rz,phase,size,speed,radius,callAt:-10,offset:0,beat:phase,alert:0,escape:0,bitten:false};
+      const f={center,rx,rz,phase,size,speed,radius,callAt:-10,offset:0,beat:phase,escape:0,bitten:false};
       let clear=true;
       for(let j=0;j<48;j++){
         const p=this.position(f,j*Math.PI/24);
@@ -12289,14 +12362,11 @@ class DeepLife {
       if(f.dive!==game.dives){
         f.dive=game.dives;
         f.bitten=false;
-        f.escape=f.alert=0;
+        f.escape=0;
       }
-      // 灯光引起转头和张口警戒。只有真正贴近才能触发扑咬。
-      const close=distance<1.34*f.size && fishClear(pos,p,.04);
-      const alert=!f.escape && ((!f.bitten && close) ||
-        fishLit(pos,8,new THREE.Vector3(dx,dy,dz).normalize(),f.size));
-      f.alert=damp(f.alert,alert?1:0,alert?5:2,dt);
-      if(close && !f.bitten){
+      // 只在接触时扑咬。体长放大后，贴近躯干不应在数米外触发攻击。
+      const nose=this.nose.set(dx,dy,dz).normalize().multiplyScalar(.84*f.size).add(pos);
+      if(!f.bitten && (distance<.86 || nose.distanceTo(p)<.82) && fishClear(pos,p,.04)){
         f.bitten=true;
         // 沿远离玩家的切向游走。反转时补偿累计角度，防止位置跳变。
         if(dx*aim.x+dy*aim.y+dz*aim.z>0){
@@ -12305,7 +12375,6 @@ class DeepLife {
           dx=-dx; dy=-dy; dz=-dz;
         }
         f.escape=4;
-        f.alert=1;
         diver.gas=Math.max(0,diver.gas-12*diver.tanks[diver.active].L);
         diver.stress=Math.min(1,diver.stress+.46);
         diver.heart=Math.max(diver.heart,Math.min(185,diver.heart+43));
@@ -12314,7 +12383,7 @@ class DeepLife {
       }
     }
     const sprint=smooth(0,1.5,f.escape), strike=smooth(3.57,3.88,f.escape);
-    const turn=Math.max(strike,f.alert);
+    const turn=strike;
     const yaw=-Math.atan2(dz,dx);
     const delta=-Math.atan2(aim.z,aim.x)-yaw;
     const facing=yaw+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
@@ -12323,9 +12392,9 @@ class DeepLife {
     f.offset+=dt*f.speed*(5.6*sprint*(1-strike)-.78*turn);
     f.beat+=dt*(4.3+9*sprint);
     f.escape=Math.max(0,f.escape-dt);
-    const gape=f.escape ? smooth(3.79,3.93,f.escape) : .43*f.alert;
+    const gape=smooth(3.79,3.93,f.escape);
     return {yaw:facing,pitch,dir:aim,sprint,gape,
-      lunge:Math.min(.12*f.size,distance-1.245*f.size)*strike};
+      lunge:clamp(distance-1.15*f.size,-.36,.12*f.size)*strike};
   }
   halo(p,size,color,intensity) {
     const i=this.halos.count++, m=this.haloMatrix;
@@ -12387,6 +12456,7 @@ class DeepLife {
       pose.position.addScaledVector(reaction.dir,reaction.lunge);
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
+      (f.matrix ||= new THREE.Matrix4()).copy(pose.matrix);
       fish.setMatrixAt(fish.count,pose.matrix);
       // 录音在后半段达到峰值，按实际播放时长控制张口和收颌。
       const progress=f.callDuration ? (this.time-f.callAt)/f.callDuration : 1;
@@ -17679,6 +17749,256 @@ function openAchievements() {
     }
   };
 }
+// 潜水图鉴。编号固定，旧存档和不同种子的地图共用条目标识。
+const ATLAS_ENTRIES = [
+  ['silver','银线鱼','天坑浅水','一群快得像碎光的小鱼。转身时，体侧的银线会同时闪亮，又在下一刻消失。'],
+  ['bream','金鳍条纹鲷','天坑浅水','高而扁的鱼身上压着几道深色条纹。橙金色的鳍在蓝绿色水里很显眼，常能看到好几尾一起缓慢绕行。'],
+  ['pike','斑点梭鱼','天坑浅水','吻尖，背鳍靠后，梭形身体上散着小斑。它比同水层的条纹鲷游得更快，常从鱼群外缘掠过。'],
+  ['blind','盲洞脂鲤','暗水洞室','浅粉色的身体在灯下近乎透明，眼部已经退化。它们在远离天光的洞厅中结成小群。'],
+  ['bluefin','蓝纹长鳍鱼','暗水洞室','蓝色条纹沿着深色鱼背延伸，长鳍在转弯时拖出一条柔软的弧线。洞厅里缓慢巡游的几尾往往属于同一群。'],
+  ['sponge','多孔海绵','洞厅岩壁','蓝紫与青绿色的肉瓣沿岩壁连成一片。表面密布细小的入水孔，较大的凹口则是水流离开身体的出口。'],
+  ['hydroid','羽状水螅','洞厅岩壁','像一株会摇动的小树，金褐色的侧枝上排着一簇簇白色触手。每朵小花都是群体中的一个水螅体。'],
+  ['shark','皱腮鲨','深层洞厅','六道暗红鳃褶一直延伸到喉下。它沿固定路线巡游，灯光不会引它转身。贴得太近时，它会突然扑咬，随后加速离开。'],
+  ['cat','巨型鲶鱼','连通洞道','扁阔的头部两侧伸出长须。灯光扫过就会猛然甩尾，在岔口选一条远离潜水员的路线钻进去。'],
+  ['giant','深渊巨鱼','永寂深渊','巨大的下颌在黑暗中缓慢开合。不同深度的巨鱼各自沿宽阔的弧线游动，常常先听见低鸣，才看见轮廓。'],
+  ['tite','钟乳石','洞顶裂隙','成排的尖锥从顶板向下垂落。洞穴淹没之前，含矿物质的水沿裂隙滴落，留下层层沉积。'],
+  ['mite','石笋','洞厅底部','滴水落在洞底，沉积物从落点向上堆积。圆钝的顶部和环状凸缘，在侧光下尤其清楚。'],
+  ['col','方解石柱','洞厅柱群','高大的柱体挤在一起，纵向沟槽从肩部一直垂向根部。绕过柱群，常能看见被遮住的另一层洞室。'],
+  ['drape','石幔','悬挑岩棚','薄薄的矿物沉积沿着倾斜顶板展开，形成像布帘一样的褶皱。灯光沿边缘扫过时，厚薄不同的褶片交替明暗。'],
+  ['rock','崩落岩块','洞道与坡脚','从洞顶和侧壁脱落的岩块堆积在坡脚。块面上还有旧的断裂纹，细小的粉砂填进了石缝。'],
+  ['crystal','水晶簇','晶洞与暗厅','有棱角的晶柱从同一片岩床向外放射。晶尖有几道浅色生长带，转动灯头时，各个晶面会依次反光。'],
+  ['fluorite','微光萤石','深水岩面','小块的青绿或紫色晶体沿着岩面成簇分布。微弱的光晕只照亮周围一小片石面。'],
+  ['pool','洞珠池','石灰岩阶地','薄薄的石堤围成浅池，里头聚着几颗浅色圆珠。细小的砂粒被一层又一层矿物包裹，逐渐变成洞珠。'],
+  ['fossil','菊石化石','支洞尽头','螺旋状的壳半露在岩石里，外圈还留着一道道肋纹。它记录着这片岩层曾经的海洋环境。'],
+  ['bones','大鱼遗骸','洞厅沉积面','脊柱沿洞底微微弯曲，两侧肋骨长短不一。尾骨散开，头骨旁还可以辨认出眼眶。'],
+  ['whale','鲸落','永寂深渊底部','巨大的肋骨从粉砂里伸出。靠近时，附着在骨面上的发光群落会沿脊柱逐段亮起。'],
+  ['pillars','巨人厅','上层大厅','宽阔的岩阶在两侧错开，粗大的柱群把视线切成几段。顺着悬台边缘望下去，可以看到更低一层的水道。'],
+  ['arches','大教堂','中层大厅','两道天然岩拱跨过弯曲的断谷。拱顶垂下密集的钟乳石，拱脚之间却留有宽阔的水域。'],
+  ['bridge','永夜殿','深层大厅','岩桥沿深盆外围弯曲延伸。上层是伸入水中的石棚，下层则散布着石笋和晶簇，天光无法抵达这里。']
+].map(([id,name,habitat,note],i)=>({id,name,habitat,note,index:i}));
+const ATLAS_BY_ID = new Map(ATLAS_ENTRIES.map(e=>[e.id,e]));
+const ATLAS_HALLS = new Map([['巨人厅','pillars'],['大教堂','arches'],['永夜殿','bridge']]);
+
+class DiveAtlas {
+  constructor(records) {
+    this.found=new Map();
+    for(const r of Array.isArray(records)?records:[]){
+      if(!ATLAS_BY_ID.has(r?.id) || !Number.isFinite(r.depth)) continue;
+      const photo=typeof r.photo==='string' && r.photo.length<=9000 &&
+        /^data:image\/(webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(r.photo)?r.photo:null;
+      this.found.set(r.id,{id:r.id,depth:r.depth,photo});
+    }
+    this.progress=new Map();
+    this.hits=new Map();
+    this.nearby=new Set();
+    this.ray=new THREE.Ray();
+    this.a=new THREE.Vector3();
+    this.b=new THREE.Vector3();
+    this.q=new THREE.Vector3();
+    this.axis=new THREE.Vector3();
+    this.test=new THREE.Vector3();
+    this.matrix=new THREE.Matrix4();
+  }
+  reset() {
+    this.progress.clear();
+    this.hits.clear();
+  }
+  // 对同一物体连续计时，扫过多个同种个体不会把时间相加。
+  advance(dt) {
+    for(const [key] of this.progress) if(!this.hits.has(key)) this.progress.delete(key);
+    const added=[];
+    for(const [key,id] of this.hits){
+      if(this.found.has(id)) continue;
+      const time=(this.progress.get(key)||0)+dt;
+      if(time+.000001<.5) this.progress.set(key,time);
+      else if(!added.includes(id)) added.push(id);
+    }
+    this.hits.clear();
+    return added;
+  }
+  // 以灯头为起点，取主光锥与目标轴线最接近的部位，检查到表面的遮挡。
+  sample(id,key,r) {
+    if(this.found.has(id)) return;
+    const {origin:o,direction:dir}=this.ray;
+    const p=this.q;
+    if(this.a.equals(this.b)) p.copy(this.a);
+    else this.ray.distanceSqToSegment(this.a,this.b,undefined,p);
+    const v=this.test.subVectors(p,o), d=v.length(), along=v.dot(dir);
+    if(along<=0 || d-r>this.range || d*d-along*along>(along*this.slope+r)**2) return;
+    const stop=Math.max(0,d-r-.04);
+    if(U.uLCol.value.x*Math.exp(-U.uBeamLoss.value*Math.max(0,stop-2))<.15*stop*stop) return;
+    v.normalize();
+    // 终点在胶囊的近侧，不能让石柱把自己挡住。
+    for(let t=.06;t<stop;t+=.22){
+      this.axis.copy(o).addScaledVector(v,t);
+      if(WF.field(this.axis.x,this.axis.y,this.axis.z)<.015 || Colliders.resolve(this.axis,.012)) return;
+    }
+    this.hits.set(key,id);
+  }
+  body(id,key,matrix,tail,head,radius) {
+    this.a.set(tail,0,0).applyMatrix4(matrix);
+    this.b.set(head,0,0).applyMatrix4(matrix);
+    this.sample(id,key,radius*matrix.getMaxScaleOnAxis());
+  }
+  scan() {
+    const o=U.uLPos.value, dir=U.uLDir.value, cone=U.uLCone.value.x;
+    this.ray.set(o,dir);
+    this.slope=Math.sqrt(Math.max(0,1-cone*cone))/cone;
+    this.range=16;
+    // 复用岩石碰撞的空间索引，只访问光束穿过的格子和相邻格。
+    const cs=Colliders.cell, ids=this.nearby;
+    ids.clear();
+    for(let t=0;t<=this.range;t+=cs*.5){
+      this.q.copy(o).addScaledVector(dir,t);
+      const x=Math.floor(this.q.x/cs),y=Math.floor(this.q.y/cs),z=Math.floor(this.q.z/cs);
+      for(let i=x-1;i<=x+1;i++) for(let j=y-1;j<=y+1;j++) for(let k=z-1;k<=z+1;k++){
+        const list=Colliders.map.get(Colliders.key(i,j,k));
+        if(list) for(const index of list) ids.add(index);
+      }
+    }
+    for(const i of ids){
+      const c=Colliders.list[i];
+      if(!c.atlas || this.found.has(c.atlas)) continue;
+      this.a.set(c.ax,c.ay,c.az);
+      this.b.set(c.bx,c.by,c.bz);
+      this.sample(c.atlas,c,c.r);
+    }
+    for(const s of wallLife.sites){
+      if(s.p.distanceToSquared(o)>17**2) continue;
+      if(s.sponge){
+        this.a.copy(s.p).addScaledVector(s.normal,.13);
+        this.b.copy(this.a);
+        this.sample('sponge',s.sponge,.28*s.sponge.getMaxScaleOnAxis());
+      }
+      if(s.hydroid){
+        this.a.set(0,.09,0).applyMatrix4(s.hydroid);
+        this.b.set(0,.49,-.34).applyMatrix4(s.hydroid);
+        this.sample('hydroid',s.hydroid,.21*s.hydroid.getMaxScaleOnAxis());
+      }
+    }
+    for(const f of fish.f){
+      if(!f.on || f.fade<.2 || f.p.distanceToSquared(o)>16**2) continue;
+      this.a.copy(f.p); this.b.copy(f.p);
+      this.sample(ATLAS_ENTRIES[f.species].id,f,f.size*.23);
+    }
+    if(deepLife.group.visible){
+      for(const f of deepLife.routes) if(f.matrix && f.center.distanceToSquared(o)<30**2)
+        this.body('shark',f,f.matrix,-.96,.89,.18);
+      for(const f of deepLife.catfish.fish) if(f.pos.distanceToSquared(o)<19**2){
+        this.matrix.compose(f.pos,f.heading,this.axis.setScalar(f.size));
+        this.body('cat',f,this.matrix,-.83,.85,.18);
+      }
+      for(const c of deepLife.clusters) if(c.p.distanceToSquared(o)<17**2){
+        this.a.copy(c.p); this.b.copy(c.halo);
+        this.sample('fluorite',c,.47*c.scale);
+      }
+    }
+    if(abyssFish?.mesh.visible) abyssFish.fish.forEach((f,i)=>{
+      abyssFish.mesh.getMatrixAt(i,this.matrix);
+      this.body('giant',f,this.matrix,-3.6,3.86,1.04);
+    });
+    // 洞厅必须照到本厅岩面，游进大厅本身不算发现。
+    for(const n of game.world.nodes){
+      const id=ATLAS_HALLS.get(n.name);
+      if(!id || this.found.has(id) || o.distanceToSquared(n)>42**2) continue;
+      const d=traceField(o,dir,this.range);
+      if(d>=this.range) continue;
+      const p=this.a.copy(o).addScaledVector(dir,d);
+      if(((p.x-n.x)/n.rx)**2+((p.y-n.y)/n.ry)**2+((p.z-n.z)/n.rz)**2>1.22) continue;
+      this.b.copy(p);
+      this.sample(id,n,.09);
+    }
+  }
+  update(dt,active) {
+    if(!active || !U.uLCol.value.x || this.found.size===ATLAS_ENTRIES.length){
+      this.reset();
+      return;
+    }
+    this.scan();
+    const ids=this.advance(dt);
+    if(!ids.length) return;
+    const photo=this.photo();
+    const depth=Math.round(Math.max(0,-camera.position.y)*10)/10;
+    for(const id of ids) this.found.set(id,{id,depth,photo});
+    achievementNotice('图鉴点亮 · '+ids.map(id=>ATLAS_BY_ID.get(id).name).join('、'));
+    writeSave();
+  }
+  photo() {
+    // 后处理完成后只截取一次灯斑附近的画面。小图限制大小，避免多个存档挤占空间。
+    try{
+      const c=document.createElement('canvas'), src=renderer.domElement;
+      c.width=336; c.height=189;
+      const width=Math.min(src.width,src.height*16/9)*.72, height=width*9/16;
+      const ctx=c.getContext('2d');
+      ctx.drawImage(src,(src.width-width)/2,(src.height-height)/2,width,height,0,0,c.width,c.height);
+      for(const quality of [.76,.52,.3]){
+        const photo=c.toDataURL('image/webp',quality);
+        if(photo.length<=9000 && photo.startsWith('data:image/webp')) return photo;
+      }
+    }catch(e){ console.warn('图鉴照片未能保存',e); }
+    return null;
+  }
+}
+
+// 夹在手册里的首见照片。没有照片时用洞室剖面速写作为占位。
+function atlasSketch(){
+  return `<svg viewBox="0 0 360 178" aria-hidden="true" class="atlasSketch" stroke="#264f50" stroke-linejoin="round">
+    <defs><pattern id="atlasHatch" width="5" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(31)"><path d="M1 0V6" opacity=".54"/></pattern></defs>
+    <path fill="url(#atlasHatch)" d="M5 25Q44 12 76 20L125 9 156 16 201 8 265 15 311 11 350 25V64L321 49 309 70 300 53 284 65 269 42 251 47 222 30 177 28 148 45 133 42 124 64 117 45 91 58 76 57 61 115 56 73 42 81 31 63 5 76Z
+      M5 151L31 136 56 144 79 129 85 90 93 124 111 131 137 118 158 134 194 141 210 134 250 135 267 119 274 70 283 116 292 115 300 90 308 111 330 106 352 92V142L315 157 291 149 263 159 214 154 171 164 119 152 57 164Z"/>
+    <g fill="none" stroke-width="1.3"><path d="M8 68L31 58 43 72 59 61 75 51 93 53 126 35 146 38 176 23 217 25M190 31L218 34 248 52 263 49 279 65M11 149L30 140 57 149 97 134 119 139 138 125 185 145 227 141 257 136 270 126 309 116 340 110"/>
+    <path d="M6 111Q112 87 194 100T353 79" stroke-dasharray="4 5" stroke-width=".9"/>
+    <path d="M224 84L261 63M224 85L267 86" stroke-width=".65"/>
+    <g fill="#264f50" transform="translate(189 78) rotate(-7)">
+      <circle cx="21" cy="7" r="5"/><rect x="-5" y="-2" width="21" height="5" rx="2"/>
+      <path d="M-35 2L-19 6 -9 4 15 5 20 10 30 11 30 13 8 13 -9 8 -18 10 -33 17 -27 10 -16 7 -31 7Z"/>
+    </g><circle cx="208" cy="72" r="2"/><circle cx="204" cy="65" r="3"/><circle cx="209" cy="57" r="1.6"/></g>
+  </svg>`;
+}
+
+function openAtlas(paused=false) {
+  const {found}=game.atlas;
+  const latest=[...found.keys()].at(-1);
+  let current=ATLAS_BY_ID.get(latest) || ATLAS_ENTRIES[0];
+  const html=`<section class="atlasIndex">
+    <header><h2>洞潜图鉴</h2><button type="button" id="setClose">返回</button></header>
+    <div class="atlasStats"><span>已点亮　${found.size} / ${ATLAS_ENTRIES.length}</span><progress value="${found.size}" max="${ATLAS_ENTRIES.length}"></progress></div>
+    <nav id="atlasTabs" aria-label="图鉴分类"></nav>
+    <div id="atlasList"></div>
+    <footer><button id="atlasPrev" aria-label="上一页">‹</button><span id="atlasPage"></span><button id="atlasNext" aria-label="下一页">›</button></footer>
+  </section><article class="atlasLeaf" id="atlasLeaf" aria-live="polite"></article>`;
+  if(paused) openFromPause(html,'journal');
+  else openPanel(html,null,'journal');
+  const sections=[ATLAS_ENTRIES.slice(0,10),ATLAS_ENTRIES.slice(10)], pageSize=5;
+  function render(){
+    const group=current.index<10?0:1, entries=sections[group];
+    const page=Math.floor(entries.indexOf(current)/pageSize), pages=Math.ceil(entries.length/pageSize);
+    const number=e=>String(e.index+1).padStart(2,'0');
+    $('atlasTabs').innerHTML=sections.map((items,i)=>`<button aria-pressed="${group===i}">${i?'景观':'生物'} <small>${items.filter(e=>found.has(e.id)).length}/${items.length}</small></button>`).join('');
+    [...$('atlasTabs').children].forEach((el,i)=>el.onclick=()=>select(sections[i][0]));
+    $('atlasList').innerHTML=entries.slice(page*pageSize,(page+1)*pageSize).map(e=>`
+      <button aria-pressed="${e===current}" class="${found.has(e.id)?'lit':''}">
+        <i>${number(e)}</i><b>${found.has(e.id)?e.name:'？？？'}</b><small>${e.habitat}</small>
+      </button>`).join('');
+    [...$('atlasList').children].forEach((el,i)=>el.onclick=()=>select(entries[page*pageSize+i]));
+    $('atlasPage').textContent=`${page+1}　/　${pages}`;
+    $('atlasPrev').disabled=page===0;
+    $('atlasNext').disabled=page+1===pages;
+    $('atlasPrev').onclick=()=>select(entries[(page-1)*pageSize]);
+    $('atlasNext').onclick=()=>select(entries[(page+1)*pageSize]);
+    const r=found.get(current.id);
+    $('atlasLeaf').innerHTML=`
+      <div class="atlasCode">FIELD NOTES　 /　 ${number(current)} <span>${r?'已点亮':'待发现'}</span></div>
+      <h2>${r?current.name:group?'未知景观':'未知生物'}</h2>
+      <figure>${r?.photo?`<img src="${r.photo}" alt="${current.name}首次发现时的画面">`:atlasSketch()}
+      <figcaption>${r?`初见　${r.depth.toFixed(1)} m`:'寻找线索'}　·　${current.habitat}</figcaption></figure>
+      <p>${r?current.note:'用主灯或备用手电持续照亮同一个目标 <b>0.5 秒</b>，即可点亮条目，留下首次发现时的照片和深度。'}</p>
+      ${game.coop?'<small>联机远征期间，发现仅在本次远征中保留。</small>':''}`;
+    $('atlasLeaf').scrollTop=0;
+  }
+  function select(e){current=e;render();}
+  render();
+}
 // ---------- 首潜引导 ----------
 const DIVE_GUIDE_KEY = 'wuguang_cave_guide_seen_v1';
 const GUIDE_INSTRUMENTS = [
@@ -18688,11 +19008,26 @@ const Dock = (() => {
     if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
-    place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
     $('fade').style.opacity = 0;
     resetDesktopLook(45);
     update(0);
-    lockPointer();
+    const ready = () => {
+      panel = '';
+      place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
+      resetDesktopLook(45);
+      lockPointer();
+    };
+    if (!game.pendingRest) { ready(); return; }
+    // 先用岸上相机绘制栈桥。等候时锁住步行、跳水与游戏时钟，确认后才交还控制。
+    panel = 'rest';
+    updateClickHint();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (panel !== 'rest' || game.state !== 'shore') return;
+      settleInterval(() => {
+        ready();
+        updateClickHint();
+      });
+    }));
   }
   function menu() {
     if (!walking()) return;
@@ -18785,6 +19120,7 @@ const Dock = (() => {
     }
   }
   function key(e) {
+    if (panel === 'rest') return;
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
       if (panel) close(); else if (e.code === 'Escape') menu(); else use();
@@ -18839,13 +19175,22 @@ const Dock = (() => {
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   for (const id of ['planDepth','planTime','planMix']) $(id).oninput = estimate;
   for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
-  $('pcRest').onclick = () => settleInterval(()=>{
-    DivePlanner.unmount();
-    $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
-    $('pcRoute').scrollTop=0;
-    page('pcPlan'); DivePlanner.mount($('pcRoute'));
-    $('pcTitle').textContent=sh.cen.name+'　/　岸站';
-  },true);
+  $('pcRest').onclick = () => {
+    const laptop = $('laptop');
+    laptop.classList.add('hidden');
+    const restore = () => {
+      laptop.classList.remove('hidden');
+      $('pcRest').focus({preventScroll:true});
+    };
+    settleInterval(()=>{
+      restore();
+      DivePlanner.unmount();
+      $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
+      $('pcRoute').scrollTop=0;
+      page('pcPlan'); DivePlanner.mount($('pcRoute'));
+      $('pcTitle').textContent=sh.cen.name+'　/　岸站';
+    },true,restore);
+  };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
 })();
@@ -18878,14 +19223,14 @@ function recordInterval(minutes, recovery=false) {
   game.diver.surfaceInterval(minutes);
   game.clockMinutes += minutes;
 }
-function settleInterval(next,optional=false) {
+function settleInterval(next,optional=false,onCancel) {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   const pending=game.pendingRest;
   if (!optional && !pending) { next(); return; }
   const clock = () => {
     const expected = game.pendingRest;
     const recovery = expected === 'rescue' ? RESCUE_MINUTES : 0;
-    RestClock.open({required:!optional, recovery, onConfirm(minutes) {
+    RestClock.open({required:!optional, recovery, onCancel, onConfirm(minutes) {
       if (!Number.isInteger(minutes) || minutes<0 || minutes>1440 || game.pendingRest !== expected) return;
       if (recovery) recordInterval(recovery,true);
       recordInterval(minutes);
@@ -18899,7 +19244,7 @@ function settleInterval(next,optional=false) {
   if (pending!=='interrupted') { clock(); return; }
   const dialog=$('rescueDialog'), incident=Deco.ceilGF(game.diver.T,GF_HI)>.3;
   $('rescueTitle').textContent=incident ? '岸站救援 · 加压舱' : '上次下潜中断';
-  $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。选择本次水面间隔，再回到岸上。';
+  $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。请在岸上选择本次休息时长。';
   $('rescueTime').textContent=incident ? `恢复结束：${clockLabel(game.clockMinutes+RESCUE_MINUTES)}` : clockLabel(game.clockMinutes);
   $('rescueAccept').textContent=incident ? '完成救援与恢复' : '选择休息时间';
   dialog.oncancel=e=>e.preventDefault();
@@ -19765,7 +20110,7 @@ const RestClock = (() => {
   border:0;border-radius:24px;color:var(--line);font:14px/1.45 var(--f-sans);
   font-variant-numeric:tabular-nums;background:transparent var(--prop-restcase) center/100% 100% no-repeat;
   filter:drop-shadow(0 22px 30px #000c)}
-#restClock::backdrop{background:radial-gradient(ellipse at 50% 40%,#03101272,#00080bea),var(--prop-desk) center/cover}
+#restClock::backdrop{background:transparent}
 #restClock[open]{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,1fr);column-gap:24px;align-items:center}
 #restClock .rc-face{min-width:0;text-align:center}
 #restClock .rc-dial{display:grid;place-items:center;width:100%;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;
@@ -22476,7 +22821,7 @@ const game = {
   glowsticks: [], keys: {}, paused: false, hud: true, mapOpen: false, packOpen: false, corpseOpen: null, stagePickerOpen: false, lastCenote: 0, dives: 0,
   explore: null, warnState: {}, t: 0, deathT: 0,
   loadout: Object.assign({}, DEFAULT_LOADOUT), loadoutGrid: null, staged: [], corpses: [], discSq: new Set(),
-  achievements: new Set(), observer: null,
+  achievements: new Set(), atlas: new DiveAtlas(), observer: null,
   history: [],
   clockMinutes:CLOCK_START, restMinutes:720, pendingRest:'',
   difficulty: 'normal', diffChosen: true,   // 难度（每个存档位单独记录）；新存档第一次下水前要先选
@@ -22573,7 +22918,7 @@ function writeSave() {
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => g.pos.toArray()),
-    achievements: [...game.achievements],
+    achievements: [...game.achievements], atlas: [...game.atlas.found.values()],
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
@@ -22581,7 +22926,13 @@ function writeSave() {
   try {
     const slots = loadAllSlots();
     slots[game.slot] = data;
-    saveAllSlots(slots);
+    try { saveAllSlots(slots); }
+    catch (err) {
+      if (err.name !== 'QuotaExceededError' || !data.atlas.some(r => r.photo)) throw err;
+      // 优先保留游戏进度与图鉴记录，空间不足时仅省略当前存档的缩略图。
+      data.atlas = data.atlas.map(({id,depth}) => ({id,depth}));
+      saveAllSlots(slots);
+    }
     localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
   } catch (e) {
     // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
@@ -22800,6 +23151,7 @@ async function boot() {
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
     game.achievements = restoreAchievements(save, world);
+    game.atlas = new DiveAtlas(save.atlas);
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
@@ -23239,6 +23591,7 @@ function showMenu() {
   $('observeLock').classList.toggle('hidden', observationUnlocked);
   $('observeProgress').textContent = `${mainAchievementCount(game.achievements)}/${ACHIEVEMENT_IDS.length}`;
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
+  $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
   $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
   $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
@@ -23255,7 +23608,7 @@ function renderLogStats() {
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
 $('btnContinue').onclick = () => {
-  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry());
+  const next = () => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry();
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
     return;
@@ -23265,6 +23618,8 @@ $('btnContinue').onclick = () => {
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = openAchievements;
+$('btnAtlas').onclick = () => openAtlas();
+$('btnPAtlas').onclick = () => openAtlas(true);
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel({firstDive = false, onDockClose = null} = {}) {
@@ -23311,6 +23666,7 @@ $('btnAbort').onclick = () => {
 
 // ---------- 下潜 ----------
 function prepareDiveView() {
+  game.atlas.reset();
   resetDpvPose();
   Wrist.reset();
   game.paused = false; audio.setPaused(false);
@@ -23519,6 +23875,7 @@ function pause() {
   if (game.coop) { game.keys = {}; Keys.clear(); Coop.release(); if (IS_TOUCH) resetTouch(); }
   if (decoFF.on) stopDecoSkip(game.diver,'已暂停');
   togglePack(false); toggleMap(false); closeCorpseModal();
+  game.atlas.reset();
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   Nav.hideMark();
@@ -23579,7 +23936,7 @@ function surfaceOut(cen) {
   let dcsNote = '';
   if (d.ceil > 0.3 || d.dcs > 35) {
     if (severity > 55) { die('dcs_surface'); return; }
-    dcsNote = '<p class="dcsNote"><b>减压事故</b>岸站救援队已完成加压舱救援，恢复用时 1 个游戏日。</p>';
+    dcsNote = '<p class="dcsNote"><b>减压事故</b>上岸后将先进行加压舱救援，恢复用时 1 个游戏日。</p>';
   }
   if (d.reel.laying) stopReel();
   game.state = 'exiting';
@@ -23598,7 +23955,7 @@ function surfaceCard(cen, dcsNote) {
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
   endDive();
-  settleInterval(() => showSurfaceReport(cen, dcsNote));
+  showSurfaceReport(cen, dcsNote);
 }
 function showSurfaceReport(cen, dcsNote) {
   const d = game.diver;
@@ -23834,7 +24191,7 @@ function showDeath() {
   d.T = Deco.tissues(); d.cns = 0;
   game.pendingRest = 'rest';
   writeSave();
-  settleInterval(() => showDeathReport(corpse));
+  showDeathReport(corpse);
 }
 function showDeathReport(corpse) {
   const discCens = discoveredCenotes();
@@ -24751,6 +25108,10 @@ function frame(dt) {
   pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
   game.coop?.render(dt);
   post.render(scene, camera, dt);
+  const lamp = d.activeLightKind;
+  game.atlas.update(dt, fishActive && !game.observer && !d.dead && !cine && !game.mapOpen &&
+    !game.packOpen && !game.corpseOpen && !game.stagePickerOpen && !document.hidden &&
+    camera.position.y < -.1 && (lamp === 'primary' || lamp === 'backup'));
 }
 
 const lightAim = new THREE.Vector3(), lensPos = new THREE.Vector3(), bounceTarget = new THREE.Vector3();
@@ -27137,6 +27498,7 @@ addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   resetDesktopLook(45);
   if (document.hidden) {
+    game.atlas.reset();
     game.coop?.release();
     stopGameFrames();
     if (game.state === 'diving' && !game.paused && !DEBUG) pause();

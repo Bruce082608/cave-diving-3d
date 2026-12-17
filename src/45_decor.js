@@ -7,8 +7,8 @@
 const Colliders = {
   list: [], cell: 6, map: new Map(),
   key(ix, iy, iz) { return ix + ',' + iy + ',' + iz; },
-  add(ax, ay, az, bx, by, bz, r) {
-    const c = { ax, ay, az, bx, by, bz, r };
+  add(ax, ay, az, bx, by, bz, r, atlas = null) {
+    const c = { ax, ay, az, bx, by, bz, r, atlas };
     const i = this.list.push(c) - 1;
     const cs = this.cell;
     for (let x = Math.floor((Math.min(ax, bx) - r) / cs); x <= Math.floor((Math.max(ax, bx) + r) / cs); x++)
@@ -171,10 +171,10 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
       const width = Math.max(it.sx,it.sz);
       if (!clear(a,b,width+it.sy*Math.abs(it.tilt||0))) continue;
       if (Colliders.resolve(a.clone(),Math.min(width,.55))) continue;
-      if (type === 'rock') Colliders.add(it.x,it.y,it.z,it.x,it.y,it.z,it.sy*.75);
+      if (type === 'rock') Colliders.add(it.x,it.y,it.z,it.x,it.y,it.z,it.sy*.75,type);
       else if (type === 'col' || width > (type === 'mite' ? .12 : .09)) {
         b.lerp(a,type==='col'?0:.16);
-        Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,width*.72);
+        Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,width*.72,type);
       }
       const key = type + ',' + Math.floor(it.x / cellSize) + ',' + Math.floor(it.y / cellSize) + ',' + Math.floor(it.z / cellSize);
       let batch = batches.get(key);
