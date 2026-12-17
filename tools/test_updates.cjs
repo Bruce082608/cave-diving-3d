@@ -39,6 +39,9 @@ async function test() {
     p.on('pageerror',e=>errors.push(e.message));
     await p.setViewport({width:1366,height:768,hasTouch:true});
     await p.goto(pathToFileURL(file).href);
+    assert(await p.$eval('#btnUpdates',b=>b.classList.contains('unread')));
+    assert.equal(await p.$eval('#updateLog',d=>d.open),false);
+    await p.tap('#btnUpdates');
     await p.waitForSelector('#updateLog[open]');
     const all=await p.evaluate(()=>{
       const ids=[];
@@ -84,6 +87,29 @@ async function test() {
     assert.equal(await p.$eval('#updateLog',el=>el.open),false);
     await p.tap('#btnUpdates');
     assert.equal(await p.$eval('#updateLog output',el=>el.textContent),'1 / 103');
+    for (const [width,height] of [[844,390],[932,270],[667,375],[740,360],[390,844]]) {
+      await p.setViewport({width,height,hasTouch:true});
+      await p.waitForSelector('#notesBrowse',{visible:true});
+      await p.tap('#notesBrowse');
+      await p.waitForSelector('#notesReturn',{visible:true});
+      await p.tap('#notesReturn');
+      assert(await p.$eval('#notesClose',b=>b.offsetHeight>=44));
+      assert(await p.$eval('#updateLog article',el=>el.clientHeight>70 && el.scrollWidth<=el.clientWidth+1));
+      await p.tap('#notesClose');
+      assert.equal(await p.$eval('#updateLog',d=>d.open),false);
+      await p.tap('#btnUpdates');
+    }
+    await p.setViewport({width:844,height:390,hasTouch:true});
+    await p.touchscreen.tap(2,2);
+    assert.equal(await p.$eval('#updateLog',d=>d.open),false);
+    await p.addStyleTag({content:'#updateLog:not(.simple){width:0;height:0}'});
+    await p.tap('#btnUpdates');
+    await p.waitForSelector('#updateLog.simple[open]');
+    await p.tap('#notesClose');
+    assert.equal(await p.$eval('#updateLog',d=>d.open),false);
+    await p.addStyleTag({content:'#updateLog.simple{height:0}'});
+    await p.tap('#btnUpdates');
+    await p.waitForSelector('#updateLog:not([open])',{timeout:2000});
     assert.deepEqual(errors,[]);
     console.log('PASS: 103 issues, 21 index pages, old entries intact, missing file, jump/search, touch scroll, read and reopen');
   } finally {

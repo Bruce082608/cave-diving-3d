@@ -11,7 +11,7 @@ const Coop = (() => {
     return `contact-v2:${world.voxel}:${world.prims.length}:${hash>>>0}`;
   }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0, hostAt=0;
-  let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, lastPermit=0;
+  let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, voteSize=0, lastPermit=0;
   const now=()=>performance.now();
   const roomsReady=()=>status.roomsReady===true;
   const host=()=>room && room.host===room.me;
@@ -156,6 +156,7 @@ const Coop = (() => {
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
       light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
       ...RemoteDivers.motion(d,cine),
+      atStop:dive && d.plan.firstStop>0 && Math.abs(d.depth-d.plan.firstStop)<1.6,
       seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
@@ -301,9 +302,9 @@ const Coop = (() => {
   // The host issues a cumulative budget of extra simulated minutes. A lost packet cannot apply a step twice.
   function permission(m) {
     if (![m.pulse,m.cycle,m.stop,m.n].every(Number.isFinite) || m.n<=lastPermit) return;
-    lastPermit=m.n; voteCount=m.count;
+    lastPermit=m.n; voteCount=m.count; voteSize=m.size;
     if (!m.stop || !held || !eligible || m.stop!==game.diver.plan?.firstStop) {
-      if (decoFF.on) { held=false; stopDecoSkip(game.diver,'全员快进已中止'); }
+      if (decoFF.on) { held=false; stopDecoSkip(game.diver,'减压快进已中止'); }
       grant=null; return;
     }
     if (grant?.cycle!==m.cycle) used=0;
@@ -315,12 +316,12 @@ const Coop = (() => {
     if (!v.all) { cycle++; pulse=0; }
     else pulse+=Math.min(.12,(time-lastTick)/1000)*v.est/clamp(3+v.est*.45,4,14);
     lastTick=time;
-    const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,pulse};
+    const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,size:v.size,pulse};
     permission(m); broadcast(m);
   }
   function release() {
     held=false; grant=null;
-    if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止全员快进');
+    if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止减压快进');
     if (trip && started) broadcast({type:'pose',p:sample()});
   }
   function updateVote(d,env) {
@@ -362,10 +363,19 @@ const Coop = (() => {
     if (time-lastSync>1000) {
       lastSync=time;
       if (pending) submit();
-      if (host() && book.rev) broadcast({type:'book',book});
+      if (host() && book.rev) {
+        // 下一潜配装生成新瓶号。只清理已经归岸的随身瓶，保留绳上的存瓶。
+        const tanks=book.tanks.filter(t=>{
+          if (t.owner===null) return true;
+          const p=peers.get(t.owner);
+          return !p || p.seen<book.rev || (p.state!=='shore' && p.state!=='entering');
+        });
+        if (tanks.length!==book.tanks.length) applyBook({...book,tanks,rev:book.rev+1});
+        broadcast({type:'book',book});
+      }
       if (!host() && time-hostAt>15000) disconnect('房主失联');
     }
-    CoopUI.hud(p,ids().length,voteCount,detached);
+    CoopUI.hud(p,voteSize || ids().length,voteCount,detached);
   }
   function render(dt) {
     if (!started) return;

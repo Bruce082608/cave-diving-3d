@@ -3,7 +3,7 @@ const Dock = (() => {
   let sh, guide, panel = '', stride = 0;
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
-  const walking = () => game.state === 'shore' && !panel;
+  const walking = () => game.state === 'shore' && !panel && !game.paused;
 
   // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
   function teamStart(d) {
@@ -16,7 +16,7 @@ const Dock = (() => {
     d.yaw = d.vy = Math.atan2(-dir.x, -dir.z);
   }
 
-  function enter(id, withGuide = !DiveGuide.seen) {
+  function enter(id, withGuide = !game.coop && !DiveGuide.seen) {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
     game.lastCenote = sh.cen.id;
@@ -33,8 +33,9 @@ const Dock = (() => {
     update(0);
     lockPointer();
   }
-  function leave() {
+  function menu() {
     if (!walking()) return;
+    if (game.coop) { pause(); return; }
     game.keys = {};
     if (document.pointerLockElement) document.exitPointerLock();
     writeSave(); showMenu();
@@ -58,6 +59,7 @@ const Dock = (() => {
     out.y = sh.stand.y;
   }
   function update(dt) {
+    if (game.paused) return;
     const now = Math.floor(game.clockMinutes);
     if ($('dockClock')._minute !== now) {
       $('dockClock')._minute = now;
@@ -124,7 +126,7 @@ const Dock = (() => {
   function key(e) {
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
-      if (panel) close(); else if (e.code === 'Escape') leave(); else use();
+      if (panel) close(); else if (e.code === 'Escape') menu(); else use();
     } else if (!panel) {
       if (['Tab','Enter','Space'].includes(e.code)) e.preventDefault();
       Keys.press(e);
@@ -183,6 +185,6 @@ const Dock = (() => {
     page('pcPlan'); DivePlanner.mount($('pcRoute'));
     $('pcTitle').textContent=sh.cen.name+'　/　岸站';
   },true);
-  $('pcClose').onclick = close; $('dockExit').onclick = leave; $('dockUse').onclick = use;
+  $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
 })();

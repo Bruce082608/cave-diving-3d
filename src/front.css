@@ -133,10 +133,12 @@
 }
 #btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
 #btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}
+#btnUpdates.unread::after{content:'新';margin-left:.45em;padding:.08em .32em;border-radius:3px;color:#19221f;background:#ffd891;font-weight:bold}
 /* fieldnotes 的正交画幅为 12 × 7.6，纸张从中心向左右各展开 5.04。 */
 #updateLog{
   --ink:#143c3e;--rust:#95391e;--rule:#34463d57;
-  width:min(98vw,152dvh,1170px);aspect-ratio:12/7.6;max-width:none;max-height:none;
+  width:min(98vw,152vh,1170px);width:min(98vw,152dvh,1170px);
+  height:min(62vw,96vh,741px);height:min(62vw,96dvh,741px);max-width:none;max-height:none;
   margin:auto;padding:0;border:0;overflow:hidden;background:var(--prop-fieldnotes) center/100% 100% no-repeat;
   color:var(--ink);filter:drop-shadow(0 6px 3px #0008) drop-shadow(5px 20px 30px #0009);
   font:16px/1.55 var(--f-sans);text-align:left;container-type:inline-size;touch-action:pan-y;
@@ -198,29 +200,42 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 #updateLog footer button{min-height:36px;padding:0 .34em}
 #updateLog output{color:#625747}
 #updateLog .turningSheet{position:absolute;pointer-events:none;transform-origin:left center;left:50.7%;top:7.2%;width:42%;height:85.6%;padding:9% 3.4% 0 3.85%;overflow:hidden;box-sizing:border-box;font-size:clamp(14px,1.51cqw,18px);line-height:1.68;background:linear-gradient(90deg,#bda680,#f6eaca 10%,#f4e8c8 91%,#e4d6b7);box-shadow:4px 8px 18px #25160255}
-@media(max-height:540px) and (min-width:701px){
-  #updateLog{width:min(98vw,182dvh);height:99dvh}
-  #updateLog .notesIndex{top:13%}#updateLog .notesIndex h2{font-size:2em}
-  #updateLog figure{width:68%;margin:4% auto 5%}
-  #updateLog h2{font-size:1.35em;margin-top:.35em}#updateLog h3{margin:.65em 0 .1em}
-  #updateLog nav button{padding:.4em .2em}#updateLog article{line-height:1.5}
-}
-@media(max-height:540px) and (min-width:701px), (min-width:701px) and (max-width:890px){
+@media(min-width:701px) and (max-width:890px){
   #updateLog .notesIndex figure{display:none}
 }
-@media(max-width:700px){
+@media(max-width:700px),(max-height:540px){
   #updateLog #notesBrowse,#updateLog #notesReturn{display:block}
   #updateLog.browsing .notesPage,#updateLog.browsing .turningSheet,#updateLog.browsing figure{display:none}
   #updateLog.browsing .notesIndex{display:flex;left:11%;width:75%;top:11%;bottom:11%;font-size:clamp(14px,3.95vw,17px)}
   #updateLog .indexHeading h2{font-size:1.7em;letter-spacing:.04em}
   #updateLog .notesFind input{font-size:16px}
   #updateLog .notesIndex .notesCode{display:none}
-  #updateLog{width:min(99vw,470px);height:min(96dvh,166vw,720px);aspect-ratio:auto;background-size:195% 100%;background-position:right center}
+  #updateLog{width:min(99vw,470px);height:min(96vh,166vw,720px);height:min(96dvh,166vw,720px);background-size:195% 100%;background-position:right center}
   #updateLog .notesIndex{display:none}
   #updateLog .notesPage{left:11%;width:75%;font-size:clamp(14px,3.95vw,17px);top:10%;bottom:11%}
   #updateLog .turningSheet{left:4%;width:82%;font-size:clamp(14px,3.95vw,17px);padding:15% 3% 0 7%}
   #updateLog h2{font-size:1.4em}#updateLog h3{margin-top:.86em}#updateLog footer button{min-height:40px}
-  #updateLog #notesClose{min-height:36px}#updateLog article{line-height:1.58}
+  #updateLog #notesClose,#updateLog #notesReturn,#updateLog #notesBrowse,#updateLog footer button{min-width:44px;min-height:44px}
+  #updateLog article{line-height:1.58}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #updateLog{width:min(850px,96vw);height:96vh;height:96dvh;
+    width:min(850px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    height:calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #updateLog .notesPage,#updateLog.browsing .notesIndex{top:9%;bottom:10%;left:10%;width:77%;font-size:clamp(14px,2vw,17px)}
+  #updateLog header,#updateLog footer{padding:0}
+  #updateLog h2{font-size:1.28em;margin-top:.35em}
+  #updateLog h3{margin-top:.6em}
+  #updateLog .turningSheet{display:none}
+}
+/* 极矮窗口或浏览器未能正确计算纸张尺寸时，保留正文和关闭操作。 */
+#updateLog.simple{width:92vw;height:90vh;background:#f6ebcf;border-radius:6px;filter:none}
+#updateLog.simple .notesIndex,#updateLog.simple .turningSheet,#updateLog.simple #notesBrowse{display:none}
+#updateLog.simple .notesPage{display:flex;inset:8px 4%;width:auto;font-size:15px}
+#updateLog.simple #notesClose{min-height:44px;transform:none}
+@media(max-width:360px),(max-height:250px){
+  #updateLog .notesPage .notesCode{display:none}
+  #updateLog header,#updateLog footer{padding:0}
 }
 @media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){

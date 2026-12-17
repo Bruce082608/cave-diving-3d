@@ -2298,10 +2298,12 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 #btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
 #btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}
+#btnUpdates.unread::after{content:'新';margin-left:.45em;padding:.08em .32em;border-radius:3px;color:#19221f;background:#ffd891;font-weight:bold}
 /* fieldnotes 的正交画幅为 12 × 7.6，纸张从中心向左右各展开 5.04。 */
 #updateLog{
   --ink:#143c3e;--rust:#95391e;--rule:#34463d57;
-  width:min(98vw,152dvh,1170px);aspect-ratio:12/7.6;max-width:none;max-height:none;
+  width:min(98vw,152vh,1170px);width:min(98vw,152dvh,1170px);
+  height:min(62vw,96vh,741px);height:min(62vw,96dvh,741px);max-width:none;max-height:none;
   margin:auto;padding:0;border:0;overflow:hidden;background:var(--prop-fieldnotes) center/100% 100% no-repeat;
   color:var(--ink);filter:drop-shadow(0 6px 3px #0008) drop-shadow(5px 20px 30px #0009);
   font:16px/1.55 var(--f-sans);text-align:left;container-type:inline-size;touch-action:pan-y;
@@ -2363,29 +2365,42 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 #updateLog footer button{min-height:36px;padding:0 .34em}
 #updateLog output{color:#625747}
 #updateLog .turningSheet{position:absolute;pointer-events:none;transform-origin:left center;left:50.7%;top:7.2%;width:42%;height:85.6%;padding:9% 3.4% 0 3.85%;overflow:hidden;box-sizing:border-box;font-size:clamp(14px,1.51cqw,18px);line-height:1.68;background:linear-gradient(90deg,#bda680,#f6eaca 10%,#f4e8c8 91%,#e4d6b7);box-shadow:4px 8px 18px #25160255}
-@media(max-height:540px) and (min-width:701px){
-  #updateLog{width:min(98vw,182dvh);height:99dvh}
-  #updateLog .notesIndex{top:13%}#updateLog .notesIndex h2{font-size:2em}
-  #updateLog figure{width:68%;margin:4% auto 5%}
-  #updateLog h2{font-size:1.35em;margin-top:.35em}#updateLog h3{margin:.65em 0 .1em}
-  #updateLog nav button{padding:.4em .2em}#updateLog article{line-height:1.5}
-}
-@media(max-height:540px) and (min-width:701px), (min-width:701px) and (max-width:890px){
+@media(min-width:701px) and (max-width:890px){
   #updateLog .notesIndex figure{display:none}
 }
-@media(max-width:700px){
+@media(max-width:700px),(max-height:540px){
   #updateLog #notesBrowse,#updateLog #notesReturn{display:block}
   #updateLog.browsing .notesPage,#updateLog.browsing .turningSheet,#updateLog.browsing figure{display:none}
   #updateLog.browsing .notesIndex{display:flex;left:11%;width:75%;top:11%;bottom:11%;font-size:clamp(14px,3.95vw,17px)}
   #updateLog .indexHeading h2{font-size:1.7em;letter-spacing:.04em}
   #updateLog .notesFind input{font-size:16px}
   #updateLog .notesIndex .notesCode{display:none}
-  #updateLog{width:min(99vw,470px);height:min(96dvh,166vw,720px);aspect-ratio:auto;background-size:195% 100%;background-position:right center}
+  #updateLog{width:min(99vw,470px);height:min(96vh,166vw,720px);height:min(96dvh,166vw,720px);background-size:195% 100%;background-position:right center}
   #updateLog .notesIndex{display:none}
   #updateLog .notesPage{left:11%;width:75%;font-size:clamp(14px,3.95vw,17px);top:10%;bottom:11%}
   #updateLog .turningSheet{left:4%;width:82%;font-size:clamp(14px,3.95vw,17px);padding:15% 3% 0 7%}
   #updateLog h2{font-size:1.4em}#updateLog h3{margin-top:.86em}#updateLog footer button{min-height:40px}
-  #updateLog #notesClose{min-height:36px}#updateLog article{line-height:1.58}
+  #updateLog #notesClose,#updateLog #notesReturn,#updateLog #notesBrowse,#updateLog footer button{min-width:44px;min-height:44px}
+  #updateLog article{line-height:1.58}
+}
+@media(max-height:540px) and (orientation:landscape){
+  #updateLog{width:min(850px,96vw);height:96vh;height:96dvh;
+    width:min(850px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)));
+    height:calc(96dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+  #updateLog .notesPage,#updateLog.browsing .notesIndex{top:9%;bottom:10%;left:10%;width:77%;font-size:clamp(14px,2vw,17px)}
+  #updateLog header,#updateLog footer{padding:0}
+  #updateLog h2{font-size:1.28em;margin-top:.35em}
+  #updateLog h3{margin-top:.6em}
+  #updateLog .turningSheet{display:none}
+}
+/* 极矮窗口或浏览器未能正确计算纸张尺寸时，保留正文和关闭操作。 */
+#updateLog.simple{width:92vw;height:90vh;background:#f6ebcf;border-radius:6px;filter:none}
+#updateLog.simple .notesIndex,#updateLog.simple .turningSheet,#updateLog.simple #notesBrowse{display:none}
+#updateLog.simple .notesPage{display:flex;inset:8px 4%;width:auto;font-size:15px}
+#updateLog.simple #notesClose{min-height:44px;transform:none}
+@media(max-width:360px),(max-height:250px){
+  #updateLog .notesPage .notesCode{display:none}
+  #updateLog header,#updateLog footer{padding:0}
 }
 @media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){
@@ -14874,7 +14889,7 @@ const Help = (() => {
   // 某个键上绑了哪些动作（单键和 Shift 组合都算）
   function capInfo(k) {
     const code = CAP_CODE[k] || (/^\d$/.test(k) ? 'Digit' + k : 'Key' + k);
-    if (code === 'Escape') return { color: '#a9b4ae', desc: '暂停' };
+    if (code === 'Escape') return { color: '#a9b4ae', desc: game.coop ? '个人菜单' : '暂停' };
     if (/^Digit[1-6]$/.test(code)) return { color: Keys.groups.gear.color, desc: '快捷格 ' + k };
     if (code === 'AltLeft') return { color: Keys.groups.gas.color, desc: 'Alt + 数字：按编号选气瓶' };
     const acts = Keys.actions.filter(a => Keys.parse(Keys.get(a.id)).code === code);
@@ -14948,7 +14963,8 @@ const Help = (() => {
         '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('map'))}
       ${card('deco', '屏幕中央的减压站卡片', '减压站', [
         '进入提示的停留层即可快进，完全拟真模式看腕表',
-        `${IS_TOUCH ? '点减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
+        game.coop ? `水下队员在同一站按住${IS_TOUCH ? '减压卡' : kb('deco')}，松开即停` :
+          `${IS_TOUCH ? '点减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
         '可游动、滚转和调节浮力。离站、换气或资源不足会中断'], kb('deco'))}
     </div>`;
   }
@@ -16742,7 +16758,7 @@ const GUIDE_INSTRUMENTS = [
     ],
     get note() {
       const key = IS_TOUCH ? '减压卡' : '<kbd>' + K('deco') + '</kbd>';
-      const action = game.coop ? '全员在同一站按住' : '到站后轻按';
+      const action = game.coop ? '水下队员在同一站按住' : '到站后轻按';
       return action + key + '快进本站。回到天坑水面按 <kbd>' + (IS_TOUCH ? '出水' : K('interact')) + '</kbd> 出水补给。';
     },
   },
@@ -17694,7 +17710,7 @@ const Dock = (() => {
   let sh, guide, panel = '', stride = 0;
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
-  const walking = () => game.state === 'shore' && !panel;
+  const walking = () => game.state === 'shore' && !panel && !game.paused;
 
   // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
   function teamStart(d) {
@@ -17707,7 +17723,7 @@ const Dock = (() => {
     d.yaw = d.vy = Math.atan2(-dir.x, -dir.z);
   }
 
-  function enter(id, withGuide = !DiveGuide.seen) {
+  function enter(id, withGuide = !game.coop && !DiveGuide.seen) {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
     game.lastCenote = sh.cen.id;
@@ -17724,8 +17740,9 @@ const Dock = (() => {
     update(0);
     lockPointer();
   }
-  function leave() {
+  function menu() {
     if (!walking()) return;
+    if (game.coop) { pause(); return; }
     game.keys = {};
     if (document.pointerLockElement) document.exitPointerLock();
     writeSave(); showMenu();
@@ -17749,6 +17766,7 @@ const Dock = (() => {
     out.y = sh.stand.y;
   }
   function update(dt) {
+    if (game.paused) return;
     const now = Math.floor(game.clockMinutes);
     if ($('dockClock')._minute !== now) {
       $('dockClock')._minute = now;
@@ -17815,7 +17833,7 @@ const Dock = (() => {
   function key(e) {
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
-      if (panel) close(); else if (e.code === 'Escape') leave(); else use();
+      if (panel) close(); else if (e.code === 'Escape') menu(); else use();
     } else if (!panel) {
       if (['Tab','Enter','Space'].includes(e.code)) e.preventDefault();
       Keys.press(e);
@@ -17874,7 +17892,7 @@ const Dock = (() => {
     page('pcPlan'); DivePlanner.mount($('pcRoute'));
     $('pcTitle').textContent=sh.cen.name+'　/　岸站';
   },true);
-  $('pcClose').onclick = close; $('dockExit').onclick = leave; $('dockUse').onclick = use;
+  $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
 })();
 // 远征时钟：单位为游戏分钟，跨日累加。预览、暂停、自由观察不改存档时间。
@@ -19265,10 +19283,12 @@ const CoopRules = (() => {
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
   const fresh = (p,now) => !!p && now - p.at < 650 && p.state === 'diving';
   function vote(ids,states,now) {
-    const voters = ids.map(id => states.get(id));
+    // 只排除明确不在水下的队员。入水过场、缺包和过期姿态一律阻止快进。
+    const voters = ids.map(id => states.get(id)).filter(p =>
+      !(p && now-p.at<650 && ['shore','surface','dead'].includes(p.state)));
     const yes = voters.filter(p => fresh(p,now) && p.vote && p.stop > 0 && Number.isFinite(p.est) && p.est > 0);
-    const all = ids.length >= 2 && ids.length <= 4 && yes.length === ids.length && yes.every(p => p.stop === yes[0].stop);
-    return {count:yes.length, all, stop:all ? yes[0].stop : 0, est:all ? Math.min(...yes.map(p=>p.est)) : 0};
+    const all = voters.length>0 && ids.length<=4 && yes.length===voters.length && yes.every(p => p.stop === yes[0].stop);
+    return {size:voters.length,count:yes.length, all, stop:all ? yes[0].stop : 0, est:all ? Math.min(...yes.map(p=>p.est)) : 0};
   }
   const empty = () => ({rev:0,tanks:[],receipts:[],moves:[]});
   // 两人的面镜都必须朝向对方。由房主在相同坐标系内再检查一次洞壁。
@@ -19340,7 +19360,7 @@ const Coop = (() => {
     return `contact-v2:${world.voxel}:${world.prims.length}:${hash>>>0}`;
   }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0, hostAt=0;
-  let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, lastPermit=0;
+  let held=false, eligible=false, grant=null, pulse=0, used=0, cycle=0, voteCount=0, voteSize=0, lastPermit=0;
   const now=()=>performance.now();
   const roomsReady=()=>status.roomsReady===true;
   const host=()=>room && room.host===room.me;
@@ -19485,6 +19505,7 @@ const Coop = (() => {
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
       light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
       ...RemoteDivers.motion(d,cine),
+      atStop:dive && d.plan.firstStop>0 && Math.abs(d.depth-d.plan.firstStop)<1.6,
       seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
@@ -19630,9 +19651,9 @@ const Coop = (() => {
   // The host issues a cumulative budget of extra simulated minutes. A lost packet cannot apply a step twice.
   function permission(m) {
     if (![m.pulse,m.cycle,m.stop,m.n].every(Number.isFinite) || m.n<=lastPermit) return;
-    lastPermit=m.n; voteCount=m.count;
+    lastPermit=m.n; voteCount=m.count; voteSize=m.size;
     if (!m.stop || !held || !eligible || m.stop!==game.diver.plan?.firstStop) {
-      if (decoFF.on) { held=false; stopDecoSkip(game.diver,'全员快进已中止'); }
+      if (decoFF.on) { held=false; stopDecoSkip(game.diver,'减压快进已中止'); }
       grant=null; return;
     }
     if (grant?.cycle!==m.cycle) used=0;
@@ -19644,12 +19665,12 @@ const Coop = (() => {
     if (!v.all) { cycle++; pulse=0; }
     else pulse+=Math.min(.12,(time-lastTick)/1000)*v.est/clamp(3+v.est*.45,4,14);
     lastTick=time;
-    const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,pulse};
+    const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,size:v.size,pulse};
     permission(m); broadcast(m);
   }
   function release() {
     held=false; grant=null;
-    if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止全员快进');
+    if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止减压快进');
     if (trip && started) broadcast({type:'pose',p:sample()});
   }
   function updateVote(d,env) {
@@ -19691,10 +19712,19 @@ const Coop = (() => {
     if (time-lastSync>1000) {
       lastSync=time;
       if (pending) submit();
-      if (host() && book.rev) broadcast({type:'book',book});
+      if (host() && book.rev) {
+        // 下一潜配装生成新瓶号。只清理已经归岸的随身瓶，保留绳上的存瓶。
+        const tanks=book.tanks.filter(t=>{
+          if (t.owner===null) return true;
+          const p=peers.get(t.owner);
+          return !p || p.seen<book.rev || (p.state!=='shore' && p.state!=='entering');
+        });
+        if (tanks.length!==book.tanks.length) applyBook({...book,tanks,rev:book.rev+1});
+        broadcast({type:'book',book});
+      }
       if (!host() && time-hostAt>15000) disconnect('房主失联');
     }
-    CoopUI.hud(p,ids().length,voteCount,detached);
+    CoopUI.hud(p,voteSize || ids().length,voteCount,detached);
   }
   function render(dt) {
     if (!started) return;
@@ -19911,7 +19941,7 @@ const CoopUI = (() => {
       #menu:has(#btnCoop) .mbtns::after{width:19px}
     }
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
-      width:min(820px,98vw);height:min(660px,96dvh);max-width:none;max-height:none;padding:0;
+      width:min(820px,98vw);height:min(660px,96vh);height:min(660px,96dvh);max-width:none;max-height:none;padding:0;
       box-sizing:border-box;background:var(--prop-console) center/100% 100% no-repeat;
       filter:drop-shadow(0 20px 28px #000a);user-select:text;overflow-wrap:anywhere}
     #coopDialog::backdrop{background:linear-gradient(#04141955,#02090ecc),var(--prop-desk) center/cover}
@@ -19940,6 +19970,31 @@ const CoopUI = (() => {
     #coopDialog #coopBack::before{content:'←';margin-right:6px}
     #coopDialog #coopBack:hover{color:var(--beam)}
     #coopDialog #coopError:empty{display:none}
+    #coopLeave{margin:auto;width:min(410px,92vw);color:var(--line);padding:24px}
+    #coopLeave::backdrop{background:#000b}
+    #coopLeave h2{margin:0 0 12px}
+    #coopLeave p{margin:0}
+    #pause .teamMenu{width:min(400px,94vw);min-width:0;overflow:auto}
+    #teamRoster{border-top:1px solid var(--hair);margin-top:12px;padding-top:8px;color:var(--silt);font-size:13px}
+    #teamRoster div{display:flex;justify-content:space-between;gap:12px;line-height:1.8}
+    #teamRoster span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #teamRoster b{flex:none;color:#aff2ce;font-weight:400}
+    @media(min-width:640px) and (max-height:540px), (min-width:681px) and (max-width:1000px){
+      #surface #surfaceCard.teamReport{width:min(930px,94vw);width:min(930px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+      .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px)}
+      .teamReport .slateLog{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}
+      .teamReport .surfActions .btnRow button{min-height:44px}
+    }
+    @media(max-width:639px) and (max-height:540px){
+      .teamReport .surfLeft,.teamReport .slateLog{grid-template-columns:1fr}
+      .teamReport .surfActions{grid-row:1}
+    }
+    @media(max-height:510px) and (min-width:570px){
+      #pause .teamMenu{width:min(600px,94vw);display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:14px 24px}
+      #pause .teamMenu h2{grid-column:1/-1;margin-bottom:10px;font-size:20px}
+      #pause .teamMenu button{padding-block:6px;font-size:15px}
+      #pause #teamRoster{margin-top:0}
+    }
     @media(max-height:720px){
       #coopHome{margin:0}
       #coopDialog .deck{margin:8px 0}
@@ -19973,7 +20028,7 @@ const CoopUI = (() => {
       <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
       <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
       <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
-      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>全员在同一停留层按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。</p></div>
+      <div id="coopNotes"><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>水下队员在同一停留层按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
     if (info.web) {
@@ -20000,8 +20055,53 @@ const CoopUI = (() => {
     $('coopBack').onclick=()=>api.room?api.leave():close();
     modal.oncancel=e=>{ if (api.room || busy) e.preventDefault(); };
     if (api.trip) {
-      $('pause').querySelector('h2')?.replaceChildren('个人菜单 · 队友仍在潜水');
+      $('dockExit').setAttribute('aria-label','个人菜单');
+      $('surfaceCard').classList.add('teamReport');
+      $('pause').querySelector('.pauseCard').classList.add('teamMenu');
+      $('pause').querySelector('h2').textContent='个人菜单';
+      document.body.insertAdjacentHTML('beforeend',`<dialog id="coopLeave" class="card" aria-labelledby="leaveTitle">
+        <h2 id="leaveTitle">离开本次远征？</h2><p id="leaveNote"></p>
+        <div class="btnRow"><button id="leaveCancel" class="primary" autofocus>继续远征</button>
+        <button id="leaveConfirm" class="danger">确认离开</button></div></dialog>`);
+      $('leaveCancel').onclick=()=>$('coopLeave').close();
+      $('leaveConfirm').onclick=()=>api.leave();
+      $('coopLeave').onkeydown=e=>e.stopPropagation();
     }
+  }
+  function confirmLeave() {
+    const dialog=$('coopLeave'), room=api.room;
+    if (!room || dialog.open) return;
+    const handoff=room.host===room.me && room.members.length>1;
+    $('leaveNote').textContent='离开后无法重新加入本局。'+(handoff?'队友将接任房主，继续远征。':
+      room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
+    dialog.showModal();
+  }
+  // 个人菜单和出水报告共用一份名单。只在显示状态发生变化时更新节点。
+  const states={shore:'岸上休整',entering:'正在入水',exiting:'正在出水',surface:'已出水',dying:'遇难',dead:'遇难'};
+  let list, lastRoster='';
+  function roster(parent) {
+    if (!list) { list=document.createElement('section'); list.id='teamRoster'; }
+    parent.append(list);
+    parent.scrollTop=0;
+    refreshRoster();
+  }
+  function refreshRoster() {
+    if (!list || !api.room || (!game.paused && game.state!=='surface')) return;
+    const room=api.room, now=performance.now();
+    const rows=room.members.map(m=>{
+      const me=m.id===room.me, pose=api.peers.get(m.id);
+      const state=me?game.state:pose && now-pose.at<2000?pose.state:'';
+      const label=state==='diving' ? (pose?.still?'水下 · 菜单':pose?.atStop?'减压停留':'水下探索') : states[state] || '同步中…';
+      return [m.name+(me?'（你）':'')+(m.id===room.host?' · 房主':''),label];
+    });
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${rows.length}/4`;
+    const key=title+JSON.stringify(rows);
+    if (lastRoster===key) return;
+    lastRoster=key;
+    list.replaceChildren(title,...rows.map(([name,status])=>{
+      const row=document.createElement('div'), who=document.createElement('span'), what=document.createElement('b');
+      who.textContent=name; what.textContent=status; row.append(who,what); return row;
+    }));
   }
   async function run(fn) {
     if (busy || !roomsReady()) return;
@@ -20048,11 +20148,12 @@ const CoopUI = (() => {
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
   }
   function hud(p,size,votes,offline) {
+    refreshRoster();
     const text=offline?'已离线 · 独自返程':p.state==='diving' && (p.vote || votes || decoFF.on)?
-      (decoFF.on?`全员快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 全员同层按住 ${K('deco')}`):'';
+      (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 水下队员同层按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster};
 })();
 // 米制坐标，原点为双眼中点。所有零件在绑定姿势中合成一个带骨骼的网格，
 // 软管在头和躯干之间混合权重，硬质装备与各自的骨骼刚性绑定。
@@ -20686,7 +20787,7 @@ function stockSupplyLine(line) {
   for (const hook of ropeHooks(view,6)) {
     if (!hook.free || hook.s < 2*HOOK_STEP || WF.field(hook.np.x,hook.np.y-.3,hook.np.z)<.5) continue;
     const st = addStaged(hook.np, STAGE_BAR, STAGE_L, hook.dir, 'air', 0);
-    Object.assign(st,{line,supply:true,netKey:'station:'+count});
+    Object.assign(st,{line,supply:true,netKey:'station:'+count,version:1});
     if (++count === 3) break;
   }
 }
@@ -21204,7 +21305,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"06","at":"2026-12-17T17:45:30+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -21231,7 +21332,7 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
     </section>`;
   document.body.append(dialog);
   const article=dialog.querySelector('article'), nav=dialog.querySelector('nav');
-  const search=$('notesSearch'), jump=$('indexJump'), mobile=matchMedia('(max-width:700px)');
+  const search=$('notesSearch'), jump=$('indexJump'), mobile=matchMedia('(max-width:700px),(max-height:540px)');
   const all=issues.map((_,i)=>i);
   const normalize=s=>s.toLowerCase().replace(/(\d)[年/月.]/g,'$1-').replace(/(\d)日/g,'$1');
   const searchable=issues.map(i=>normalize([i.id,i.title,i.at.slice(0,16).replace('T',' '),...i.items.flat()].join(' ')));
@@ -21316,6 +21417,11 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
   };
   prev.onclick=()=>show(current-1); next.onclick=()=>show(current+1);
   close.onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if (e.target!==dialog) return;
+    const r=dialog.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
+  });
   dialog.addEventListener('keydown',e=>{
     e.stopPropagation();
     if (e.target===search || e.target===jump) return;
@@ -21338,17 +21444,39 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
     const step=dx<0?1:-1;
     if (e.target.closest('.notesIndex')) turnIndex(step); else show(current+step);
   },{passive:true});
+  const button=$('btnUpdates');
+  function checkLayout() {
+    if (!dialog.open) return;
+    const index=mobile.matches && dialog.classList.contains('browsing');
+    const exit=index ? $('notesReturn') : close;
+    const r=exit.getBoundingClientRect();
+    if (r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+        (index?nav:article).clientHeight>=32 && exit.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) return;
+    if (dialog.classList.contains('simple')) { dialog.close('unavailable'); return; }
+    browse(false);
+    dialog.classList.add('simple');
+    requestAnimationFrame(checkLayout);
+  }
+  addEventListener('resize',()=>{ if (dialog.open) requestAnimationFrame(checkLayout); });
   dialog.onclose=()=>{
     turning?.remove(); touchStart=null;
+    if (dialog.returnValue==='unavailable') return;
+    button.classList.remove('unread');
     try { localStorage.setItem(key,latest); } catch {}
   };
   function open() {
+    dialog.returnValue='';
+    dialog.classList.remove('simple');
     browse(false); search.value=''; matches=all; show(0,false); dialog.showModal();
+    requestAnimationFrame(checkLayout);
   }
-  $('btnUpdates').onclick=open;
+  button.onclick=open;
   let read=false;
   try { read=localStorage.getItem(key)===latest; } catch {}
-  if (!read && !game.coop && !document.querySelector('dialog[open]')) open();
+  if (!read && !game.coop) {
+    if (document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches) button.classList.add('unread');
+    else if (!document.querySelector('dialog[open]')) open();
+  }
 }
 
 // 手记扉页上的单色洞潜速写，线条随纸面缩放。
@@ -22129,7 +22257,7 @@ function setDifficulty(id, force = false) {
 }
 
 function showMenu() {
-  if (game.coop?.started) { Coop.leave(); return; }
+  if (game.coop?.started) { CoopUI.confirmLeave(); return; }
   game.state = 'menu';
   resetFrameTiming();
   syncIdleMusic();
@@ -22195,7 +22323,7 @@ $('btnResume').onclick = () => { goFullscreen(); resume(); };
 // 暂停菜单里打开设置/说明：先收起暂停卡片，关闭后再回到暂停菜单（避免两层叠在一起）
 function openFromPause(html, prop) {
   $('pause').classList.add('hidden');
-  openPanel(html, () => { if (game.state === 'diving' && game.paused) $('pause').classList.remove('hidden'); }, prop);
+  openPanel(html, () => { if (game.paused) $('pause').classList.remove('hidden'); }, prop);
 }
 $('btnPSettings').onclick = () => openFromPause(settingsHTML(), 'console');
 $('btnPHelp').onclick = () => openFromPause(helpHTML('ops'), 'manual');
@@ -22203,7 +22331,7 @@ $('btnPGauges').onclick = () => { goFullscreen(); resume(); DiveGuide.openReadou
 $('btnFull').onclick = $('btnPFull').onclick = () => toggleFullscreen();
 $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscreen(); });
 $('btnAbort').onclick = () => {
-  if (game.coop) { Coop.leave(); return; }
+  if (game.coop) { CoopUI.confirmLeave(); return; }
   if (game.observer) { endObservation(); return; }
   $('pause').classList.add('hidden');
   game.paused = false; audio.setPaused(false);
@@ -22243,6 +22371,7 @@ function prepareDiveView() {
 
 function startDive(cenId, guide) {
   if (game.state !== 'shore' || Dock.target() !== 'jump' || Dock.busy) return;
+  if (game.coop?.pending) return UI.toast('正在同步装备，请稍后再下潜','warn');
   const d = game.diver, w = game.world;
   const c = w.cenotes[cenId] || w.cenotes[0];
   game.lastCenote = c.id;
@@ -22423,13 +22552,15 @@ function resume() {
   requestGameFrame();
 }
 function pause() {
-  if (game.state !== 'diving' || game.paused) return;
-  if (game.coop) { game.keys = {}; Coop.release(); }
+  if (game.paused || (game.state !== 'diving' && !(game.coop && Dock.walking()))) return;
+  if (game.coop) { game.keys = {}; Keys.clear(); Coop.release(); if (IS_TOUCH) resetTouch(); }
   if (decoFF.on) stopDecoSkip(game.diver,'已暂停');
   togglePack(false); toggleMap(false); closeCorpseModal();
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
   Nav.hideMark();
   $('pause').classList.remove('hidden');
+  if (game.coop) CoopUI.roster($('pause').querySelector('.pauseCard'));
   stopGameFrames();
   syncIdleMusic();
 }
@@ -22479,6 +22610,7 @@ function stopDiveAudio() {
 
 // ---------- 出水 ----------
 function surfaceOut(cen) {
+  if (game.coop?.pending) return UI.toast('正在同步装备，请稍后再出水','warn');
   const d = game.diver;
   const severity = d.ceil * 12 + d.dcs * 0.6;
   let dcsNote = '';
@@ -22488,6 +22620,7 @@ function surfaceOut(cen) {
   }
   if (d.reel.laying) stopReel();
   game.state = 'exiting';
+  game.coop?.release();
   toggleMap(false); togglePack(false);
   DiveGuide.clear();
   updateClickHint(); showSkip(true);
@@ -22535,9 +22668,16 @@ function showSurfaceReport(cen, dcsNote) {
     </div>
   </div>`;
   $('surface').classList.remove('hidden');
+  $('surfaceCard').scrollTop = 0;
   $('nextCen').onchange = () => { game.lastCenote = parseInt($('nextCen').value, 10) || 0; };
   $('btnRedive').onclick = () => { goFullscreen(); Dock.enter(game.lastCenote); };
-  if (game.coop) { $('btnRedive').hidden = true; $('btnSurfMenu').textContent = '离开远征'; }
+  if (game.coop) {
+    $('btnRedive').textContent = '返回岸上 · 继续远征';
+    $('btnSurfMenu').textContent = '离开远征';
+    $('btnSurfMenu').onclick = CoopUI.confirmLeave;
+    CoopUI.roster($('surfaceCard').querySelector('.surfActions'));
+    return;
+  }
   $('btnSurfMenu').onclick = () => { writeSave(); $('surface').classList.add('hidden'); game.hasSave = true; showMenu(); };
 }
 
@@ -22712,6 +22852,7 @@ function die(cause) {
   game.lastReport = DiveLog.finish(cause, game.diver);
   $('achievementNotices').replaceChildren();
   game.state = 'dying'; game.deathT = 0; game.deathCause = cause;
+  game.coop?.release();
   DiveGuide.clear();
   toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
   if (audio.musicSys) audio.musicSys.death();
@@ -22744,8 +22885,8 @@ function showDeathReport(corpse) {
     <div class="btnRow"><button id="btnRetry" class="primary">回到岸上 · ${game.world.cenotes[game.lastCenote].name}</button><button id="btnDeathMenu">返回菜单</button></div>`;
   $('death').classList.remove('hidden');
   if (game.coop) {
-    $('btnRetry').hidden = true; $('btnDeathMenu').textContent = '离开远征';
-    $('deathCard').querySelector('.lossNote').textContent = '本次潜水结束，队友仍可继续远征。';
+    $('btnDeathMenu').textContent = '离开远征';
+    $('deathCard').querySelector('.lossNote').textContent = '本次潜水结束。可返回岸上重新下潜，队友仍在远征中。';
   }
   $('death').scrollTop = 0;
   $('deathCard').focus({preventScroll:true});
@@ -22758,18 +22899,22 @@ function showDeathReport(corpse) {
     };
   }
   $('btnRetry').onclick = () => { goFullscreen(); if (audio.musicSys) audio.musicSys.revive(); Dock.enter(game.lastCenote); };
-  $('btnDeathMenu').onclick = () => { $('death').classList.add('hidden'); if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.stopAll(); } game.hasSave = true; showMenu(); };
+  $('btnDeathMenu').onclick = game.coop ? CoopUI.confirmLeave : () => { $('death').classList.add('hidden'); if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.stopAll(); } game.hasSave = true; showMenu(); };
 }
 function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => Math.hypot(c.x - p.x, c.z - p.z, p.y))); }
 
 // ---------- 输入 ----------
 renderShortcuts();
 addEventListener('keydown', (e) => {
-  if (RestClock.isOpen || $('rescueDialog').open) return;
+  if (RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
-    if (!e.repeat && (e.code === 'Escape' || (game.state === 'shore' && Keys.is(e, 'interact')))) {
+    if (!e.repeat && (e.code === 'Escape' || (Dock.busy && Keys.is(e, 'interact')))) {
       e.preventDefault(); $('setClose')?.click();
     }
+    return;
+  }
+  if (game.paused) {
+    if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); resume(); }
     return;
   }
   if (game.state === 'shore') { Dock.key(e); return; }
@@ -22813,7 +22958,6 @@ addEventListener('keydown', (e) => {
   const act = Keys.press(e);
   if (cine && !e.repeat && (['Space', 'Enter', 'Escape'].includes(e.code) || act === 'interact')) { cineSkip(); return; }
   if (game.state !== 'diving') return;
-  if (e.code === 'Escape' && game.paused) { resume(); return; }
   if (e.repeat) return;
   if (/^(Digit|Numpad)[1-6]$/.test(e.code)) {
     if (e.ctrlKey || e.metaKey) return;
@@ -22862,7 +23006,7 @@ function doAction(code, directTank = false) {
       hudTimer = 0;
       syncDiveUI();
       break;
-    case 'Escape': if (DEBUG || (game.observer && document.pointerLockElement !== canvas)) pause(); break;
+    case 'Escape': pause(); break;
   }
 }
 const mapDrag = { active: false, id: null, mode: 'pan', lx: 0, ly: 0 };
@@ -23406,7 +23550,7 @@ let exposure = 1, bounceInit = false;
 const FLOOD_EXPOSURE = 1.0, FLOOD_FOG_DEN = 0.0085, FLOOD_FOG = [0.05, 0.095, 0.105];
 
 let framesReady = false, frameRequest = 0, lastFrameAt = 0, nextFrameAt = 0, idleMusicTimer = 0;
-function gameplayPaused() { return game.state === 'diving' && game.paused; }
+function gameplayPaused() { return game.paused; }
 function resetFrameTiming() { lastFrameAt = nextFrameAt = 0; }
 function requestGameFrame() {
   if (framesReady && !frameRequest && !document.hidden && game.state !== 'dead') frameRequest = requestAnimationFrame(loop);
@@ -24040,9 +24184,9 @@ function updateDecoCard(d, atStop, dt) {
   let state, line;
   if (decoFF.on) {
     state = 'ff';
-    line = game.coop ? `全员减压快进中 · 松开 ${K('deco')} 停止` : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
+    line = game.coop ? `减压快进中 · 松开 ${K('deco')} 停止` : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
   } else if (atStop) {
-    state = 'ready'; line = game.coop ? `全员按住 ${K('deco')} 快进这一站` : press + '快进这一站';
+    state = 'ready'; line = game.coop ? `水下队员按住 ${K('deco')} 快进这一站` : press + '快进这一站';
   } else if (Math.abs(off) < 1.6) {
     state = 'settle'; line = d.ffStatus || '暂不可快进';
   } else {
@@ -25854,7 +25998,8 @@ function syncDiveUI() {
   $('tWrist').classList.toggle('hidden', !wrist);
   Wrist.syncHint();
   syncRollTip();
-  UI.setText('btnResume', observing ? '继续观察' : '继续潜水');
+  UI.setText('btnResume', game.state === 'shore' ? '返回岸上' : observing ? '继续观察' : '继续潜水');
+  $('btnPGauges').classList.toggle('hidden', game.state === 'shore');
   UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
   QuickBar.sync(diving && game.hud && !observing && !game.paused && !game.mapOpen && !game.packOpen && !game.stagePickerOpen && !game.corpseOpen, game.diver);

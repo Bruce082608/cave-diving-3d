@@ -51,6 +51,11 @@ async function run(browser, url) {
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
     }))
     console.log('Both at shore, poses received')
+    await testPersonalMenu(guest,'shore')
+    await host.click('#dockExit')
+    await host.waitForSelector('#pause:not(.hidden) #teamRoster')
+    await host.keyboard.press('Escape')
+    assert(await host.evaluate(()=>__dbg.Dock.walking()))
     const terrain=await Promise.all(pages.map(p=>p.evaluate(()=>{
       const w=__G.world
       return {quality:__dbg.settings.quality,voxel:w.voxel,hash:new Uint32Array(w.prims.buffer).reduce((h,v)=>Math.imul(h^v,16777619),0)}
@@ -113,13 +118,14 @@ async function run(browser, url) {
         requestAnimationFrame(sample)
         __G.diver.yaw = __dbg.shore.yaw
         for (let i=0; i<210 && __dbg.Dock.target()!=='jump'; i++) {
-          const side=__G.diver.pos.clone().sub(__dbg.shore.origin).dot(__dbg.shore.v)
-          __G.keys = side>.05 ? {right:true} : {fwd:true}
+          // 沿走道经过装备台上的队友，再向右进入起跳区。
+          const offset=__G.diver.pos.clone().sub(__dbg.shore.origin)
+          __G.keys = offset.dot(__dbg.shore.u)<-4 && offset.dot(__dbg.shore.v)>.05 ? {right:true} : {fwd:true}
           __dbg.Dock.update(1/60)
         }
         __G.keys={}
         document.querySelector('#dockUse').click()
-        if (__G.state!=='entering') throw Error('未进入入水过场')
+        if (__G.state!=='entering') throw Error('未进入入水过场 '+[__G.state,__dbg.Dock.target(),__G.paused,__G.diver.pos.toArray()])
         // 用正常帧推进过场，避免把调试器批量执行多帧的耗时算进入水卡顿。
         if (__G.coop.room.host===__G.coop.room.me) window.skipAt=__G.t+.65
       })
@@ -259,9 +265,13 @@ async function run(browser, url) {
     await host.keyboard.up('t')
     await Promise.all(pages.map(p=>p.keyboard.up('e')))
     console.log('Co-op decompression while rolling and release verified')
+    await testPersonalMenu(guest,'diving')
+    await testReturn(host,guest,capture)
     await host.close()
     await guest.waitForFunction(() => __G.coop.room.host===__G.coop.room.me && __G.coop.room.members.length===1)
-    await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}), guest.evaluate(() => __G.coop.leave())])
+    await guest.click('#dockExit')
+    await guest.click('#btnAbort')
+    await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}), guest.click('#leaveConfirm')])
     await loaded(guest)
     assert(await guest.$eval('#updateLog',d=>!d.open))
     assert(await guest.evaluate(() => __G.state==='menu' && !__G.coop && __G.world.seed===3061))
@@ -272,6 +282,84 @@ async function run(browser, url) {
       [window.__G?.state,document.querySelector('#coopTitle')?.textContent,document.querySelector('#coopError')?.textContent]))
     throw e
   }
+}
+async function testPersonalMenu(p,state) {
+  const esc=()=>p.keyboard.press('Escape')
+  await esc()
+  await p.waitForSelector('#pause:not(.hidden) #teamRoster',{timeout:4000})
+  await p.click('#btnPSettings')
+  await p.waitForSelector('#panel:not(.hidden) #setQ',{timeout:4000})
+  await esc()
+  await p.click('#btnAbort')
+  await p.waitForSelector('#coopLeave[open]')
+  await esc()
+  await p.waitForSelector('#coopLeave:not([open])',{timeout:3000})
+  assert(await p.evaluate(()=>__G.paused))
+  await esc()
+  assert(await p.evaluate(s=>__G.state===s && !__G.paused && __G.coop.room.members.length===2,state))
+  await esc(); await esc()
+  assert(await p.evaluate(s=>__G.state===s && !__G.paused && __G.coop.room.members.length===2,state))
+  console.log('Guest settings, cancel leave, repeated Esc',state)
+}
+async function testReturn(host,guest,capture) {
+  const key=await guest.evaluate(()=>{
+    const st=__G.staged.find(t=>t.netKey.startsWith('station:'))
+    __G.diver.resetDive(true,{stage:0,bat:0,glow:0,reel:0,dpv:0,ccr:0})
+    __dbg.tp(...st.np.toArray())
+    __dbg.pickStaged(st)
+    return st.netKey
+  })
+  await guest.waitForFunction(k=>!__G.coop.pending && __G.diver.tanks.some(t=>t.netKey===k),{timeout:5000},key)
+  await guest.evaluate(()=>{const c=__G.world.cenotes[0];__dbg.tp(c.x,-.4,c.z)})
+  await guest.keyboard.press('f')
+  await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='surface'},{timeout:8000})
+  const finishRest=async()=>{
+    await guest.waitForSelector('#restClock[open]')
+    await guest.click('#restClock button.primary')
+  }
+  await finishRest()
+  await guest.waitForSelector('#surface:not(.hidden) #teamRoster')
+  await capture(guest,'report')
+  for (const [width,height] of [[844,390],[667,375],[932,270]]) {
+    await guest.setViewport({width,height})
+    assert(await guest.evaluate(()=>{
+      const card=document.querySelector('#surfaceCard'), button=document.querySelector('#btnRedive').getBoundingClientRect()
+      return card.scrollWidth<=card.clientWidth+1 && button.top>0 && button.bottom<=innerHeight
+    }), '出水菜单应在横屏内可用 '+width)
+    await capture(guest,'report'+width)
+  }
+  await guest.setViewport({width:1440,height:900})
+  await guest.click('#btnSurfMenu')
+  await guest.click('#leaveCancel')
+  await guest.click('#btnRedive')
+  await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.state==='shore'))
+  assert(await host.evaluate(()=>__G.coop.room.members.length===2 && __G.state==='diving'))
+  await host.evaluate(()=>{
+    const d=__G.diver
+    __dbg.tp(0,-6,0)
+    d.vel.set(0,0,0)
+    d.bcd=4.6*1.6-4.2
+  })
+  await host.keyboard.down('t')
+  await host.waitForFunction(()=>__dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:4000})
+  await guest.evaluate(()=>{
+    const sh=__dbg.shore
+    __G.diver.pos.copy(sh.origin).addScaledVector(sh.u,sh.front+.4).addScaledVector(sh.v,sh.jumpV)
+    __G.diver.pos.y=sh.stand.y
+  })
+  await guest.keyboard.press('f')
+  await host.waitForFunction(()=>!__dbg.decoFF.on,{timeout:3000})
+  await host.keyboard.up('t')
+  await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='diving'},{timeout:8000})
+  for (const p of [host,guest]) assert(await p.evaluate(k=>!__G.staged.some(t=>t.netKey===k) && !__G.diver.tanks.some(t=>t.netKey===k),key))
+  assert(await guest.evaluate(()=>__G.dives===2 && __G.coop.room.members.length===2))
+  await guest.evaluate(()=>{__G.diver.ceil=7;__dbg.surfaceOut(__G.world.cenotes[0])})
+  await finishRest()
+  await guest.click('#btnDeathMenu')
+  await guest.keyboard.press('Escape')
+  await guest.click('#btnRetry')
+  assert(await guest.evaluate(()=>__dbg.Dock.walking() && __G.coop.room.members.length===2))
+  console.log('Independent return, solo decompression, re-entry, spent supply and recovery verified')
 }
 async function testContactAndTrade(host,guest,capture) {
   const pages=[host,guest]

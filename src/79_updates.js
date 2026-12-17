@@ -24,7 +24,7 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
     </section>`;
   document.body.append(dialog);
   const article=dialog.querySelector('article'), nav=dialog.querySelector('nav');
-  const search=$('notesSearch'), jump=$('indexJump'), mobile=matchMedia('(max-width:700px)');
+  const search=$('notesSearch'), jump=$('indexJump'), mobile=matchMedia('(max-width:700px),(max-height:540px)');
   const all=issues.map((_,i)=>i);
   const normalize=s=>s.toLowerCase().replace(/(\d)[年/月.]/g,'$1-').replace(/(\d)日/g,'$1');
   const searchable=issues.map(i=>normalize([i.id,i.title,i.at.slice(0,16).replace('T',' '),...i.items.flat()].join(' ')));
@@ -109,6 +109,11 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
   };
   prev.onclick=()=>show(current-1); next.onclick=()=>show(current+1);
   close.onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if (e.target!==dialog) return;
+    const r=dialog.getBoundingClientRect();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) dialog.close();
+  });
   dialog.addEventListener('keydown',e=>{
     e.stopPropagation();
     if (e.target===search || e.target===jump) return;
@@ -131,17 +136,39 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
     const step=dx<0?1:-1;
     if (e.target.closest('.notesIndex')) turnIndex(step); else show(current+step);
   },{passive:true});
+  const button=$('btnUpdates');
+  function checkLayout() {
+    if (!dialog.open) return;
+    const index=mobile.matches && dialog.classList.contains('browsing');
+    const exit=index ? $('notesReturn') : close;
+    const r=exit.getBoundingClientRect();
+    if (r.width>0 && r.height>0 && r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+        (index?nav:article).clientHeight>=32 && exit.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) return;
+    if (dialog.classList.contains('simple')) { dialog.close('unavailable'); return; }
+    browse(false);
+    dialog.classList.add('simple');
+    requestAnimationFrame(checkLayout);
+  }
+  addEventListener('resize',()=>{ if (dialog.open) requestAnimationFrame(checkLayout); });
   dialog.onclose=()=>{
     turning?.remove(); touchStart=null;
+    if (dialog.returnValue==='unavailable') return;
+    button.classList.remove('unread');
     try { localStorage.setItem(key,latest); } catch {}
   };
   function open() {
+    dialog.returnValue='';
+    dialog.classList.remove('simple');
     browse(false); search.value=''; matches=all; show(0,false); dialog.showModal();
+    requestAnimationFrame(checkLayout);
   }
-  $('btnUpdates').onclick=open;
+  button.onclick=open;
   let read=false;
   try { read=localStorage.getItem(key)===latest; } catch {}
-  if (!read && !game.coop && !document.querySelector('dialog[open]')) open();
+  if (!read && !game.coop) {
+    if (document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches) button.classList.add('unread');
+    else if (!document.querySelector('dialog[open]')) open();
+  }
 }
 
 // 手记扉页上的单色洞潜速写，线条随纸面缩放。

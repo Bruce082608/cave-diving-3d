@@ -168,7 +168,7 @@ function stockSupplyLine(line) {
   for (const hook of ropeHooks(view,6)) {
     if (!hook.free || hook.s < 2*HOOK_STEP || WF.field(hook.np.x,hook.np.y-.3,hook.np.z)<.5) continue;
     const st = addStaged(hook.np, STAGE_BAR, STAGE_L, hook.dir, 'air', 0);
-    Object.assign(st,{line,supply:true,netKey:'station:'+count});
+    Object.assign(st,{line,supply:true,netKey:'station:'+count,version:1});
     if (++count === 3) break;
   }
 }

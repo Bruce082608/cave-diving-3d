@@ -52,7 +52,7 @@ const Help = (() => {
   // 某个键上绑了哪些动作（单键和 Shift 组合都算）
   function capInfo(k) {
     const code = CAP_CODE[k] || (/^\d$/.test(k) ? 'Digit' + k : 'Key' + k);
-    if (code === 'Escape') return { color: '#a9b4ae', desc: '暂停' };
+    if (code === 'Escape') return { color: '#a9b4ae', desc: game.coop ? '个人菜单' : '暂停' };
     if (/^Digit[1-6]$/.test(code)) return { color: Keys.groups.gear.color, desc: '快捷格 ' + k };
     if (code === 'AltLeft') return { color: Keys.groups.gas.color, desc: 'Alt + 数字：按编号选气瓶' };
     const acts = Keys.actions.filter(a => Keys.parse(Keys.get(a.id)).code === code);
@@ -126,7 +126,8 @@ const Help = (() => {
         '白虚线是主绳，金线是自布线，红虚线是窄洞'], IS_TOUCH ? '' : kb('map'))}
       ${card('deco', '屏幕中央的减压站卡片', '减压站', [
         '进入提示的停留层即可快进，完全拟真模式看腕表',
-        `${IS_TOUCH ? '点减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
+        game.coop ? `水下队员在同一站按住${IS_TOUCH ? '减压卡' : kb('deco')}，松开即停` :
+          `${IS_TOUCH ? '点减压卡' : '按 ' + kb('deco')} 只快进本站，再次操作取消`,
         '可游动、滚转和调节浮力。离站、换气或资源不足会中断'], kb('deco'))}
     </div>`;
   }

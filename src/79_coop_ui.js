@@ -22,7 +22,7 @@ const CoopUI = (() => {
       #menu:has(#btnCoop) .mbtns::after{width:19px}
     }
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
-      width:min(820px,98vw);height:min(660px,96dvh);max-width:none;max-height:none;padding:0;
+      width:min(820px,98vw);height:min(660px,96vh);height:min(660px,96dvh);max-width:none;max-height:none;padding:0;
       box-sizing:border-box;background:var(--prop-console) center/100% 100% no-repeat;
       filter:drop-shadow(0 20px 28px #000a);user-select:text;overflow-wrap:anywhere}
     #coopDialog::backdrop{background:linear-gradient(#04141955,#02090ecc),var(--prop-desk) center/cover}
@@ -51,6 +51,31 @@ const CoopUI = (() => {
     #coopDialog #coopBack::before{content:'←';margin-right:6px}
     #coopDialog #coopBack:hover{color:var(--beam)}
     #coopDialog #coopError:empty{display:none}
+    #coopLeave{margin:auto;width:min(410px,92vw);color:var(--line);padding:24px}
+    #coopLeave::backdrop{background:#000b}
+    #coopLeave h2{margin:0 0 12px}
+    #coopLeave p{margin:0}
+    #pause .teamMenu{width:min(400px,94vw);min-width:0;overflow:auto}
+    #teamRoster{border-top:1px solid var(--hair);margin-top:12px;padding-top:8px;color:var(--silt);font-size:13px}
+    #teamRoster div{display:flex;justify-content:space-between;gap:12px;line-height:1.8}
+    #teamRoster span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #teamRoster b{flex:none;color:#aff2ce;font-weight:400}
+    @media(min-width:640px) and (max-height:540px), (min-width:681px) and (max-width:1000px){
+      #surface #surfaceCard.teamReport{width:min(930px,94vw);width:min(930px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)))}
+      .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px)}
+      .teamReport .slateLog{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}
+      .teamReport .surfActions .btnRow button{min-height:44px}
+    }
+    @media(max-width:639px) and (max-height:540px){
+      .teamReport .surfLeft,.teamReport .slateLog{grid-template-columns:1fr}
+      .teamReport .surfActions{grid-row:1}
+    }
+    @media(max-height:510px) and (min-width:570px){
+      #pause .teamMenu{width:min(600px,94vw);display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:14px 24px}
+      #pause .teamMenu h2{grid-column:1/-1;margin-bottom:10px;font-size:20px}
+      #pause .teamMenu button{padding-block:6px;font-size:15px}
+      #pause #teamRoster{margin-top:0}
+    }
     @media(max-height:720px){
       #coopHome{margin:0}
       #coopDialog .deck{margin:8px 0}
@@ -84,7 +109,7 @@ const CoopUI = (() => {
       <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
       <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
       <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
-      <div id="coopNotes"><p>使用房主的洞穴与难度，可在岸上调整装备。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>全员在同一停留层按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。</p></div>
+      <div id="coopNotes"><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>水下队员在同一停留层按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
     if (info.web) {
@@ -111,8 +136,53 @@ const CoopUI = (() => {
     $('coopBack').onclick=()=>api.room?api.leave():close();
     modal.oncancel=e=>{ if (api.room || busy) e.preventDefault(); };
     if (api.trip) {
-      $('pause').querySelector('h2')?.replaceChildren('个人菜单 · 队友仍在潜水');
+      $('dockExit').setAttribute('aria-label','个人菜单');
+      $('surfaceCard').classList.add('teamReport');
+      $('pause').querySelector('.pauseCard').classList.add('teamMenu');
+      $('pause').querySelector('h2').textContent='个人菜单';
+      document.body.insertAdjacentHTML('beforeend',`<dialog id="coopLeave" class="card" aria-labelledby="leaveTitle">
+        <h2 id="leaveTitle">离开本次远征？</h2><p id="leaveNote"></p>
+        <div class="btnRow"><button id="leaveCancel" class="primary" autofocus>继续远征</button>
+        <button id="leaveConfirm" class="danger">确认离开</button></div></dialog>`);
+      $('leaveCancel').onclick=()=>$('coopLeave').close();
+      $('leaveConfirm').onclick=()=>api.leave();
+      $('coopLeave').onkeydown=e=>e.stopPropagation();
     }
+  }
+  function confirmLeave() {
+    const dialog=$('coopLeave'), room=api.room;
+    if (!room || dialog.open) return;
+    const handoff=room.host===room.me && room.members.length>1;
+    $('leaveNote').textContent='离开后无法重新加入本局。'+(handoff?'队友将接任房主，继续远征。':
+      room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
+    dialog.showModal();
+  }
+  // 个人菜单和出水报告共用一份名单。只在显示状态发生变化时更新节点。
+  const states={shore:'岸上休整',entering:'正在入水',exiting:'正在出水',surface:'已出水',dying:'遇难',dead:'遇难'};
+  let list, lastRoster='';
+  function roster(parent) {
+    if (!list) { list=document.createElement('section'); list.id='teamRoster'; }
+    parent.append(list);
+    parent.scrollTop=0;
+    refreshRoster();
+  }
+  function refreshRoster() {
+    if (!list || !api.room || (!game.paused && game.state!=='surface')) return;
+    const room=api.room, now=performance.now();
+    const rows=room.members.map(m=>{
+      const me=m.id===room.me, pose=api.peers.get(m.id);
+      const state=me?game.state:pose && now-pose.at<2000?pose.state:'';
+      const label=state==='diving' ? (pose?.still?'水下 · 菜单':pose?.atStop?'减压停留':'水下探索') : states[state] || '同步中…';
+      return [m.name+(me?'（你）':'')+(m.id===room.host?' · 房主':''),label];
+    });
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${rows.length}/4`;
+    const key=title+JSON.stringify(rows);
+    if (lastRoster===key) return;
+    lastRoster=key;
+    list.replaceChildren(title,...rows.map(([name,status])=>{
+      const row=document.createElement('div'), who=document.createElement('span'), what=document.createElement('b');
+      who.textContent=name; what.textContent=status; row.append(who,what); return row;
+    }));
   }
   async function run(fn) {
     if (busy || !roomsReady()) return;
@@ -159,9 +229,10 @@ const CoopUI = (() => {
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
   }
   function hud(p,size,votes,offline) {
+    refreshRoster();
     const text=offline?'已离线 · 独自返程':p.state==='diving' && (p.vote || votes || decoFF.on)?
-      (decoFF.on?`全员快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 全员同层按住 ${K('deco')}`):'';
+      (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 水下队员同层按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster};
 })();
