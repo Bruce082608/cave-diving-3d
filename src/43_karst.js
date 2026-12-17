@@ -25,29 +25,43 @@ class KarstMesh {
       return [p,color,k*(1 + (f-1)*.65)];
     });
   }
-  // 六棱结晶与柱状节理。断口带斜度，晶尖有两段收分和浅色生长带。
+  // 六棱结晶与方解石柱。晶尖有两段收分和浅色生长带。
   prism(base, dir, length, radius, color, phase, crystal) {
     const u = new THREE.Vector3(dir.y,-dir.x,0).normalize(), v = u.clone().cross(dir);
-    const rings = crystal ? [[0,.86,.32],[.18,1,.55],[.7,.96,.85],[.74,.97,1.18],[.8,.91,.94],[1,.003,1.65]]
-      : [[0,1.1,.36],[.35,1,.63],[.37,.95,.44],[.39,1,.75],[.91,.99,.92],[.98,.91,1.18],[1,.015,.79]];
+    if (!crystal) {
+      // 柱列的凸缘顺着水痕生长，在顶部并成圆钝的次峰。
+      const rows=44;
+      this.strip(rows,36,(i,j,a)=>{
+        const t=1-(1-i/rows)**1.45, groove=Math.cos(8*a+phase+.34*Math.sin(t*7));
+        const rim=Math.pow(.5+.5*Math.sin(29*t+.64*groove+phase+Math.sin(a*3)),3);
+        const r=radius*(.83+.094*groove+.1*Math.cos(5*a+phase)+.159*rim
+          +.29*Math.exp(-9*t)+.048*Math.sin(13*a+phase))*Math.sqrt(1-t**6);
+        const p=base.clone().addScaledVector(dir,t*length)
+          .addScaledVector(u,r*Math.cos(a)+radius*.1*Math.sin(8*t+phase)).addScaledVector(v,r*Math.sin(a));
+        return [p,color,.68+.23*t+.14*groove+.12*rim];
+      });
+      return;
+    }
+    const rings = [[0,.86,.32],[.18,1,.55],[.7,.96,.85],[.74,.97,1.18],[.8,.91,.94],[1,.003,1.65]];
     this.strip(rings.length-1, 6, (i,j,a) => {
       const [t,r,k] = rings[i], angle = a+phase;
-      const h = length*t + (crystal ? 0 : t*radius*.24*Math.cos(a+phase*3));
+      const h = length*t;
       const p = base.clone().addScaledVector(dir,h).addScaledVector(u,Math.cos(angle)*radius*r).addScaledVector(v,Math.sin(angle)*radius*r);
       return [p,color,k*(.93+.14*Math.cos(3*a+phase))];
     });
   }
   // 方解石流幔。沿着实测顶板起伏，薄边矿物带跟随每一道褶皱。
   curtain(anchors, outward, length, phase) {
-    const amber = [1,.57,.23], ivory = [.94,.86,.7];
-    const folds = [[0,1.23],[.04,.76],[.07,1.12],[.13,.87],[.17,1.2],[.35,.9],[.65,.82],[1,.53]];
-    this.strip(folds.length-1,anchors.length-1,(i,j) => {
-      const s = j/(anchors.length-1), [t,k] = folds[i];
-      const wave = Math.sin(s*29+phase+.65*t) + .32*Math.cos(s*53-phase);
-      const edge = .58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+phase)+.06*wave;
-      const p = anchors[j].clone().addScaledVector(outward, length*.076*wave*(1-.68*t));
-      p.y += t*.48 - (1-t)*length*edge;
-      return [p,i===1 || i===3 ? amber : ivory,k*(.86+.12*wave)];
+    const ivory = [.84,.79,.68], rows=26;
+    this.strip(rows,anchors.length-1,(i,j) => {
+      const s=j/(anchors.length-1), t=i/rows;
+      const wave=Math.sin(s*29+phase+.65*t)+.32*Math.cos(s*53-phase);
+      const fold=Math.sin(81*s+phase+.28*Math.sin(9*t))+ .51*Math.cos(144*s+t);
+      const edge=.58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+phase)+.06*wave+.043*fold;
+      const p=anchors[j].clone().addScaledVector(outward,length*.076*(wave+.23*fold)*(1-.68*t));
+      p.y+=t*.48-(1-t)*length*edge;
+      const vein=Math.cos(34*t+3*wave+fold);
+      return [p,ivory,(.91-.37*t+.083*vein+.15*fold+.097*wave)];
     },false);
   }
   // 波纹石堤围住一窝洞珠，只有内壁反光。
@@ -122,7 +136,7 @@ function buildKarst(world, group, clear, low) {
   const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
   ALL_PATCHED.push(boneMat);
   ALL_PATCHED.push(rockMat,gemMat);
-  const capsule = (a,b,r) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r);
+  const capsule = (a,b,r,id) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r,id);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
   let total = 0;
   for (const n of [...world.nodes,...pockets]) {
@@ -153,19 +167,20 @@ function buildKarst(world, group, clear, low) {
       }
       // 碰撞与摆放在各画质下相同，细分只用于绘制褶边。
       const curve = new THREE.CatmullRomCurve3(anchors);
-      stone.curtain(curve.getPoints(low?30:60),normal,length,a);
+      stone.curtain(curve.getPoints(low?48:120),normal,length,a);
       for (let j=0;j<=12;j++) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);
         toe.y -= length*(.58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+a)+.06*wave);
-        capsule(anchors[j],toe,Math.max(.065,width/24));
+        capsule(anchors[j],toe,Math.max(.065,width/24),'drape');
       }
       return true;
     }
     function cluster(p,crystal) {
-      const height = crystal ? (hall?R(3.2,7.5):small?R(.65,1.55):R(1.35,3.5)) : n.ry*R(.69,1.16);
+      // 簇高同时驱动晶柱长度、直径、根部散布与碰撞胶囊。
+      const height = crystal ? (hall?R(1,2.6):small?R(.49,1.16):R(1,2.62)) : n.ry*R(.69,1.16);
       const radius = crystal ? height*.115 : clamp(height*.105,.32,1.06);
-      const mineral = /琥珀/.test(n.name) ? [1,.46,.09] : /永夜|幽晶/.test(n.name) ? [.43,.38,1] : [.29,.84,.94];
+      const mineral = /琥珀/.test(n.name) ? [1,.46,.09] : /永夜|幽晶/.test(n.name) ? [.24,.26,.58] : [.29,.84,.94];
       const axis = new V(R(-.11,.11),1,R(-.11,.11)).normalize();
       const count = crystal ? 12 : 19;
       let made = 0;
@@ -180,8 +195,8 @@ function buildKarst(world, group, clear, low) {
         if (!clear(base,tip,rad*1.15) || WF.field(tip.x,tip.y,tip.z)<.12) continue;
         const root = base.clone().addScaledVector(dir,-rad*1.4-.18);
         const tint = crystal ? mineral : (i%3 ? [.39,.45,.51] : [.56,.46,.35]);
-        (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,crystal?a:phase,crystal);
-        capsule(base,tip.addScaledVector(dir,-rad),rad*.94);
+        (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,a,crystal);
+        capsule(base,tip.addScaledVector(dir,-rad),rad*.94,crystal?'crystal':'col');
         made++;
       }
       return made>0;
@@ -200,7 +215,7 @@ function buildKarst(world, group, clear, low) {
       for (let j=-1;j<=1;j++) {
         const c = p.clone(); c.y += size*.08; c.z += j*size*.45;
         const v = new V(size*(j ? .39 : .66),0,0);
-        capsule(c.clone().sub(v),c.clone().add(v),size*.34);
+        capsule(c.clone().sub(v),c.clone().add(v),size*.34,kind);
       }
       return true;
     }
@@ -209,11 +224,11 @@ function buildKarst(world, group, clear, low) {
       const remains = buildFishRemains(n,bed,clear,low,world.seed);
       if (remains) {
         remains.mesh.flush(group,boneMat,'karst/fish-bones/'+(n.name || seed));
-        for (const [a,b,r] of remains.contacts) capsule(a,b,r);
+        for (const [a,b,r] of remains.contacts) capsule(a,b,r,'bones');
         made++;
       }
     }
-    const want = hall?10:small?(pocket?1:3):5;
+    const want = hall?(kind==='organ'?5:8):small?(pocket?1:3):5;
     const motif = kind==='remains' ? 'drape' : kind;
     // 交错近景和外圈，沿主绳也能在一束手电范围内发现地标。
     for (let i=0;i<want*3 && made<want;i++) {

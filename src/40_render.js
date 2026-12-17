@@ -109,6 +109,7 @@ const U = {
   uGlow: { value: Array.from({ length: GLOW_LIMIT }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
+  uHall: { value: 0 },
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
@@ -191,6 +192,7 @@ ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
+uniform float uHall;
 uniform vec4 uSolar;
 uniform vec3 uSunDir, uKeyLight, uSkyLight, uSkyTop, uHorizon;
 uniform vec3 uDockLights[${DOCK_LIGHT_COUNT}];
@@ -218,7 +220,12 @@ const float CD_FLOOD_FAR = 118.0;   // 略小于区块剔除距离（120 m），
 vec3 cdFloodL(vec3 wn, vec3 wp){
   if (uFlood <= 0.0 || wp.y > 0.3) return vec3(0.0);
   float face = max(dot(wn, normalize(cameraPosition - wp)), 0.0);
-  return CD_FLOOD_COL * uFlood * (0.22 + 0.32 * (wn.y * 0.5 + 0.5) + 0.62 * face);
+  vec3 flatLight=CD_FLOOD_COL*(.22+.32*(wn.y*.5+.5)+.62*face);
+  // 洞厅只在自由观察的全局照明下使用冷色侧光，让柱群在远雾中分层。
+  float r=length(cameraPosition-wp);
+  float key=max(0.,dot(wn,normalize(vec3(-.73,.84,.29))));
+  vec3 hallLight=vec3(.53,.78,.95)*(.086+.59*key+.24*face)*exp(-.028*r);
+  return uFlood*mix(flatLight,hallLight,uHall);
 }
 float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -415,7 +422,9 @@ vec3 cdWater(vec3 col, vec3 wp, float worldDay){
   vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
   float f = 1.0 - exp(-dist * uFogDen);
   if (uFlood > 0.0) {
-    fogC = mix(fogC, max(fogC, CD_FLOOD_FOG), uFlood);
+    float hall=uHall*(1.-smoothstep(60.,92.,dist));
+    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
+    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
     f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
   }
   col = mix(col, fogC, f);
@@ -460,7 +469,13 @@ function patchMaterial(mat, opts = {}) {
         vec4 cdWp = vec4(transformed, 1.0);
         vec3 cdNo = objectNormal;
         #ifdef USE_INSTANCING
-          cdWp = instanceMatrix * cdWp; cdNo = mat3(instanceMatrix) * cdNo;
+          cdWp = instanceMatrix * cdWp;
+          #ifdef CD_FLOWSTONE
+            // 细长石柱的轴向缩放远大于径向缩放。法线要用逆转置。
+            mat3 basis=mat3(instanceMatrix);
+            cdNo /= vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+          #endif
+          cdNo = mat3(instanceMatrix) * cdNo;
         #endif
         cdWp = modelMatrix * cdWp;
         vCdW = cdWp.xyz; vCdN = normalize(mat3(modelMatrix) * cdNo);`);

@@ -23,7 +23,7 @@ class WhaleFall {
         const t=i/steps, v=t*(radii.length-1), k=Math.min(radii.length-2,Math.floor(v));
         const r=lerp(radii[k],radii[k+1],v-k), p=path[i];
         const world=p.clone().applyMatrix4(group.matrix);
-        if (i && Math.max(r,lastR)>.115) Colliders.add(prev.x,prev.y,prev.z,world.x,world.y,world.z,(lastR+r)*.43);
+        if (i && Math.max(r,lastR)>.115) Colliders.add(prev.x,prev.y,prev.z,world.x,world.y,world.z,(lastR+r)*.43,'whale');
         prev=world; lastR=r;
         for (let j=0;j<sides;j++) {
           const a=j*2*Math.PI/sides;

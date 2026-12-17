@@ -11,7 +11,7 @@ const game = {
   glowsticks: [], keys: {}, paused: false, hud: true, mapOpen: false, packOpen: false, corpseOpen: null, stagePickerOpen: false, lastCenote: 0, dives: 0,
   explore: null, warnState: {}, t: 0, deathT: 0,
   loadout: Object.assign({}, DEFAULT_LOADOUT), loadoutGrid: null, staged: [], corpses: [], discSq: new Set(),
-  achievements: new Set(), observer: null,
+  achievements: new Set(), atlas: new DiveAtlas(), observer: null,
   history: [],
   clockMinutes:CLOCK_START, restMinutes:720, pendingRest:'',
   difficulty: 'normal', diffChosen: true,   // 难度（每个存档位单独记录）；新存档第一次下水前要先选
@@ -108,7 +108,7 @@ function writeSave() {
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => g.pos.toArray()),
-    achievements: [...game.achievements],
+    achievements: [...game.achievements], atlas: [...game.atlas.found.values()],
     difficulty: game.difficulty,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
@@ -116,7 +116,13 @@ function writeSave() {
   try {
     const slots = loadAllSlots();
     slots[game.slot] = data;
-    saveAllSlots(slots);
+    try { saveAllSlots(slots); }
+    catch (err) {
+      if (err.name !== 'QuotaExceededError' || !data.atlas.some(r => r.photo)) throw err;
+      // 优先保留游戏进度与图鉴记录，空间不足时仅省略当前存档的缩略图。
+      data.atlas = data.atlas.map(({id,depth}) => ({id,depth}));
+      saveAllSlots(slots);
+    }
     localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
   } catch (e) {
     // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
@@ -202,7 +208,7 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
@@ -277,6 +283,7 @@ async function boot() {
   const perm = buildGuidelines(world);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
+  wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
@@ -334,6 +341,7 @@ async function boot() {
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
     game.achievements = restoreAchievements(save, world);
+    game.atlas = new DiveAtlas(save.atlas);
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
   }
@@ -773,6 +781,7 @@ function showMenu() {
   $('observeLock').classList.toggle('hidden', observationUnlocked);
   $('observeProgress').textContent = `${mainAchievementCount(game.achievements)}/${ACHIEVEMENT_IDS.length}`;
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
+  $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
   $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
   $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
@@ -789,7 +798,7 @@ function renderLogStats() {
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
 $('btnContinue').onclick = () => {
-  const next = () => settleInterval(() => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry());
+  const next = () => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry();
   if (!game.diffChosen) {
     openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
     return;
@@ -799,6 +808,8 @@ $('btnContinue').onclick = () => {
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = openAchievements;
+$('btnAtlas').onclick = () => openAtlas();
+$('btnPAtlas').onclick = () => openAtlas(true);
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel({firstDive = false, onDockClose = null} = {}) {
@@ -845,6 +856,7 @@ $('btnAbort').onclick = () => {
 
 // ---------- 下潜 ----------
 function prepareDiveView() {
+  game.atlas.reset();
   resetDpvPose();
   SwimStroke.reset();
   Wrist.reset();
@@ -1054,6 +1066,7 @@ function pause() {
   if (game.coop) { game.keys = {}; Keys.clear(); Coop.release(); if (IS_TOUCH) resetTouch(); }
   if (decoFF.on) stopDecoSkip(game.diver,'已暂停');
   togglePack(false); toggleMap(false); closeCorpseModal();
+  game.atlas.reset();
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   Nav.hideMark();
@@ -1114,7 +1127,7 @@ function surfaceOut(cen) {
   let dcsNote = '';
   if (d.ceil > 0.3 || d.dcs > 35) {
     if (severity > 55) { die('dcs_surface'); return; }
-    dcsNote = '<p class="dcsNote"><b>减压事故</b>岸站救援队已完成加压舱救援，恢复用时 1 个游戏日。</p>';
+    dcsNote = '<p class="dcsNote"><b>减压事故</b>上岸后将先进行加压舱救援，恢复用时 1 个游戏日。</p>';
   }
   if (d.reel.laying) stopReel();
   game.state = 'exiting';
@@ -1133,7 +1146,7 @@ function surfaceCard(cen, dcsNote) {
   game.lastCenote = cen.id;
   if (!dcsNote) earnAchievement('safeReturn');
   endDive();
-  settleInterval(() => showSurfaceReport(cen, dcsNote));
+  showSurfaceReport(cen, dcsNote);
 }
 function showSurfaceReport(cen, dcsNote) {
   const d = game.diver;
@@ -1369,7 +1382,7 @@ function showDeath() {
   d.T = Deco.tissues(); d.cns = 0;
   game.pendingRest = 'rest';
   writeSave();
-  settleInterval(() => showDeathReport(corpse));
+  showDeathReport(corpse);
 }
 function showDeathReport(corpse) {
   const discCens = discoveredCenotes();
@@ -2218,6 +2231,15 @@ function frame(dt) {
   let flood = game.observer ? damp(U.uFlood.value, SETTINGS.observeFlood ? 1 : 0, 6, dt) : 0;
   if (flood < 0.002) flood = 0; else if (flood > 0.998) flood = 1;
   U.uFlood.value = flood;
+  let hall = 0;
+  if (flood > 0) {
+    const p = camera.position;
+    for (const n of game.world.nodes) if (n.formation) {
+      const r2 = ((p.x-n.x)/n.rx)**2 + ((p.y-n.y)/n.ry)**2 + ((p.z-n.z)/n.rz)**2;
+      hall = Math.max(hall, 1 - smooth(.78, 1.6, r2));
+    }
+  }
+  U.uHall.value = hall;
   scene.background.setRGB(FLOOD_FOG[0] * flood, FLOOD_FOG[1] * flood, FLOOD_FOG[2] * flood);   // 与着色器里的远雾同色，剔除距离外的空像素不再是黑洞
   // 全局照明下深渊也不再压暗
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
@@ -2238,6 +2260,7 @@ function frame(dt) {
   silt.gmat.uniforms.uPx.value = post.h;
   bubbles.update(dt);
   silt.update(dt, camP, game.state === 'diving' && !game.paused ? siltFlowCtx() : null);
+  wallLife.update(camP, silt.t);
   const fishActive = game.state === 'diving' && !game.paused;
   if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
     fishActive && d.dpvThrust > .1);
@@ -2277,6 +2300,10 @@ function frame(dt) {
   pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
   game.coop?.render(dt);
   post.render(scene, camera, dt);
+  const lamp = d.activeLightKind;
+  game.atlas.update(dt, fishActive && !game.observer && !d.dead && !cine && !game.mapOpen &&
+    !game.packOpen && !game.corpseOpen && !game.stagePickerOpen && !document.hidden &&
+    camera.position.y < -.1 && (lamp === 'primary' || lamp === 'backup'));
 }
 
 const lightAim = new THREE.Vector3(), lensPos = new THREE.Vector3(), bounceTarget = new THREE.Vector3();
@@ -4665,6 +4692,7 @@ addEventListener('resize', () => {
 document.addEventListener('visibilitychange', () => {
   resetDesktopLook(45);
   if (document.hidden) {
+    game.atlas.reset();
     game.coop?.release();
     stopGameFrames();
     if (game.state === 'diving' && !game.paused && !DEBUG) pause();
@@ -4683,7 +4711,7 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife,
+    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

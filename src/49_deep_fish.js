@@ -8,6 +8,12 @@ function deepFishGeometry(cat) {
   const ink=new C(0x110e13), ivory=new C(0xeee1c6);
   let lower=false;
   function vertex(p,c,texture=0,bend=0) {
+    // 鳃褶、鳍根与躯干共享截面变形，肩部宽厚，向尾柄和吻端平滑收细。
+    if(!cat){
+      const trunk=smooth(-1.22,-.54,p.x)*(1-smooth(.12,.77,p.x));
+      p.y*=1.16+.57*trunk;
+      p.z*=1.16+.68*trunk;
+    }
     xyz.push(p.x,p.y,p.z);
     colors.push(c.r,c.g,c.b);
     jaw.push(lower?smooth(.55,.98,p.x):0);

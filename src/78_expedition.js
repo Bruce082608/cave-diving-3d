@@ -27,14 +27,14 @@ function recordInterval(minutes, recovery=false) {
   game.diver.surfaceInterval(minutes);
   game.clockMinutes += minutes;
 }
-function settleInterval(next,optional=false) {
+function settleInterval(next,optional=false,onCancel) {
   if (RestClock.isOpen || $('rescueDialog').open) return;
   const pending=game.pendingRest;
   if (!optional && !pending) { next(); return; }
   const clock = () => {
     const expected = game.pendingRest;
     const recovery = expected === 'rescue' ? RESCUE_MINUTES : 0;
-    RestClock.open({required:!optional, recovery, onConfirm(minutes) {
+    RestClock.open({required:!optional, recovery, onCancel, onConfirm(minutes) {
       if (!Number.isInteger(minutes) || minutes<0 || minutes>1440 || game.pendingRest !== expected) return;
       if (recovery) recordInterval(recovery,true);
       recordInterval(minutes);
@@ -48,7 +48,7 @@ function settleInterval(next,optional=false) {
   if (pending!=='interrupted') { clock(); return; }
   const dialog=$('rescueDialog'), incident=Deco.ceilGF(game.diver.T,GF_HI)>.3;
   $('rescueTitle').textContent=incident ? '岸站救援 · 加压舱' : '上次下潜中断';
-  $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。选择本次水面间隔，再回到岸上。';
+  $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。请在岸上选择本次休息时长。';
   $('rescueTime').textContent=incident ? `恢复结束：${clockLabel(game.clockMinutes+RESCUE_MINUTES)}` : clockLabel(game.clockMinutes);
   $('rescueAccept').textContent=incident ? '完成救援与恢复' : '选择休息时间';
   dialog.oncancel=e=>e.preventDefault();

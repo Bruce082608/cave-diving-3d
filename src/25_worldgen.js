@@ -1030,6 +1030,25 @@ function buildGuidelines(world) {
         pts.push(new THREE.Vector3(c.x + (jr() - 0.5) * 0.6, Math.min(y, c.y), c.z + (jr() - 0.5) * 0.6));
       }
     }
+    // 贴底布绳可能绕过岩棚的上缘后直接穿入下层。整段检查净空，
+    // 有遮挡才把两端逐级收回到受保护的隧道中心，并复查相邻段。
+    const shifted = new Uint8Array(pts.length);
+    const probe = new THREE.Vector3();
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i-1], b = pts[i];
+      if (!nodes.some(n => n.formation && Math.min(a.distanceTo(n), b.distanceTo(n)) < Math.max(n.rx,n.ry,n.rz)+5)) continue;
+      const steps = Math.ceil(a.distanceTo(b) / .26) || 1;
+      for (let k = 0; k <= steps; k++) {
+        probe.lerpVectors(a, b, k / steps);
+        if (WF.field(probe.x, probe.y, probe.z) >= .4) continue;
+        if (shifted[i-1]===4 && shifted[i]===4) break;
+        for (const j of [i-1,i]) {
+          if (shifted[j]<4) pts[j].lerp(tun.pts[j], ++shifted[j]===4 ? 1 : .36);
+        }
+        i = Math.max(0,i-2);
+        break;
+      }
+    }
     const fixed = [pts[0]];
     for (let i = 1; i < pts.length; i++) {
       const a = fixed[fixed.length - 1], b = pts[i];
