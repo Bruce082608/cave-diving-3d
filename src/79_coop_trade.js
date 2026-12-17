@@ -151,17 +151,24 @@ const CoopTrade=(()=>{
       return offer(d,key) || {type:it.type,key,amount:d.reelMeters(it),blocked:true};
     });
     const kit=peer.kit.map(t=>({...t,type:'tank',active:t.key===peer.breathing}));
-    const sig=JSON.stringify([!!Coop.pending,...own.concat(kit).map(i=>[i.key,describe(i),i.active,i.blocked]),own.length]);
-    if (sig===signature) return;
-    signature=sig;
+    const sig=JSON.stringify([!!Coop.pending,...own.concat(kit).map(i=>[i.key,i.type,i.gas,i.blocked]),own.length]);
+    const label=item=>describe(item)+(item.active?' · 供气中':'');
     function list(el,items,kind) {
+      // 读数变化时保留原按钮，避免按下和松开之间重建节点导致点击丢失。
+      if (sig===signature) {
+        items.forEach((item,i)=>{
+          const span=el.children[i].querySelector('.tradeLabel'), text=label(item);
+          if (span.textContent!==text) span.textContent=text;
+        });
+        return;
+      }
       const grab=kind==='grab';
       const top=el.scrollTop;
       el.replaceChildren(...items.map(item=>{
         const b=document.createElement('button');
         const type=item.type==='tank'?GAS_TANK_ITEM[item.gas]:item.type;
         b.dataset.type=type; b.disabled=!!Coop.pending || !item.key || !!item.blocked;
-        b.innerHTML=packItemSVG(type)+`<span>${describe(item)}${item.active?' · 供气中':''}</span><b>${item.blocked?'先收线':grab?'抢取':'送出'}</b>`;
+        b.innerHTML=packItemSVG(type)+`<span class="tradeLabel">${label(item)}</span><b>${item.blocked?'先收线':grab?'抢取':'送出'}</b>`;
         b.onclick=()=>{ if (target(selected) && !Coop.pending) Coop.exchange(kind,selected,item.key); refresh(); };
         return b;
       }));
@@ -169,6 +176,7 @@ const CoopTrade=(()=>{
       el.scrollTop=top;
     }
     list($('tradeOwn'),own,'give'); list($('tradeKit'),kit,'grab');
+    signature=sig;
   }
   return {clear,target,capacity,offer,valid,fits,apply,notify,open,refresh,get active(){return !!modal?.open;}};
 })();

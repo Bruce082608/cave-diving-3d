@@ -134,6 +134,13 @@ async function run(browser) {
       assert(await page.evaluate(() => __dbg.settings.invertY));
     }
     if (name === 'Achievements') {
+      assert.equal(await page.$eval('#medalPage', el=>el.textContent),'1 / 2');
+      assert.equal(await page.$eval('.achievementList', list=>list.children.length),8);
+      await click('#medalTurn');
+      assert.equal(await page.$eval('.secretMedal b', el=>el.textContent),'？？？');
+      assert(await page.$eval('.achievementList', el=>el.hidden));
+      await click('#medalTurn');
+      assert(await page.$eval('.secretMedal', el=>el.hidden));
       await page.evaluate(() => {
         for (const id of ['firstDive','safeReturn','newExit','layLine','stageTank','stagedPickup','hundredMeters','abyssEmissary']) {
           __G.achievements.add(id);

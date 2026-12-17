@@ -306,7 +306,7 @@ const Help = (() => {
       <tr><td></td>${ids.map(id => `<th${id === cur ? ' class="cur"' : ''}>${DIFFICULTIES[id].name}</th>`).join('')}</tr>
       ${rows.map(([t, ...v]) => `<tr><td>${t}</td>${v.map((x, i) => `<td class="${x.startsWith('✓') ? 'y' : x.startsWith('✗') ? 'n' : ''}${ids[i] === cur ? ' cur' : ''}">${x}</td>`).join('')}</tr>`).join('')}
     </table>
-    ${tip('◎', '自由观察模式', '集齐全部 8 个成就后解锁：在完整地图上点选地点导航，可开穿墙和全局照明，随便看。')}`;
+    ${tip('◎', '自由观察模式', '集齐 8 个主成就后解锁：在完整地图上点选地点导航，可开穿墙和全局照明，随便看。')}`;
   }
 
   const TABS = [['ops', '操作'], ['know', '潜水知识'], ['diff', '难度']];

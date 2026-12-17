@@ -569,7 +569,7 @@ class AudioEngine {
   abyssCall(direction, distance, size) {
     return this.playFishCall(direction, distance, size, true);
   }
-  // 两种鱼各自记住上一次的录音。深渊巨鱼发声时，附近的提灯鱼暂时让出声场。
+  // 两种鱼各自记住上一次的录音。深渊巨鱼发声时，附近的皱腮鲨暂时让出声场。
   playFishCall(direction, distance, size, giant) {
     const buffers = giant ? abyssBuffers : anglerBuffers;
     if (!this.ok || this.paused || !SETTINGS.sfx || !buffers.length) return 0;
@@ -586,7 +586,7 @@ class AudioEngine {
       this.abyssUntil = ctx.currentTime + duration;
       this.fishVoice?.gain.setTargetAtTime(0, ctx.currentTime, .08);
     } else this.lastCall = source.buffer;
-    // 远处仍保留可辨认的中频和底音量，让玩家先听见、再看见提灯鱼。
+    // 远处仍保留可辨认的中频和底音量，让玩家先听见、再看见皱腮鲨。
     const far = giant ? smooth(8, 75, distance) : smooth(3, 55, distance);
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';

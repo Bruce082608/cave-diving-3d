@@ -390,6 +390,11 @@ async function testContactAndTrade(host,guest,capture) {
   console.log('Solid teammate, rear and face-to-face contact verified',gap)
   await guest.keyboard.press('f')
   await guest.waitForSelector('#teamTrade[open] #tradeKit button',{visible:true,timeout:5000})
+  const tankButton=await guest.$('#tradeKit button')
+  const before=await tankButton.evaluate(b=>b.textContent)
+  await host.evaluate(()=>{__G.diver.tanks[1].bar-=1})
+  await guest.waitForFunction(s=>document.querySelector('#tradeKit button')?.textContent!==s,{timeout:3000},before)
+  assert(await tankButton.evaluate(b=>b.isConnected && b===document.querySelector('#tradeKit button')))
   const move=async (page,selector)=>{
     const rev=await page.evaluate(()=>__G.coop.book.rev)
     await page.waitForSelector(selector+':enabled',{visible:true,timeout:5000})
@@ -401,7 +406,7 @@ async function testContactAndTrade(host,guest,capture) {
   }
   await move(guest,'#tradeKit button')
   assert(await host.evaluate(()=>__G.diver.tanks.length===1 && __G.diver.active===0))
-  assert(await guest.evaluate(()=>__G.diver.stages===1 && Math.abs(__G.diver.tanks[1].bar-111)<3))
+  assert(await guest.evaluate(()=>__G.diver.stages===1 && Math.abs(__G.diver.tanks[1].bar-110)<3))
   await move(guest,'#tradeOwn [data-type=stage]')
   assert(await host.evaluate(()=>__G.diver.stages===1 && __G.diver.tanks[1].netKey===__G.coop.book.moves[0].item.key))
   await guest.keyboard.press('Escape')

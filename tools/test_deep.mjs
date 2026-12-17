@@ -8,17 +8,21 @@ const library = readFileSync(new URL('../assets/lib/three.module.min.js', import
 const THREE = await import('data:text/javascript;base64,' + library.toString('base64'));
 const game = {};
 const calls = [];
-const audio = { lanternCall(...args) { calls.push(args); return 2.5; } };
-const U = { uFluorite: {value: Array.from({length:3}, () => new THREE.Vector4())} };
-const { generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACHIEVEMENTS } = vm.runInNewContext([
+let saves = 0;
+const audio = { heartbeat() {}, lanternCall(...args) { calls.push(args); return 2.5; } };
+const U = {
+  uLPos:{value:new THREE.Vector3()}, uLDir:{value:new THREE.Vector3()},
+  uLCol:{value:new THREE.Vector3()}, uLCone:{value:new THREE.Vector2(.985,.995)}, uBeamLoss:{value:.072},
+  uFluorite: {value: Array.from({length:3}, () => new THREE.Vector4())} };
+const { generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACHIEVEMENTS, achievementsHTML, mainAchievementCount, hasAllAchievements, Colliders } = vm.runInNewContext([
   read('10_boot.js').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   read('20_worldcode.js'), read('25_worldgen.js'),
   read('40_render.js').match(/const DAY_FADE_Y = .*/)[0],
   read('80_main.js').match(/function dayAt\(p\) \{[\s\S]*?\n\}/)[0],
   read('45_decor.js').split('function jitterGeo')[0],
-  read('49_deep_life.js'), read('75_achievements.js'),
-  '({generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACHIEVEMENTS})'
-].join('\n'), { THREE, game, audio, U, ALL_PATCHED: [], waterShader: p => new THREE.ShaderMaterial(p) });
+  read('49_catfish.js'), read('49_deep_fish.js'), read('49_deep_life.js'), read('75_achievements.js'),
+  '({generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACHIEVEMENTS, achievementsHTML, mainAchievementCount, hasAllAchievements, Colliders})'
+].join('\n'), { THREE, game, audio, U, writeSave(){ saves++; }, wristMode:()=>true, ALL_PATCHED: [], waterShader: p => new THREE.ShaderMaterial(p) });
 
 for (const seed of [2617, 2601]) {
   const world = game.world = generateWorld(seed, WORLD_CODE());
@@ -78,8 +82,92 @@ for (const seed of [2617, 2601]) {
   const count=calls.length;
   life.update(30,new THREE.Vector3(shaft.x,-12,shaft.z),listener);
   assert.equal(calls.length,count);
-  assert.ok(!life.group.visible && U.uFluorite.value.every(v=>v.w===0));
+  assert.ok(!life.stones.count && !life.fish.count && U.uFluorite.value.every(v=>v.w===0));
   assert.ok(restoreAchievements({achievements:['abyssEmissary']},world).has('abyssEmissary'));
   assert.equal(Object.values(ACHIEVEMENTS).at(-1).name,'凝视深渊');
+  // 隐藏成就不占八枚主徽章，也不能提前解锁自由观察模式。
+  game.achievements=new Set();
+  game.dives=1;
+  game.dmg=0;
+  const hidden='catfishHunter', hunter='巨型鲶鱼猎手';
+  assert.ok(!achievementsHTML(game.achievements).includes(hunter));
+  assert.match(achievementsHTML(game.achievements),/？？？/);
+  const all=new Set(Object.keys(ACHIEVEMENTS));
+  assert.ok(hasAllAchievements(all));
+  all.delete('layLine');
+  all.add(hidden);
+  assert.equal(mainAchievementCount(all),7);
+  assert.ok(!hasAllAchievements(all));
+
+  const diver={tanks:[{L:10}],active:0,gas:1500,stress:.08,heart:80};
+  const sharkPos=()=>life.position(fish,fish.phase+life.time*fish.speed+fish.offset).clone();
+  const pointLight=(a,b)=>{
+    U.uLPos.value.copy(a);
+    U.uLDir.value.subVectors(b,a).normalize();
+    U.uLCol.value.setScalar(54);
+  };
+  const look=sharkPos().lerp(fish.center,.75);
+  pointLight(look,sharkPos());
+  life.update(.15,look,null,diver);
+  assert.ok(fish.alert>0 && !fish.bitten);
+  const contact=sharkPos();
+  life.update(0,contact,null,diver);
+  life.update(.01,contact,null,null);
+  assert.equal(diver.gas,1500);
+  life.update(.01,contact,null,diver);
+  assert.equal(diver.gas,1380);
+  assert.ok(game.dmg>1 && diver.heart>110 && diver.stress>.4 && fish.escape>0);
+  for(let i=0;i<100;i++) life.update(.05,contact,null,diver);
+  assert.ok(contact.distanceTo(sharkPos())>1);
+  life.update(.05,sharkPos(),null,diver);
+  assert.equal(diver.gas,1380);
+  game.dives++;
+  diver.gas=50;
+  life.update(.05,sharkPos(),null,diver);
+  assert.equal(diver.gas,0);
+
+  const school=life.catfish;
+  const cat=school.fish.find(f=>f.lane.length>65);
+  assert.ok(cat);
+  const player=school.point(cat.lane,cat.s-4);
+  const tick=()=>school.update(.05,player,diver,life.cats,life.pose,life.color);
+  pointLight(player,cat.pos);
+  U.uLCol.value.setScalar(0);
+  tick();
+  assert.equal(cat.flee,0);
+  pointLight(player,cat.pos);
+  U.uLDir.value.negate();
+  tick();
+  assert.equal(cat.flee,0);
+  pointLight(player,cat.pos);
+  // 添加遮光石块，验证灯不能穿过碰撞体。
+  const rock=player.clone().lerp(cat.pos,.5);
+  Colliders.add(...rock.toArray(),...rock.toArray(),.55);
+  tick();
+  assert.equal(cat.flee,0);
+  Colliders.map.clear();
+  Colliders.list.length=0;
+  const before=saves;
+  for(let i=0;i<12;i++) tick();
+  assert.ok(cat.flee && cat.speed>3 && cat.dir===1);
+  assert.ok(!game.achievements.has(hidden));
+  // 以推进器巡航速度沿弯道追赶，验证换洞和追上都不会在路径接缝处瞬移。
+  for(let i=0;i<550 && !game.achievements.has(hidden);i++){
+    const last=cat.pos.clone();
+    player.addScaledVector(cat.pos.clone().sub(player).normalize(),2.75*.05);
+    tick();
+    assert.ok(cat.pos.distanceTo(last)<.19);
+    assert.ok(WF.field(cat.pos.x,cat.pos.y,cat.pos.z)>.8);
+  }
+  assert.ok(game.achievements.has(hidden));
+  assert.equal(saves,before+1);
+  const restored=restoreAchievements({achievements:[hidden]},world);
+  assert.ok(achievementsHTML(restored).includes(hunter));
+  assert.equal(mainAchievementCount(restored),0);
+  const [id,lanes]=[...school.junctions].find(([,list])=>list.length>1);
+  const junction={lane:lanes[0],dir:lanes[0].ends[1]===id?1:-1};
+  school.choose(junction,player,true);
+  assert.notEqual(junction.lane,lanes[0]);
+  assert.equal(junction.lane.ends[junction.dir>0?0:1],id);
   console.log(seed,life.clusters.length,'clusters,',life.routes.length,'fish. Deep water checks passed.');
 }
