@@ -312,6 +312,7 @@ class Diver {
     this.glows = lo.glow * GLOW_PACK;
     this.batWarned = false;
     this.onLine = false; this.lineInfo = null;
+    this.swimmingForward = false;
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
     this.hpns = 0; this.hpnsAcute = 0; this.hpnsDepth = 0; this.hpnsHold = 0;   // 高压神经综合征：总程度 / 下降过快积下的急性部分 / 身体已适应的深度 / 重度持续时间
@@ -617,6 +618,7 @@ class Diver {
     this.exert = damp(this.exert, targetExert, 1.2, dt);
     this.speed = sp;
     this.kicking = tl > 0.1 && !dpvPropelling;
+    this.swimmingForward = this.kicking && inp.f > .1;
     this.boosting = boost;
     this.dpvThrust = dpvPropelling ? 1 : 0;
 

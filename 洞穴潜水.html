@@ -36,6 +36,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--line)
   user-select:none;-webkit-user-select:none;-webkit-font-smoothing:antialiased}
 #gl{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;display:block;cursor:none}
 .hidden{display:none!important}
+#panelCursor{position:fixed;left:0;top:0;z-index:160;pointer-events:none;filter:drop-shadow(0 1px 2px #00191dcc)}
+#panelCursor[hidden]{display:none}
+:is(#mapView,#packOverlay) .panelHover:is(button:enabled,.packItem,.quickSlot,.hook){outline:2px solid #ffe1a6;outline-offset:-2px}
 .fsHidden{display:none!important}
 .ov{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:20}
 kbd{display:inline-block;min-width:1.55em;box-sizing:border-box;padding:0 .42em;margin:0 .18em;border:1px solid rgba(236,230,210,.42);border-bottom-width:2px;
@@ -2531,6 +2534,9 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 </div>
 <div id="rotateHint"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="22" y="8" width="20" height="36" rx="4"/><path d="M29 39h6"/><path d="M12 50a22 22 0 0 0 36 2"/><path d="M48 44v8h-8"/></svg>请将手机横过来<span>横屏、全屏体验最佳</span></div>
 
+<div id="panelCursor" hidden aria-hidden="true"><svg width="22" height="27" viewBox="0 0 22 27">
+  <path fill="#fff6de" stroke="#072127" stroke-width="1.6" stroke-linejoin="round" d="M1 1 19 16 11.5 16.4 15.5 24 11 26 7.3 18 1 23Z"/>
+</svg></div>
 <div id="mapView" class="hidden">
   <div id="mapToolbar">
   <div id="mapModeBar">
@@ -5607,7 +5613,7 @@ class Post {
     cam.layers.set(0);
     renderer.render(sc, cam);
     renderer.autoClear = false;
-    if (handLight.visible || dpvRig.visible) {
+    if (handLight.visible || dpvRig.visible || SwimStroke.visible || Wrist.visible) {
       const prevBg = sc.background;
       sc.background = null;
       worldGroup.visible = false;
@@ -6051,7 +6057,7 @@ const DiverHands = (() => {
   // 手套的控制点以握把为原点，单位 mm。沿指骨扫掠截面，保留指节、指腹和指尖的不同厚度。
   // 静止和用力两种姿态共用拓扑，交给 GPU 插值，避免每帧重建手指和法线。
   const LIGHT_GRIP_RADIUS = .0183, SWITCH_ANGLE = .53, SWITCH_TRAVEL_MM = 1.6;
-  function makeGlove(parent, mats, side, cuff = null) {
+  function makeGlove(parent, mats, side, cuff = null, open = false) {
     const lamp = !!cuff;
     const T = _THREE, V = T.Vector3;
     const glove = new T.Group();
@@ -6064,7 +6070,20 @@ const DiverHands = (() => {
     const signedPow = x => Math.sign(x) * Math.pow(Math.abs(x), 0.83);
 
     const palm = [], colors = [];
-    if (lamp) {
+    if (open) {
+      // 划水时以腕骨为原点，手背朝上，指尖朝 -Z。掌根嵌在袖口里，掌弓向小指侧收窄。
+      for (const [z,rx,ry] of [[-99,33,9],[-93,43,15],[-77,46,19],[-57,44,22],
+        [-38,39,24],[-19,33,23],[0,31,22],[12,29,19]]) {
+        const ring=[], shades=[];
+        for (let j=0;j<32;j++) {
+          const a=j*Math.PI/16, x=signedPow(Math.cos(a)), y=signedPow(Math.sin(a));
+          const ridge=1.4*Math.cos(x*12.5)*bell(z+83,22)*Math.max(0,y);
+          ring.push(new V(rx*x,ry*y+ridge-5*x*x,z+9*Math.max(x,0)**2).multiplyScalar(.001));
+          shades.push(j===2||j===14 ? thread : shell.clone().lerp(suede,smoothStep(0,-.6,y)));
+        }
+        palm.push(ring); colors.push(shades);
+      }
+    } else if (lamp) {
       // 灯筒沿手套局部 Y 轴指向食指，+X 为手背，+Z 为虎口。
       // 从食指侧沿灯轴向腕口放样，末圈逐点接到袖口前沿。
       const toHand = parent.quaternion.clone().invert();
@@ -6177,6 +6196,18 @@ const DiverHands = (() => {
       return addM(glove, geo, mats.finger);
     }
 
+    if (open) {
+      const fingers=[];
+      for (let i=0;i<4;i++) {
+        const x=[-32,-10,12,32][i], z=[-87,-89,-86,-79][i], length=[86,94,88,70][i];
+        const path=[0,.32,.56,.8,1].map(t=>[x*(1+.19*t),3-5*(x/32)**2-12*t*t,z-length*t]);
+        fingers.push(digit(path,[0,1,0],[11.4,11.8,11,10][i],false,
+          f=>new V(-x*.16*f,-16*f*f,6*f*f)));
+      }
+      fingers.push(digit([[-17,-8,-27],[-36,-9,-48],[-54,-12,-70],[-64,-17,-95],[-66,-23,-117]],
+        [0,1,0],14,true,f=>new V(11*f,-6*f,0)));
+      return {setGrip(t) { for (const m of fingers) m.morphTargetInfluences[0]=t; }};
+    }
     const curl = lamp ? [3.89, 4.04, 3.97, 3.74] : [3.47, 4.42, 4.25, 3.95];
     const fingers = [];
     for (let i = 0; i < 4; i++) {
@@ -6603,6 +6634,20 @@ const DiverHands = (() => {
   }
 
   // ---------- 手电与推进器共用手套、腕口和袖筒 ----------
+  function buildSwimArm(side) {
+    const {mats}=buildSharedAssets(), V=_THREE.Vector3;
+    const root=new _THREE.Group(), hand=new _THREE.Group();
+    root.name=side<0?'SwimLeft':'SwimRight';
+    root.add(hand);
+    const {setGrip}=makeGlove(hand,mats,side,null,true);
+    const forearm=buildForearmAssembly({parent:root,side,wPos:new V(),ePos:new V(0,0,.43),
+      sag:new V(),wristRx:.034,wristRy:.026,mats});
+    root.traverse(o=>{ o.layers.set(1); o.frustumCulled=false; });
+    root.visible=false;
+    camera.add(root);
+    return {side,root,hand,sleeve:forearm.group,setGrip};
+  }
+
   function buildPrimaryHandLightRig() {
     const T = _THREE;
     const { mats } = buildSharedAssets();
@@ -6795,6 +6840,7 @@ const DiverHands = (() => {
   return {
     init,
     buildPrimaryHandLightRig,
+    buildSwimArm,
     buildDpvHandRig,
     wristMaterials: () => buildSharedAssets().mats,
   };
@@ -7814,6 +7860,76 @@ function buildKarst(world, group, clear, low) {
   }
   return total;
 }
+// 两个视角共用一条腕部轨迹和相位。以面镜为原点，米制，-Z 朝前，左手镜像。
+const SwimStroke = (() => {
+  const V=THREE.Vector3;
+  const loop=points=>new THREE.CatmullRomCurve3(points.map(p=>new V(...p)),true,'catmullrom',.48);
+  // 前伸滑行、分手抓水、向外向后推、收到胸前、再前送。
+  const path=loop([
+    [.145,-.151,-.32], [.193,-.136,-.33], [.296,-.143,-.302], [.437,-.177,-.229],
+    [.51,-.295,-.046], [.37,-.38,.029], [.207,-.335,-.112], [.145,-.226,-.246]
+  ]);
+  const turn=loop([
+    [.095,.17,-.16], [.07,.035,-.1], [-.12,-.19,-.36], [-.48,-.2,-.62],
+    [-.76,.16,-.32], [-.36,.77,.45], [.14,.52,.81], [.21,.27,.39]
+  ]);
+  const wrist=new V(), angles=new V(), reach=new V(), bend=new V(), back=new V(0,0,1);
+  const arms=[DiverHands.buildSwimArm(-1),DiverHands.buildSwimArm(1)];
+  let stroke=.74, effort=0, left=0, right=0, lamp=1;
+  function reset() {
+    stroke=.74; effort=left=right=0; lamp=1;
+    for (const a of arms) a.root.visible=false;
+  }
+  // 肩到腕的连线决定肘关节的圆周，肘尖向外下方。backDir 从腕指向肘。
+  const backDir=new V(), upperDir=new V();
+  function sample(side,phase) {
+    const t=phase-Math.floor(phase);
+    path.getPoint(t,wrist); turn.getPoint(t,angles);
+    wrist.x*=side; angles.y*=side; angles.z*=side;
+    reach.set(wrist.x-side*.223,wrist.y+.062,wrist.z-.206);
+    const length=reach.length();
+    reach.normalize();
+    const along=(length*length+.301**2-.257**2)/(2*length);
+    bend.set(side,-.65,0).projectOnPlane(reach).normalize();
+    backDir.copy(reach).multiplyScalar(along-length).addScaledVector(bend,Math.sqrt(Math.max(0,.301**2-along**2)));
+    upperDir.copy(reach).multiplyScalar(length).add(backDir);
+  }
+  function update(d,dt) {
+    const diving=game.state==='diving' && !game.observer && !cine;
+    if (!diving) { reset(); return; }
+    const free=!d.dpvHeld && getDpvBlend()===0;
+    const moving=free && d.swimmingForward && !game.paused;
+    // 不依赖瞬时亮度，灯光闪烁时仍然握灯。换手在画面下方完成。
+    lamp=clamp(lamp+(d.light.mode==='off'?-1:1)*dt*5,0,1);
+    effort=clamp(effort+(moving?4:-5)*dt,0,1);
+    if (effort>0) stroke=(stroke+dt*(d.boosting ? .92 : .54+.17*smooth(0,1.6,d.speed)))%1;
+    else stroke=.74;
+    const amount=smooth(0,1,effort)*(1-smooth(0,.48,getDpvBlend()));
+    left=amount*(1-smooth(0,.32,Wrist.progress));
+    right=d.reel.laying || d.onLine ? 0 : amount*(1-smooth(0,.48,lamp));
+    const view=gearScale(), narrow=Math.min(1,camera.aspect/1.24);
+    for (const {root,side,hand,sleeve,setGrip} of arms) {
+      const weight=side<0?left:right;
+      root.visible=weight>.001;
+      if (!root.visible) continue;
+      sample(side,stroke);
+      // 镜头内略向前让出近裁面，竖屏缩小横向占幅，肘部始终从画面下缘伸入。
+      root.position.set(wrist.x*view*narrow,(wrist.y-.42*(1-weight))*view,wrist.z-.064);
+      root.scale.setScalar(.95*view*Math.sqrt(narrow));
+      hand.rotation.set(angles.x,angles.y,angles.z,'YXZ');
+      backDir.y=Math.min(backDir.y,-.115);
+      sleeve.quaternion.setFromUnitVectors(back,backDir.normalize());
+      setGrip(smooth(.05,.45,wrist.x*side));
+    }
+  }
+  function motion() {
+    return {stroke,strokeL:left,strokeR:right,watch:Wrist.progress,torch:lamp>.5};
+  }
+  return {reset,update,motion,sample,wrist,angles,upperDir,backDir,
+    get lamp(){return smooth(.48,1,lamp);},
+    get visible(){return arms.some(a=>a.root.visible);},
+    watchMount:arms[0].sleeve};
+})();
 // 天坑里的三种鱼和洞厅里的两种鱼。尺寸为米，巡游速度为米/秒。
 const FISH_TYPES = [
   { name: '银线鱼', length: .21, speed: .55, height: .118, width: .071, fork: .12, tail: .15, dorsal: .074, back: 0x145471, flank: 0x8dd7dc, fin: 0xe89644 },
@@ -8565,12 +8681,22 @@ const LineIndex = {
 };
 
 // ---------- 天坑水面（水下仰视：斯涅尔窗） ----------
-function buildSurfaces(world, group) {
+function buildSurfaces(world, group, shores) {
   const mat = waterShader({
     side: THREE.DoubleSide, transparent: true,
-    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    vertexShader: `
+      varying vec3 vW;
+      varying vec2 vDeck, vAxis;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        vDeck = position.xz;
+        vAxis = modelMatrix[0].xz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
     fragmentShader: `
       varying vec3 vW;
+      varying vec2 vDeck, vAxis;
       void main(){
         vec3 rd = normalize(vW - cameraPosition);
         vec2 p = vW.xz; float t = uTime;
@@ -8625,14 +8751,25 @@ function buildSurfaces(world, group) {
         }
         // 水下向上看，保留入水梯旁的暖光方向；深层按相机所在岩层遮光。
         col += cdLampFill(vW, vec3(0., 1., 0.)) * .52;
-        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1.0);
+        // 斯涅尔窗内让真实的板底和梯架透过水面。只在甲板投影内混合，保留窗外全反射。
+        vec2 ray = vec2(dot(rd.xz,vAxis),dot(rd.xz,vec2(-vAxis.y,vAxis.x)));
+        vec2 hit = abs(vDeck + ray * (.50 / max(rd.y,.01)) + g * .16);
+        vec2 edgeDist = vec2(${DOCK_BOARDS*DOCK_PITCH/2},1.7) - hit;
+        float deck = smoothstep(-.035,.045,min(edgeDist.x,edgeDist.y)) * smoothstep(.0,.22,T.y);
+        col *= 1. - .92 * deck;
+        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1. - .83 * deck);
       }`,
   });
   for (const c of world.cenotes) {
     const geo = new THREE.CircleGeometry(c.R + c.bell + 8, 72);
     geo.rotateX(Math.PI / 2);
+    // 圆盘仍以井口为中心，局部坐标原点放在甲板正下方。
+    const sh=shores[c.id], center=sh.origin.clone().addScaledVector(sh.u,sh.front+DOCK_BOARDS*DOCK_PITCH/2);
+    const offset=sh.center.clone().sub(center);
+    geo.translate(offset.dot(sh.u),0,offset.dot(sh.v));
     const m = new THREE.Mesh(geo, mat);
-    m.position.set(c.x, 0, c.z);
+    m.position.copy(center);
+    m.rotation.y=Math.atan2(-sh.u.z,sh.u.x);
     group.add(m);
   }
 }
@@ -10020,6 +10157,59 @@ function dockBoard(arr, basis, pos, width, height, length, index, count=1) {
   arr.push(geo.applyMatrix4(basis.clone().setPosition(pos)));
 }
 
+// 天坑下方可能是十几米深的竖井。两侧桁架沿各自的高度探入井壁，梯口与跳水区留空。
+function buildDockSupports({L,basis,TOP,box,cyl,wood,gear}) {
+  const wet=[.23,.19,.125], oak=[.31,.24,.15], iron=[.055,.083,.085], bolt=[.39,.43,.4];
+  const front=-5.15, cap=-.16, sill=-1.36;
+  const posts=[front,-3,-1,1.15];
+  for (const z of [-1.58,1.58]) {
+    const beam=(a,h,b,k,w,col) => {
+      const frame=basis.clone().multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(k-h,b-a)));
+      box(wood,Math.hypot(b-a,k-h),w,.175,L((a+b)/2,(h+k)/2,z),col,frame);
+    };
+    function anchor(y) {
+      // 越过表层一定深度，避免粗网格或倾斜岩面使梁端露在水中。
+      for (let end=front;end<40;end+=.12) {
+        const p=L(end,y,z);
+        if (WF.field(p.x,p.y,p.z)<-.32) return end;
+      }
+      return null;
+    }
+    for (const y of [cap,sill]) {
+      beam(front-.11,y,Math.max(1.26,anchor(y) ?? 1.26),y,.205,wet);
+    }
+    // 下斜撑把前端荷载传到更深的岩壁。下方若有侧洞，避免把长梁架到洞口对岸。
+    const foot=anchor(-3.45);
+    if (foot!==null && foot>-.5 && foot<7) {
+      beam(-3,sill,foot,-3.45,.205,wet);
+      const y=sill+(-3.45-sill)*2/(foot+3);
+      box(wood,.15,sill-y,.15,L(-1,(sill+y)/2,z),oak);
+      box(gear,.19,.19,.205,L(-1,y,z),iron);
+      cyl(gear,.026,.026,L(-1,y,z-.12),L(-1,y,z+.12),bolt,6);
+    }
+    for (const [i,x] of posts.entries()) {
+      box(wood,.18,TOP+.94-sill+.1,.18,L(x,(TOP+.94+sill-.1)/2,z),oak);
+      // 钢箍和贯穿螺栓压住榫接处。
+      for (const y of [cap,sill]) {
+        box(gear,.218,.225,.205,L(x,y,z),iron);
+        cyl(gear,.029,.029,L(x,y,z-.119),L(x,y,z+.119),bolt,6);
+        if (!i) cyl(gear,.032,.032,L(x-.13,y,z),L(x-.1,y,z),bolt,6);
+      }
+      if (i) beam(posts[i-1],i%2?cap:sill,x,i%2?sill:cap,.144,oak);
+    }
+  }
+  // 横枕承托甲板纵梁，水下横梁连接两侧桁架，梯架另用两个短托座锁紧。
+  for (const x of posts) {
+    box(wood,.165,TOP-.195-cap,3.33,L(x,(TOP-.195+cap)/2,0),wet);
+    box(wood,.18,.18,3.16,L(x,cap,0),oak);
+  }
+  for (const x of [front,-1]) box(wood,.155,.155,3.16,L(x,sill,0),wet);
+  for (const z of [.98-.22,.98+.22]) {
+    cyl(gear,.036,.036,L(DOCK_FRONT-.06,sill,z),L(front,sill,z),bolt);
+    cyl(gear,.042,.042,L(DOCK_FRONT-.06,sill-.043,z),L(DOCK_FRONT-.06,sill+.043,z),iron);
+  }
+}
+
 // 小件全部并入原有的金属和装备网格，不为每个零件单独提交绘制。
 function dressDiveStation({L, basis, box, cyl, gear, metal, TOP, pcU, gearU, ink, silver, brass}) {
   const P = (x,y,z) => L(x,TOP+y,z);
@@ -10508,8 +10698,7 @@ function buildShore(world, group) {
       dockBoard(boards,basis,L(front+(i+.5)*pitch,TOP-.023,0),pitch-.005,.046,3.4,i,count);
     }
     for (const lv of [-1.5, 0, 1.5]) box(wood, 6.5, .15, .09, L(-2, TOP - .12, lv), [.28,.22,.16]);
-    for (const lu of [-5.15,-3,-1,1.15]) for (const lv of [-1.58,1.58])
-      cyl(wood, .075, .07, L(lu, -2.6, lv), L(lu, TOP + .94, lv), [.3,.25,.18]);
+    buildDockSupports({L,basis,TOP,box,cyl,wood,gear});
     for (const lv of [-1.58,1.58]) {
       const end = lv < 0 ? 1.15 : -1;
       for (const h of [.48,.92]) box(wood, end + 5.21, .065, .075, L((end - 5.15)/2, TOP + h, lv), woodCol());
@@ -13288,6 +13477,7 @@ class Diver {
     this.glows = lo.glow * GLOW_PACK;
     this.batWarned = false;
     this.onLine = false; this.lineInfo = null;
+    this.swimmingForward = false;
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
     this.hpns = 0; this.hpnsAcute = 0; this.hpnsDepth = 0; this.hpnsHold = 0;   // 高压神经综合征：总程度 / 下降过快积下的急性部分 / 身体已适应的深度 / 重度持续时间
@@ -13593,6 +13783,7 @@ class Diver {
     this.exert = damp(this.exert, targetExert, 1.2, dt);
     this.speed = sp;
     this.kicking = tl > 0.1 && !dpvPropelling;
+    this.swimmingForward = this.kicking && inp.f > .1;
     this.boosting = boost;
     this.dpvThrust = dpvPropelling ? 1 : 0;
 
@@ -16398,6 +16589,11 @@ function buildWristDisplay(arm) {
   }
   const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
   body.layers.set(1);
+  // 划水袖筒上的表与抬腕共用网格、材质和实时屏幕。
+  const swimWatch=body.clone();
+  swimWatch.position.set(0,0,.105);
+  swimWatch.rotation.set(-Math.PI/2,0,Math.PI/2);
+  SwimStroke.watchMount.add(swimWatch);
   body.updateMatrix(); screen.updateMatrix();
   const anchor = body.matrix.clone().multiply(screen.matrix);
   const pivot = forearm.pointAtDist(0);
@@ -16484,7 +16680,7 @@ const Wrist = (() => {
     syncHint();
     setRaisedRig(progress > 0);
     // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
-    if (active && (dpvRig.visible || root.visible)) {
+    if (active && (dpvRig.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
       screenTimer -= dt;
       if (screenTimer <= 0) {
         const readings = readDiveInstruments(game.diver);
@@ -16527,7 +16723,8 @@ const Wrist = (() => {
     mask.set(.5 - pos.x / (2 * pos.z * f * aspect), .5 - pos.y / (2 * pos.z * f), radius);
     if (!dpvRig.visible || progress > .1) { arm.setTriggerPull(0); arm.setSwitchPulse(0); }
   }
-  return {update, reset, syncHint, get raised() { return progress >= .9; }};
+  return {update, reset, syncHint, get raised() { return progress >= .9; },
+    get progress() { return progress; }, get visible() { return root.visible; }};
 })();
 // 仅记录本次下潜。以游戏内时间为横轴，减压快进也按实际经过的潜水时间绘制。
 const DiveLog = (() => {
@@ -20837,6 +21034,13 @@ function buildDiverModel(material, accent) {
       box(tip,black,e*.038,.008,-.086,.01,.013,.177);
     }
   }
+  // 手持灯随右腕走，筒身沿掌侧，灯头朝指尖方向。
+  const torch=bone(limbs.find(l=>l.s>0).wrist,'HandLamp',-.043,-.075,0);
+  cyl(torch,black,0,0,0,.023,.18);
+  cyl(torch,brass,0,.073,0,.025,.016);
+  cyl(torch,seam,0,-.078,0,.036,.056);
+  for (const y of [-.065,-.077,-.089]) cyl(torch,steel,0,y,0,.038,.004);
+  cyl(torch,glass,0,-.107,0,.031,.005);
   // 推进器与握把。
   cyl(dpv,panel,0,0,-.08,.107,.42,half);
   oval(dpv,black,0,0,-.281,.215,.21,.154);
@@ -20864,7 +21068,7 @@ function buildDiverModel(material, accent) {
     for (const [a,b] of markers) for (let i=a;i<b;i++) attr.setXYZ(i,col.r,col.g,col.b);
     attr.needsUpdate=true;
   }
-  return {mesh,body,head,dpv,limbs,setColor};
+  return {mesh,body,head,dpv,torch,limbs,setColor};
 }
 
 // 扬沙由触底的一端决定。每个姿态包只捎带新泥团的初始状态，后续由各自的水流推进。
@@ -21366,6 +21570,117 @@ function rigHTML(d, scope = 'dive') {
     </div>
   </section>`;
 }
+// 锁定视角时，浏览器把鼠标事件都发给游戏画布，clientX/Y 也不再移动。
+// 背包和地图共用一个相对光标，沿用面板原有的点击、拖动、提示及缩放逻辑。
+const PanelCursor = (() => {
+  const cursor=$('panelCursor');
+  let panel=null, hover=null, pressed=null, lastClick=null, x=0, y=0;
+
+  function hit() {
+    const el=document.elementFromPoint(x,y);
+    if (!panel?.contains(el)) return null;
+    return el.closest('button,.packItem,.quickSlot,.hook,[data-tip]') || el;
+  }
+  function send(el,type,e={}) {
+    const enterLeave=type==='pointerenter' || type==='pointerleave';
+    const EventType=type.startsWith('pointer') ? PointerEvent : MouseEvent;
+    el.dispatchEvent(new EventType(type,{
+      bubbles:!enterLeave, cancelable:true, view:window, clientX:x, clientY:y,
+      pointerType:'mouse', pointerId:e.pointerId, isPrimary:true, button:e.button, buttons:e.buttons,
+      shiftKey:e.shiftKey, ctrlKey:e.ctrlKey, altKey:e.altKey, metaKey:e.metaKey,
+      detail:type==='dblclick' ? 2 : type==='click' ? 1 : 0
+    }));
+  }
+  function highlight(el) {
+    if (hover===el) return;
+    if (hover) {
+      hover.classList.remove('panelHover');
+      send(hover,'pointerleave');
+    }
+    hover=el;
+    if (hover) {
+      hover.classList.add('panelHover');
+      send(hover,'pointerenter');
+    }
+  }
+  function move(dx,dy) {
+    x=clamp(x+dx,0,innerWidth-1);
+    y=clamp(y+dy,0,innerHeight-1);
+    cursor.style.transform=`translate3d(${x}px,${y}px,0)`;
+    highlight(hit());
+  }
+  function cancel() {
+    if (pressed) send(pressed.el,'pointercancel',pressed);
+    pressed=lastClick=null;
+    highlight(null);
+  }
+  function sync() {
+    const locked=!IS_TOUCH && document.pointerLockElement===canvas;
+    const next=locked && game.packOpen ? $('packOverlay') : locked && game.mapOpen ? $('mapView') : null;
+    if (next===panel) return;
+    cancel();
+    panel=next;
+    cursor.hidden=!panel;
+    if (panel) {
+      resetDesktopLook();
+      x=innerWidth/2; y=innerHeight/2;
+      cursor.style.transform=`translate3d(${x}px,${y}px,0)`;
+    }
+  }
+
+  // 保留按下时的目标，拖出格子或画布也能收尾。原始坐标不能再传给全局拖拽处理器。
+  canvas.addEventListener('pointermove',e=>{
+    if (!panel) return;
+    e.stopPropagation();
+    move(e.movementX,e.movementY);
+    if (pressed) {
+      if (Math.hypot(x-pressed.x,y-pressed.y)>=5) pressed.dragged=true;
+      send(pressed.el,'pointermove',e);
+    }
+  });
+  canvas.addEventListener('pointerdown',e=>{
+    if (!panel) return;
+    e.stopPropagation();
+    const el=hit();
+    if (!el || el.disabled || (e.button!==0 && el!==$('mapCanvas'))) return;
+    pressed={el,x,y,pointerId:e.pointerId,button:e.button};
+    send(el,'pointerdown',e);
+  });
+  canvas.addEventListener('pointerup',e=>{
+    if (!panel) return;
+    e.stopPropagation();
+    if (!pressed) return;
+    const {el,button,dragged}=pressed;
+    pressed=null;
+    send(el,'pointerup',e);
+    if (dragged || button!==0 || el!==hit() || el.disabled) { lastClick=null; return; }
+    const now=performance.now();
+    const twice=lastClick?.el===el && now-lastClick.time<420 && Math.hypot(x-lastClick.x,y-lastClick.y)<6;
+    lastClick=twice ? null : {el,time:now,x,y};
+    send(el,'click',e);
+    if (twice && el.isConnected && panel?.contains(el)) send(el,'dblclick',e);
+  });
+  canvas.addEventListener('contextmenu',e=>{ if (panel) e.preventDefault(); });
+  canvas.addEventListener('pointercancel',cancel);
+  canvas.addEventListener('wheel',e=>{
+    if (!panel) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (game.mapOpen) {
+      if (e.deltaY) zoomMapAt(e.deltaY>0 ? .85 : 1.18,x,y);
+    }
+    else {
+      const body=panel.querySelector('.packBody');
+      const unit=e.deltaMode===1 ? 16 : e.deltaMode===2 ? body.clientHeight : 1;
+      body.scrollBy(e.deltaX*unit,e.deltaY*unit);
+      highlight(hit());
+    }
+  },{passive:false});
+  addEventListener('blur',cancel);
+  addEventListener('resize',()=>{ if (panel) move(0,0); });
+  document.addEventListener('pointerlockchange',sync);
+  return {sync};
+})();
 // 快捷栏只保存操作名，消耗品共用库存，气瓶按气体和当前瓶号匹配。
 const QuickBar = (() => {
   const defaults = ['dpv', 'primary', 'backup1', 'reel', 'glow', 'bat'];
@@ -21483,7 +21798,7 @@ const QuickBar = (() => {
         if (e.button !== 0 || packDrag.active) return;
         e.stopPropagation();
         node.wasDragged = false;
-        node.setPointerCapture(e.pointerId);
+        if (e.isTrusted) node.setPointerCapture(e.pointerId);
         Object.assign(packDrag, { active:true, started:false, mode:'quick', el:node,
           loadoutEl:root, sx:e.clientX, sy:e.clientY });
       });
@@ -21603,6 +21918,7 @@ const RemoteDivers = (() => {
     const jump=entering ? smooth(.15,.56,c.t)*(1-wet) : 0;
     const climb=exiting && c.ph===2;
     return {wet,jump,cycle,stride:climb?c.pt*7:stride,along:climb?1:along,across,
+      ...(game.state==='diving' ? SwimStroke.motion() : {}),
       kick:!!d.kicking && !game.paused,jet:d.dpvThrust>.1 && !game.paused,still:game.paused,climb};
   }
 
@@ -21633,26 +21949,61 @@ const RemoteDivers = (() => {
   }
 
   const half=Math.PI/2;
+  const down=new THREE.Vector3(0,-1,0), dir=new THREE.Vector3();
+  const inv=new THREE.Quaternion(), upper=new THREE.Quaternion(), lower=new THREE.Quaternion();
+  const palm=new THREE.Quaternion(), euler=new THREE.Euler();
+  // 将面镜空间的上臂、前臂、手掌方向逐级换到父骨骼空间，保留固定骨长。
+  function swimArm(body,limb,phase,weight,hold,watch) {
+    const {s,arm,elbow,wrist}=limb;
+    SwimStroke.sample(s,phase);
+    const {upperDir,backDir,angles}=SwimStroke;
+    dir.copy(upperDir);
+    if (hold || watch) {
+      // 握灯时手腕稳定朝前，看表时将前臂横到面镜下。
+      dir.set(s*.127,-.235,-.139);
+      backDir.set(s*.098,-.054,.231);
+      angles.set(0,0,0);
+      if (watch) {
+        dir.set(-.102,-.216,-.184);
+        backDir.set(-.246,-.06,.04);
+        angles.set(.1,-1.36,0);
+      }
+    }
+    upper.setFromUnitVectors(down,dir.normalize());
+    lower.setFromUnitVectors(down,backDir.normalize().negate());
+    palm.setFromEuler(euler.set(angles.x,angles.y,angles.z,'YXZ'))
+      .multiply(inv.setFromEuler(euler.set(half,0,hold ? 0 : s*half,'ZXY')));
+    arm.quaternion.slerp(inv.copy(body.quaternion).invert().multiply(upper),weight);
+    elbow.quaternion.slerp(inv.copy(upper).invert().multiply(lower),weight);
+    wrist.quaternion.slerp(inv.copy(lower).invert().multiply(palm),weight);
+  }
   function pose(d,p,blend) {
     const {body,head,dpv}=d;
     const wet=d.wet;
     const read=(key,fallback=0)=>Number.isFinite(p[key])?p[key]:fallback;
-    for (const key of ['along','across','jump','stride','cycle']) {
+    for (const key of ['along','across','jump','stride','cycle','strokeL','strokeR','watch']) {
       const value=read(key);
       d[key]=blend===1 ? value : lerp(d[key],value,blend);
     }
+    // 相位 0.99 → 0.01 是继续前划，跨过周期边界时按最短弧插值。
+    const phase=clamp(read('stroke'),0,1);
+    const delta=phase-d.stroke;
+    d.stroke=blend===1 ? phase : (d.stroke+(delta-Math.round(delta))*blend+1)%1;
     const jump=clamp(d.jump,0,1);
     const gait=clamp(Math.hypot(d.along,d.across),0,1)*(1-wet)*(1-jump);
     const drive=p.kick ? .68+.32*smooth(0,1.6,p.speed) : .14*smooth(.1,1.1,p.speed);
     d.drive=blend===1 ? drive : lerp(d.drive,drive,blend);
-    const swim=d.drive, paddle=p.dpv?0:swim;
+    const swim=d.drive;
+    const hold=p.state==='diving' && !p.dpv && (p.torch ?? p.light>0);
+    d.torch.scale.setScalar(hold ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
     head.rotation.x=d.pitch*(1-wet)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
     body.rotation.set(-half*wet-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
     dpv.scale.setScalar(p.dpv ? 1 : .00001);
     dpv.position.set(0,-.33,-.39);
-    for (const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip} of d.limbs) {
+    for (const limb of d.limbs) {
+      const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip}=limb;
       const swing=s*step, lift=Math.max(0,s*Math.cos(d.stride))*gait;
       const kick=s*Math.sin(d.cycle), lag=s*Math.cos(d.cycle);
       // 大步跨出平台后双腿前后分开，入水后再转为髋部带动的交替打腿。
@@ -21666,18 +22017,19 @@ const RemoteDivers = (() => {
       blade.scale.setScalar(Math.max(.00001,smooth(.08,.72,jump+wet)));
       blade.rotation.x=.105*lag*swim;
       tip.rotation.x=.045+.28*kick*swim;
-      // 握持推进器时双腕落在握把上，正常游动时前伸、外划、屈肘收回。
-      const pull=Math.sin(d.cycle*.5+s*.42), sweep=Math.cos(d.cycle*.5+s*.42);
+      // 岸上、入水和双手握把的基础姿势，只有空闲的手参与划水。
       const groundArm=p.climb ? 1.77+.68*swing : .13-.41*swing*d.along;
-      const reach=p.dpv ? 2.29 : 2.08+paddle*(.15+.51*pull)+.064*breath;
+      const reach=p.dpv ? 2.29 : 2.08+.064*breath;
       const brace=s>0?1.16:.5;
       arm.rotation.set(lerp(lerp(groundArm,brace,jump),reach,wet),0,
-        s*lerp(.16-.08*jump,p.dpv ? .07:.29+.28*paddle*(1+sweep),wet));
+        s*lerp(.16-.08*jump,p.dpv ? .07:.29,wet));
       elbow.rotation.set(lerp(.22+.24*lift+(s>0?1.98:1.28)*jump,
-        p.dpv ? .87:.96-.33*paddle*pull,wet),s*wet*.13,
-        -s*lerp(.09+.46*jump,p.dpv ? .17:.46+.25*paddle*sweep,wet));
-      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13-.36*paddle*sweep,wet),
-        -s*(.3+.9*wet),-s*(.06+.23*paddle*wet));
+        p.dpv ? .87:.96,wet),s*wet*.13,-s*lerp(.09+.46*jump,p.dpv ? .17:.46,wet));
+      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13,wet),-s*(.3+.9*wet),-s*.06);
+      const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
+      if (s>0 && hold) swimArm(body,limb,d.stroke,wet,true,false);
+      else if (!p.dpv && weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
+      if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
     if (d.slot!==p.slot) d.setColor(colors[p.slot]);
     d.slot=p.slot;
@@ -21722,9 +22074,18 @@ const RemoteDivers = (() => {
     d.material.opacity = lens.material.opacity = fade;
     const power = p.light * (p.dpv ? DPV_I : PRIMARY_I) * .68 * (1 - .8 * U.uFlood.value);
     lens.material.emissiveIntensity = power * .12;
+    lens.visible = power > 0;
     beam.visible = false;
     if (power <= 0) return;
-    origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
+    if (d.torch.scale.x>.5) {
+      // 灯头、光柱和照到岩壁的光斑共用右腕上的发光点。
+      d.torch.localToWorld(origin.set(0,-.112,0));
+      lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
+    } else {
+      lens.position.copy(lamp);
+      origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
+    }
+    beam.position.copy(lens.position);
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;
     const hit = traceField(origin, forward, range);
     spot.position.copy(origin);
@@ -22282,7 +22643,6 @@ async function boot() {
   rebuildLaidLines();
 
   setLoad('注水…', 0.95); await nextFrame();
-  buildSurfaces(world, worldGroup);
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
@@ -22299,6 +22659,7 @@ async function boot() {
   // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
   deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
+  buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
   for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
@@ -22832,6 +23193,7 @@ $('btnAbort').onclick = () => {
 // ---------- 下潜 ----------
 function prepareDiveView() {
   resetDpvPose();
+  SwimStroke.reset();
   Wrist.reset();
   game.paused = false; audio.setPaused(false);
   game.hud = true; game.keys = {}; game.dmg = 0; game.timeWarp = false; decoFF.on = false; decoCard.stop = 0; decoCard.key = ''; $('decoCard').className = 'hidden';
@@ -23429,6 +23791,7 @@ addEventListener('keydown', (e) => {
   }
   if (game.packOpen) {
     if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); togglePack(false); }
+    else if (!e.repeat && Keys.is(e, 'map')) { e.preventDefault(); toggleMap(true); }
     return;
   }
   if (game.mapOpen) {
@@ -23536,9 +23899,9 @@ function toggleMap(force) {
   const open = force != null ? force : !game.mapOpen;
   if (open && !game.observer && !DIFF().map) return;
   if (game.mapOpen === open) return;
-  if (open && game.packOpen) togglePack(false);
   game.mapOpen = open; $('mapView').classList.toggle('hidden', !open);
   if (open) {
+    if (game.packOpen) togglePack(false);
     Nav.hideMark();
     if (Nav.enabled() && Nav.dest) {
       Nav.plan(game.diver.pos);
@@ -23547,7 +23910,6 @@ function toggleMap(force) {
     UI.mapPanX = 0; UI.mapPanZ = 0;
     UI.map3d.panX = 0; UI.map3d.panY = 0; UI.map3d.panZ = 0;
     game.keys = {};
-    if (document.pointerLockElement) document.exitPointerLock();
     if (IS_TOUCH) $('tLook').style.pointerEvents = 'none';
     updateMapHint();
     if (game.explore) UI.drawMap(game);
@@ -23558,6 +23920,7 @@ function toggleMap(force) {
     if (game.state === 'diving' && !game.paused && !game.packOpen) lockPointer();
   }
   if (IS_TOUCH) { $('mapZoom').classList.toggle('hidden', !open || Nav.enabled()); $('tMap').classList.toggle('lit', open); }
+  PanelCursor.sync();
   updateClickHint();
 }
 addEventListener('keyup', (e) => {
@@ -23654,7 +24017,7 @@ addEventListener('wheel', (e) => {
       ? ((e.button === 2 || e.button === 1 || e.shiftKey) ? 'pan3d' : 'orbit')
       : 'pan2d';
     cv.classList.add('dragging');
-    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.isTrusted) try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   });
   cv.addEventListener('pointermove', (e) => {
     if (!mapDrag.active || e.pointerId !== mapDrag.id) return;
@@ -24331,8 +24694,10 @@ function updateLightsAndWater(dt, day, abyssDark) {
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
   handLight.userData.setLightState(activeKind !== 'dpv' ? I : 0, activeKind === 'backup');
   updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, activeKind === 'dpv' ? I / DPV_I : 0);
-  if (handLight.visible) updateHand(dt);
   Wrist.update(dt);
+  SwimStroke.update(d,dt);
+  handLight.visible = handLight.visible && SwimStroke.lamp > 0;
+  if (handLight.visible) updateHand(dt);
   // 沿光束做球体追踪，找到光斑位置，放置反弹光
   if (I > 0) {
     lightTraceTime -= dt;
@@ -24379,7 +24744,7 @@ function updateHand(dt) {
   const view = gearScale();
   const narrow = Math.min(1, camera.aspect / 1.18);
   handLight.scale.setScalar(.93 * view * Math.sqrt(narrow));
-  const stowDrop = smooth(0, .5, getDpvBlend()) * .39 * view;
+  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()),1-SwimStroke.lamp) * .39 * view;
   // 广角时腕表比灯头更靠近相机，给近端额外留出画面边距。
   const wide = smooth(1, 1.35, view);
   const trem = game.state === 'diving' ? (d.tremor || 0) * .0035 * view : 0;
@@ -25739,15 +26104,15 @@ function togglePack(force) {
     game.keys = {};
     lastPackSig = '';
     $('packOverlay').classList.remove('hidden');
-    if (document.pointerLockElement) document.exitPointerLock();
     renderDivePack();
     audio.click(0.08);
   } else {
     hidePackTip();
     cleanupPackDrag();
     $('packOverlay').classList.add('hidden');
-    if (game.state === 'diving' && !game.paused) lockPointer();
+    if (game.state === 'diving' && !game.paused && !game.mapOpen) lockPointer();
   }
+  PanelCursor.sync();
   updateClickHint();
   if (IS_TOUCH && $('tPack')) $('tPack').classList.toggle('lit', open);
 }
@@ -25843,7 +26208,7 @@ function renderDivePack(soft = false) {
     node.onpointerdown = e => {
       if (!item || e.button > 0) return;
       node.wasDragged = false;
-      node.setPointerCapture(e.pointerId);
+      if (e.isTrusted) node.setPointerCapture(e.pointerId);
       e.stopPropagation();
       Object.assign(packDrag, { active:true, started:false, mode:'dive', item, el:node, gridEl,
         overflow:d.overflowStages.includes(item), sx:e.clientX, sy:e.clientY });
@@ -25865,7 +26230,7 @@ function renderDivePack(soft = false) {
     node.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
-      node.setPointerCapture(e.pointerId);
+      if (e.isTrusted) node.setPointerCapture(e.pointerId);
       const r = node.getBoundingClientRect();
       Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', overflow: isOv, el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });

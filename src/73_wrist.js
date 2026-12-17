@@ -127,6 +127,11 @@ function buildWristDisplay(arm) {
   }
   const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
   body.layers.set(1);
+  // 划水袖筒上的表与抬腕共用网格、材质和实时屏幕。
+  const swimWatch=body.clone();
+  swimWatch.position.set(0,0,.105);
+  swimWatch.rotation.set(-Math.PI/2,0,Math.PI/2);
+  SwimStroke.watchMount.add(swimWatch);
   body.updateMatrix(); screen.updateMatrix();
   const anchor = body.matrix.clone().multiply(screen.matrix);
   const pivot = forearm.pointAtDist(0);
@@ -213,7 +218,7 @@ const Wrist = (() => {
     syncHint();
     setRaisedRig(progress > 0);
     // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
-    if (active && (dpvRig.visible || root.visible)) {
+    if (active && (dpvRig.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
       screenTimer -= dt;
       if (screenTimer <= 0) {
         const readings = readDiveInstruments(game.diver);
@@ -256,5 +261,6 @@ const Wrist = (() => {
     mask.set(.5 - pos.x / (2 * pos.z * f * aspect), .5 - pos.y / (2 * pos.z * f), radius);
     if (!dpvRig.visible || progress > .1) { arm.setTriggerPull(0); arm.setSwitchPulse(0); }
   }
-  return {update, reset, syncHint, get raised() { return progress >= .9; }};
+  return {update, reset, syncHint, get raised() { return progress >= .9; },
+    get progress() { return progress; }, get visible() { return root.visible; }};
 })();

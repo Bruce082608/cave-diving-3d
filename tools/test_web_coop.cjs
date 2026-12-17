@@ -187,20 +187,49 @@ async function run(browser, url) {
       const a=wake.geometry.attributes.center
       return wake.visible && wake.geometry.instanceCount>=4 && peer.f.reduce((sum,f,i)=>sum+f*(a.array[i]-peer.p[i]),0)<-1
     })
+    // 持灯时只看左臂划水，关灯后检查双臂。骨骼相对面镜的位移不受游速和转向影响。
+    async function checkStroke(torch) {
+      await guest.waitForFunction(on=>{
+        const arm=s=>__dbg.camera.getObjectByName('Swim'+s).visible
+        return __dbg.handLight.visible===on && arm('Left') && arm('Right')===!on
+      },{},torch)
+      await host.waitForFunction(on=>[...__G.coop.peers.values()].some(p=>p.id && p.torch===on &&
+        p.strokeL>.95 && (on ? p.strokeR===0 : p.strokeR>.95)),{},torch)
+      assert.equal(await host.evaluate(()=>__dbg.scene.getObjectByName('HandLamp').scale.x>.5),torch)
+    }
+    await checkStroke(true)
     await capture(host,'swim')
-    const ranges=await host.evaluate(async () => {
-      const names=['RightShoulder','LeftWrist','LeftKnee','RightFinTip']
+    const ranges=()=>host.evaluate(async () => {
+      const names=['RightWrist','LeftWrist','LeftKnee','RightFinTip']
+      const root=__dbg.scene.getObjectByName('RemoteDiver'), v=new __dbg.THREE.Vector3()
       const values=names.map(()=>[])
-      const end=performance.now()+1100
+      const end=performance.now()+1450
       do {
-        names.forEach((name,i) => values[i].push(__dbg.scene.getObjectByName(name).rotation.x))
+        names.forEach((name,i) => {
+          const bone=root.getObjectByName(name)
+          values[i].push(i<2 ? root.worldToLocal(bone.getWorldPosition(v)).z : bone.rotation.x)
+        })
         await new Promise(requestAnimationFrame)
       } while(performance.now()<end)
       return values.map(a=>Math.max(...a)-Math.min(...a))
     })
+    const single=await ranges()
+    console.log('Holding lamp, wrist travel (m) and kick (rad)',single)
+    assert(single[0]<.05 && single[1]>.20 && single.slice(2).every(r=>r>.08))
+    await guest.keyboard.press('y')
+    await checkStroke(false)
+    await capture(host,'swimBoth')
+    const both=await ranges()
+    console.log('Free hands, wrist travel (m) and kick (rad)',both)
+    assert(both[0]>.20 && both[1]>.20 && both.slice(2).every(r=>r>.08))
+    await guest.evaluate(()=>{ __G.keys.Wrist=true })
+    await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.watch===1 && !p.strokeL && p.strokeR>.95))
+    await guest.evaluate(()=>{ __G.keys.Wrist=false })
+    await checkStroke(false)
+    await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.watch===0))
     await guest.keyboard.up('w')
-    console.log('Swim joint ranges (radians)',ranges)
-    assert(ranges.every(r=>r>.08))
+    await guest.keyboard.press('y')
+    await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.torch && !p.strokeL && !p.strokeR))
     // 在实际洞道里找一段离底约 1 m 的水路，后方队员观察，前方队员贴底踢蹼。
     const path=await guest.evaluate(()=>{
       const {WF}=__dbg
@@ -238,6 +267,8 @@ async function run(browser, url) {
     assert(await host.evaluate(()=>!__dbg.scene.getObjectByName('DiverWake').visible))
     await guest.keyboard.down('ShiftLeft')
     await host.waitForFunction(()=>__dbg.silt()._flows.some(f=>f.dpv>.4) && __dbg.scene.getObjectByName('DiverWake').geometry.instanceCount>=6)
+    assert(await guest.evaluate(()=>__dbg.dpvRig.visible && ['SwimLeft','SwimRight'].every(n=>!__dbg.camera.getObjectByName(n).visible)))
+    assert(await host.evaluate(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.strokeL && !p.strokeR)))
     await guest.keyboard.up('ShiftLeft')
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet) && !__dbg.scene.getObjectByName('DiverWake').visible,{timeout:12000})
     console.log('DPV idle, thrust, current and wake decay verified')

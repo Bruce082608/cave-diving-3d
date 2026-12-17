@@ -343,12 +343,22 @@ const LineIndex = {
 };
 
 // ---------- 天坑水面（水下仰视：斯涅尔窗） ----------
-function buildSurfaces(world, group) {
+function buildSurfaces(world, group, shores) {
   const mat = waterShader({
     side: THREE.DoubleSide, transparent: true,
-    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    vertexShader: `
+      varying vec3 vW;
+      varying vec2 vDeck, vAxis;
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vW = w.xyz;
+        vDeck = position.xz;
+        vAxis = modelMatrix[0].xz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
     fragmentShader: `
       varying vec3 vW;
+      varying vec2 vDeck, vAxis;
       void main(){
         vec3 rd = normalize(vW - cameraPosition);
         vec2 p = vW.xz; float t = uTime;
@@ -403,14 +413,25 @@ function buildSurfaces(world, group) {
         }
         // 水下向上看，保留入水梯旁的暖光方向；深层按相机所在岩层遮光。
         col += cdLampFill(vW, vec3(0., 1., 0.)) * .52;
-        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1.0);
+        // 斯涅尔窗内让真实的板底和梯架透过水面。只在甲板投影内混合，保留窗外全反射。
+        vec2 ray = vec2(dot(rd.xz,vAxis),dot(rd.xz,vec2(-vAxis.y,vAxis.x)));
+        vec2 hit = abs(vDeck + ray * (.50 / max(rd.y,.01)) + g * .16);
+        vec2 edgeDist = vec2(${DOCK_BOARDS*DOCK_PITCH/2},1.7) - hit;
+        float deck = smoothstep(-.035,.045,min(edgeDist.x,edgeDist.y)) * smoothstep(.0,.22,T.y);
+        col *= 1. - .92 * deck;
+        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1. - .83 * deck);
       }`,
   });
   for (const c of world.cenotes) {
     const geo = new THREE.CircleGeometry(c.R + c.bell + 8, 72);
     geo.rotateX(Math.PI / 2);
+    // 圆盘仍以井口为中心，局部坐标原点放在甲板正下方。
+    const sh=shores[c.id], center=sh.origin.clone().addScaledVector(sh.u,sh.front+DOCK_BOARDS*DOCK_PITCH/2);
+    const offset=sh.center.clone().sub(center);
+    geo.translate(offset.dot(sh.u),0,offset.dot(sh.v));
     const m = new THREE.Mesh(geo, mat);
-    m.position.set(c.x, 0, c.z);
+    m.position.copy(center);
+    m.rotation.y=Math.atan2(-sh.u.z,sh.u.x);
     group.add(m);
   }
 }

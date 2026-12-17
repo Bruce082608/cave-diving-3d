@@ -115,7 +115,7 @@ const QuickBar = (() => {
         if (e.button !== 0 || packDrag.active) return;
         e.stopPropagation();
         node.wasDragged = false;
-        node.setPointerCapture(e.pointerId);
+        if (e.isTrusted) node.setPointerCapture(e.pointerId);
         Object.assign(packDrag, { active:true, started:false, mode:'quick', el:node,
           loadoutEl:root, sx:e.clientX, sy:e.clientY });
       });

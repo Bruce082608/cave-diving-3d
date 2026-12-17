@@ -129,8 +129,7 @@ function buildShore(world, group) {
       dockBoard(boards,basis,L(front+(i+.5)*pitch,TOP-.023,0),pitch-.005,.046,3.4,i,count);
     }
     for (const lv of [-1.5, 0, 1.5]) box(wood, 6.5, .15, .09, L(-2, TOP - .12, lv), [.28,.22,.16]);
-    for (const lu of [-5.15,-3,-1,1.15]) for (const lv of [-1.58,1.58])
-      cyl(wood, .075, .07, L(lu, -2.6, lv), L(lu, TOP + .94, lv), [.3,.25,.18]);
+    buildDockSupports({L,basis,TOP,box,cyl,wood,gear});
     for (const lv of [-1.58,1.58]) {
       const end = lv < 0 ? 1.15 : -1;
       for (const h of [.48,.92]) box(wood, end + 5.21, .065, .075, L((end - 5.15)/2, TOP + h, lv), woodCol());

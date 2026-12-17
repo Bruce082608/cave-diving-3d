@@ -197,6 +197,13 @@ function buildDiverModel(material, accent) {
       box(tip,black,e*.038,.008,-.086,.01,.013,.177);
     }
   }
+  // 手持灯随右腕走，筒身沿掌侧，灯头朝指尖方向。
+  const torch=bone(limbs.find(l=>l.s>0).wrist,'HandLamp',-.043,-.075,0);
+  cyl(torch,black,0,0,0,.023,.18);
+  cyl(torch,brass,0,.073,0,.025,.016);
+  cyl(torch,seam,0,-.078,0,.036,.056);
+  for (const y of [-.065,-.077,-.089]) cyl(torch,steel,0,y,0,.038,.004);
+  cyl(torch,glass,0,-.107,0,.031,.005);
   // 推进器与握把。
   cyl(dpv,panel,0,0,-.08,.107,.42,half);
   oval(dpv,black,0,0,-.281,.215,.21,.154);
@@ -224,6 +231,6 @@ function buildDiverModel(material, accent) {
     for (const [a,b] of markers) for (let i=a;i<b;i++) attr.setXYZ(i,col.r,col.g,col.b);
     attr.needsUpdate=true;
   }
-  return {mesh,body,head,dpv,limbs,setColor};
+  return {mesh,body,head,dpv,torch,limbs,setColor};
 }
 

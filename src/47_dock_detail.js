@@ -121,6 +121,59 @@ function dockBoard(arr, basis, pos, width, height, length, index, count=1) {
   arr.push(geo.applyMatrix4(basis.clone().setPosition(pos)));
 }
 
+// 天坑下方可能是十几米深的竖井。两侧桁架沿各自的高度探入井壁，梯口与跳水区留空。
+function buildDockSupports({L,basis,TOP,box,cyl,wood,gear}) {
+  const wet=[.23,.19,.125], oak=[.31,.24,.15], iron=[.055,.083,.085], bolt=[.39,.43,.4];
+  const front=-5.15, cap=-.16, sill=-1.36;
+  const posts=[front,-3,-1,1.15];
+  for (const z of [-1.58,1.58]) {
+    const beam=(a,h,b,k,w,col) => {
+      const frame=basis.clone().multiply(new THREE.Matrix4().makeRotationZ(Math.atan2(k-h,b-a)));
+      box(wood,Math.hypot(b-a,k-h),w,.175,L((a+b)/2,(h+k)/2,z),col,frame);
+    };
+    function anchor(y) {
+      // 越过表层一定深度，避免粗网格或倾斜岩面使梁端露在水中。
+      for (let end=front;end<40;end+=.12) {
+        const p=L(end,y,z);
+        if (WF.field(p.x,p.y,p.z)<-.32) return end;
+      }
+      return null;
+    }
+    for (const y of [cap,sill]) {
+      beam(front-.11,y,Math.max(1.26,anchor(y) ?? 1.26),y,.205,wet);
+    }
+    // 下斜撑把前端荷载传到更深的岩壁。下方若有侧洞，避免把长梁架到洞口对岸。
+    const foot=anchor(-3.45);
+    if (foot!==null && foot>-.5 && foot<7) {
+      beam(-3,sill,foot,-3.45,.205,wet);
+      const y=sill+(-3.45-sill)*2/(foot+3);
+      box(wood,.15,sill-y,.15,L(-1,(sill+y)/2,z),oak);
+      box(gear,.19,.19,.205,L(-1,y,z),iron);
+      cyl(gear,.026,.026,L(-1,y,z-.12),L(-1,y,z+.12),bolt,6);
+    }
+    for (const [i,x] of posts.entries()) {
+      box(wood,.18,TOP+.94-sill+.1,.18,L(x,(TOP+.94+sill-.1)/2,z),oak);
+      // 钢箍和贯穿螺栓压住榫接处。
+      for (const y of [cap,sill]) {
+        box(gear,.218,.225,.205,L(x,y,z),iron);
+        cyl(gear,.029,.029,L(x,y,z-.119),L(x,y,z+.119),bolt,6);
+        if (!i) cyl(gear,.032,.032,L(x-.13,y,z),L(x-.1,y,z),bolt,6);
+      }
+      if (i) beam(posts[i-1],i%2?cap:sill,x,i%2?sill:cap,.144,oak);
+    }
+  }
+  // 横枕承托甲板纵梁，水下横梁连接两侧桁架，梯架另用两个短托座锁紧。
+  for (const x of posts) {
+    box(wood,.165,TOP-.195-cap,3.33,L(x,(TOP-.195+cap)/2,0),wet);
+    box(wood,.18,.18,3.16,L(x,cap,0),oak);
+  }
+  for (const x of [front,-1]) box(wood,.155,.155,3.16,L(x,sill,0),wet);
+  for (const z of [.98-.22,.98+.22]) {
+    cyl(gear,.036,.036,L(DOCK_FRONT-.06,sill,z),L(front,sill,z),bolt);
+    cyl(gear,.042,.042,L(DOCK_FRONT-.06,sill-.043,z),L(DOCK_FRONT-.06,sill+.043,z),iron);
+  }
+}
+
 // 小件全部并入原有的金属和装备网格，不为每个零件单独提交绘制。
 function dressDiveStation({L, basis, box, cyl, gear, metal, TOP, pcU, gearU, ink, silver, brass}) {
   const P = (x,y,z) => L(x,TOP+y,z);

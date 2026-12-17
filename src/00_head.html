@@ -36,6 +36,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--line)
   user-select:none;-webkit-user-select:none;-webkit-font-smoothing:antialiased}
 #gl{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;display:block;cursor:none}
 .hidden{display:none!important}
+#panelCursor{position:fixed;left:0;top:0;z-index:160;pointer-events:none;filter:drop-shadow(0 1px 2px #00191dcc)}
+#panelCursor[hidden]{display:none}
+:is(#mapView,#packOverlay) .panelHover:is(button:enabled,.packItem,.quickSlot,.hook){outline:2px solid #ffe1a6;outline-offset:-2px}
 .fsHidden{display:none!important}
 .ov{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:20}
 kbd{display:inline-block;min-width:1.55em;box-sizing:border-box;padding:0 .42em;margin:0 .18em;border:1px solid rgba(236,230,210,.42);border-bottom-width:2px;
@@ -1762,6 +1765,9 @@ body.touch #dockUse::before{display:none}
 </div>
 <div id="rotateHint"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="22" y="8" width="20" height="36" rx="4"/><path d="M29 39h6"/><path d="M12 50a22 22 0 0 0 36 2"/><path d="M48 44v8h-8"/></svg>请将手机横过来<span>横屏、全屏体验最佳</span></div>
 
+<div id="panelCursor" hidden aria-hidden="true"><svg width="22" height="27" viewBox="0 0 22 27">
+  <path fill="#fff6de" stroke="#072127" stroke-width="1.6" stroke-linejoin="round" d="M1 1 19 16 11.5 16.4 15.5 24 11 26 7.3 18 1 23Z"/>
+</svg></div>
 <div id="mapView" class="hidden">
   <div id="mapToolbar">
   <div id="mapModeBar">

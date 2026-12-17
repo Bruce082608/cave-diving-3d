@@ -919,7 +919,7 @@ class Post {
     cam.layers.set(0);
     renderer.render(sc, cam);
     renderer.autoClear = false;
-    if (handLight.visible || dpvRig.visible) {
+    if (handLight.visible || dpvRig.visible || SwimStroke.visible || Wrist.visible) {
       const prevBg = sc.background;
       sc.background = null;
       worldGroup.visible = false;

@@ -90,6 +90,7 @@ const RemoteDivers = (() => {
     const jump=entering ? smooth(.15,.56,c.t)*(1-wet) : 0;
     const climb=exiting && c.ph===2;
     return {wet,jump,cycle,stride:climb?c.pt*7:stride,along:climb?1:along,across,
+      ...(game.state==='diving' ? SwimStroke.motion() : {}),
       kick:!!d.kicking && !game.paused,jet:d.dpvThrust>.1 && !game.paused,still:game.paused,climb};
   }
 
@@ -120,26 +121,61 @@ const RemoteDivers = (() => {
   }
 
   const half=Math.PI/2;
+  const down=new THREE.Vector3(0,-1,0), dir=new THREE.Vector3();
+  const inv=new THREE.Quaternion(), upper=new THREE.Quaternion(), lower=new THREE.Quaternion();
+  const palm=new THREE.Quaternion(), euler=new THREE.Euler();
+  // 将面镜空间的上臂、前臂、手掌方向逐级换到父骨骼空间，保留固定骨长。
+  function swimArm(body,limb,phase,weight,hold,watch) {
+    const {s,arm,elbow,wrist}=limb;
+    SwimStroke.sample(s,phase);
+    const {upperDir,backDir,angles}=SwimStroke;
+    dir.copy(upperDir);
+    if (hold || watch) {
+      // 握灯时手腕稳定朝前，看表时将前臂横到面镜下。
+      dir.set(s*.127,-.235,-.139);
+      backDir.set(s*.098,-.054,.231);
+      angles.set(0,0,0);
+      if (watch) {
+        dir.set(-.102,-.216,-.184);
+        backDir.set(-.246,-.06,.04);
+        angles.set(.1,-1.36,0);
+      }
+    }
+    upper.setFromUnitVectors(down,dir.normalize());
+    lower.setFromUnitVectors(down,backDir.normalize().negate());
+    palm.setFromEuler(euler.set(angles.x,angles.y,angles.z,'YXZ'))
+      .multiply(inv.setFromEuler(euler.set(half,0,hold ? 0 : s*half,'ZXY')));
+    arm.quaternion.slerp(inv.copy(body.quaternion).invert().multiply(upper),weight);
+    elbow.quaternion.slerp(inv.copy(upper).invert().multiply(lower),weight);
+    wrist.quaternion.slerp(inv.copy(lower).invert().multiply(palm),weight);
+  }
   function pose(d,p,blend) {
     const {body,head,dpv}=d;
     const wet=d.wet;
     const read=(key,fallback=0)=>Number.isFinite(p[key])?p[key]:fallback;
-    for (const key of ['along','across','jump','stride','cycle']) {
+    for (const key of ['along','across','jump','stride','cycle','strokeL','strokeR','watch']) {
       const value=read(key);
       d[key]=blend===1 ? value : lerp(d[key],value,blend);
     }
+    // 相位 0.99 → 0.01 是继续前划，跨过周期边界时按最短弧插值。
+    const phase=clamp(read('stroke'),0,1);
+    const delta=phase-d.stroke;
+    d.stroke=blend===1 ? phase : (d.stroke+(delta-Math.round(delta))*blend+1)%1;
     const jump=clamp(d.jump,0,1);
     const gait=clamp(Math.hypot(d.along,d.across),0,1)*(1-wet)*(1-jump);
     const drive=p.kick ? .68+.32*smooth(0,1.6,p.speed) : .14*smooth(.1,1.1,p.speed);
     d.drive=blend===1 ? drive : lerp(d.drive,drive,blend);
-    const swim=d.drive, paddle=p.dpv?0:swim;
+    const swim=d.drive;
+    const hold=p.state==='diving' && !p.dpv && (p.torch ?? p.light>0);
+    d.torch.scale.setScalar(hold ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
     head.rotation.x=d.pitch*(1-wet)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
     body.rotation.set(-half*wet-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
     dpv.scale.setScalar(p.dpv ? 1 : .00001);
     dpv.position.set(0,-.33,-.39);
-    for (const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip} of d.limbs) {
+    for (const limb of d.limbs) {
+      const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip}=limb;
       const swing=s*step, lift=Math.max(0,s*Math.cos(d.stride))*gait;
       const kick=s*Math.sin(d.cycle), lag=s*Math.cos(d.cycle);
       // 大步跨出平台后双腿前后分开，入水后再转为髋部带动的交替打腿。
@@ -153,18 +189,19 @@ const RemoteDivers = (() => {
       blade.scale.setScalar(Math.max(.00001,smooth(.08,.72,jump+wet)));
       blade.rotation.x=.105*lag*swim;
       tip.rotation.x=.045+.28*kick*swim;
-      // 握持推进器时双腕落在握把上，正常游动时前伸、外划、屈肘收回。
-      const pull=Math.sin(d.cycle*.5+s*.42), sweep=Math.cos(d.cycle*.5+s*.42);
+      // 岸上、入水和双手握把的基础姿势，只有空闲的手参与划水。
       const groundArm=p.climb ? 1.77+.68*swing : .13-.41*swing*d.along;
-      const reach=p.dpv ? 2.29 : 2.08+paddle*(.15+.51*pull)+.064*breath;
+      const reach=p.dpv ? 2.29 : 2.08+.064*breath;
       const brace=s>0?1.16:.5;
       arm.rotation.set(lerp(lerp(groundArm,brace,jump),reach,wet),0,
-        s*lerp(.16-.08*jump,p.dpv ? .07:.29+.28*paddle*(1+sweep),wet));
+        s*lerp(.16-.08*jump,p.dpv ? .07:.29,wet));
       elbow.rotation.set(lerp(.22+.24*lift+(s>0?1.98:1.28)*jump,
-        p.dpv ? .87:.96-.33*paddle*pull,wet),s*wet*.13,
-        -s*lerp(.09+.46*jump,p.dpv ? .17:.46+.25*paddle*sweep,wet));
-      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13-.36*paddle*sweep,wet),
-        -s*(.3+.9*wet),-s*(.06+.23*paddle*wet));
+        p.dpv ? .87:.96,wet),s*wet*.13,-s*lerp(.09+.46*jump,p.dpv ? .17:.46,wet));
+      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13,wet),-s*(.3+.9*wet),-s*.06);
+      const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
+      if (s>0 && hold) swimArm(body,limb,d.stroke,wet,true,false);
+      else if (!p.dpv && weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
+      if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
     if (d.slot!==p.slot) d.setColor(colors[p.slot]);
     d.slot=p.slot;
@@ -209,9 +246,18 @@ const RemoteDivers = (() => {
     d.material.opacity = lens.material.opacity = fade;
     const power = p.light * (p.dpv ? DPV_I : PRIMARY_I) * .68 * (1 - .8 * U.uFlood.value);
     lens.material.emissiveIntensity = power * .12;
+    lens.visible = power > 0;
     beam.visible = false;
     if (power <= 0) return;
-    origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
+    if (d.torch.scale.x>.5) {
+      // 灯头、光柱和照到岩壁的光斑共用右腕上的发光点。
+      d.torch.localToWorld(origin.set(0,-.112,0));
+      lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
+    } else {
+      lens.position.copy(lamp);
+      origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
+    }
+    beam.position.copy(lens.position);
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;
     const hit = traceField(origin, forward, range);
     spot.position.copy(origin);

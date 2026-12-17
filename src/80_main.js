@@ -296,7 +296,6 @@ async function boot() {
   rebuildLaidLines();
 
   setLoad('注水…', 0.95); await nextFrame();
-  buildSurfaces(world, worldGroup);
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
@@ -313,6 +312,7 @@ async function boot() {
   // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
   deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
+  buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
   for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
@@ -846,6 +846,7 @@ $('btnAbort').onclick = () => {
 // ---------- 下潜 ----------
 function prepareDiveView() {
   resetDpvPose();
+  SwimStroke.reset();
   Wrist.reset();
   game.paused = false; audio.setPaused(false);
   game.hud = true; game.keys = {}; game.dmg = 0; game.timeWarp = false; decoFF.on = false; decoCard.stop = 0; decoCard.key = ''; $('decoCard').className = 'hidden';
@@ -1443,6 +1444,7 @@ addEventListener('keydown', (e) => {
   }
   if (game.packOpen) {
     if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); togglePack(false); }
+    else if (!e.repeat && Keys.is(e, 'map')) { e.preventDefault(); toggleMap(true); }
     return;
   }
   if (game.mapOpen) {
@@ -1550,9 +1552,9 @@ function toggleMap(force) {
   const open = force != null ? force : !game.mapOpen;
   if (open && !game.observer && !DIFF().map) return;
   if (game.mapOpen === open) return;
-  if (open && game.packOpen) togglePack(false);
   game.mapOpen = open; $('mapView').classList.toggle('hidden', !open);
   if (open) {
+    if (game.packOpen) togglePack(false);
     Nav.hideMark();
     if (Nav.enabled() && Nav.dest) {
       Nav.plan(game.diver.pos);
@@ -1561,7 +1563,6 @@ function toggleMap(force) {
     UI.mapPanX = 0; UI.mapPanZ = 0;
     UI.map3d.panX = 0; UI.map3d.panY = 0; UI.map3d.panZ = 0;
     game.keys = {};
-    if (document.pointerLockElement) document.exitPointerLock();
     if (IS_TOUCH) $('tLook').style.pointerEvents = 'none';
     updateMapHint();
     if (game.explore) UI.drawMap(game);
@@ -1572,6 +1573,7 @@ function toggleMap(force) {
     if (game.state === 'diving' && !game.paused && !game.packOpen) lockPointer();
   }
   if (IS_TOUCH) { $('mapZoom').classList.toggle('hidden', !open || Nav.enabled()); $('tMap').classList.toggle('lit', open); }
+  PanelCursor.sync();
   updateClickHint();
 }
 addEventListener('keyup', (e) => {
@@ -1668,7 +1670,7 @@ addEventListener('wheel', (e) => {
       ? ((e.button === 2 || e.button === 1 || e.shiftKey) ? 'pan3d' : 'orbit')
       : 'pan2d';
     cv.classList.add('dragging');
-    try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+    if (e.isTrusted) try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   });
   cv.addEventListener('pointermove', (e) => {
     if (!mapDrag.active || e.pointerId !== mapDrag.id) return;
@@ -2345,8 +2347,10 @@ function updateLightsAndWater(dt, day, abyssDark) {
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
   handLight.userData.setLightState(activeKind !== 'dpv' ? I : 0, activeKind === 'backup');
   updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, activeKind === 'dpv' ? I / DPV_I : 0);
-  if (handLight.visible) updateHand(dt);
   Wrist.update(dt);
+  SwimStroke.update(d,dt);
+  handLight.visible = handLight.visible && SwimStroke.lamp > 0;
+  if (handLight.visible) updateHand(dt);
   // 沿光束做球体追踪，找到光斑位置，放置反弹光
   if (I > 0) {
     lightTraceTime -= dt;
@@ -2393,7 +2397,7 @@ function updateHand(dt) {
   const view = gearScale();
   const narrow = Math.min(1, camera.aspect / 1.18);
   handLight.scale.setScalar(.93 * view * Math.sqrt(narrow));
-  const stowDrop = smooth(0, .5, getDpvBlend()) * .39 * view;
+  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()),1-SwimStroke.lamp) * .39 * view;
   // 广角时腕表比灯头更靠近相机，给近端额外留出画面边距。
   const wide = smooth(1, 1.35, view);
   const trem = game.state === 'diving' ? (d.tremor || 0) * .0035 * view : 0;
@@ -3753,15 +3757,15 @@ function togglePack(force) {
     game.keys = {};
     lastPackSig = '';
     $('packOverlay').classList.remove('hidden');
-    if (document.pointerLockElement) document.exitPointerLock();
     renderDivePack();
     audio.click(0.08);
   } else {
     hidePackTip();
     cleanupPackDrag();
     $('packOverlay').classList.add('hidden');
-    if (game.state === 'diving' && !game.paused) lockPointer();
+    if (game.state === 'diving' && !game.paused && !game.mapOpen) lockPointer();
   }
+  PanelCursor.sync();
   updateClickHint();
   if (IS_TOUCH && $('tPack')) $('tPack').classList.toggle('lit', open);
 }
@@ -3857,7 +3861,7 @@ function renderDivePack(soft = false) {
     node.onpointerdown = e => {
       if (!item || e.button > 0) return;
       node.wasDragged = false;
-      node.setPointerCapture(e.pointerId);
+      if (e.isTrusted) node.setPointerCapture(e.pointerId);
       e.stopPropagation();
       Object.assign(packDrag, { active:true, started:false, mode:'dive', item, el:node, gridEl,
         overflow:d.overflowStages.includes(item), sx:e.clientX, sy:e.clientY });
@@ -3879,7 +3883,7 @@ function renderDivePack(soft = false) {
     node.addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
-      node.setPointerCapture(e.pointerId);
+      if (e.isTrusted) node.setPointerCapture(e.pointerId);
       const r = node.getBoundingClientRect();
       Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', overflow: isOv, el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });

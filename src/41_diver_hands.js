@@ -352,7 +352,7 @@ const DiverHands = (() => {
   // 手套的控制点以握把为原点，单位 mm。沿指骨扫掠截面，保留指节、指腹和指尖的不同厚度。
   // 静止和用力两种姿态共用拓扑，交给 GPU 插值，避免每帧重建手指和法线。
   const LIGHT_GRIP_RADIUS = .0183, SWITCH_ANGLE = .53, SWITCH_TRAVEL_MM = 1.6;
-  function makeGlove(parent, mats, side, cuff = null) {
+  function makeGlove(parent, mats, side, cuff = null, open = false) {
     const lamp = !!cuff;
     const T = _THREE, V = T.Vector3;
     const glove = new T.Group();
@@ -365,7 +365,20 @@ const DiverHands = (() => {
     const signedPow = x => Math.sign(x) * Math.pow(Math.abs(x), 0.83);
 
     const palm = [], colors = [];
-    if (lamp) {
+    if (open) {
+      // 划水时以腕骨为原点，手背朝上，指尖朝 -Z。掌根嵌在袖口里，掌弓向小指侧收窄。
+      for (const [z,rx,ry] of [[-99,33,9],[-93,43,15],[-77,46,19],[-57,44,22],
+        [-38,39,24],[-19,33,23],[0,31,22],[12,29,19]]) {
+        const ring=[], shades=[];
+        for (let j=0;j<32;j++) {
+          const a=j*Math.PI/16, x=signedPow(Math.cos(a)), y=signedPow(Math.sin(a));
+          const ridge=1.4*Math.cos(x*12.5)*bell(z+83,22)*Math.max(0,y);
+          ring.push(new V(rx*x,ry*y+ridge-5*x*x,z+9*Math.max(x,0)**2).multiplyScalar(.001));
+          shades.push(j===2||j===14 ? thread : shell.clone().lerp(suede,smoothStep(0,-.6,y)));
+        }
+        palm.push(ring); colors.push(shades);
+      }
+    } else if (lamp) {
       // 灯筒沿手套局部 Y 轴指向食指，+X 为手背，+Z 为虎口。
       // 从食指侧沿灯轴向腕口放样，末圈逐点接到袖口前沿。
       const toHand = parent.quaternion.clone().invert();
@@ -478,6 +491,18 @@ const DiverHands = (() => {
       return addM(glove, geo, mats.finger);
     }
 
+    if (open) {
+      const fingers=[];
+      for (let i=0;i<4;i++) {
+        const x=[-32,-10,12,32][i], z=[-87,-89,-86,-79][i], length=[86,94,88,70][i];
+        const path=[0,.32,.56,.8,1].map(t=>[x*(1+.19*t),3-5*(x/32)**2-12*t*t,z-length*t]);
+        fingers.push(digit(path,[0,1,0],[11.4,11.8,11,10][i],false,
+          f=>new V(-x*.16*f,-16*f*f,6*f*f)));
+      }
+      fingers.push(digit([[-17,-8,-27],[-36,-9,-48],[-54,-12,-70],[-64,-17,-95],[-66,-23,-117]],
+        [0,1,0],14,true,f=>new V(11*f,-6*f,0)));
+      return {setGrip(t) { for (const m of fingers) m.morphTargetInfluences[0]=t; }};
+    }
     const curl = lamp ? [3.89, 4.04, 3.97, 3.74] : [3.47, 4.42, 4.25, 3.95];
     const fingers = [];
     for (let i = 0; i < 4; i++) {
@@ -904,6 +929,20 @@ const DiverHands = (() => {
   }
 
   // ---------- 手电与推进器共用手套、腕口和袖筒 ----------
+  function buildSwimArm(side) {
+    const {mats}=buildSharedAssets(), V=_THREE.Vector3;
+    const root=new _THREE.Group(), hand=new _THREE.Group();
+    root.name=side<0?'SwimLeft':'SwimRight';
+    root.add(hand);
+    const {setGrip}=makeGlove(hand,mats,side,null,true);
+    const forearm=buildForearmAssembly({parent:root,side,wPos:new V(),ePos:new V(0,0,.43),
+      sag:new V(),wristRx:.034,wristRy:.026,mats});
+    root.traverse(o=>{ o.layers.set(1); o.frustumCulled=false; });
+    root.visible=false;
+    camera.add(root);
+    return {side,root,hand,sleeve:forearm.group,setGrip};
+  }
+
   function buildPrimaryHandLightRig() {
     const T = _THREE;
     const { mats } = buildSharedAssets();
@@ -1096,6 +1135,7 @@ const DiverHands = (() => {
   return {
     init,
     buildPrimaryHandLightRig,
+    buildSwimArm,
     buildDpvHandRig,
     wristMaterials: () => buildSharedAssets().mats,
   };
