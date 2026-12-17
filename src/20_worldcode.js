@@ -155,6 +155,62 @@ function WORLD_CODE() {
     return rockMin(wall,Math.max(Math.abs(arch)-2.65,Math.abs(z)-3.1),2.2);
   }
 
+  // 以各厅的水平半径和半高归一化。仅切削本洞厅的水域，后续与洞道
+  // 做并集，保留原有洞网和竖井。下切的沟床仍在原图元包围盒之内。
+  function hallField(wall,u,v,y,ry,span,fk,kind,phase) {
+    const h=y/ry, r=Math.sqrt(u*u+v*v);
+    const fold=u+.105*Math.sin(v*5.3+phase)+.04*Math.sin(11*v+phase*.4);
+    const seam=h+.13*u-.08*v+.055*Math.sin(v*7+phase);
+    const full=clamp((ry-3)/5,0,1);
+    // 断谷、阶地和深盆，三者都留出高滩与下层水道。
+    let bed;
+    if(kind===1) {
+      bed=.24*clamp((Math.abs(fold)-.2)*6,0,1)
+         -.35*clamp((.23-Math.abs(fold))*8,0,1)+.07*v;
+    } else if(kind===2) {
+      bed=.22*clamp(1+7*(fold-.25),0,1)-.23*clamp(1-8*(fold+.25),0,1)
+         +.13*clamp((v+.05)*7,0,1)-.05;
+    } else {
+      const d=Math.sqrt(fold*fold+v*v);
+      bed=.22*clamp((d-.48)*9,0,1)-.34*clamp((.42-d)*9,0,1)+.08*u;
+    }
+    wall=rockMin(wall,y+ry*(fk-bed*(.52+.48*full)),Math.min(1.65,.22*ry));
+    // 水平层理被两组斜交节理截断，形成深浅交替的岩棚和悬挑檐口。
+    const rib=.5+.5*Math.sin(14*u+6*v+phase+1.3*Math.sin(7*v+seam));
+    const shelf=clamp(.57+1.46*Math.sin(seam*14+phase),0,1);
+    const bay=.5+.5*Math.sin(8*u-6*v+phase+.84*Math.sin(seam*6));
+    const edge=clamp((r-.43)*3,0,1);
+    wall-=ry*(.48+.52*full)*edge*(.04+.14*bay+.065*rib+.18*shelf*(.33+.67*bay));
+    // 从顶板垂下的脊，在断谷上方留下高窗。
+    const vault=clamp((h-.16)*2.2,0,1);
+    wall-=ry*vault*(.07+.21*rib*rib+.12*bay)*clamp(Math.abs(fold)*2.8,.26,1);
+    if(ry<5 || wall < -3) return wall;
+
+    // 大教堂的双拱、巨人厅的错列支墩、永夜殿的环状石桥。
+    // 岩柱向上下两头散开并没入顶板、坡脚，近水面留有侧洞。
+    const x=fold+.036*Math.sin(6*h+phase), z=v+.07*Math.sin(5*u+phase)+.04*h;
+    const flare=Math.min(.13,.29*(h+.025)*(h+.025));
+    let pier;
+    if(kind===1) {
+      const dx=Math.abs(x)-.354-.065*z, dz=Math.abs(z)-.31;
+      pier=span*(Math.sqrt(dx*dx+dz*dz*.77)-(.081+flare+.015*rib));
+      const arch=h-.54+2.12*x*x+.08*z;
+      const lintel=Math.max((dz-.125)*span,Math.abs(arch)*ry-.14*ry,(Math.abs(x)-.4)*span);
+      pier=rockMin(pier,lintel,ry*.19);
+    } else if(kind===2) {
+      const dx=Math.abs(x)-.398+.082*z, dz=z-.56*x+.05;
+      pier=span*(Math.sqrt(dx*dx+dz*dz*.64)-(.118+flare+.024*bay));
+      const ledge=Math.max((.33+x)*span,(Math.abs(z-.28)-.33)*span,(Math.abs(seam+.09)-.123)*ry);
+      pier=rockMin(pier,ledge,ry*.17);
+    } else {
+      const d=Math.sqrt(x*x+z*z), arc=h-.27+.18*x;
+      const bridge=Math.max((Math.abs(d-.56)-.116)*span,(Math.abs(arc)-.131)*ry,(z-.19)*span);
+      const leg=span*(Math.sqrt((Math.abs(x)-.43)**2+(z+.36)**2)-(.11+flare));
+      pier=rockMin(bridge,leg,ry*.19);
+    }
+    return rockMin(wall,pier,Math.min(2.1,ry*.17));
+  }
+
   // 只用图元（不含噪声）的基础场，返回 [值]，同时写入 domR / core
   // 隧道段 extra：1 = 极限窄洞窄段（噪声很小、并集过渡很硬，保证真的只有一人宽），2 = 窄洞喇叭口
   let _domR = 4, _core = -1e9, _domSq = false;
@@ -204,34 +260,11 @@ function WORLD_CODE() {
           const ax = P[o+7], az = P[o+8];
           ins = abyssField(ins,dx*az-dz*ax,dx*ax+dz*az,dy+ry*fk);
         } else if (fk > 0) {
-          // 椭球空出的 r0、r1 存地貌和走向。只在原洞厅内部下切，保留通道核心。
-          let fy = dy + ry * fk;
-          const relief = P[o + 7];
-          if (relief && k0 < 1.3) {
-            const u = (P[o + 8] < 0 ? dz / rz : dx / rx);
-            const v = (P[o + 8] < 0 ? dx / rx : dz / rz);
-            const phase = Math.abs(P[o + 8]);
-            if (fy < ry * .55) {
-              const bank = u + .13 * Math.sin(5 * v + phase);
-              let cut;
-              if (relief === 1) { // 曲折断层，沿水流切出窄谷
-                cut = clamp((.24 - Math.abs(bank)) * 7, 0, 1);
-              } else if (relief === 2) { // 两级不对称石灰阶地
-                cut = .5 * (clamp(2 - 9 * bank, 0, 1) + clamp(-1 - 10 * bank, 0, 1));
-              } else { // 环形溶蚀盆地
-                const r2 = bank * bank + v * v;
-                cut = .45 * clamp((.44 - r2) * 7, 0, 1) + .55 * clamp((.16 - r2) * 12, 0, 1);
-              }
-              fy += cut * ry * .35;
-            }
-            // 穹顶的平行肋纹与柱状岩壁的纵沟。高处才收拢，避免压低洞口。
-            if (dy > ry * .35 && ry > 5) {
-              const flute = relief === 2 ? Math.sin(dy * 1.65 + u + phase) : Math.sin(14 * u + 2 * v + phase);
-              ins -= (.5 + .5 * flute) * Math.min(2.7, ry * .22) * clamp((dy / ry - .35) * 3, 0, 1);
-            }
-          }
-          const k = 2.0, h = Math.max(k - Math.abs(ins - fy), 0) / k;
-          ins = Math.min(ins, fy) - h * h * k * 0.25;
+          const kind=P[o+7], phase=P[o+8];
+          if(kind && k0<1.45) {
+            const u=phase<0 ? dz/rz : dx/rx, v=phase<0 ? dx/rx : dz/rz;
+            ins=hallField(ins,u,v,dy,ry,Math.min(rx,rz),fk,kind,Math.abs(phase));
+          } else ins=rockMin(ins,dy+ry*fk,2);
         }
       } else {
         const cx = P[o + 1], by = P[o + 2], cz = P[o + 3];
@@ -291,6 +324,52 @@ function WORLD_CODE() {
   // ---------- Surface Nets 网格化 ----------
   const CORNER = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
   const EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  // 仅细分洞厅附近的 Surface Nets。按世界坐标判定每条边，两块网格的公共边
+  // 会做完全相同的切分。新顶点沿局部法向投影回碰撞面，限制修正幅度以免薄壁翻折。
+  function refineRooms(pos,idx,h) {
+    if (h < .5 || h > 1.01) return;
+    const inside = new Uint8Array(pos.length/3);
+    let count = 0;
+    for(let j=0;j<pos.length;j+=3) {
+      const x=pos[j], y=pos[j+1], z=pos[j+2];
+      const c=Math.floor((x-B0x)/CS)+GX*(Math.floor((y-B0y)/CS)+GY*Math.floor((z-B0z)/CS));
+      for(let k=cellStart[c];k<cellStart[c+1];k++) {
+        const o=cellItems[k]*STRIDE;
+        if(P[o]!==1 || !P[o+7] || P[o+11]===1) continue;
+        const d=((x-P[o+1])/(P[o+4]+2))**2+((y-P[o+2])/(P[o+5]+2))**2+((z-P[o+3])/(P[o+6]+2))**2;
+        if(d<1.06) { inside[j/3]=1; count++; break; }
+      }
+    }
+    if(!count) return;
+    const edges=new Map(), g=[0,0,0], n=inside.length;
+    function split(a,b) {
+      if(!inside[a] || !inside[b]) return -1;
+      const key=Math.min(a,b)*n+Math.max(a,b);
+      if(edges.has(key)) return edges.get(key);
+      const x=(pos[3*a]+pos[3*b])*.5, y=(pos[3*a+1]+pos[3*b+1])*.5, z=(pos[3*a+2]+pos[3*b+2])*.5;
+      grad(x,y,z,g,.15);
+      const d=clamp(field(x,y,z)*.56,-.19*h,.19*h);
+      const i=pos.length/3;
+      pos.push(x-g[0]*d,y-g[1]*d,z-g[2]*d);
+      edges.set(key,i);
+      return i;
+    }
+    const original=idx.slice();
+    idx.length=0;
+    for(let i=0;i<original.length;i+=3){
+      let a=original[i],b=original[i+1],c=original[i+2];
+      if(inside[a]+inside[b]+inside[c]<2){ idx.push(a,b,c); continue; }
+      if(!inside[a]) [a,b,c]=[b,c,a];
+      else if(!inside[b]) [a,b,c]=[c,a,b];
+      const ab=split(a,b);
+      if(!inside[c]) idx.push(a,ab,c,ab,b,c);
+      else {
+        const bc=split(b,c),ca=split(c,a);
+        idx.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+      }
+    }
+  }
+
   // nx/ny/nz：各轴格数（相邻块之间重叠一格，无缝拼接）
   // ex：粗网格块里要挖掉的盒子（那里改由精细网格负责）；pre：先隔 pre 格粗采样，确定全是岩石/全是水就跳过
   function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre) {
@@ -373,6 +452,7 @@ function WORLD_CODE() {
       }
     }
     if (idx.length === 0) return null;
+    refineRooms(pos,idx,h);
     const nv = pos.length / 3;
     const P32 = new Float32Array(pos), NOR = new Float32Array(nv * 3), COL = new Float32Array(nv * 3);
     const g = [0, 0, 0];

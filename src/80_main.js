@@ -202,7 +202,7 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
@@ -277,6 +277,7 @@ async function boot() {
   const perm = buildGuidelines(world);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
+  wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
@@ -2216,6 +2217,15 @@ function frame(dt) {
   let flood = game.observer ? damp(U.uFlood.value, SETTINGS.observeFlood ? 1 : 0, 6, dt) : 0;
   if (flood < 0.002) flood = 0; else if (flood > 0.998) flood = 1;
   U.uFlood.value = flood;
+  let hall = 0;
+  if (flood > 0) {
+    const p = camera.position;
+    for (const n of game.world.nodes) if (n.formation) {
+      const r2 = ((p.x-n.x)/n.rx)**2 + ((p.y-n.y)/n.ry)**2 + ((p.z-n.z)/n.rz)**2;
+      hall = Math.max(hall, 1 - smooth(.78, 1.6, r2));
+    }
+  }
+  U.uHall.value = hall;
   scene.background.setRGB(FLOOD_FOG[0] * flood, FLOOD_FOG[1] * flood, FLOOD_FOG[2] * flood);   // 与着色器里的远雾同色，剔除距离外的空像素不再是黑洞
   // 全局照明下深渊也不再压暗
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
@@ -2236,6 +2246,7 @@ function frame(dt) {
   silt.gmat.uniforms.uPx.value = post.h;
   bubbles.update(dt);
   silt.update(dt, camP, game.state === 'diving' && !game.paused ? siltFlowCtx() : null);
+  wallLife.update(camP, silt.t);
   const fishActive = game.state === 'diving' && !game.paused;
   if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
     fishActive && d.dpvThrust > .1);
@@ -4679,7 +4690,7 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife,
+    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

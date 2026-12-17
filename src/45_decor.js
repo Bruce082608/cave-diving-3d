@@ -157,7 +157,7 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
   const low = SETTINGS.quality === 'low';
   const geos = karstVariants(low);
   const clear = karstClearance(world,lines,laid);
-  const landmarks = buildKarst(world,group,clear,low);
+  const landmarks = buildKarst(world,group,clear,low) + buildFlowstones(world,group,clear,low);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
   const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);

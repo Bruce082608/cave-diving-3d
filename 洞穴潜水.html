@@ -3200,6 +3200,62 @@ function WORLD_CODE() {
     return rockMin(wall,Math.max(Math.abs(arch)-2.65,Math.abs(z)-3.1),2.2);
   }
 
+  // 以各厅的水平半径和半高归一化。仅切削本洞厅的水域，后续与洞道
+  // 做并集，保留原有洞网和竖井。下切的沟床仍在原图元包围盒之内。
+  function hallField(wall,u,v,y,ry,span,fk,kind,phase) {
+    const h=y/ry, r=Math.sqrt(u*u+v*v);
+    const fold=u+.105*Math.sin(v*5.3+phase)+.04*Math.sin(11*v+phase*.4);
+    const seam=h+.13*u-.08*v+.055*Math.sin(v*7+phase);
+    const full=clamp((ry-3)/5,0,1);
+    // 断谷、阶地和深盆，三者都留出高滩与下层水道。
+    let bed;
+    if(kind===1) {
+      bed=.24*clamp((Math.abs(fold)-.2)*6,0,1)
+         -.35*clamp((.23-Math.abs(fold))*8,0,1)+.07*v;
+    } else if(kind===2) {
+      bed=.22*clamp(1+7*(fold-.25),0,1)-.23*clamp(1-8*(fold+.25),0,1)
+         +.13*clamp((v+.05)*7,0,1)-.05;
+    } else {
+      const d=Math.sqrt(fold*fold+v*v);
+      bed=.22*clamp((d-.48)*9,0,1)-.34*clamp((.42-d)*9,0,1)+.08*u;
+    }
+    wall=rockMin(wall,y+ry*(fk-bed*(.52+.48*full)),Math.min(1.65,.22*ry));
+    // 水平层理被两组斜交节理截断，形成深浅交替的岩棚和悬挑檐口。
+    const rib=.5+.5*Math.sin(14*u+6*v+phase+1.3*Math.sin(7*v+seam));
+    const shelf=clamp(.57+1.46*Math.sin(seam*14+phase),0,1);
+    const bay=.5+.5*Math.sin(8*u-6*v+phase+.84*Math.sin(seam*6));
+    const edge=clamp((r-.43)*3,0,1);
+    wall-=ry*(.48+.52*full)*edge*(.04+.14*bay+.065*rib+.18*shelf*(.33+.67*bay));
+    // 从顶板垂下的脊，在断谷上方留下高窗。
+    const vault=clamp((h-.16)*2.2,0,1);
+    wall-=ry*vault*(.07+.21*rib*rib+.12*bay)*clamp(Math.abs(fold)*2.8,.26,1);
+    if(ry<5 || wall < -3) return wall;
+
+    // 大教堂的双拱、巨人厅的错列支墩、永夜殿的环状石桥。
+    // 岩柱向上下两头散开并没入顶板、坡脚，近水面留有侧洞。
+    const x=fold+.036*Math.sin(6*h+phase), z=v+.07*Math.sin(5*u+phase)+.04*h;
+    const flare=Math.min(.13,.29*(h+.025)*(h+.025));
+    let pier;
+    if(kind===1) {
+      const dx=Math.abs(x)-.354-.065*z, dz=Math.abs(z)-.31;
+      pier=span*(Math.sqrt(dx*dx+dz*dz*.77)-(.081+flare+.015*rib));
+      const arch=h-.54+2.12*x*x+.08*z;
+      const lintel=Math.max((dz-.125)*span,Math.abs(arch)*ry-.14*ry,(Math.abs(x)-.4)*span);
+      pier=rockMin(pier,lintel,ry*.19);
+    } else if(kind===2) {
+      const dx=Math.abs(x)-.398+.082*z, dz=z-.56*x+.05;
+      pier=span*(Math.sqrt(dx*dx+dz*dz*.64)-(.118+flare+.024*bay));
+      const ledge=Math.max((.33+x)*span,(Math.abs(z-.28)-.33)*span,(Math.abs(seam+.09)-.123)*ry);
+      pier=rockMin(pier,ledge,ry*.17);
+    } else {
+      const d=Math.sqrt(x*x+z*z), arc=h-.27+.18*x;
+      const bridge=Math.max((Math.abs(d-.56)-.116)*span,(Math.abs(arc)-.131)*ry,(z-.19)*span);
+      const leg=span*(Math.sqrt((Math.abs(x)-.43)**2+(z+.36)**2)-(.11+flare));
+      pier=rockMin(bridge,leg,ry*.19);
+    }
+    return rockMin(wall,pier,Math.min(2.1,ry*.17));
+  }
+
   // 只用图元（不含噪声）的基础场，返回 [值]，同时写入 domR / core
   // 隧道段 extra：1 = 极限窄洞窄段（噪声很小、并集过渡很硬，保证真的只有一人宽），2 = 窄洞喇叭口
   let _domR = 4, _core = -1e9, _domSq = false;
@@ -3249,34 +3305,11 @@ function WORLD_CODE() {
           const ax = P[o+7], az = P[o+8];
           ins = abyssField(ins,dx*az-dz*ax,dx*ax+dz*az,dy+ry*fk);
         } else if (fk > 0) {
-          // 椭球空出的 r0、r1 存地貌和走向。只在原洞厅内部下切，保留通道核心。
-          let fy = dy + ry * fk;
-          const relief = P[o + 7];
-          if (relief && k0 < 1.3) {
-            const u = (P[o + 8] < 0 ? dz / rz : dx / rx);
-            const v = (P[o + 8] < 0 ? dx / rx : dz / rz);
-            const phase = Math.abs(P[o + 8]);
-            if (fy < ry * .55) {
-              const bank = u + .13 * Math.sin(5 * v + phase);
-              let cut;
-              if (relief === 1) { // 曲折断层，沿水流切出窄谷
-                cut = clamp((.24 - Math.abs(bank)) * 7, 0, 1);
-              } else if (relief === 2) { // 两级不对称石灰阶地
-                cut = .5 * (clamp(2 - 9 * bank, 0, 1) + clamp(-1 - 10 * bank, 0, 1));
-              } else { // 环形溶蚀盆地
-                const r2 = bank * bank + v * v;
-                cut = .45 * clamp((.44 - r2) * 7, 0, 1) + .55 * clamp((.16 - r2) * 12, 0, 1);
-              }
-              fy += cut * ry * .35;
-            }
-            // 穹顶的平行肋纹与柱状岩壁的纵沟。高处才收拢，避免压低洞口。
-            if (dy > ry * .35 && ry > 5) {
-              const flute = relief === 2 ? Math.sin(dy * 1.65 + u + phase) : Math.sin(14 * u + 2 * v + phase);
-              ins -= (.5 + .5 * flute) * Math.min(2.7, ry * .22) * clamp((dy / ry - .35) * 3, 0, 1);
-            }
-          }
-          const k = 2.0, h = Math.max(k - Math.abs(ins - fy), 0) / k;
-          ins = Math.min(ins, fy) - h * h * k * 0.25;
+          const kind=P[o+7], phase=P[o+8];
+          if(kind && k0<1.45) {
+            const u=phase<0 ? dz/rz : dx/rx, v=phase<0 ? dx/rx : dz/rz;
+            ins=hallField(ins,u,v,dy,ry,Math.min(rx,rz),fk,kind,Math.abs(phase));
+          } else ins=rockMin(ins,dy+ry*fk,2);
         }
       } else {
         const cx = P[o + 1], by = P[o + 2], cz = P[o + 3];
@@ -3336,6 +3369,52 @@ function WORLD_CODE() {
   // ---------- Surface Nets 网格化 ----------
   const CORNER = [[0,0,0],[1,0,0],[0,1,0],[1,1,0],[0,0,1],[1,0,1],[0,1,1],[1,1,1]];
   const EDGES = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  // 仅细分洞厅附近的 Surface Nets。按世界坐标判定每条边，两块网格的公共边
+  // 会做完全相同的切分。新顶点沿局部法向投影回碰撞面，限制修正幅度以免薄壁翻折。
+  function refineRooms(pos,idx,h) {
+    if (h < .5 || h > 1.01) return;
+    const inside = new Uint8Array(pos.length/3);
+    let count = 0;
+    for(let j=0;j<pos.length;j+=3) {
+      const x=pos[j], y=pos[j+1], z=pos[j+2];
+      const c=Math.floor((x-B0x)/CS)+GX*(Math.floor((y-B0y)/CS)+GY*Math.floor((z-B0z)/CS));
+      for(let k=cellStart[c];k<cellStart[c+1];k++) {
+        const o=cellItems[k]*STRIDE;
+        if(P[o]!==1 || !P[o+7] || P[o+11]===1) continue;
+        const d=((x-P[o+1])/(P[o+4]+2))**2+((y-P[o+2])/(P[o+5]+2))**2+((z-P[o+3])/(P[o+6]+2))**2;
+        if(d<1.06) { inside[j/3]=1; count++; break; }
+      }
+    }
+    if(!count) return;
+    const edges=new Map(), g=[0,0,0], n=inside.length;
+    function split(a,b) {
+      if(!inside[a] || !inside[b]) return -1;
+      const key=Math.min(a,b)*n+Math.max(a,b);
+      if(edges.has(key)) return edges.get(key);
+      const x=(pos[3*a]+pos[3*b])*.5, y=(pos[3*a+1]+pos[3*b+1])*.5, z=(pos[3*a+2]+pos[3*b+2])*.5;
+      grad(x,y,z,g,.15);
+      const d=clamp(field(x,y,z)*.56,-.19*h,.19*h);
+      const i=pos.length/3;
+      pos.push(x-g[0]*d,y-g[1]*d,z-g[2]*d);
+      edges.set(key,i);
+      return i;
+    }
+    const original=idx.slice();
+    idx.length=0;
+    for(let i=0;i<original.length;i+=3){
+      let a=original[i],b=original[i+1],c=original[i+2];
+      if(inside[a]+inside[b]+inside[c]<2){ idx.push(a,b,c); continue; }
+      if(!inside[a]) [a,b,c]=[b,c,a];
+      else if(!inside[b]) [a,b,c]=[c,a,b];
+      const ab=split(a,b);
+      if(!inside[c]) idx.push(a,ab,c,ab,b,c);
+      else {
+        const bc=split(b,c),ca=split(c,a);
+        idx.push(a,ab,ca,ab,b,bc,ca,bc,c,ab,bc,ca);
+      }
+    }
+  }
+
   // nx/ny/nz：各轴格数（相邻块之间重叠一格，无缝拼接）
   // ex：粗网格块里要挖掉的盒子（那里改由精细网格负责）；pre：先隔 pre 格粗采样，确定全是岩石/全是水就跳过
   function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre) {
@@ -3418,6 +3497,7 @@ function WORLD_CODE() {
       }
     }
     if (idx.length === 0) return null;
+    refineRooms(pos,idx,h);
     const nv = pos.length / 3;
     const P32 = new Float32Array(pos), NOR = new Float32Array(nv * 3), COL = new Float32Array(nv * 3);
     const g = [0, 0, 0];
@@ -4496,6 +4576,25 @@ function buildGuidelines(world) {
         pts.push(new THREE.Vector3(c.x + (jr() - 0.5) * 0.6, Math.min(y, c.y), c.z + (jr() - 0.5) * 0.6));
       }
     }
+    // 贴底布绳可能绕过岩棚的上缘后直接穿入下层。整段检查净空，
+    // 有遮挡才把两端逐级收回到受保护的隧道中心，并复查相邻段。
+    const shifted = new Uint8Array(pts.length);
+    const probe = new THREE.Vector3();
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i-1], b = pts[i];
+      if (!nodes.some(n => n.formation && Math.min(a.distanceTo(n), b.distanceTo(n)) < Math.max(n.rx,n.ry,n.rz)+5)) continue;
+      const steps = Math.ceil(a.distanceTo(b) / .26) || 1;
+      for (let k = 0; k <= steps; k++) {
+        probe.lerpVectors(a, b, k / steps);
+        if (WF.field(probe.x, probe.y, probe.z) >= .4) continue;
+        if (shifted[i-1]===4 && shifted[i]===4) break;
+        for (const j of [i-1,i]) {
+          if (shifted[j]<4) pts[j].lerp(tun.pts[j], ++shifted[j]===4 ? 1 : .36);
+        }
+        i = Math.max(0,i-2);
+        break;
+      }
+    }
     const fixed = [pts[0]];
     for (let i = 1; i < pts.length; i++) {
       const a = fixed[fixed.length - 1], b = pts[i];
@@ -4797,6 +4896,7 @@ const U = {
   uGlow: { value: Array.from({ length: GLOW_LIMIT }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
+  uHall: { value: 0 },
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
@@ -4879,6 +4979,7 @@ ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
+uniform float uHall;
 uniform vec4 uSolar;
 uniform vec3 uSunDir, uKeyLight, uSkyLight, uSkyTop, uHorizon;
 uniform vec3 uDockLights[${DOCK_LIGHT_COUNT}];
@@ -4906,7 +5007,12 @@ const float CD_FLOOD_FAR = 118.0;   // 略小于区块剔除距离（120 m），
 vec3 cdFloodL(vec3 wn, vec3 wp){
   if (uFlood <= 0.0 || wp.y > 0.3) return vec3(0.0);
   float face = max(dot(wn, normalize(cameraPosition - wp)), 0.0);
-  return CD_FLOOD_COL * uFlood * (0.22 + 0.32 * (wn.y * 0.5 + 0.5) + 0.62 * face);
+  vec3 flatLight=CD_FLOOD_COL*(.22+.32*(wn.y*.5+.5)+.62*face);
+  // 洞厅只在自由观察的全局照明下使用冷色侧光，让柱群在远雾中分层。
+  float r=length(cameraPosition-wp);
+  float key=max(0.,dot(wn,normalize(vec3(-.73,.84,.29))));
+  vec3 hallLight=vec3(.53,.78,.95)*(.086+.59*key+.24*face)*exp(-.028*r);
+  return uFlood*mix(flatLight,hallLight,uHall);
 }
 float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -5103,7 +5209,9 @@ vec3 cdWater(vec3 col, vec3 wp, float worldDay){
   vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
   float f = 1.0 - exp(-dist * uFogDen);
   if (uFlood > 0.0) {
-    fogC = mix(fogC, max(fogC, CD_FLOOD_FOG), uFlood);
+    float hall=uHall*(1.-smoothstep(60.,92.,dist));
+    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
+    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
     f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
   }
   col = mix(col, fogC, f);
@@ -5148,7 +5256,13 @@ function patchMaterial(mat, opts = {}) {
         vec4 cdWp = vec4(transformed, 1.0);
         vec3 cdNo = objectNormal;
         #ifdef USE_INSTANCING
-          cdWp = instanceMatrix * cdWp; cdNo = mat3(instanceMatrix) * cdNo;
+          cdWp = instanceMatrix * cdWp;
+          #ifdef CD_FLOWSTONE
+            // 细长石柱的轴向缩放远大于径向缩放。法线要用逆转置。
+            mat3 basis=mat3(instanceMatrix);
+            cdNo /= vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+          #endif
+          cdNo = mat3(instanceMatrix) * cdNo;
         #endif
         cdWp = modelMatrix * cdWp;
         vCdW = cdWp.xyz; vCdN = normalize(mat3(modelMatrix) * cdNo);`);
@@ -7583,6 +7697,126 @@ function buildFishRemains(n, bed, clear, low, seed) {
   }
   return null;
 }
+// 滴水形成的钟乳群按裂缝成排生长。形状库只生成一次，摆放和碰撞不依赖画质。
+function flowstoneGeometry(seed, pendant, low) {
+  const rnd=mulberry32(seed), phase=rnd()*6.28, {sin,cos}=Math;
+  const sides=low?14:40, rows=low?16:46, geo=new KarstMesh();
+  const flutes=5+Math.floor(5*rnd()), tilt=rnd()*.17-.085;
+  const color=pendant?[.92,.88,.77]:[.87,.79,.64];
+  const rings=pendant?3:4+Math.floor(4*rnd());
+  geo.strip(rows,sides,(i,j,a)=>{
+    const t=i/rows, h=t*1.07-.07;
+    const theta=a+.07*sin(t*4+phase);
+    const flute=sin(theta*flutes+phase)+.48*sin(theta*(flutes+3)+phase*4);
+    const crease=Math.pow(.5+.5*cos(theta*flutes+.21*sin(21*t+a)),4);
+    const band=t*rings+.08*sin(a*3+phase)+.045*flute;
+    const lip=Math.pow(.5+.5*sin(6.28*band),3);
+    const fall=pendant ? (1-t)**.78 : (1-t**3)**.5;
+    const r=fall*(.81+.39*Math.exp(-t*10)+.103*flute+.073*sin(3*a+phase)
+      +.04*sin(2*a+t*6)+lip*(pendant?.073:.122)-.088*crease+.03*sin(band*22+theta));
+    const v=new THREE.Vector3(r*cos(a)+tilt*t,h*(pendant?-1:1),r*sin(a)*.87+.048*sin(7*t));
+    return [v,color,(.63+.37*t+.13*lip-.28*crease+.04*flute)*(.95+.06*sin(47*t+a))];
+  });
+  // 同一滴水带上有细管和次峰，长短、偏心量随主峰变化。
+  const shoots=pendant?6:4;
+  for(let j=0;j<shoots;j++){
+    const a=phase+j*2.4, d=.64+.38*rnd(), length=.21+rnd()*.54;
+    const width=(pendant?.09:.2)+rnd()*.23;
+    const n=low?6:14;
+    geo.strip(n,low?5:11,(i,k,u)=>{
+      const t=i/n, y=-.09+t*(length+.09);
+      const rib=.086*sin(5*u+a)+.076*cos(y*43+sin(u*3));
+      const radius=width*(1+rib)*(pendant?(1-t)**.66:Math.sqrt(1-t**3));
+      const p=new THREE.Vector3(cos(a)*d*(1-.16*t)+radius*cos(u),pendant?-y:y,
+        sin(a)*d*.82*(1-.19*t)+radius*sin(u));
+      return [p,color,.56+.37*t+rib];
+    });
+  }
+  // 朝下生长时反转绕序，避免三平面岩纹与光照的法线指向石体内部。
+  if(pendant) geo.index.reverse();
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(geo.pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(geo.rgb,3));
+  g.setIndex(geo.index);
+  g.computeVertexNormals();
+  return g;
+}
+
+function buildFlowstones(world,group,clear,low) {
+  const mat=patchMaterial(new THREE.MeshStandardMaterial({
+    vertexColors:true,roughness:.59,side:THREE.DoubleSide
+  }),{tri:true,silt:.07});
+  mat.defines.CD_FLOWSTONE='';
+  ALL_PATCHED.push(mat);
+  const forms=Array.from({length:8},(_,i)=>flowstoneGeometry(i*117+39,i<4,low));
+  const distant=low?forms:Array.from({length:8},(_,i)=>flowstoneGeometry(i*117+39,i<4,true));
+  const V=THREE.Vector3, pose=new THREE.Object3D();
+  let total=0;
+  for(const n of world.nodes){
+    if(!n.formation) continue;
+    const hall=n.type==='hall', small=n.type==='grotto';
+    const rnd=mulberry32(world.seed^Math.imul(n.id+1,0x391da));
+    const batches=forms.map(()=>[]);
+    const center=new V(n.x,n.y,n.z);
+    const phase=rnd()*6.28, runs=hall?28:small?3:9;
+    for(let k=0;k<runs;k++){
+      const a=phase+k*2.4, r=.28+.53*rnd(), hanging=k%3!==1;
+      const cx=n.x+Math.cos(a)*n.rx*r, cz=n.z+Math.sin(a)*n.rz*r;
+      const angle=a+1+rnd(), dx=Math.cos(angle),dz=Math.sin(angle);
+      const count=hanging?(hall?26:12):(hall?10:6);
+      const extent=Math.min(n.rx,n.rz)*(.1+.19*rnd());
+      const height=n.ry*(hanging?.28+.46*rnd():.45+.7*rnd());
+      const tint=new THREE.Color().setRGB(.88+.12*rnd(),.81+.14*rnd(),.74+.24*rnd());
+      for(let j=0;j<count;j++){
+        const t=j?2*rnd()-1:0, across=(rnd()-.5)*extent*.31;
+        const x=cx+extent*t*dx-across*dz, z=cz+extent*t*dz+across*dx;
+        const dir=hanging?1:-1, max=n.ry*1.3+1;
+        const y=marchY(x,n.y,z,dir,max);
+        if(y==null) continue;
+        const root=new V(x,y,z);
+        if(Math.abs(WF.field(x,y,z))>.14 || dir*WF.grad(x,y,z,_g3)[1]>-.34) continue;
+        const len=height*(j?(.16+.74*rnd()**2)*(1-.41*Math.abs(t)):1);
+        const rad=len*(hanging?.045+.053*rnd():.084+.074*rnd());
+        const tip=new V(x,y-dir*len,z);
+        if(len<.33 || !clear(root,tip,rad*1.35) || WF.field(x,tip.y,z)<.2 ||
+           Colliders.resolve(tip.clone(),rad*.45)) continue;
+        // 从岩面多埋入一小段，避免低画质网格与精确场值的偏差露出根部。
+        pose.position.set(x,y+dir*.12,z).sub(center);
+        pose.rotation.y=rnd()*6.28;
+        pose.scale.set(rad,len+.12,rad*(.81+rnd()*.45));
+        pose.updateMatrix();
+        const slot=(hanging?0:4)+Math.floor(rnd()*4);
+        batches[slot].push({matrix:pose.matrix.clone(),tint});
+        if(rad>.075){
+          const mid=y-dir*len*.53;
+          Colliders.add(x,y,z,x,mid,z,rad*.83);
+          Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51));
+        }
+        total++;
+      }
+    }
+    // 整厅共用一次距离判断。近景保留主脊与伴生细管，远景降低截面分段数。
+    const lod=new THREE.LOD();
+    lod.position.copy(center);
+    function level(shapes, distance){
+      const layer=new THREE.Group();
+      batches.forEach((items,i)=>{
+        if(!items.length) return;
+        const mesh=new THREE.InstancedMesh(shapes[i],mat,items.length);
+        items.forEach(({matrix,tint},j)=>{mesh.setMatrixAt(j,matrix);mesh.setColorAt(j,tint);});
+        mesh.name=(i<4?'钟乳石帘/':'流石笋群/')+n.name;
+        mesh.castShadow=mesh.receiveShadow=true;
+        mesh.computeBoundingSphere();
+        layer.add(mesh);
+      });
+      lod.addLevel(layer,distance,.08);
+    }
+    level(forms,0);
+    if(!low) level(distant,Math.max(n.rx,n.ry,n.rz)+6);
+    group.add(lod);
+  }
+  return total;
+}
 // 以洞室为单位合并静态地貌。环从下到上排列，石幔用开放截面。
 class KarstMesh {
   constructor() {
@@ -7610,29 +7844,43 @@ class KarstMesh {
       return [p,color,k*(1 + (f-1)*.65)];
     });
   }
-  // 六棱结晶与柱状节理。断口带斜度，晶尖有两段收分和浅色生长带。
+  // 六棱结晶与方解石柱。晶尖有两段收分和浅色生长带。
   prism(base, dir, length, radius, color, phase, crystal) {
     const u = new THREE.Vector3(dir.y,-dir.x,0).normalize(), v = u.clone().cross(dir);
-    const rings = crystal ? [[0,.86,.32],[.18,1,.55],[.7,.96,.85],[.74,.97,1.18],[.8,.91,.94],[1,.003,1.65]]
-      : [[0,1.1,.36],[.35,1,.63],[.37,.95,.44],[.39,1,.75],[.91,.99,.92],[.98,.91,1.18],[1,.015,.79]];
+    if (!crystal) {
+      // 柱列的凸缘顺着水痕生长，在顶部并成圆钝的次峰。
+      const rows=44;
+      this.strip(rows,36,(i,j,a)=>{
+        const t=1-(1-i/rows)**1.45, groove=Math.cos(8*a+phase+.34*Math.sin(t*7));
+        const rim=Math.pow(.5+.5*Math.sin(29*t+.64*groove+phase+Math.sin(a*3)),3);
+        const r=radius*(.83+.094*groove+.1*Math.cos(5*a+phase)+.159*rim
+          +.29*Math.exp(-9*t)+.048*Math.sin(13*a+phase))*Math.sqrt(1-t**6);
+        const p=base.clone().addScaledVector(dir,t*length)
+          .addScaledVector(u,r*Math.cos(a)+radius*.1*Math.sin(8*t+phase)).addScaledVector(v,r*Math.sin(a));
+        return [p,color,.68+.23*t+.14*groove+.12*rim];
+      });
+      return;
+    }
+    const rings = [[0,.86,.32],[.18,1,.55],[.7,.96,.85],[.74,.97,1.18],[.8,.91,.94],[1,.003,1.65]];
     this.strip(rings.length-1, 6, (i,j,a) => {
       const [t,r,k] = rings[i], angle = a+phase;
-      const h = length*t + (crystal ? 0 : t*radius*.24*Math.cos(a+phase*3));
+      const h = length*t;
       const p = base.clone().addScaledVector(dir,h).addScaledVector(u,Math.cos(angle)*radius*r).addScaledVector(v,Math.sin(angle)*radius*r);
       return [p,color,k*(.93+.14*Math.cos(3*a+phase))];
     });
   }
   // 方解石流幔。沿着实测顶板起伏，薄边矿物带跟随每一道褶皱。
   curtain(anchors, outward, length, phase) {
-    const amber = [1,.57,.23], ivory = [.94,.86,.7];
-    const folds = [[0,1.23],[.04,.76],[.07,1.12],[.13,.87],[.17,1.2],[.35,.9],[.65,.82],[1,.53]];
-    this.strip(folds.length-1,anchors.length-1,(i,j) => {
-      const s = j/(anchors.length-1), [t,k] = folds[i];
-      const wave = Math.sin(s*29+phase+.65*t) + .32*Math.cos(s*53-phase);
-      const edge = .58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+phase)+.06*wave;
-      const p = anchors[j].clone().addScaledVector(outward, length*.076*wave*(1-.68*t));
-      p.y += t*.48 - (1-t)*length*edge;
-      return [p,i===1 || i===3 ? amber : ivory,k*(.86+.12*wave)];
+    const ivory = [.84,.79,.68], rows=26;
+    this.strip(rows,anchors.length-1,(i,j) => {
+      const s=j/(anchors.length-1), t=i/rows;
+      const wave=Math.sin(s*29+phase+.65*t)+.32*Math.cos(s*53-phase);
+      const fold=Math.sin(81*s+phase+.28*Math.sin(9*t))+ .51*Math.cos(144*s+t);
+      const edge=.58+.24*Math.sin(s*Math.PI)+.12*Math.cos(15*s+phase)+.06*wave+.043*fold;
+      const p=anchors[j].clone().addScaledVector(outward,length*.076*(wave+.23*fold)*(1-.68*t));
+      p.y+=t*.48-(1-t)*length*edge;
+      const vein=Math.cos(34*t+3*wave+fold);
+      return [p,ivory,(.91-.37*t+.083*vein+.15*fold+.097*wave)];
     },false);
   }
   // 波纹石堤围住一窝洞珠，只有内壁反光。
@@ -7738,7 +7986,7 @@ function buildKarst(world, group, clear, low) {
       }
       // 碰撞与摆放在各画质下相同，细分只用于绘制褶边。
       const curve = new THREE.CatmullRomCurve3(anchors);
-      stone.curtain(curve.getPoints(low?30:60),normal,length,a);
+      stone.curtain(curve.getPoints(low?48:120),normal,length,a);
       for (let j=0;j<=12;j++) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);
@@ -7748,9 +7996,10 @@ function buildKarst(world, group, clear, low) {
       return true;
     }
     function cluster(p,crystal) {
-      const height = crystal ? (hall?R(3.2,7.5):small?R(.65,1.55):R(1.35,3.5)) : n.ry*R(.69,1.16);
+      // 簇高同时驱动晶柱长度、直径、根部散布与碰撞胶囊。
+      const height = crystal ? (hall?R(1,2.6):small?R(.49,1.16):R(1,2.62)) : n.ry*R(.69,1.16);
       const radius = crystal ? height*.115 : clamp(height*.105,.32,1.06);
-      const mineral = /琥珀/.test(n.name) ? [1,.46,.09] : /永夜|幽晶/.test(n.name) ? [.43,.38,1] : [.29,.84,.94];
+      const mineral = /琥珀/.test(n.name) ? [1,.46,.09] : /永夜|幽晶/.test(n.name) ? [.24,.26,.58] : [.29,.84,.94];
       const axis = new V(R(-.11,.11),1,R(-.11,.11)).normalize();
       const count = crystal ? 12 : 19;
       let made = 0;
@@ -7765,7 +8014,7 @@ function buildKarst(world, group, clear, low) {
         if (!clear(base,tip,rad*1.15) || WF.field(tip.x,tip.y,tip.z)<.12) continue;
         const root = base.clone().addScaledVector(dir,-rad*1.4-.18);
         const tint = crystal ? mineral : (i%3 ? [.39,.45,.51] : [.56,.46,.35]);
-        (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,crystal?a:phase,crystal);
+        (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,a,crystal);
         capsule(base,tip.addScaledVector(dir,-rad),rad*.94);
         made++;
       }
@@ -7798,7 +8047,7 @@ function buildKarst(world, group, clear, low) {
         made++;
       }
     }
-    const want = hall?10:small?(pocket?1:3):5;
+    const want = hall?(kind==='organ'?5:8):small?(pocket?1:3):5;
     const motif = kind==='remains' ? 'drape' : kind;
     // 交错近景和外圈，沿主绳也能在一束手电范围内发现地标。
     for (let i=0;i<want*3 && made<want;i++) {
@@ -7813,6 +8062,236 @@ function buildKarst(world, group, clear, low) {
     total += made;
   }
   return total;
+}
+// 岩壁上的软体群落。局部 Y 沿岩面法线伸入水中，-Z 指向岩壁上方。
+function colonyGeometry(mesh) {
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(mesh.pos,3));
+  g.setAttribute('color',new THREE.Float32BufferAttribute(mesh.rgb,3));
+  g.setIndex(mesh.index);
+  g.computeVertexNormals();
+  return g;
+}
+
+// 贴底的薄壳、起伏的肉瓣、隆起的孔唇和内陷的出水孔共用一条连续剖面。
+function spongeColony(seed, fine) {
+  const rnd=mulberry32(seed), mesh=new KarstMesh(), {cos,sin}=Math;
+  const colors=[[.07,.32,.83],[.25,.29,.83],[.046,.53,.59],[.19,.58,.88]];
+  const body=colors[seed%4];
+  // 低矮的铁锈色附着层把相邻肉瓣的根部连接起来。
+  mesh.lathe(new THREE.Vector3(),[[-.22,0,.18],[-.14,.49,.32],[.008,.51,.48],[.041,.39,.7],[.065,0,.49]],
+    fine?60:16,[.31,.081,.043],seed,.68,.145);
+  for(let i=0;i<(fine?31:17);i++){
+    const a=i*2.4, d=i===0?0:.14+.34*Math.sqrt(rnd());
+    const x=d*cos(a), z=.68*d*sin(a), r=i===0?.26:i<10?.13+.11*rnd():.042+.089*rnd();
+    const crust=i>9 && rnd()<.48;
+    const c=crust?(rnd()<.55?[.47,.072,.05]:[.72,.34,.055]):(rnd()<.32?colors[Math.floor(4*rnd())]:body);
+    const h=(.46+.42*rnd())*r, b=6.28*rnd(), lip=.07+.16*rnd();
+    const profile=[[-.2,0,.14],[-.16,.81,.25],[0,1,.54],[h*.51,.94,.83],[h*.87,.65,.93],
+      [h,.34,1],[1.1*h,lip*1.21,1.26],[1.06*h,lip,.75],[.61*h,lip*.73,.09],[.52*h,0,.04]];
+    mesh.strip(profile.length-1,fine?(i<10?36:17):10,(k,j,u)=>{
+      const [y,w,l]=profile[k], t=Math.max(y/h,0);
+      const wrinkles=.15*sin(3*u+b)+.079*cos(6*u-b)+.05*sin(10*u+b+k*.3);
+      const radius=w*r*(1+wrinkles);
+      const p=new THREE.Vector3(x+radius*cos(u)+t*t*.24*r*cos(b),
+        y+t*r*w*(wrinkles*.36+.1*sin(u+b)),z+radius*.83*sin(u)+t*t*.19*r*sin(b));
+      return [p,c,l*(.91+wrinkles*.6)];
+    });
+  }
+  return colonyGeometry(mesh);
+}
+
+// 柔软的羽状侧枝，各枝上单列生长的水螅体由杯状体和放射触手组成。
+function hydroidColony(seed, fine) {
+  const rnd=mulberry32(seed), mesh=new KarstMesh(), V=THREE.Vector3, {cos,sin}=Math;
+  const gold=[.76,.45,.18], twig=[.57,.39,.21], white=[.81,.96,1], blue=[.32,.61,.85];
+  function stem(curve, steps, sides, width, color) {
+    let p,x,z;
+    mesh.strip(steps,sides,(i,j,a)=>{
+      const t=i/steps;
+      if(!j){
+        p=curve(t);
+        const tangent=curve(t+.001).sub(p).normalize();
+        x=new V(0,0,1).cross(tangent).normalize();
+        z=x.clone().cross(tangent);
+      }
+      const r=width*(1-.81*t);
+      return [p.clone().addScaledVector(x,r*cos(a)).addScaledVector(z,r*sin(a)),color,.65+.5*t];
+    });
+  }
+  function polyp(p, phase){
+    if(!fine){
+      mesh.lathe(p,[[0,.002,.5],[.011,.008,1],[.018,0,1.2]],3,white,phase);
+      return;
+    }
+    mesh.lathe(p,[[0,.0015,.6],[.006,.003,.84],[.012,.005,1.33],[.015,0,.96]],6,blue,phase);
+    p.y+=.011;
+    for(let j=0;j<9;j++){
+      const a=phase+2.4*j, r=.008+.004*sin(2*a), h=.01+.006*cos(a*3+phase);
+      mesh.strip(2,1,(k,l)=>{
+        const t=k*.5, w=(l-.5)*(.0026-.0023*t), d=t*r;
+        return [p.clone().add(new V(d*cos(a)-w*sin(a),t*h+.003*sin(t*3.14),d*sin(a)+w*cos(a))),white,1.35];
+      },false);
+    }
+  }
+  for(let i=0;i<3;i++){
+    const side=i-1, lean=side*(.12+.12*rnd()), height=(i===1?.62:.46)+rnd()*.15;
+    const b=rnd()*6.28, depth=.35+.15*rnd();
+    const trunk=t=>new V(side*.055+t*lean+.015*sin(b+5*t),-.04+height*t*.92,-depth*t*t+.039*sin(4*t+b));
+    stem(trunk,fine?24:10,fine?8:4,fine?.008:.011,gold);
+    for(let j=0;j<12;j++){
+      const t=.32+j*.055, root=trunk(t), sign=j%2?1:-1;
+      const span=(.13+.087*rnd())*(1-.45*t**4), dz=rnd()*.15-.075;
+      const arch=u=>root.clone().add(new V(sign*span*u,.09*u-.087*u*u+.018*sin(3*u),dz*u-.081*sin(2.47*u)+.026*u*u));
+      stem(arch,fine?10:5,fine?5:3,fine?.0033:.0047,twig);
+      const count=fine?7:4;
+      for(let k=1;k<=count;k++) polyp(arch((k-.14)/count),j*1.3+k);
+    }
+  }
+  return colonyGeometry(mesh);
+}
+
+function colonyMaterial(hydroid, time) {
+  const mat=patchMaterial(new THREE.MeshStandardMaterial({
+    side:THREE.DoubleSide, vertexColors:true, roughness:hydroid?.59:.79
+  }));
+  ALL_PATCHED.push(mat);
+  mat.defines[hydroid?'CD_HYDROID':'CD_SPONGE']='';
+  const water=mat.onBeforeCompile;
+  mat.onBeforeCompile=shader=>{
+    water(shader);
+    // 微距观察时压低灯斑峰值，仍保留孔底、孔缘和白色触手的明暗差。
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      vec3 beam=reflectedLight.directDiffuse;
+      float peak=max(beam.r,max(beam.g,beam.b));
+      float reduction=1./(1.+1.46*peak);
+      reflectedLight.directDiffuse*=reduction;
+      reflectedLight.directSpecular*=reduction;
+    `);
+    if(hydroid){
+      // 与 Silt.update 的缓流同相，二次权重使根部固定，末梢有额外的相位延迟。
+      shader.uniforms.uCurrentTime=time;
+      shader.vertexShader='uniform float uCurrentTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 q=instanceMatrix[3].xyz*vec3(.33,.41,.29);
+        float h=max(0.,position.y), t=uCurrentTime*.21;
+        vec3 flow=vec3(sin(q.z+t)+cos(q.y*1.3-t*.7),
+          .55*(sin(q.x*1.1+t*.8)+cos(q.z*.9-t*.6)),sin(q.y+t*.9)+cos(q.x-t*.5));
+        vec3 localFlow=flow*mat3(instanceMatrix);
+        transformed.xz+=h*h*(.076*localFlow.xz+.048*vec2(sin(6.*t+q.z-4.*h),cos(5.*t+q.x-6.*position.x)));
+      `);
+    } else {
+      shader.fragmentShader=shader.fragmentShader.replace('void main() {',`
+        vec3 cdPorous(vec2 tissue, vec3 base){
+          float marbling=cdVN(tissue*.23);
+          tissue+=marbling*1.3;
+          float fleck=cdVN(tissue*2.7);
+          vec2 cell=floor(tissue);
+          float jitter=cdH2(cell);
+          vec2 delta=fract(tissue)-.5+.35*(vec2(jitter,cdH2(cell+11.))-.5);
+          float radius=length(delta);
+          float d=radius-.095-.146*jitter;
+          float fade=1.-smoothstep(.24,1.1,length(fwidth(tissue)));
+          float pore=1.-smoothstep(-.074,.025,d);
+          float rim=(1.-smoothstep(.0,.1,abs(d-.052)))*(.42-delta.y);
+          base*=max(.02,.21+.83*marbling+fade*(.54*fleck-1.1*pore));
+          return base+fade*(rim*.53+smoothstep(.76,.95,fleck)*.28)*vec3(.7,.85,.86);
+        }
+        void main() {
+      `).replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // 三轴混合避免侧面的孔洞拉成长槽。
+        vec3 weight=pow(abs(normalize(vCdN)),vec3(6.));
+        weight/=dot(weight,vec3(1.));
+        vec3 coord=vCdW*64.;
+        diffuseColor.rgb=cdPorous(coord.yz,diffuseColor.rgb)*weight.x
+                        +cdPorous(coord.xz,diffuseColor.rgb)*weight.y
+                        +cdPorous(coord.xy,diffuseColor.rgb)*weight.z;
+      `);
+    }
+  };
+  return mat;
+}
+
+class WallLife {
+  constructor(world, chunks, group, low) {
+    this.time={value:0};
+    this.sites=[];
+    this.low=low;
+    // 网格来自并发 worker，先按位置排序，避免完成顺序改变生长点。
+    const rocks=chunks.map(m=>m.geometry).sort((a,b)=>{
+      const p=a.boundingSphere.center,q=b.boundingSphere.center;
+      return p.x-q.x||p.z-q.z||p.y-q.y;
+    });
+    for(const n of world.nodes){
+      if(!n.formation) continue;
+      const rnd=mulberry32(world.seed^Math.imul(n.id+1,0x862ad));
+      const reach=1.17*Math.max(n.rx,n.ry,n.rz);
+      const near=rocks.filter(g=>g.boundingSphere.center.distanceTo(n)<reach+g.boundingSphere.radius);
+      const size=n.type==='hall'?116:n.type==='grotto'?2:8;
+      const sites=[],p=new THREE.Vector3(),normal=p.clone();
+      for(let j=0;j<size*55 && sites.length<size && near.length;j++){
+        const {position:pos,normal:nor}=near[Math.floor(rnd()*near.length)].attributes;
+        const idx=Math.floor(rnd()*pos.count);
+        p.fromBufferAttribute(pos,idx);
+        const r2=((p.x-n.x)/n.rx)**2+((p.y-n.y)/n.ry)**2+((p.z-n.z)/n.rz)**2;
+        if(r2>1.29||p.y>-.8) continue;
+        normal.fromBufferAttribute(nor,idx).normalize();
+        if(Math.abs(normal.y)>.76 || sites.some(s=>s.p.distanceToSquared(p)<1.1)) continue;
+        const q=p.clone().addScaledVector(normal,.39);
+        if(WF.field(q.x,q.y,q.z)<.22 || Colliders.resolve(q,.3)) continue;
+        const x=new THREE.Vector3(normal.z,0,-normal.x).normalize();
+        const z=x.clone().cross(normal);
+        const frame=new THREE.Matrix4().makeBasis(x,normal,z).setPosition(p);
+        const scale=.7+.83*rnd(), mix=rnd();
+        const pose=angle=>frame.clone().multiply(new THREE.Matrix4().makeRotationY(angle))
+          .scale(new THREE.Vector3(scale,scale,scale));
+        sites.push({p:p.clone(),normal:normal.clone(),room:n.id,variant:Math.floor(4*rnd()),
+          sponge:mix<.8?pose(rnd()*6.28):null, hydroid:mix>.44?pose(rnd()*1.18-.59):null});
+      }
+      this.sites.push(...sites);
+    }
+    this.batches=[];
+    for(const [key,build] of [['sponge',spongeColony],['hydroid',hydroidColony]]){
+      const mat=colonyMaterial(key==='hydroid',this.time);
+      for(const fine of [false,true]){
+        for(let i=0;i<4;i++){
+          const capacity=this.sites.filter(s=>s[key]&&s.variant===i).length;
+          const m=new THREE.InstancedMesh(build(73+i,fine),mat,capacity);
+          m.name=key==='hydroid'?'羽状水螅':'多孔海绵';
+          m.frustumCulled=false;
+          m.receiveShadow=true;
+          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          m.count=0;
+          this.batches.push(m);
+          group.add(m);
+        }
+      }
+    }
+  }
+  update(camera,time) {
+    this.time.value=time;
+    for(const m of this.batches) m.count=0;
+    const fine2=this.low?8:30;
+    for(const site of this.sites){
+      const d2=site.p.distanceToSquared(camera);
+      if(d2>24**2) continue;
+      const i=site.variant+(d2<fine2?4:0);
+      if(site.sponge){
+        const m=this.batches[i];
+        m.setMatrixAt(m.count++,site.sponge);
+      }
+      if(site.hydroid && d2<14**2){
+        const m=this.batches[i+8];
+        m.setMatrixAt(m.count++,site.hydroid);
+      }
+    }
+    for(const m of this.batches){
+      m.visible=m.count>0;
+      if(m.visible) m.instanceMatrix.needsUpdate=true;
+    }
+  }
 }
 // 天坑里的三种鱼和洞厅里的两种鱼。尺寸为米，巡游速度为米/秒。
 const FISH_TYPES = [
@@ -8379,7 +8858,7 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
   const low = SETTINGS.quality === 'low';
   const geos = karstVariants(low);
   const clear = karstClearance(world,lines,laid);
-  const landmarks = buildKarst(world,group,clear,low);
+  const landmarks = buildKarst(world,group,clear,low) + buildFlowstones(world,group,clear,low);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
   const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
@@ -11746,7 +12225,7 @@ class DeepLife {
       if (p.y > -85 || Math.abs(WF.field(p.x,p.y,p.z)) > .08) continue;
       normal.fromArray(WF.grad(p.x,p.y,p.z,_g3));
       if(normal.dot(dir)>-.48 || this.clusters.some(c=>c.p.distanceToSquared(p)<6)) continue;
-      const scale=(.63+rnd()*.47)*(n.type==='hall'||pit?1.27:1);
+      const scale=.75*(.63+rnd()*.47)*(n.type==='hall'||pit?1.27:1);
       if(Colliders.resolve(p.clone().addScaledVector(normal,.35),.35*scale)) continue;
       const rotation=new THREE.Quaternion().setFromUnitVectors(up,normal);
       const hue=rnd()<.66?0x3fdec9:0x9672ff;
@@ -22188,7 +22667,7 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
@@ -22263,6 +22742,7 @@ async function boot() {
   const perm = buildGuidelines(world);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
+  wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
@@ -24202,6 +24682,15 @@ function frame(dt) {
   let flood = game.observer ? damp(U.uFlood.value, SETTINGS.observeFlood ? 1 : 0, 6, dt) : 0;
   if (flood < 0.002) flood = 0; else if (flood > 0.998) flood = 1;
   U.uFlood.value = flood;
+  let hall = 0;
+  if (flood > 0) {
+    const p = camera.position;
+    for (const n of game.world.nodes) if (n.formation) {
+      const r2 = ((p.x-n.x)/n.rx)**2 + ((p.y-n.y)/n.ry)**2 + ((p.z-n.z)/n.rz)**2;
+      hall = Math.max(hall, 1 - smooth(.78, 1.6, r2));
+    }
+  }
+  U.uHall.value = hall;
   scene.background.setRGB(FLOOD_FOG[0] * flood, FLOOD_FOG[1] * flood, FLOOD_FOG[2] * flood);   // 与着色器里的远雾同色，剔除距离外的空像素不再是黑洞
   // 全局照明下深渊也不再压暗
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
@@ -24222,6 +24711,7 @@ function frame(dt) {
   silt.gmat.uniforms.uPx.value = post.h;
   bubbles.update(dt);
   silt.update(dt, camP, game.state === 'diving' && !game.paused ? siltFlowCtx() : null);
+  wallLife.update(camP, silt.t);
   const fishActive = game.state === 'diving' && !game.paused;
   if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
     fishActive && d.dpvThrust > .1);
@@ -26665,7 +27155,7 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife,
+    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

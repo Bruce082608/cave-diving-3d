@@ -212,7 +212,7 @@ class DeepLife {
       if (p.y > -85 || Math.abs(WF.field(p.x,p.y,p.z)) > .08) continue;
       normal.fromArray(WF.grad(p.x,p.y,p.z,_g3));
       if(normal.dot(dir)>-.48 || this.clusters.some(c=>c.p.distanceToSquared(p)<6)) continue;
-      const scale=(.63+rnd()*.47)*(n.type==='hall'||pit?1.27:1);
+      const scale=.75*(.63+rnd()*.47)*(n.type==='hall'||pit?1.27:1);
       if(Colliders.resolve(p.clone().addScaledVector(normal,.35),.35*scale)) continue;
       const rotation=new THREE.Quaternion().setFromUnitVectors(up,normal);
       const hue=rnd()<.66?0x3fdec9:0x9672ff;
