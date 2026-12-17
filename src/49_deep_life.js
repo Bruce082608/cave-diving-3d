@@ -31,162 +31,40 @@ function fluoriteGeometry() {
   return geo;
 }
 
-// 提灯鮟鱇。鱼吻朝 +X，按截面塑出隆起的颅骨和细尾柄，鳍膜和鳍条共用轮廓。
-// 合并成一个几何体，发光器的强度单独写入顶点。
-function lanternFishGeometry() {
-  const V = THREE.Vector3, xyz=[], colors=[], emission=[], jaw=[], ids=[];
-  let lower=false;
-  const skin=0x243143, fin=0x354459, bone=0xc3bba2, ink=0x060811, cyan=0x60e6ed;
-  function vert(p,col,glow=0) {
-    xyz.push(p.x,p.y,p.z);
-    colors.push(col.r,col.g,col.b);
-    emission.push(glow);
-    jaw.push(lower ? smooth(.21,.62,p.x) : 0);
-    return emission.length-1;
-  }
-  function part(geo,tint,glow=0) {
-    const col=new THREE.Color(tint), pos=geo.attributes.position, start=emission.length;
-    for (let i=0;i<pos.count;i++) vert(new V().fromBufferAttribute(pos,i),col,glow);
-    for (const i of geo.index.array) ids.push(start+i);
-  }
-  function oval(x,y,z,a,b,c,col,glow=0) {
-    part(new THREE.SphereGeometry(1,14,10).scale(a,b,c).translate(x,y,z),col,glow);
-  }
-  function strand(path,r,col,glow=0) {
-    part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),path.length*3,r,6,false),col,glow);
-  }
-  const sections = [
-    [-.74,.025,.025,.018],[-.58,.015,.047,.04],[-.4,.015,.088,.079],
-    [-.23,.005,.177,.147],[-.03,0,.263,.225],[.16,-.005,.302,.256],
-    [.245,.003,.294,.264],[.32,.049,.208,.241],[.397,.098,.112,.209],
-    [.475,.083,.089,.176],[.556,.057,.066,.112],[.61,.023,.02,.017]
-  ];
-  const top=new THREE.Color(0x10182a), belly=new THREE.Color(0x536071);
-  const rim=20;
-  for (let i=0;i<sections.length;i++) {
-    const [x,y,h,w]=sections[i];
-    for (let j=0;j<rim;j++) {
-      const a=j*2*Math.PI/rim;
-      const k=vert(new V(x,y+h*Math.cos(a),w*Math.sin(a)),top.clone().lerp(belly,.5-.48*Math.cos(a)));
-      const m=j ? k-1 : k+rim-1;
-      if (i) ids.push(m-rim,m,k,k,k-rim,m-rim);
-    }
-  }
-  function fan(root, tips) {
-    const start=vert(root,new THREE.Color(skin));
-    tips.forEach((p,i)=>{
-      const k=vert(p,new THREE.Color(i%2?0x1a2b41:0x4a7282),.035);
-      if (i) ids.push(start,k-1,k);
-      if (!(i%2)) strand([root,p],.004,fin);
-    });
-  }
-  fan(new V(-.625,.014,0),Array.from({length:17},(_,i)=>{
-    const t=i/8-1;
-    return new V(-.846-.162*t*t+.022*(i%2),.018+t*.214,.024*Math.cos(t*4));
-  }));
-  fan(new V(-.05,.135,0),[new V(.11,.27,0),new V(-.08,.34,0),new V(-.22,.397,0),
-    new V(-.22,.302,0),new V(-.32,.328,0),new V(-.323,.219,0),new V(-.46,.225,0),new V(-.42,.118,0),new V(-.51,.069,0)]);
-  // 上颌前突，长下颌在鳃盖前开合。牙根沿两道弧形牙床排列，尖端向咽喉弯曲。
-  lower=true;
-  oval(.408,-.225,0,.233,.067,.194,skin);
-  oval(.427,-.195,0,.205,.045,.17,0x300f20);
-  lower=false;
-  for (const s of [-1,1]) {
-    // 斜压的骨质眉弓，窄而深陷的琥珀色虹膜和竖瞳。
-    oval(.353,.111,s*.209,.076,.053,.037,ink);
-    oval(.365,.105,s*.237,.041,.024,.013,0xff7119,.53);
-    oval(.371,.105,s*.248,.008,.024,.006,ink);
-    oval(.383,.111,s*.25,.005,.005,.004,0xffdeb2,.64);
-    strand([new V(.14,.245,s*.112),new V(.257,.213,s*.187),new V(.356,.143,s*.226),
-      new V(.412,.111,s*.206),new V(.502,.119,s*.13)],.023,skin,.026);
-    for(let j=0;j<3;j++){
-      const x=.24-j*.091;
-      part(new THREE.ConeGeometry(.033,.21-j*.022,8).rotateZ(.62)
-        .translate(x-.034,.30-j*.01,s*.079),fin,.018);
-    }
-    for(const bottom of [false,true]) {
-      lower=bottom;
-      const path=bottom
-        ? [new V(.238,-.136,s*.211),new V(.404,-.201,s*.192),new V(.561,-.179,s*.139),new V(.632,-.154,0)]
-        : [new V(.238,-.136,s*.211),new V(.38,-.008,s*.192),new V(.537,.0,s*.126),new V(.597,.012,0)];
-      strand(path,.025,0x493849,.019);
-      const lip=new THREE.CatmullRomCurve3(path);
-      for(let j=0;j<14;j++){
-        const f=.154+.824*(j+(bottom ? .45 : 0))/14;
-        const p=lip.getPointAt(f), sign=bottom?1:-1;
-        const length=(j%3===1 ? .171:j%3===2 ? .075:.108)*smooth(.06,.42,f);
-        // 每根牙以四段截面收尖。
-        const first=emission.length;
-        for(let k=0;k<=4;k++) for(let m=0;m<6;m++){
-          const t=k/4,a=m*Math.PI/3,r=(.012+(j%3===1 ? .005:0))*(1-.99*t);
-          const q=new V(p.x+r*Math.cos(a)+length*t*(.17-.42*t),p.y+sign*length*t,
-            p.z+r*Math.sin(a)-s*t*t*.016);
-          const idx=vert(q,new THREE.Color(bone).multiplyScalar(.52+t*.48),.034+.025*t);
-          const prev=m?idx-1:first+k*6+5;
-          if(k) ids.push(prev-6,idx-6,idx,prev-6,idx,prev);
-        }
-      }
-    }
-    lower=false;
-    for (let j=0;j<3;j++) {
-      const x=.204-j*.043;
-      strand([new V(x,.105,s*.228),new V(x-.038,.011,s*.26),new V(x-.019,-.09,s*.246)],.009,ink);
-    }
-    fan(new V(.129,-.067,s*.222),Array.from({length:11},(_,j)=>{
-      const a=j*.116;
-      return new V(-.23+.22*a,-.045-.206*a,s*(.29+.132*Math.sin(a*2.6)));
-    }));
-    for(let j=2;j<=6;j++) {
-      const [x,y,h,w]=sections[j];
-      for (let i=0;i<2;i++) {
-        const [px,py,ph,pw]=sections[j-1], t=.5+.5*i;
-        const r=.006+.006*Math.sin((j-1)*.52);
-        oval(lerp(px,x,t),lerp(py, y,t)-.31*lerp(ph,h,t),s*.963*lerp(pw,w,t),r*1.25,r,r,cyan,.23);
-      }
-    }
-  }
-  strand([new V(.176,.26,0),new V(.203,.425,0),new V(.379,.594,0),
-    new V(.58,.587,0),new V(.681,.449,0),new V(.672,.345,0)],.012,0x527886,.049);
-  oval(.672,.319,0,.05,.066,.05,cyan,1.55);
-  oval(.681,.31,0,.042,.046,.049,0xc9ffff,2.1);
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-  geo.setAttribute('aTint',new THREE.Float32BufferAttribute(colors,3));
-  geo.setAttribute('aLight',new THREE.Float32BufferAttribute(emission,1));
-  geo.setAttribute('aJaw',new THREE.Float32BufferAttribute(jaw,1));
-  geo.setIndex(ids); geo.computeVertexNormals();
-  return geo;
-}
-
-function deepMaterial(fish) {
+function deepMaterial(fish,cat=false) {
   const mat=waterShader({
     side:fish?THREE.DoubleSide:THREE.FrontSide,
     vertexShader:`
       varying vec3 vW,vN,vP,vColor;
-      varying float vLight;
-      ${fish ? 'attribute vec3 aTint; attribute float aLight,aJaw; uniform float uTime;' : ''}
+      varying float vSkin;
+      ${fish ? 'attribute vec3 aTint; attribute float aSkin,aJaw,aFlex;' : ''}
       void main(){
         vec3 p=position;
+        vec3 norm=normal;
         ${fish ? `
-          float t=uTime*4.3+instanceColor.r;
-          p.y-=aJaw*(.018*sin(t*.54)+.11*instanceColor.g);
-          float wave=sin(t+p.x*5.4);
-          float tail=smoothstep(.0,.94,-p.x);
-          p.z+=wave*tail*.162;
-          p.y+=sin(t*.64+3.0*p.x)*smoothstep(.3,.57,p.y)*.024;
-          p.y+=sin(t*.77)*smoothstep(.25,.42,abs(p.z))*.055;
-          vLight=aLight*(.9+.1*sin(t*.51+3.0*p.x));
+          float t=instanceColor.r;
+          float beat=instanceColor.b;
+          p.y-=aJaw*(.008*sin(t*.54)+.097*instanceColor.g);
+          float tail=smoothstep(-.26,1.26,-p.x);
+          float phase=t+p.x*5.1;
+          float amp=.155+.12*beat;
+          p.z+=sin(phase)*tail*amp;
+          norm.x-=norm.z*cos(phase)*tail*amp*5.1;
+          p.y+=.018*sin(phase*.65)*tail;
+          p.z+=abs(aFlex)*.051*sin(phase*.7)-aFlex*.2*beat;
+          p.y+=abs(aFlex)*.044*cos(phase*.64);
+          vSkin=aSkin;
           vColor=aTint;` : `
-          vLight=1.0;
+          vSkin=1.0;
           vColor=instanceColor;`}
-        vP=p;
+        vP=position;
         vW=(instanceMatrix*vec4(p,1.)).xyz;
-        vN=normalize(mat3(instanceMatrix)*normal);
+        vN=normalize(mat3(instanceMatrix)*norm);
         gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);
       }`,
     fragmentShader:`
       varying vec3 vW,vN,vP,vColor;
-      varying float vLight;
+      varying float vSkin;
       void main(){
         vec3 n=normalize(vN);
         vec3 eye=cameraPosition-vW;
@@ -203,12 +81,18 @@ function deepMaterial(fish) {
         vec3 base=vColor;
         vec3 glow;
         ${fish ? `
-          // 只在诱饵和发光器附近显出眼眶、额头与鳃盖。
-          float lure=length(vP-vec3(.67,.32,0.));
-          float sheen=.035/(lure*lure+.045);
-          base*=.88+.22*cdVN(vP.xy*68.);
-          glow=vColor*vLight+vec3(.12,.69,.82)*sheen*(base+.045*rim)*max(0.,n.y*.48+.52);
-          glow+=vec3(.003,.016,.022)*rim;
+          // 在鱼体局部坐标中取样，斑纹随身体摆动。
+          vec2 uv=vP.xy+vP.z*vec2(.37,.69);
+          float grain=cdVN(uv*255.);
+          float pores=smoothstep(.78,.97,cdVN(uv*105.));
+          float spots=cdVN(uv*18.+cdVN(uv*44.)*.87);
+          float marble=cdVN(uv*5.3+spots);
+          float pattern=${cat ? 'mix(.38,1.52,smoothstep(.32,.72,spots*.55+marble*.45))' : '(.47+.44*marble+.37*spots)'};
+          base*=mix(1.,pattern*(.81+.35*grain-.39*pores),vSkin);
+          // 抑制近距离光斑过曝，保留牙尖和浅色腹部的层次。
+          light/=1.+.32*light;
+          spec*=.34+.55*grain;
+          glow=base*(.007+.022*rim)+vec3(.001,.002,.003)*rim;
         ` : `
           // 次大坐标给出与晶棱的距离，叠加色带、内部裂纹与斜面反光。
           vec3 a=abs(vP);
@@ -239,7 +123,7 @@ function deepMaterial(fish) {
   return mat;
 }
 
-// 椭圆巡游路线在生成时检查净空。几何体在相机附近合批，无须为发光器添加全场点光源。
+// 椭圆巡游路线在生成时检查净空。几何体在相机附近合批，鱼和晶簇分别裁剪。
 class DeepLife {
   constructor(world) {
     this.clusters=[];
@@ -252,8 +136,6 @@ class DeepLife {
     this.source=new THREE.Vector3();
     this.right=new THREE.Vector3();
     this.haloMatrix=new THREE.Matrix4();
-    this.lure=new THREE.Vector3();
-    this.lureColor=new THREE.Color(0x67e8ff);
     for (const n of world.nodes) {
       if (n.y > -86) continue;
       const rnd=mulberry32(world.seed ^ Math.imul(n.id+1,0x37769b));
@@ -277,8 +159,10 @@ class DeepLife {
     };
     this.stones=batch('萤石晶簇',fluoriteGeometry(),deepMaterial(false),
       this.clusters.reduce((sum,c)=>sum+c.crystals.length,0));
-    this.fish=batch('提灯鮟鱇',lanternFishGeometry(),deepMaterial(true),this.routes.length);
-    // 柔光片仅覆盖发光器周围，保留深度测试，不能隔墙看见。
+    this.fish=batch('皱腮鲨',deepFishGeometry(false),deepMaterial(true),this.routes.length);
+    this.catfish=new CatfishSchool(world);
+    this.cats=batch('巨型鲶鱼',deepFishGeometry(true),deepMaterial(true,true),this.catfish.fish.length);
+    // 柔光片仅覆盖晶簇周围，保留深度测试，不能隔墙看见。
     const haze=new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
       uniforms:{uAbsorb:U.uAbsorb,uTurb:U.uTurb,uFlood:U.uFlood},
@@ -302,7 +186,7 @@ class DeepLife {
           gl_FragColor=vec4(vCol*max(0.,exp(-5.*r)-.007),1.);
         }`
     });
-    this.halos=batch('深水微光',new THREE.PlaneGeometry(),haze,this.routes.length+this.clusters.length);
+    this.halos=batch('深水微光',new THREE.PlaneGeometry(),haze,this.clusters.length);
     this.halos.renderOrder=11;
     this.group.visible=false;
   }
@@ -371,7 +255,7 @@ class DeepLife {
       // 即使游到相邻路线的最近点，鱼之间也保留至少六米。
       const radius=Math.hypot(Math.max(rx,rz),.38);
       if(center.y>-86 || this.routes.some(f=>f.center.distanceTo(center)<f.radius+radius+6)) continue;
-      const f={center,rx,rz,phase,size,speed,radius,callAt:-10};
+      const f={center,rx,rz,phase,size,speed,radius,callAt:-10,offset:0,beat:phase,alert:0,escape:0,bitten:false};
       let clear=true;
       for(let j=0;j<48;j++){
         const p=this.position(f,j*Math.PI/24);
@@ -384,17 +268,69 @@ class DeepLife {
     return this.pose.position.set(f.center.x+Math.cos(a)*f.rx,f.center.y+.38*Math.sin(2*a+f.phase),
       f.center.z+Math.sin(a)*f.rz);
   }
+  react(f,dt,p,diver,dx,dy,dz) {
+    const pos=this.pose.position, aim=new THREE.Vector3().subVectors(p,pos);
+    const distance=aim.length();
+    aim.normalize();
+    if(dt>0 && diver){
+      if(f.dive!==game.dives){
+        f.dive=game.dives;
+        f.bitten=false;
+        f.escape=f.alert=0;
+      }
+      // 灯光引起转头和张口警戒。只有真正贴近才能触发扑咬。
+      const close=distance<1.34*f.size && fishClear(pos,p,.04);
+      const alert=!f.escape && ((!f.bitten && close) ||
+        fishLit(pos,8,new THREE.Vector3(dx,dy,dz).normalize(),f.size));
+      f.alert=damp(f.alert,alert?1:0,alert?5:2,dt);
+      if(close && !f.bitten){
+        f.bitten=true;
+        // 沿远离玩家的切向游走。反转时补偿累计角度，防止位置跳变。
+        if(dx*aim.x+dy*aim.y+dz*aim.z>0){
+          f.offset+=2*this.time*f.speed;
+          f.speed=-f.speed;
+          dx=-dx; dy=-dy; dz=-dz;
+        }
+        f.escape=4;
+        f.alert=1;
+        diver.gas=Math.max(0,diver.gas-12*diver.tanks[diver.active].L);
+        diver.stress=Math.min(1,diver.stress+.46);
+        diver.heart=Math.max(diver.heart,Math.min(185,diver.heart+43));
+        game.dmg=1.55;
+        audio.heartbeat(1,diver.heart);
+      }
+    }
+    const sprint=smooth(0,1.5,f.escape), strike=smooth(3.57,3.88,f.escape);
+    const turn=Math.max(strike,f.alert);
+    const yaw=-Math.atan2(dz,dx);
+    const delta=-Math.atan2(aim.z,aim.x)-yaw;
+    const facing=yaw+turn*Math.atan2(Math.sin(delta),Math.cos(delta));
+    const pitch=lerp(Math.atan2(dy,Math.hypot(dx,dz)),Math.asin(clamp(aim.y,-1,1)),turn);
+    // 扑咬后沿已验证净空的椭圆加速离场，保持游动相位连续。
+    f.offset+=dt*f.speed*(5.6*sprint*(1-strike)-.78*turn);
+    f.beat+=dt*(4.3+9*sprint);
+    f.escape=Math.max(0,f.escape-dt);
+    const gape=f.escape ? smooth(3.79,3.93,f.escape) : .43*f.alert;
+    return {yaw:facing,pitch,dir:aim,sprint,gape,
+      lunge:Math.min(.12*f.size,distance-1.245*f.size)*strike};
+  }
   halo(p,size,color,intensity) {
     const i=this.halos.count++, m=this.haloMatrix;
     m.makeScale(size,size,size).setPosition(p);
     this.halos.setMatrixAt(i,m);
     this.halos.setColorAt(i,this.color.copy(color).multiplyScalar(intensity));
   }
-  update(dt,p,listener) {
+  update(dt,p,listener,diver) {
     const lights=U.uFluorite.value;
     for(const light of lights) light.w=0;
-    this.group.visible=p.y<-45;
+    this.group.visible=p.y<-3;
     if(!this.group.visible) return;
+    this.catfish.update(dt,p,diver,this.cats,this.pose,this.color);
+    if(p.y>=-45){
+      this.group.visible=this.cats.count>0;
+      this.stones.count=this.halos.count=this.fish.count=0;
+      return;
+    }
     this.time+=dt;
     const {stones,fish,pose}=this;
     stones.count=fish.count=this.halos.count=0;
@@ -420,7 +356,7 @@ class DeepLife {
     for(const f of this.routes){
       const visible=f.center.distanceToSquared(p)<=48*48;
       if(!visible && !callDue) continue;
-      const a=f.phase+this.time*f.speed;
+      const a=f.phase+this.time*f.speed+f.offset;
       this.position(f,a);
       if(callDue){
         const dist=pose.position.distanceToSquared(p);
@@ -433,16 +369,16 @@ class DeepLife {
       if(!visible) continue;
       const dx=-Math.sin(a)*f.rx*f.speed, dz=Math.cos(a)*f.rz*f.speed;
       const dy=.76*Math.cos(2*a+f.phase)*f.speed;
-      pose.rotation.set(.06*Math.sin(a*3),-Math.atan2(dz,dx),Math.atan2(dy,Math.hypot(dx,dz)),'YZX');
+      const reaction=this.react(f,dt,p,diver,dx,dy,dz);
+      pose.rotation.set(.06*Math.sin(a*3),reaction.yaw,reaction.pitch,'YZX');
+      pose.position.addScaledVector(reaction.dir,reaction.lunge);
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
       fish.setMatrixAt(fish.count,pose.matrix);
       // 录音在后半段达到峰值，按实际播放时长控制张口和收颌。
       const progress=f.callDuration ? (this.time-f.callAt)/f.callDuration : 1;
       const gape=smooth(.04,.62,progress)*(1-smooth(.85,1,progress));
-      fish.setColorAt(fish.count++,this.color.setRGB(f.phase,gape,0));
-      this.lure.set(.672,.319,0).applyMatrix4(pose.matrix);
-      this.halo(this.lure,.67*f.size,this.lureColor,.069);
+      fish.setColorAt(fish.count++,this.color.setRGB(f.beat,f.escape>3.55?reaction.gape:Math.max(gape,reaction.gape),reaction.sprint));
     }
     if(callDue && nearest){
       const ray=this.source.sub(p).normalize();

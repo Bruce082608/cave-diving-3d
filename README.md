@@ -418,7 +418,7 @@ node build.js
 
 ## 🎵 配乐与署名
 
-深水提灯鮟鱇的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
+深水皱腮鲨的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
 
 永寂深渊巨鱼的四段叫声（`assets/music/abyss1.mp3` 至 `abyss4.mp3`）由以下水下实录剪辑、变速和混音而成。录音来自 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch, 2023（[录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals)，[署名表第 4、5、7、8 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=4)）。
 

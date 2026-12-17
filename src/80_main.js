@@ -771,9 +771,9 @@ function showMenu() {
   const observationUnlocked = hasAllAchievements(game.achievements);
   $('btnObserve').disabled = !observationUnlocked;
   $('observeLock').classList.toggle('hidden', observationUnlocked);
-  $('observeProgress').textContent = `${game.achievements.size}/${ACHIEVEMENT_IDS.length}`;
+  $('observeProgress').textContent = `${mainAchievementCount(game.achievements)}/${ACHIEVEMENT_IDS.length}`;
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
-  $('achievementLabel').textContent = `${game.achievements.size} / ${ACHIEVEMENT_IDS.length}`;
+  $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
   $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
 function renderLogStats() {
@@ -798,7 +798,7 @@ $('btnContinue').onclick = () => {
 };
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
-$('btnAchievements').onclick = () => openPanel(achievementsHTML(game.achievements), null, 'cabinet');
+$('btnAchievements').onclick = openAchievements;
 $('btnSettings').onclick = () => openPanel(settingsHTML(), null, 'console');
 // 背包与装备。firstDive：新档第一次下水前的准备步骤 —— 选好装备后直接去选入水点
 function openPackPanel({firstDive = false, onDockClose = null} = {}) {
@@ -2228,7 +2228,7 @@ function frame(dt) {
     whaleFall.update(fishActive ? dt : 0, camP, post.h);
     U.uFall.value.w = whaleFall.wake.value;
   }
-  deepLife.update(fishActive ? dt : 0, camP, camera);
+  deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null);
   updateGlowsticks(dt);
   if (!game.observer) updateCorpses(dt);
 
