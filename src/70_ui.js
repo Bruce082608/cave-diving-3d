@@ -1065,8 +1065,8 @@ function keymapHTML() {
   const groups = Object.entries(Keys.groups).map(([g, info]) => `<div class="kmGroup" style="--c:${info.color}"><h4>${info.name}</h4>${
     Keys.actions.filter(a => a.group === g).map(a => `<div class="kmRow"><span title="${a.name}">${a.short || a.name}</span>`
       + `<button type="button" class="kmKey" data-act="${a.id}">${Keys.label(a.id)}</button></div>`).join('')}</div>`).join('');
-  return `<div class="keymap"><p class="note">点一个按键，再按下新的键；按住 Shift 再按键可设成组合键。已被占用的键会和原来的动作互换。
-    Esc、数字 1–6、Alt + 数字、← / → 和鼠标按键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
+  return `<div class="keymap"><p class="note">点一个按键，再按下新的键或鼠标中/右键；按住 Shift 再按键盘键可设成组合键。已被占用的键会和原来的动作互换。
+    Esc、数字 1–6、Alt + 数字、← / →、鼠标左键和侧键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
     <div class="kmGrid">${groups}</div>
     <div class="kmFoot"><span class="kmMsg" role="status"></span><button type="button" class="sm kmReset">恢复默认键位</button></div></div>`;
 }
@@ -1074,8 +1074,8 @@ function keymapHTML() {
 function renderShortcuts() {
   const el = $('desktopShortcuts');
   if (!el) return;
-  // 速查表地方小，Shift 组合写成 ⇧E
-  const k = id => K(id).replace('Shift + ', '⇧'), rows = [
+  // 速查表地方小，Shift 组合写成 ⇧E，鼠标中/右键简写为中键/右键
+  const k = id => K(id).replace('Shift + ', '⇧').replace('鼠标', ''), rows = [
     [['fwd', 'left', 'back', 'right'].map(k).join(' '), '移动'],
     [k('up') + ' / ' + k('down'), '上浮 / 下潜'],
     [k('boost'), '冲刺 / 推进'],
@@ -1086,7 +1086,7 @@ function renderShortcuts() {
     [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
     [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
-    ['左键', '按住看表'],
+    casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],
     [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
     casualDive() ? [k('calm') + ' / ' + k('homeNav'), '稳呼吸 / 返航'] : [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
     ['Esc', '暂停'],
@@ -1110,7 +1110,21 @@ const KeymapEditor = (() => {
     cap = null;
     removeEventListener('keydown', onKey, true);
     removeEventListener('keyup', onUp, true);
+    removeEventListener('mousedown', onMouse, true);
     refresh();
+  }
+  function swallowOnce(type) {
+    const fn = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    addEventListener(type, fn, { capture: true, once: true });
+    setTimeout(() => removeEventListener(type, fn, true), 400);
+  }
+  function onMouse(e) {
+    if (!cap || !cap.btn.isConnected) { stop(); return; }
+    if (e.button !== 1 && e.button !== 2) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    swallowOnce('auxclick');
+    if (e.button === 2) swallowOnce('contextmenu');
+    commit('Mouse' + e.button);
   }
   function commit(binding) {
     const box = root(), act = Keys.actions.find(a => a.id === cap.id);
@@ -1145,9 +1159,10 @@ const KeymapEditor = (() => {
     cap = { btn: key, id: key.dataset.act, shiftOnly: false };
     key.classList.add('listening');
     key.textContent = '按下新按键…';
-    msg(hostOf(key), 'Esc 取消');
+    msg(hostOf(key), '支持鼠标中/右键 · Esc 取消');
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onUp, true);
+    addEventListener('mousedown', onMouse, true);
   });
   return { stop };
 })();

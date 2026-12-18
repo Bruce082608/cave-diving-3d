@@ -731,7 +731,7 @@ scene.add(corona); scene.add(corona.target);
 const glowLights = [];
 for (let i = 0; i < GLOW_LIMIT; i++) { const l = new THREE.PointLight(0x66ff55, 0, 13, 2); scene.add(l); glowLights.push(l); }
 
-// 主角右手与主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
+// 主角左手与古德曼主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 
 // ---------- 后期 ----------
 class Post {

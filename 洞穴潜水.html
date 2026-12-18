@@ -167,7 +167,7 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .logrow > div:nth-child(4n+1){padding-left:0;border-left:0}
 .logrow dt{font-size:12px;color:var(--silt);letter-spacing:.06em}
 .logrow dd{margin:0;font-family:var(--f-num);font-size:18px;line-height:1.3;color:var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
-#fsHint{color:rgba(236,230,210,.62);font-size:12px;margin-top:14px;max-width:420px;line-height:1.7}
+#fsHint{color:rgba(244,207,122,.88);font-size:12.5px;margin-top:12px;max-width:420px;line-height:1.65;text-shadow:0 1px 4px #000}
 
 /* ---------- 通用面板 ---------- */
 .panel{background:radial-gradient(ellipse at center,rgba(2,8,10,.6),rgba(0,0,0,.84));display:flex;align-items:center;justify-content:center;z-index:30}
@@ -2894,7 +2894,7 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
           音乐与署名
         </button>
-        <button id="btnFull" class="fsBtn">
+        <button id="btnFull" class="fsBtn" type="button" title="全屏" aria-label="全屏">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></svg>
           <span>全屏</span>
         </button>
@@ -2970,7 +2970,7 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
     <button id="btnPAtlas">洞潜图鉴</button>
     <button id="btnPHelp">操作说明</button>
     <button id="btnPGauges">查看仪表说明</button>
-    <button id="btnPFull" class="fsBtn">全屏</button>
+    <button id="btnPFull" class="fsBtn" type="button">全屏</button>
     <button id="btnAbort" class="danger">放弃本次潜水（返回菜单）</button>
   </div>
 </div></div>
@@ -3169,7 +3169,7 @@ const MUSIC_TRACKS = {
 // ---------- 键位：动作 → 按键 ----------
 // 按键用 KeyboardEvent.code 表示，只允许 Shift 组合（Alt、Ctrl 会撞上截图和浏览器快捷键）。
 // 玩家改过的键存在 SETTINGS.keymap，只记与默认不同的动作。
-// 固定不改的键：Esc 暂停、数字 1–6 快捷格、Alt + 数字选气瓶、← / → 滚转、鼠标按键。
+// 固定不改的键：Esc 暂停、数字 1–6 快捷格、Alt + 数字选气瓶、← / → 滚转、鼠标左键与侧键。
 const KEY_GROUPS = {
   move: { name: '游动', color: '#7cc8ff' },
   line: { name: '引导绳', color: '#ece6d2' },
@@ -3192,7 +3192,7 @@ const KEY_ACTIONS = [
   { id: 'interact', name: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', short: '交互', def: 'KeyF', group: 'line' },
   { id: 'reel', name: '线轴：开始 / 停止布线', short: '布线', def: 'KeyR', group: 'line' },
   { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
-  { id: 'light', name: '主灯开关', short: '主灯', def: 'KeyY', group: 'light' },
+  { id: 'light', name: '主灯开关', short: '主灯', def: 'Mouse1', group: 'light' },
   { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
   { id: 'battery', name: '换电池（休闲可换动力电池）', short: '换电池', def: 'KeyN', group: 'light' },
   { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
@@ -3204,18 +3204,19 @@ const KEY_ACTIONS = [
   { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
   { id: 'homeNav', name: '休闲 · 导航至最近出口', short: '返航', def: 'KeyJ', group: 'gear' },
   { id: 'map', name: '潜水板草图', short: '草图', def: 'KeyM', group: 'gear' },
-  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'KeyI', group: 'gear' },
+  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'Mouse2', group: 'gear' },
   { id: 'dpv', name: '收放推进器', short: '推进器', def: 'KeyU', group: 'gear' },
   { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
 ];
 // 触屏操作提示里用按钮名代替按键
 const TOUCH_ACTION_NAME = { interact: '交互', reel: '线轴', glow: '荧光棒', backup: '备用灯', light: '主灯', inflate: '充气',
   deflate: '放气', deco: '⏩', homeNav:'返航', map: '草图', calm: '稳呼吸', fwd: '摇杆↑', back: '摇杆↓', swap: '换气', stage: '系瓶',
-  battery: '电池', dpv: '推进器', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
+  battery: '电池', dpv: '推进器', dpvGear: '换挡', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
 const KEY_NAME = { Space: '空格', ShiftLeft: 'Shift', Tab: 'Tab', Enter: '回车', Backspace: '退格', Backquote: '`', Minus: '-',
   Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.',
-  Slash: '/', ArrowUp: '↑', ArrowDown: '↓', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn' };
-const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Space|Tab|Enter|Backspace|ShiftLeft|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|ArrowUp|ArrowDown|Insert|Delete|Home|End|PageUp|PageDown)$/;
+  Slash: '/', ArrowUp: '↑', ArrowDown: '↓', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
+  Mouse1: '鼠标中键', Mouse2: '鼠标右键' };
+const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Mouse[12]|Space|Tab|Enter|Backspace|ShiftLeft|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|ArrowUp|ArrowDown|Insert|Delete|Home|End|PageUp|PageDown)$/;
 
 const Keys = (() => {
   const byId = Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a]));
@@ -6133,7 +6134,7 @@ scene.add(corona); scene.add(corona.target);
 const glowLights = [];
 for (let i = 0; i < GLOW_LIMIT; i++) { const l = new THREE.PointLight(0x66ff55, 0, 13, 2); scene.add(l); glowLights.push(l); }
 
-// 主角右手与主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
+// 主角左手与古德曼主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 
 // ---------- 后期 ----------
 class Post {
@@ -6964,16 +6965,26 @@ const DiverHands = (() => {
     }
 
     if (open) {
-      const fingers=[];
-      for (let i=0;i<4;i++) {
-        const x=[-32,-10,12,32][i], z=[-87,-89,-86,-79][i], length=[86,94,88,70][i];
-        const path=[0,.32,.56,.8,1].map(t=>[x*(1+.19*t),3-5*(x/32)**2-12*t*t,z-length*t]);
-        fingers.push(digit(path,[0,1,0],[11.4,11.8,11,10][i],false,
-          f=>new V(-x*.16*f,-16*f*f,6*f*f)));
+      const goodman = open === 'goodman';
+      const fingers = [];
+      for (let i = 0; i < 4; i++) {
+        const x = [-32, -10, 12, 32][i], z = [-87, -89, -86, -79][i], length = [86, 94, 88, 70][i];
+        const path = [0, .32, .56, .8, 1].map(t => goodman
+          ? [x * (1 + .07 * t), 2 - 5 * (x / 32) ** 2 - 9 * t - 26 * t * t, z - length * (t - .13 * t * t)]
+          : [x * (1 + .19 * t), 3 - 5 * (x / 32) ** 2 - 12 * t * t, z - length * t]);
+        fingers.push(digit(path, [0, 1, 0], [11.4, 11.8, 11, 10][i], false,
+          f => goodman ? new V(-x * .10 * f, -16 * f * f, 12 * f * f) : new V(-x * .16 * f, -16 * f * f, 6 * f * f)));
       }
-      fingers.push(digit([[-17,-8,-27],[-36,-9,-48],[-54,-12,-70],[-64,-17,-95],[-66,-23,-117]],
-        [0,1,0],14,true,f=>new V(11*f,-6*f,0)));
-      return {setGrip(t) { for (const m of fingers) m.morphTargetInfluences[0]=t; }};
+      const thumbPath = goodman
+        ? [[-18, -10, -25], [-38, -13, -40], [-58, -15, -56], [-68, -12, -76], [-61, -4, -98]]
+        : [[-17, -8, -27], [-36, -9, -48], [-54, -12, -70], [-64, -17, -95], [-66, -23, -117]];
+      const thumb = digit(thumbPath, [0, 1, 0], 14, true,
+        f => goodman ? new V(10 * f, 5 * f, -2 * f) : new V(11 * f, -6 * f, 0));
+      if (!goodman) fingers.push(thumb);
+      return {
+        setGrip(t) { const v = clampVal(t, 0, 1); for (const m of fingers) m.morphTargetInfluences[0] = v; },
+        setSwitch(t) { if (goodman) thumb.morphTargetInfluences[0] = clampVal(t, 0, 1); }
+      };
     }
     const curl = lamp ? [3.89, 4.04, 3.97, 3.74] : [3.47, 4.42, 4.25, 3.95];
     const fingers = [];
@@ -7415,133 +7426,243 @@ const DiverHands = (() => {
     return {side,root,hand,sleeve:forearm.group,setGrip};
   }
 
+  // DIR 硬质 CNC 铝合金古德曼手架 + 主罐灯灯头（左手腕骨原点：+X 拇指侧，+Y 手背，-Z 朝前）
+  function buildGoodmanLamp(mats = buildSharedAssets().mats) {
+    const T = _THREE;
+    const group = new T.Group();
+    const bracket = new T.Group();
+    const head = new T.Group();
+    group.add(bracket, head);
+
+    // 1. 掌底横板与滚花防滑横杆（手掌横向平穿于上下板之间，四指保持半张放松）
+    addM(bracket, new T.BoxGeometry(0.104, 0.0055, 0.028), mats.lightAnod, m => {
+      m.position.set(-0.0005, -0.029, -0.064);
+    });
+    addM(bracket, new T.CylinderGeometry(0.0098, 0.0098, 0.078, 18), mats.lightKnurl, m => {
+      m.rotation.z = Math.PI / 2;
+      m.position.set(-0.0005, -0.030, -0.064);
+    });
+    for (const sx of [-0.041, 0.040]) {
+      addM(bracket, new T.CylinderGeometry(0.0112, 0.0112, 0.005, 16), mats.lightHead, m => {
+        m.rotation.z = Math.PI / 2;
+        m.position.set(sx, -0.030, -0.064);
+      });
+    }
+
+    // 2. 两侧 CNC 铝合金立柱（外侧贴小指缘，内侧穿过虎口）+ 不锈钢内六角螺栓
+    const boltGeo = new T.CylinderGeometry(0.0032, 0.0032, 0.0036, 6);
+    boltGeo.rotateZ(Math.PI / 2);
+    for (const [sx, sz, sd, side] of [[-0.0495, -0.064, 0.026, -1], [0.0485, -0.066, 0.024, 1]]) {
+      addM(bracket, new T.BoxGeometry(0.0056, 0.063, sd), mats.lightHead, m => {
+        m.position.set(sx, 0.0, sz);
+      });
+      // 立柱镂空减重槽装饰条
+      addM(bracket, new T.BoxGeometry(0.0064, 0.020, 0.0065), mats.cuffTrim, m => {
+        m.position.set(sx, 0.0, sz);
+      });
+      for (const by of [-0.019, 0.019]) {
+        addM(bracket, boltGeo, mats.steel, m => {
+          m.position.set(sx + side * 0.0034, by, sz);
+        });
+      }
+    }
+    // 内侧厚手套高度调节滚花旋钮
+    addM(bracket, new T.CylinderGeometry(0.0052, 0.0052, 0.006, 12), mats.steel, m => {
+      m.rotation.z = Math.PI / 2;
+      m.position.set(0.0535, 0.019, -0.066);
+    });
+
+    // 3. 手背顶部圆角倒角 CNC 安装桥板 + 四角沉头螺钉 + 后端双头钩挂环 (D-ring)
+    {
+      const pw = 0.102, pd = 0.050, pr = 0.007;
+      const sh = new T.Shape();
+      sh.moveTo(-pw / 2 + pr, -pd / 2);
+      sh.lineTo(pw / 2 - pr, -pd / 2);
+      sh.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + pr);
+      sh.lineTo(pw / 2, pd / 2 - pr);
+      sh.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - pr, pd / 2);
+      sh.lineTo(-pw / 2 + pr, pd / 2);
+      sh.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - pr);
+      sh.lineTo(-pw / 2, -pd / 2 + pr);
+      sh.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + pr, -pd / 2);
+      const plateGeo = new T.ExtrudeGeometry(sh, { depth: 0.0046, bevelEnabled: true, bevelThickness: 0.0014, bevelSize: 0.0014, bevelSegments: 2 });
+      plateGeo.rotateX(Math.PI / 2);
+      addM(bracket, plateGeo, mats.lightHead, m => {
+        m.position.set(-0.0005, 0.0320, -0.062);
+      });
+    }
+    const topBoltGeo = new T.CylinderGeometry(0.0028, 0.0028, 0.0026, 6);
+    for (const bx of [-0.041, 0.040]) for (const bz of [-0.080, -0.044]) {
+      addM(bracket, topBoltGeo, mats.steel, m => { m.position.set(bx, 0.0332, bz); });
+    }
+    // 桥板后缘不锈钢双头钩挂环（收灯挂胸前 D 环用）
+    addM(bracket, new T.TorusGeometry(0.0105, 0.0021, 8, 16), mats.steel, m => {
+      m.rotation.x = Math.PI / 2 - 0.18;
+      m.position.set(-0.032, 0.028, -0.029);
+    });
+
+    // 4. 背部马鞍形灯座夹具
+    addM(bracket, new T.BoxGeometry(0.036, 0.014, 0.046), mats.lightAnod, m => {
+      m.position.set(0, 0.0385, -0.062);
+    });
+    for (const sx of [-0.0195, 0.0195]) {
+      addM(bracket, boltGeo, mats.steel, m => { m.position.set(sx, 0.039, -0.062); });
+    }
+
+    // 5. 紧凑型技术罐灯灯头（固定在手背正上方，朝 -Z 照射）
+    head.position.set(0, 0.067, -0.072);
+    const bodyPts = [
+      new T.Vector2(0.0001, 0.058),
+      new T.Vector2(0.018, 0.056),
+      new T.Vector2(0.022, 0.046),
+      new T.Vector2(0.024, 0.016),
+      new T.Vector2(0.028, -0.008),
+      new T.Vector2(0.034, -0.036),
+      new T.Vector2(0.037, -0.062),
+      new T.Vector2(0.0375, -0.082),
+      new T.Vector2(0.030, -0.082),
+      new T.Vector2(0.028, -0.065),
+    ].reverse();
+    const bodyGeo = new T.LatheGeometry(bodyPts, 32);
+    bodyGeo.rotateX(Math.PI / 2);
+    addM(head, bodyGeo, mats.lightAnod);
+
+    addM(head, new T.CylinderGeometry(0.0245, 0.0245, 0.034, 28, 1, true), mats.lightKnurl, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = 0.024;
+    });
+    for (let i = 0; i < 5; i++) {
+      addM(head, new T.TorusGeometry(0.0315 + (i > 1 ? 0.004 : 0), 0.0019, 6, 30), mats.lightHead, m => {
+        m.position.z = -0.018 - i * 0.011;
+      });
+    }
+    addM(head, new T.TorusGeometry(0.0365, 0.0029, 8, 30), mats.steel, m => { m.position.z = -0.082; });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addM(head, new T.BoxGeometry(0.0078, 0.0044, 0.008), mats.steel, m => {
+        m.position.set(Math.cos(a) * 0.0355, Math.sin(a) * 0.0355, -0.086);
+        m.rotation.z = a;
+      });
+    }
+    addM(head, new T.CylinderGeometry(0.029, 0.013, 0.022, 24, 1, true), mats.reflector, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = -0.070;
+    });
+    const lensMat = new T.MeshBasicMaterial({ color: 0xffffff });
+    const lens = addM(head, new T.CircleGeometry(0.0305, 24), lensMat, m => {
+      m.position.z = -0.081;
+      m.rotation.y = Math.PI;
+    });
+    const spillMat = new T.MeshBasicMaterial({ color: 0x35484e });
+    const spillRing = addM(head, new T.TorusGeometry(0.0365, 0.0021, 6, 28), spillMat, m => {
+      m.position.z = -0.068;
+    });
+
+    // 尾部右侧磁控/压电拨动开关（第一人称可见反馈）
+    const switchRing = new T.Group();
+    switchRing.position.set(0.017, 0.013, 0.038);
+    switchRing.rotation.z = -0.82;
+    addM(switchRing, new T.CylinderGeometry(0.0072, 0.0082, 0.004, 20), mats.cuffTrim, m => { m.position.y = 0.004; });
+    const switchLug = addM(switchRing, new T.CylinderGeometry(0.0048, 0.0056, 0.0032, 20), mats.orangePip, m => { m.position.y = 0.0068; });
+    head.add(switchRing);
+
+    // 尾部黄铜防水格兰头与通往腰部电池罐的线缆（紧贴左腕外下侧向下绕出，抬腕看表时不挡表壳）
+    addM(head, new T.CylinderGeometry(0.0085, 0.0105, 0.018, 12), mats.brass, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = 0.066;
+    });
+    const cordCurve = new T.CatmullRomCurve3([
+      new T.Vector3(0, 0.067, 0.002),
+      new T.Vector3(-0.024, 0.052, 0.024),
+      new T.Vector3(-0.056, 0.008, 0.038),
+      new T.Vector3(-0.072, -0.038, 0.056),
+      new T.Vector3(-0.076, -0.086, 0.098),
+    ]);
+    addM(bracket, new T.TubeGeometry(cordCurve, 16, 0.0044, 8, false), mats.cord);
+
+    const setLightState = (intensity, isBackup = false) => {
+      const on = intensity > 0;
+      const k = on ? (1.2 + intensity / 300) : 0.05;
+      if (isBackup) lensMat.color.setRGB(k, k * 0.88, k * 0.7);
+      else lensMat.color.setScalar(k);
+      spillMat.color.setRGB(on ? 0.24 : 0.015, on ? 0.30 : 0.02, on ? 0.32 : 0.025);
+    };
+    const setSwitchPulse = t => {
+      const v = clampVal(t, 0, 1);
+      switchLug.position.y = 0.0068 - SWITCH_TRAVEL_MM * 0.001 * v;
+    };
+    return {
+      group, bracket, head, lens, spillRing, switchRing, switchLug,
+      lensLocal: new T.Vector3(0, 0.067, -0.153),
+      setLightState, setSwitchPulse,
+    };
+  }
+
   function buildPrimaryHandLightRig() {
     const T = _THREE;
     const { mats } = buildSharedAssets();
     const handLight = new T.Group();
-    const lightGroup = new T.Group();
-    handLight.add(lightGroup);
-    const bodyPts = [
-      new T.Vector2(.0001, .087),
-      new T.Vector2(.016, .084),
-      new T.Vector2(.018, .075),
-      new T.Vector2(.018, -.052),
-      new T.Vector2(.026, -.058),
-      new T.Vector2(0.034, -0.064),
-      new T.Vector2(0.036, -0.082),
-      new T.Vector2(0.043, -0.102),
-      new T.Vector2(0.044, -0.127),
-      new T.Vector2(0.035, -0.127),
-      new T.Vector2(0.033, -0.108),
-    ].reverse();
-    const bodyGeo = new T.LatheGeometry(bodyPts, 32);
-    bodyGeo.rotateX(Math.PI / 2);
-    addM(lightGroup, bodyGeo, mats.lightAnod);
-
-    addM(lightGroup, new T.CylinderGeometry(LIGHT_GRIP_RADIUS, LIGHT_GRIP_RADIUS, .106, 32, 1, true), mats.lightKnurl, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = 0.002;
-    });
-    for (let i = 0; i < 5; i++) {
-      addM(lightGroup, new T.TorusGeometry(0.037 + (i > 1 ? 0.005 : 0), 0.0019, 6, 32), mats.lightHead, m => {
-        m.position.z = -0.070 - i * 0.011;
-      });
-    }
-    addM(lightGroup, new T.TorusGeometry(0.0425, 0.0030, 8, 32), mats.steel, m => { m.position.z = -0.127; });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      addM(lightGroup, new T.BoxGeometry(0.0085, 0.0048, 0.0085), mats.steel, m => {
-        m.position.set(Math.cos(a) * 0.0415, Math.sin(a) * 0.0415, -0.131);
-        m.rotation.z = a;
-      });
-    }
-    addM(lightGroup, new T.CylinderGeometry(0.034, 0.015, 0.024, 24, 1, true), mats.reflector, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = -0.114;
-    });
-    const lensMat = new T.MeshBasicMaterial({ color: 0xffffff });
-    const lens = addM(lightGroup, new T.CircleGeometry(0.036, 24), lensMat, m => {
-      m.position.z = -0.126; m.rotation.y = Math.PI;
-    });
-    const spillMat = new T.MeshBasicMaterial({ color: 0x35484e });
-    const spillRing = addM(lightGroup, new T.TorusGeometry(0.0432, 0.0020, 6, 28), spillMat, m => {
-      m.position.z = -0.114;
-    });
-
-    const switchRing = new T.Group();
-    switchRing.position.z = -.021;
-    switchRing.rotation.z = SWITCH_ANGLE;
-    addM(switchRing, new T.CylinderGeometry(.009, .010, .004, 24), mats.cuffTrim, m => m.position.y = .019);
-    const switchLug = addM(switchRing, new T.CylinderGeometry(.006, .007, .003, 24), mats.orangePip, m => m.position.y = .022);
-    lightGroup.add(switchRing);
-    for (const z of [.056,.062,.078]) addM(lightGroup, new T.TorusGeometry(.018, .0017, 8, 36), mats.lightHead, m => m.position.z = z);
-
-    addM(lightGroup, new T.CylinderGeometry(0.010, 0.012, 0.020, 12), mats.brass, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = .095;
-    });
     const handGroup = new T.Group();
+    // DIR 左手古德曼手架姿态：拇指侧微抬，手背朝上略向外，四指在灯头下方自然半张。
+    const roll = 0.22;
+    handGroup.rotation.set(0, 0, roll, 'ZXY');
     handLight.add(handGroup);
-    const cordCurve = new T.CatmullRomCurve3([
-      new T.Vector3(0, 0, 0.104),
-      new T.Vector3(-0.016, -0.034, 0.138),
-      new T.Vector3(-0.020, -0.092, 0.185),
-      new T.Vector3(-0.012, -0.175, 0.255),
-    ]);
-    addM(handLight, new T.TubeGeometry(cordCurve, 16, 0.0058, 8, false), mats.cord);
 
-    // 拇指朝上，手背朝右，四指由灯筒的右下方向内收拢。
-    const roll = .43;
-    handGroup.rotation.set(-Math.PI / 2, 0, roll, 'ZXY');
-    lightGroup.rotation.z = roll;
-    const W = new T.Vector3(.062, -.009, .092);
-    const E = new T.Vector3(.279, -.165, .52);
+    const goodman = buildGoodmanLamp(mats);
+    const lightGroup = goodman.group;
+    lightGroup.rotation.copy(handGroup.rotation);
+    handLight.add(lightGroup);
+
+    const W = new T.Vector3(0, 0, 0);
+    const E = new T.Vector3(-0.215, -0.155, 0.43);
     const forearm = buildForearmAssembly({
       parent: handLight,
-      side: 1,
+      side: -1,
       wPos: W,
       ePos: E,
-      wristRx: .032,
-      wristRy: .026,
-      cuffOverlap: .012, joinPalm: true,
-      wristUpHint: new T.Vector3(-.18, .98, .20).normalize(),
+      wristRx: 0.033,
+      wristRy: 0.025,
+      cuffOverlap: 0.010,
+      wristUpHint: new T.Vector3(-0.22, 0.96, 0.14).normalize(),
       mats,
     });
 
-    const grip = makeGlove(handGroup, mats, 1, forearm.cuff);
-    const compDist = .063;
+    const grip = makeGlove(handGroup, mats, -1, null, 'goodman');
+    const restCurl = 0.26;
+    grip.setGrip(restCurl);
+    const compDist = 0.072;
     const compMount = buildDiveComputerMount(
       forearm.group,
       forearm.pointAtDist(compDist),
       forearm.tanAtDist(compDist),
-      new T.Vector3(-0.56, 0.78, 0.26).normalize(),
+      new T.Vector3(0.42, 0.88, 0.22).normalize(),
       forearm.sleeveRadiusAt(compDist / forearm.totalLen),
       mats
     );
 
+    const lensLocal = goodman.lensLocal.clone().applyEuler(lightGroup.rotation);
     handLight.scale.setScalar(0.93);
-    handLight.position.set(.197, -.17, -.454);
-    handLight.rotation.set(.052, .10, 0);
+    handLight.position.set(-0.188, -0.192, -0.405);
+    handLight.rotation.set(0.032, -0.105, 0);
     handLight.userData.base = handLight.position.clone();
     handLight.userData.glove = handGroup;
     handLight.userData.lightBody = lightGroup;
     handLight.userData.wrist = W;
-    handLight.userData.lens = lens;
-    handLight.userData.spillRing = spillRing;
+    handLight.userData.forearm = forearm;
+    handLight.userData.lens = goodman.lens;
+    handLight.userData.lensLocal = lensLocal;
+    handLight.userData.spillRing = goodman.spillRing;
     handLight.userData.computerMount = compMount.group;
     handLight.userData.screen = compMount.screenMesh;
     handLight.userData.diveComp = compMount.diveComp;
-    handLight.userData.switchRing = switchRing;
-    handLight.userData.switchLug = switchLug;
+    handLight.userData.switchRing = goodman.switchRing;
+    handLight.userData.switchLug = goodman.switchLug;
 
-    handLight.userData.setLightState = (intensity, isBackup = false) => {
-      const on = intensity > 0;
-      const k = on ? (1.2 + intensity / 300) : 0.05;
-      if (isBackup) lens.material.color.setRGB(k, k * 0.88, k * 0.7);
-      else lens.material.color.setScalar(k);
-      spillMat.color.setRGB(on ? 0.24 : 0.015, on ? 0.30 : 0.02, on ? 0.32 : 0.025);
-    };
-    handLight.userData.setGripTension = grip.setGrip;
+    handLight.userData.setLightState = goodman.setLightState;
+    handLight.userData.setGripTension = t => grip.setGrip(restCurl + 0.52 * clampVal(t, 0, 1));
     handLight.userData.setSwitchPulse = t => {
       grip.setSwitch(t);
-      switchLug.position.y = .022 - SWITCH_TRAVEL_MM * .001 * t;
+      goodman.setSwitchPulse(t);
     };
     handLight.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; });
     return handLight;
@@ -7555,14 +7676,19 @@ const DiverHands = (() => {
     const handGroup = new T.Group();
     gripFrame.add(handGroup);
 
-    const grip = makeGlove(handGroup, mats, side);
+    const goodman = side < 0;
+    const grip = makeGlove(handGroup, mats, side, null, goodman ? 'goodman' : false);
+    const restCurl = goodman ? 0.26 : 0;
+    if (goodman) grip.setGrip(restCurl);
 
     // 前臂与腕口 + 潜水衣前臂袖筒
     gripFrame.updateMatrix();
-    const wristLocal = new T.Vector3(side * 0.028, -0.018, 0.064);
+    const wristLocal = goodman ? new T.Vector3(0, 0, 0) : new T.Vector3(side * 0.028, -0.018, 0.064);
     const wPosInDpv = wristLocal.clone().applyMatrix4(gripFrame.matrix);
     const ePosInDpv = new T.Vector3(side * 0.355, -0.16, 0.45);
-    const wristUpHint = new T.Vector3(side * -0.35, 0.90, 0.22).normalize();
+    const wristUpHint = goodman
+      ? new T.Vector3(-0.22, 0.96, 0.14).normalize()
+      : new T.Vector3(side * -0.35, 0.90, 0.22).normalize();
 
     const forearm = buildForearmAssembly({
       parent: dpvRig,
@@ -7596,10 +7722,11 @@ const DiverHands = (() => {
 
     return {
       side,
+      goodman,
       handGroup,
       forearmGroup: forearm.group,
       forearm, gripFrame, wPosInDpv, computerMount: diveCompMount?.group,
-      setTriggerPull: grip.setGrip,
+      setTriggerPull: goodman ? t => grip.setGrip(restCurl + 0.45 * clampVal(t, 0, 1)) : grip.setGrip,
       setSwitchPulse: grip.setSwitch,
       wristScreen: diveCompMount ? diveCompMount.screenMesh : null,
       diveComp: diveCompMount ? diveCompMount.diveComp : null,
@@ -7609,6 +7736,7 @@ const DiverHands = (() => {
 
   return {
     init,
+    buildGoodmanLamp,
     buildPrimaryHandLightRig,
     buildSwimArm,
     buildDpvHandRig,
@@ -7616,7 +7744,7 @@ const DiverHands = (() => {
   };
 })();
 
-// 主角右手：柔和哑光氯丁橡胶潜水手套、实时 OLED 潜水电脑与技术主灯（挂载于相机，使用独立 Layer 1 避免穿模）
+// 主角左手：古德曼手架技术主灯、哑光氯丁橡胶潜水手套与前臂腕表（挂载于相机 Layer 1 避免穿模）
 const handLight = DiverHands.buildPrimaryHandLightRig();
 handLight.traverse(o => { o.layers.set(1); });
 camera.add(handLight);
@@ -7974,57 +8102,13 @@ const dpvRig = new THREE.Group();
     m.position.copy(tow.getPoint(end)); m.rotation.y=Math.PI/2;
   });
 
-  // 左手独立灯头，随手腕移动。
-  const headlightGroup = new THREE.Group();
-  headlightGroup.position.set(0,.087,-.024);
-  headlightGroup.rotation.set(-.24,-.18,.14);
+  // 左手独立古德曼手架主灯，与徒手游泳共用同一造型，随手腕移动。
+  const leftGoodman = DiverHands.buildGoodmanLamp();
+  const headlightGroup = leftGoodman.group;
   dpvRig.userData.leftLamp = headlightGroup;
-  {
-    addM(headlightGroup, new THREE.BoxGeometry(.04,.028,.05),mAnodGun,m=>m.position.y=-.031);
-    // 阶梯式铝镁合金散热灯身 + 6 道 CNC 散热鳍片
-    const lampPts = [
-      new THREE.Vector2(0.0001, 0.075),
-      new THREE.Vector2(0.022, 0.073),
-      new THREE.Vector2(0.026, 0.048),
-      new THREE.Vector2(0.030, 0.010),
-      new THREE.Vector2(0.036, -0.040),
-      new THREE.Vector2(0.038, -0.088),
-      new THREE.Vector2(0.030, -0.088),
-      new THREE.Vector2(0.028, -0.068),
-    ].reverse();
-    const lampGeo = new THREE.LatheGeometry(lampPts, 28);
-    lampGeo.rotateX(Math.PI / 2);
-    addM(headlightGroup, lampGeo, mAnodDark);
-    for (let i = 0; i < 6; i++) {
-      addM(headlightGroup, new THREE.TorusGeometry(0.033 + (i > 2 ? 0.003 : 0), 0.0022, 6, 28), mAnodGun, m => {
-        m.position.z = 0.032 - i * 0.014;
-      });
-    }
-
-    // 前置齿形不锈钢攻击头圈（带微弱后向漏光槽，玩家从后方能直观看到开灯发光）
-    addM(headlightGroup, new THREE.TorusGeometry(0.037, 0.0035, 8, 28), mSteel, m => { m.position.z = -0.088; });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      addM(headlightGroup, new THREE.BoxGeometry(0.009, 0.006, 0.010), mSteel, m => {
-        m.position.set(Math.cos(a) * 0.036, Math.sin(a) * 0.036, -0.094);
-        m.rotation.z = a;
-      });
-    }
-    const headSpillMat = new THREE.MeshBasicMaterial({ color: 0x0b1214 });
-    const headSpill = addM(headlightGroup, new THREE.TorusGeometry(0.0365, 0.0024, 6, 24), headSpillMat, m => { m.position.z = -0.068; });
-    dpvRig.userData.headSpill = headSpill;
-
-    // 抛物线反射杯 + 三核 LED 珠 + 前透镜
-    addM(headlightGroup, new THREE.CylinderGeometry(0.029, 0.014, 0.022, 24, 1, true), mReflector, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = -0.075;
-    });
-    const headLensMat = new THREE.MeshBasicMaterial({ color: 0x10181d });
-    const headLens = addM(headlightGroup, new THREE.CircleGeometry(0.031, 24), headLensMat, m => {
-      m.position.z = -0.087; m.rotation.y = Math.PI;
-    });
-    dpvRig.userData.headLens = headLens;
-
-  }
+  dpvRig.userData.headSpill = leftGoodman.spillRing;
+  dpvRig.userData.headLens = leftGoodman.lens;
+  dpvRig.userData.leftGoodman = leftGoodman;
 
   // ==================== 5. 倾斜式遥测仪表与控制仓（面向玩家视角） ====================
   const podGroup = new THREE.Group();
@@ -8093,21 +8177,25 @@ const dpvRig = new THREE.Group();
       addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
     }
 
-    // 握把局部坐标系：自然八字微倾握持角
+    // 握把局部坐标系：右手为推进器竖直扳机握把，左手为古德曼手架腕骨姿态
     const gripFrame = new THREE.Group();
-    if (side>0) gripFrame.position.set(.164,-.014,.036);
-    else gripFrame.position.set(-.29,.017,-.064);
-    gripFrame.rotation.set(0.24, side * -0.18, side * 0.14);
+    if (side > 0) {
+      gripFrame.position.set(.164, -.014, .036);
+      gripFrame.rotation.set(0.24, -0.18, 0.14);
+    } else {
+      gripFrame.position.set(-.295, -.002, -.008);
+      gripFrame.rotation.set(0.05, -0.135, 0.22);
+    }
     dpvRig.add(gripFrame);
 
-    const grip = new THREE.Group();
-    gripFrame.add(grip);
-    addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
-    addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
-    addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
-    addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
+    if (side > 0) {
+      const grip = new THREE.Group();
+      gripFrame.add(grip);
+      addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
+      addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
+      addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
+      addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
 
-    if (side>0) {
       const trigPivot = new THREE.Group();
       trigPivot.position.set(0, 0.038, -0.018);
       addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
@@ -8118,12 +8206,12 @@ const dpvRig = new THREE.Group();
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
     const handRig = DiverHands.buildDpvHandRig({ side, gripFrame, dpvRig });
     hands.push(handRig);
-    if (side<0) dpvRig.userData.leftGrip=grip;
     if (side === 1) {
       dpvRig.userData.wristScreen = handRig.wristScreen;
       dpvRig.userData.diveComp = handRig.diveComp;
     } else {
-      handRig.handGroup.add(grip, headlightGroup);
+      handRig.handGroup.add(headlightGroup);
+      dpvRig.userData.leftGrip = leftGoodman.bracket;
       dpvRig.userData.leftCompass = handRig.compass;
     }
   }
@@ -8174,12 +8262,22 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   dpvRig.visible = visibleBase && dpvBlend >= .5;
   handLight.visible = visibleBase && dpvBlend < .5;
 
-  dpvRig.userData.leftLamp.visible = dpvRig.visible;
-  dpvRig.userData.leftGrip.visible = dpvRig.visible;
+  const leftRaised = typeof Wrist !== 'undefined' && Wrist.visible && visibleBase;
+  const showLeftLamp = dpvRig.visible || (leftRaised && d.light.mode !== 'off');
+  dpvRig.userData.leftLamp.visible = showLeftLamp;
+  dpvRig.userData.leftGrip.visible = showLeftLamp;
+  if (showLeftLamp) {
+    const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
+    if (d.light.mode === 'backup' && beamPower > 0) dpvRig.userData.headLens.material.color.setRGB(lensK, lensK * 0.88, lensK * 0.7);
+    else dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
+    if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
+    else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
+    dpvRig.userData.leftGoodman.setSwitchPulse(dpvSwitchPulse);
+  }
   if (!dpvRig.visible) return;
 
   // 平滑出场 / 收起插值
-  // 前半段收回手电，后半段抬起推进器，避免同时露出两只右手。
+  // 前半段收回徒手主灯，后半段抬起推进器，避免同时露出两只左手。
   const smoothB = smooth(.5, 1, dpvBlend);
   const stowDrop = (1 - smoothB) * .43;
   const climbDrop = cine ? (cine.drop || 0) : 0;
@@ -8235,11 +8333,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
     b.y * view + Math.sin(dpvSway) * 0.0045 * kick + vibY - stowDrop * view - climbDrop * 0.22 + dpvTuck * 0.065,
     b.z - 0.025 * dpvTrigVis + stowDrop * 0.25 + dpvTuck * 0.12
   );
-  // 左手灯头、漏光环和腕表背光
-  const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
-  dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
-  if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
-  else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
+  // 腕表背光与罗盘
   if (!hasWrist()) {
     dpvRig.userData.diveComp.update({
       depth: d.depth,
@@ -8810,8 +8904,8 @@ const SwimStroke = (() => {
     if (effort>0) stroke=(stroke+dt*(d.boosting ? .92 : .54+.17*smooth(0,1.6,d.speed)))%1;
     else stroke=.74;
     const amount=smooth(0,1,effort)*(1-smooth(0,.48,getDpvBlend()));
-    left=amount*(1-smooth(0,.32,Wrist.progress));
-    right=d.reel.laying || d.onLine ? 0 : amount*(1-smooth(0,.48,lamp));
+    left=amount*(1-Math.max(smooth(0,.32,Wrist.progress),smooth(0,.48,lamp)));
+    right=d.reel.laying || d.onLine ? 0 : amount;
     const view=gearScale(), narrow=Math.min(1,camera.aspect/1.24);
     for (const {root,side,hand,sleeve,setGrip} of arms) {
       const weight=side<0?left:right;
@@ -15994,10 +16088,12 @@ class Diver {
   handPos(out) {
     const f = this.forward(new THREE.Vector3());
     const r = Attitude.right(this,new THREE.Vector3());
-    return out.copy(this.pos).addScaledVector(r,.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
+    return out.copy(this.pos).addScaledVector(r,-.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
   }
   reelPos(out) {
-    this.handPos(out);
+    const f = this.forward(new THREE.Vector3());
+    const r = Attitude.right(this,new THREE.Vector3());
+    out.copy(this.pos).addScaledVector(r,.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
     if (WF.field(out.x, out.y, out.z) < 0.16) out.copy(this.pos);
     return out;
   }
@@ -17370,8 +17466,8 @@ function keymapHTML() {
   const groups = Object.entries(Keys.groups).map(([g, info]) => `<div class="kmGroup" style="--c:${info.color}"><h4>${info.name}</h4>${
     Keys.actions.filter(a => a.group === g).map(a => `<div class="kmRow"><span title="${a.name}">${a.short || a.name}</span>`
       + `<button type="button" class="kmKey" data-act="${a.id}">${Keys.label(a.id)}</button></div>`).join('')}</div>`).join('');
-  return `<div class="keymap"><p class="note">点一个按键，再按下新的键；按住 Shift 再按键可设成组合键。已被占用的键会和原来的动作互换。
-    Esc、数字 1–6、Alt + 数字、← / → 和鼠标按键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
+  return `<div class="keymap"><p class="note">点一个按键，再按下新的键或鼠标中/右键；按住 Shift 再按键盘键可设成组合键。已被占用的键会和原来的动作互换。
+    Esc、数字 1–6、Alt + 数字、← / →、鼠标左键和侧键固定不变。不支持 Alt、Ctrl 组合，以免触发截图或浏览器快捷键。</p>
     <div class="kmGrid">${groups}</div>
     <div class="kmFoot"><span class="kmMsg" role="status"></span><button type="button" class="sm kmReset">恢复默认键位</button></div></div>`;
 }
@@ -17379,8 +17475,8 @@ function keymapHTML() {
 function renderShortcuts() {
   const el = $('desktopShortcuts');
   if (!el) return;
-  // 速查表地方小，Shift 组合写成 ⇧E
-  const k = id => K(id).replace('Shift + ', '⇧'), rows = [
+  // 速查表地方小，Shift 组合写成 ⇧E，鼠标中/右键简写为中键/右键
+  const k = id => K(id).replace('Shift + ', '⇧').replace('鼠标', ''), rows = [
     [['fwd', 'left', 'back', 'right'].map(k).join(' '), '移动'],
     [k('up') + ' / ' + k('down'), '上浮 / 下潜'],
     [k('boost'), '冲刺 / 推进'],
@@ -17391,7 +17487,7 @@ function renderShortcuts() {
     [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
     [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
-    ['左键', '按住看表'],
+    casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],
     [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
     casualDive() ? [k('calm') + ' / ' + k('homeNav'), '稳呼吸 / 返航'] : [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
     ['Esc', '暂停'],
@@ -17415,7 +17511,21 @@ const KeymapEditor = (() => {
     cap = null;
     removeEventListener('keydown', onKey, true);
     removeEventListener('keyup', onUp, true);
+    removeEventListener('mousedown', onMouse, true);
     refresh();
+  }
+  function swallowOnce(type) {
+    const fn = ev => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+    addEventListener(type, fn, { capture: true, once: true });
+    setTimeout(() => removeEventListener(type, fn, true), 400);
+  }
+  function onMouse(e) {
+    if (!cap || !cap.btn.isConnected) { stop(); return; }
+    if (e.button !== 1 && e.button !== 2) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    swallowOnce('auxclick');
+    if (e.button === 2) swallowOnce('contextmenu');
+    commit('Mouse' + e.button);
   }
   function commit(binding) {
     const box = root(), act = Keys.actions.find(a => a.id === cap.id);
@@ -17450,9 +17560,10 @@ const KeymapEditor = (() => {
     cap = { btn: key, id: key.dataset.act, shiftOnly: false };
     key.classList.add('listening');
     key.textContent = '按下新按键…';
-    msg(hostOf(key), 'Esc 取消');
+    msg(hostOf(key), '支持鼠标中/右键 · Esc 取消');
     addEventListener('keydown', onKey, true);
     addEventListener('keyup', onUp, true);
+    addEventListener('mousedown', onMouse, true);
   });
   return { stop };
 })();
@@ -18685,11 +18796,23 @@ function buildWristDisplay(arm) {
   }
   const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
   body.layers.set(1);
-  // 划水袖筒上的表与抬腕共用网格、材质和实时屏幕。
+  // 划水袖筒与徒手左手前臂上的表与抬腕共用网格、材质和实时屏幕。
   const swimWatch=body.clone();
   swimWatch.position.set(0,0,.105);
   swimWatch.rotation.set(-Math.PI/2,0,Math.PI/2);
   SwimStroke.watchMount.add(swimWatch);
+  let handWatch=null;
+  const hArm=handLight.userData.forearm;
+  if (hArm) {
+    const hDir=hArm.tanAtDist(.105).negate();
+    const hZ=new V(-.42,.90,.06).projectOnPlane(hDir).normalize();
+    const hY=new V().crossVectors(hZ,hDir).normalize();
+    handWatch=body.clone();
+    handWatch.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(hDir,hY,hZ));
+    handWatch.position.copy(hArm.pointAtDist(.105));
+    handWatch.traverse(o=>{ o.layers.set(1); });
+    hArm.group.add(handWatch);
+  }
   body.updateMatrix(); screen.updateMatrix();
   const anchor = body.matrix.clone().multiply(screen.matrix);
   const pivot = forearm.pointAtDist(0);
@@ -18702,10 +18825,20 @@ function buildWristDisplay(arm) {
   forearm.group.add(sleeve);
   // 看表时手背朝向镜头，四指松握。旋转中心固定在袖口。
   const wrist = pivot.clone().applyMatrix4(arm.gripFrame.matrix.clone().invert());
-  const free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
-    .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
-  free.slerp(arm.gripFrame.quaternion, .50);
-  return {body, sleeve, ctx, map, anchor, inverse:anchor.clone().invert(), pivot, wrist, free};
+  let free;
+  if (arm.goodman) {
+    // 古德曼左手：+X 拇指侧、+Y 手背、-Z 指尖；表壳：+X 向手腕、+Y 小指侧、+Z 表背法线。
+    const align = new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(new V(0, -1, 0), new V(0, 0, 1), new V(-1, 0, 0))
+    );
+    free = body.quaternion.clone().multiply(align)
+      .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.22, -.12, .08)));
+  } else {
+    free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
+      .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
+    free.slerp(arm.gripFrame.quaternion, .50);
+  }
+  return {body, handWatch, sleeve, ctx, map, anchor, inverse:anchor.clone().invert(), pivot, wrist, free};
 }
 
 // 左手和袖筒只用一份模型。用表面中心做姿态基准，松开后精确回到推进器握把。
@@ -18757,7 +18890,10 @@ const Wrist = (() => {
       display.sleeve.visible = false;
       drawWristFace(display.ctx, readDiveInstruments(game.diver), false);
     }
-    if (display) display.body.visible = on;
+    if (display) {
+      display.body.visible = on;
+      if (display.handWatch) display.handWatch.visible = on;
+    }
     arm.compass.group.visible = handLight.userData.computerMount.visible = right.computerMount.visible = !on;
   }
   function reset() {
@@ -18776,7 +18912,7 @@ const Wrist = (() => {
     syncHint();
     setRaisedRig(progress > 0);
     // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
-    if (active && (dpvRig.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
+    if (active && (dpvRig.visible || handLight.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
       screenTimer -= dt;
       if (screenTimer <= 0) {
         const readings = readDiveInstruments(game.diver);
@@ -24064,16 +24200,13 @@ function buildDiverPattern(accent) {
     }
   }
   const light=handLight.userData;
-  const torch=bone(limbs[1].wrist,'HandLamp',-light.wrist.x,-light.wrist.z,light.wrist.y);
+  const torch=bone(limbs[0].wrist,'HandLamp',-light.wrist.x,-light.wrist.z,light.wrist.y);
   const lampMatrix=torch.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationX(-half));
   bake(torch,light.glove,lampMatrix);
   bake(torch,light.lightBody,lampMatrix);
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
   const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
-  cyl(leftLamp,0x223941,0,0,0,.032,.154);
-  cyl(leftLamp,0xe0ad4f,0,-.058,0,.036,.018);
-  cyl(leftLamp,0xc6e6ee,0,-.077,0,.029,.005);
   for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
   for(const child of hub.children) bake(rotor,child);
 
@@ -24128,8 +24261,9 @@ function buildDiverModel(material,accent,pattern) {
     variant=state;
     const hidden=new Set();
     if(!drive) {hidden.add(dpv);hidden.add(rotor);hidden.add(leftLamp);}
-    if(drive||hold) hidden.add(limbs[1].glove);
-    if(!hold) hidden.add(torch);
+    if(drive) hidden.add(limbs[1].glove);
+    if(hold||drive) hidden.add(limbs[0].glove);
+    else hidden.add(torch);
     hidden.add(ccr?openRig:loopRig);
     hidden.add(loop?regulator:hoses);
     let n=0;
@@ -25099,7 +25233,7 @@ const RemoteDivers = (() => {
     const swim=d.drive;
     const hold=p.state==='diving' && !p.dpv && (p.torch ?? p.light>0);
     d.equip(!!p.dpv,!!hold,!!p.ccr,!!p.loopOn);
-    d.torch.scale.setScalar(hold ? 1 : .00001);
+    d.torch.scale.setScalar(hold || p.dpv ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
     head.rotation.x=d.pitch*(1-wet)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
@@ -25131,12 +25265,12 @@ const RemoteDivers = (() => {
         .96,wet),s*wet*.13,-s*lerp(.09+.46*jump,.46,wet));
       wrist.rotation.set(lerp(.06,.13,wet),-s*(.3+.9*wet),-s*.06);
       const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
-      limb.glove.scale.setScalar(s>0 && (p.dpv || hold) ? .00001 : 1);
+      limb.glove.scale.setScalar((s>0 && p.dpv) || (s<0 && (hold || p.dpv)) ? .00001 : 1);
       if(p.dpv && s>0) {
         gripArm(body,limb,dpv);
         continue;
       }
-      if ((s>0 && hold) || (s<0 && p.dpv)) swimArm(body,limb,d.stroke,wet,true,false);
+      if (s<0 && (hold || p.dpv)) swimArm(body,limb,d.stroke,wet,true,false);
       else if (weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
       if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
@@ -25201,8 +25335,10 @@ const RemoteDivers = (() => {
     const power=clamp(p.light,0,1)*(dpv?DPV_I:PRIMARY_I)*fade*(1-.8*U.uFlood.value);
     lens.visible=false;
     if (power<=0 || p.state!=='diving') return;
-    if (p.dpv) d.leftLamp.localToWorld(origin.set(0,-.08,0));
-    else if (d.torch.scale.x>.5) d.torch.localToWorld(origin.set(0,-.132,0));
+    if (d.torch.scale.x>.5) {
+      const ll = handLight.userData.lensLocal;
+      d.torch.localToWorld(ll ? origin.set(ll.x, ll.z, -ll.y) : origin.set(0,-.153,-.067));
+    }
     else origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
     lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;
@@ -25283,7 +25419,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -26591,24 +26727,46 @@ document.addEventListener('pointerlockchange', () => {
   updateClickHint();
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
+canvas.addEventListener('contextmenu', e => { if (game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
   if ((e.button === 3 || e.button === 4) && Attitude.active(game.diver) && canDesktopLook()) {
     e.preventDefault(); game.keys['Side' + e.button] = true;
   }
   if (game.state === 'diving' && e.button === 0 && hasWrist() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
+  if (game.state === 'diving' && canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
+    const code = 'Mouse' + e.button;
+    if (e.button === 1) e.preventDefault();
+    const act = Keys.action({ code, shiftKey: e.shiftKey });
+    if (act) {
+      e.preventDefault();
+      if (DEBUG || document.pointerLockElement === canvas) {
+        Keys.press({ code });
+        doAction(act);
+      }
+    }
+  }
 });
 function releaseWrist() { game.keys.Wrist = false; }
+function releaseMouseBtns() {
+  Keys.release({ code: 'Mouse1' });
+  Keys.release({ code: 'Mouse2' });
+}
 addEventListener('mouseup', e => {
   if (e.button === 0) releaseWrist();
+  if (e.button === 1 || e.button === 2) Keys.release({ code: 'Mouse' + e.button });
   if ((e.button === 3 || e.button === 4) && game.keys['Side' + e.button]) {
     e.preventDefault(); game.keys['Side' + e.button] = false;
   }
 });
-addEventListener('blur', () => { game.keys.Side3 = game.keys.Side4 = false; });
+addEventListener('blur', () => { game.keys.Side3 = game.keys.Side4 = false; releaseMouseBtns(); });
 addEventListener('blur', releaseWrist);
 addEventListener('pointercancel', releaseWrist);
+addEventListener('pointercancel', releaseMouseBtns);
 document.addEventListener('pointerlockchange', releaseWrist);
+document.addEventListener('pointerlockchange', releaseMouseBtns);
 document.addEventListener('visibilitychange', releaseWrist);
+document.addEventListener('visibilitychange', releaseMouseBtns);
 canvas.addEventListener('click', () => { if (canDesktopLook()) lockPointer(); });
 addEventListener('pointerdown', (e) => { if (cine && !e.target.closest('button,select,input,#panel')) cineSkip(); });
 
@@ -27269,7 +27427,7 @@ function toggleLight(which, handheld = false) {
   if (which === 'primary') {
     if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
     L.mode = L.mode === 'primary' ? 'off' : 'primary';
-    handSwitchPulse = 1;
+    handSwitchPulse = 1; dpvTriggerSwitchAnim();
   } else {
     // B 只开关当前备用灯；背包和快捷栏可明确选择另一支。
     const idx = L.mode === 'backup' || L.bat[L.backupIdx] > 0 ? L.backupIdx : 3 - L.backupIdx;
@@ -27284,7 +27442,7 @@ function setBackupLamp(idx) {
   else if (L.bat[idx] > 0) { L.backupIdx = idx; L.mode = 'backup'; UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）'); }
   else { UI.toast('备用灯 ' + idx + ' 没电了', 'warn'); return; }
   // 关闭或耗尽时不能让被临时遮蔽的车灯重新亮起。
-  handSwitchPulse = 1;
+  handSwitchPulse = 1; dpvTriggerSwitchAnim();
 }
 function toggleBackupLamp(idx) {
   audio.click(0.12);
@@ -27919,7 +28077,9 @@ function updateLightsAndWater(dt, day, abyssDark) {
   updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, I / PRIMARY_I);
   Wrist.update(dt);
   SwimStroke.update(d,dt);
-  handLight.visible = handLight.visible && SwimStroke.lamp > 0;
+  const showLeftLamp = dpvRig.visible || (Wrist.visible && d.light.mode !== 'off');
+  dpvRig.userData.leftLamp.visible = dpvRig.userData.leftGrip.visible = showLeftLamp;
+  handLight.visible = handLight.visible && SwimStroke.lamp > 0 && Wrist.progress < 0.14;
   if (handLight.visible) updateHand(dt);
   // 沿光束做球体追踪，找到光斑位置，放置反弹光
   if (I > 0) {
@@ -27967,12 +28127,13 @@ function updateHand(dt) {
   const view = gearScale();
   const narrow = Math.min(1, camera.aspect / 1.18);
   handLight.scale.setScalar(.93 * view * Math.sqrt(narrow));
-  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()),1-SwimStroke.lamp) * .39 * view;
+  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()), 1 - SwimStroke.lamp, smooth(0, .14, Wrist.progress) * .65) * .39 * view;
   // 广角时腕表比灯头更靠近相机，给近端额外留出画面边距。
   const wide = smooth(1, 1.35, view);
   const trem = game.state === 'diving' ? (d.tremor || 0) * .0035 * view : 0;
+  const sideSign = Math.sign(b.x) || 1;
   handLight.position.set(
-    (b.x - .035 * wide) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05 + hpnsTremor(game.t, 3.3) * trem,
+    (b.x - .035 * wide * sideSign) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05 * sideSign + hpnsTremor(game.t, 3.3) * trem,
     (b.y + .042 * wide) * view + Math.sin(handSway) * .006 * kick - drop * .2 - stowDrop + hpnsTremor(game.t, 6.1) * trem,
     b.z + drop * .06
   );
@@ -30172,7 +30333,7 @@ function shiftDpv() {
   if (!d.hasDpv || casualDive() || d.dpvFault || !d.dpvBat) return;
   const count=d.dpvBat<=12?1:d.dpvBat<=25?2:3;
   d.dpvGear=(DPV_GEARS.indexOf(d.driveGear)+1)%count;
-  audio.click(.14); dpvTriggerSwitchAnim();
+  audio.click(.14);
   UI.toast(d.driveStatus+' · '+d.driveGear.speed+' m/min'+(count<3?' · 低电限速':''));
 }
 function toggleDpv() {
@@ -30245,34 +30406,135 @@ function syncDiveUI() {
   if (wasVisible !== playing) resetTouch();
 }
 // ---------- 全屏 ----------
-const FS_OK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const deskWin = window.caveWindow && typeof window.caveWindow.setFullscreen === 'function' ? window.caveWindow : null;
+let deskFs = false;
+const fsMedia = matchMedia('(display-mode: fullscreen)');
+const FS_ENTER_ICON = 'M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5';
+const FS_EXIT_ICON = 'M9 4v5H3m18 0h-6V4m0 16v-5h6M3 15h6v5';
+const fsApiEnabled = () => {
+  const el = document.documentElement;
+  if (!(el.requestFullscreen || el.webkitRequestFullscreen)) return false;
+  return document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false;
+};
+const FS_OK = !!deskWin || fsApiEnabled();
+const isDomFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const isBrowserFullscreen = () => !deskWin && !isDomFullscreen() && fsMedia.matches;
+const isFullscreen = () => (deskWin ? (deskFs || isDomFullscreen()) : (isDomFullscreen() || fsMedia.matches));
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-function updateFullscreenUI() {
-  const fs = isFullscreen();
-  for (const b of document.querySelectorAll('.fsBtn')) { b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs)); if (b.id !== 'tFull') (b.querySelector('span') || b).textContent = fs ? '退出全屏' : '全屏'; }
+let fsNotice = '', fsManualPending = false;
+function showFsNotice(msg) {
+  fsNotice = msg || '';
   const hint = $('fsHint');
-  if (!FS_OK && IS_TOUCH && !STANDALONE) { hint.textContent = '此浏览器不支持网页全屏（如 iPhone）：可在 Safari 点「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。'; hint.classList.remove('hidden'); }
+  if (hint) {
+    if (fsNotice) { hint.textContent = fsNotice; hint.classList.remove('hidden'); }
+    else if (FS_OK || !IS_TOUCH || STANDALONE) { hint.textContent = ''; hint.classList.add('hidden'); }
+  }
+  if (msg && $('menu')?.classList.contains('hidden') && typeof UI !== 'undefined' && UI.showToast) {
+    UI.showToast(msg, 'warn', 4200);
+  }
+}
+function updateFullscreenUI(clearNotice = false) {
+  if (clearNotice && fsNotice) showFsNotice('');
+  const fs = isFullscreen();
+  const label = fs ? '退出全屏' : '全屏';
+  for (const b of document.querySelectorAll('.fsBtn')) {
+    b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs));
+    if (b.id !== 'tFull') {
+      (b.querySelector('span') || b).textContent = label;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      const p = b.querySelector('svg path');
+      if (p) p.setAttribute('d', fs ? FS_EXIT_ICON : FS_ENTER_ICON);
+    }
+  }
+  const hint = $('fsHint');
+  if (!FS_OK && IS_TOUCH && !STANDALONE && !fsNotice) { hint.textContent = '此浏览器不支持网页全屏（如 iPhone）：可在 Safari 点「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。'; hint.classList.remove('hidden'); }
+}
+function exitDomFullscreen(onDone) {
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!ex) { if (onDone) onDone(); return; }
+  try {
+    const p = ex.call(document);
+    if (p && p.then) p.then(() => { if (onDone) onDone(); }, () => { if (onDone) onDone(); });
+    else if (onDone) setTimeout(onDone, 120);
+  } catch (e) { if (onDone) onDone(); }
 }
 function toggleFullscreen() {
-  if (!isFullscreen()) { enterFullscreen(); return; }
-  const ex = document.exitFullscreen || document.webkitExitFullscreen;
-  try { const p = ex && ex.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  if (deskWin) {
+    const target = !isFullscreen();
+    if (!target && isDomFullscreen()) exitDomFullscreen();
+    deskWin.setFullscreen(target).then(on => {
+      deskFs = !!on;
+      updateFullscreenUI(true);
+    }).catch(() => showFsNotice('未能切换全屏，请按 F11 试试。'));
+    return;
+  }
+  if (!isFullscreen()) { enterFullscreen(true); return; }
+  if (isBrowserFullscreen()) {
+    updateFullscreenUI();
+    showFsNotice('当前为浏览器 F11 全屏，网页无法直接退出，请按 F11 退出。');
+    return;
+  }
+  exitDomFullscreen(() => {
+    setTimeout(() => {
+      updateFullscreenUI();
+      if (isBrowserFullscreen()) showFsNotice('当前仍处于浏览器 F11 全屏，请按 F11 退出。');
+      else if (!isFullscreen()) showFsNotice('');
+    }, 120);
+  });
 }
-document.addEventListener('fullscreenchange', updateFullscreenUI);
-document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+if (deskWin) {
+  deskWin.onFullscreen(on => { deskFs = !!on; updateFullscreenUI(true); });
+  deskWin.isFullscreen().then(on => { deskFs = !!on; updateFullscreenUI(); }).catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => updateFullscreenUI(true));
+document.addEventListener('webkitfullscreenchange', () => updateFullscreenUI(true));
+document.addEventListener('fullscreenerror', () => {
+  if (fsManualPending && !isFullscreen()) {
+    fsManualPending = false;
+    showFsNotice(IS_TOUCH ? '未能进入全屏，请重试。' : '当前窗口未能切换全屏，请按 F11 试试。');
+  }
+});
+if (fsMedia.addEventListener) fsMedia.addEventListener('change', () => updateFullscreenUI(true));
+else if (fsMedia.addListener) fsMedia.addListener(() => updateFullscreenUI(true));
 updateFullscreenUI();
 // 手机上开始/继续潜水时自动尝试全屏
 function goFullscreen() { if (IS_TOUCH) enterFullscreen(); }
 function lockLandscape() {
   try { const q = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) {}
 }
-function enterFullscreen() {
+function enterFullscreen(manual = false) {
+  if (deskWin) {
+    deskWin.setFullscreen(true).then(on => { deskFs = !!on; updateFullscreenUI(true); }).catch(() => {
+      if (manual) showFsNotice('未能切换全屏，请按 F11 试试。');
+    });
+    return;
+  }
   const el = document.documentElement;
   const rf = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!rf) return;
-  if (isFullscreen()) { lockLandscape(); return; }
-  try { const p = rf.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lockLandscape).catch(() => {}); else lockLandscape(); } catch (e) {}
+  if (!rf || !fsApiEnabled()) {
+    if (manual) showFsNotice('当前环境不支持网页全屏，请按 F11 或在独立浏览器窗口打开。');
+    return;
+  }
+  if (isFullscreen()) { updateFullscreenUI(); lockLandscape(); return; }
+  const fail = () => {
+    fsManualPending = false;
+    if (manual && !isFullscreen()) showFsNotice(IS_TOUCH ? '未能进入全屏，请重试。' : '当前窗口未能切换全屏，请按 F11 试试。');
+  };
+  const tryPlain = () => {
+    fsManualPending = manual;
+    try {
+      const p2 = rf.call(el);
+      if (p2 && p2.then) p2.then(() => { fsManualPending = false; showFsNotice(''); lockLandscape(); }, fail);
+      else { fsManualPending = false; lockLandscape(); }
+    } catch (e) { fail(); }
+  };
+  fsManualPending = false;
+  try {
+    const p = rf.call(el, { navigationUI: 'hide' });
+    if (p && p.then) p.then(() => { fsManualPending = false; showFsNotice(''); lockLandscape(); }, tryPlain);
+    else { fsManualPending = false; lockLandscape(); }
+  } catch (e) { tryPlain(); }
 }
 // 竖屏提示上的「全屏并横屏」：安卓浏览器全屏后可以直接锁定横屏；iPhone 不支持网页全屏，按钮不显示
 if (FS_OK) { $('rotateGo').hidden = false; $('rotateGo').onclick = (e) => { e.stopPropagation(); enterFullscreen(); }; }
@@ -30393,6 +30655,7 @@ if (IS_TOUCH) setupTouch();
 addEventListener('resize', () => {
   resize();
   updateClickHint();
+  updateFullscreenUI();
   requestGameFrame();
   if (game.state === 'menu' || (game.state === 'shore' && Dock.busy)) HoloMap.resize();
 });

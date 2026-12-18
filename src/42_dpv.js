@@ -352,57 +352,13 @@ const dpvRig = new THREE.Group();
     m.position.copy(tow.getPoint(end)); m.rotation.y=Math.PI/2;
   });
 
-  // 左手独立灯头，随手腕移动。
-  const headlightGroup = new THREE.Group();
-  headlightGroup.position.set(0,.087,-.024);
-  headlightGroup.rotation.set(-.24,-.18,.14);
+  // 左手独立古德曼手架主灯，与徒手游泳共用同一造型，随手腕移动。
+  const leftGoodman = DiverHands.buildGoodmanLamp();
+  const headlightGroup = leftGoodman.group;
   dpvRig.userData.leftLamp = headlightGroup;
-  {
-    addM(headlightGroup, new THREE.BoxGeometry(.04,.028,.05),mAnodGun,m=>m.position.y=-.031);
-    // 阶梯式铝镁合金散热灯身 + 6 道 CNC 散热鳍片
-    const lampPts = [
-      new THREE.Vector2(0.0001, 0.075),
-      new THREE.Vector2(0.022, 0.073),
-      new THREE.Vector2(0.026, 0.048),
-      new THREE.Vector2(0.030, 0.010),
-      new THREE.Vector2(0.036, -0.040),
-      new THREE.Vector2(0.038, -0.088),
-      new THREE.Vector2(0.030, -0.088),
-      new THREE.Vector2(0.028, -0.068),
-    ].reverse();
-    const lampGeo = new THREE.LatheGeometry(lampPts, 28);
-    lampGeo.rotateX(Math.PI / 2);
-    addM(headlightGroup, lampGeo, mAnodDark);
-    for (let i = 0; i < 6; i++) {
-      addM(headlightGroup, new THREE.TorusGeometry(0.033 + (i > 2 ? 0.003 : 0), 0.0022, 6, 28), mAnodGun, m => {
-        m.position.z = 0.032 - i * 0.014;
-      });
-    }
-
-    // 前置齿形不锈钢攻击头圈（带微弱后向漏光槽，玩家从后方能直观看到开灯发光）
-    addM(headlightGroup, new THREE.TorusGeometry(0.037, 0.0035, 8, 28), mSteel, m => { m.position.z = -0.088; });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      addM(headlightGroup, new THREE.BoxGeometry(0.009, 0.006, 0.010), mSteel, m => {
-        m.position.set(Math.cos(a) * 0.036, Math.sin(a) * 0.036, -0.094);
-        m.rotation.z = a;
-      });
-    }
-    const headSpillMat = new THREE.MeshBasicMaterial({ color: 0x0b1214 });
-    const headSpill = addM(headlightGroup, new THREE.TorusGeometry(0.0365, 0.0024, 6, 24), headSpillMat, m => { m.position.z = -0.068; });
-    dpvRig.userData.headSpill = headSpill;
-
-    // 抛物线反射杯 + 三核 LED 珠 + 前透镜
-    addM(headlightGroup, new THREE.CylinderGeometry(0.029, 0.014, 0.022, 24, 1, true), mReflector, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = -0.075;
-    });
-    const headLensMat = new THREE.MeshBasicMaterial({ color: 0x10181d });
-    const headLens = addM(headlightGroup, new THREE.CircleGeometry(0.031, 24), headLensMat, m => {
-      m.position.z = -0.087; m.rotation.y = Math.PI;
-    });
-    dpvRig.userData.headLens = headLens;
-
-  }
+  dpvRig.userData.headSpill = leftGoodman.spillRing;
+  dpvRig.userData.headLens = leftGoodman.lens;
+  dpvRig.userData.leftGoodman = leftGoodman;
 
   // ==================== 5. 倾斜式遥测仪表与控制仓（面向玩家视角） ====================
   const podGroup = new THREE.Group();
@@ -471,21 +427,25 @@ const dpvRig = new THREE.Group();
       addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
     }
 
-    // 握把局部坐标系：自然八字微倾握持角
+    // 握把局部坐标系：右手为推进器竖直扳机握把，左手为古德曼手架腕骨姿态
     const gripFrame = new THREE.Group();
-    if (side>0) gripFrame.position.set(.164,-.014,.036);
-    else gripFrame.position.set(-.29,.017,-.064);
-    gripFrame.rotation.set(0.24, side * -0.18, side * 0.14);
+    if (side > 0) {
+      gripFrame.position.set(.164, -.014, .036);
+      gripFrame.rotation.set(0.24, -0.18, 0.14);
+    } else {
+      gripFrame.position.set(-.295, -.002, -.008);
+      gripFrame.rotation.set(0.05, -0.135, 0.22);
+    }
     dpvRig.add(gripFrame);
 
-    const grip = new THREE.Group();
-    gripFrame.add(grip);
-    addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
-    addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
-    addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
-    addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
+    if (side > 0) {
+      const grip = new THREE.Group();
+      gripFrame.add(grip);
+      addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
+      addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
+      addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
+      addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
 
-    if (side>0) {
       const trigPivot = new THREE.Group();
       trigPivot.position.set(0, 0.038, -0.018);
       addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
@@ -496,12 +456,12 @@ const dpvRig = new THREE.Group();
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
     const handRig = DiverHands.buildDpvHandRig({ side, gripFrame, dpvRig });
     hands.push(handRig);
-    if (side<0) dpvRig.userData.leftGrip=grip;
     if (side === 1) {
       dpvRig.userData.wristScreen = handRig.wristScreen;
       dpvRig.userData.diveComp = handRig.diveComp;
     } else {
-      handRig.handGroup.add(grip, headlightGroup);
+      handRig.handGroup.add(headlightGroup);
+      dpvRig.userData.leftGrip = leftGoodman.bracket;
       dpvRig.userData.leftCompass = handRig.compass;
     }
   }
@@ -552,12 +512,22 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   dpvRig.visible = visibleBase && dpvBlend >= .5;
   handLight.visible = visibleBase && dpvBlend < .5;
 
-  dpvRig.userData.leftLamp.visible = dpvRig.visible;
-  dpvRig.userData.leftGrip.visible = dpvRig.visible;
+  const leftRaised = typeof Wrist !== 'undefined' && Wrist.visible && visibleBase;
+  const showLeftLamp = dpvRig.visible || (leftRaised && d.light.mode !== 'off');
+  dpvRig.userData.leftLamp.visible = showLeftLamp;
+  dpvRig.userData.leftGrip.visible = showLeftLamp;
+  if (showLeftLamp) {
+    const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
+    if (d.light.mode === 'backup' && beamPower > 0) dpvRig.userData.headLens.material.color.setRGB(lensK, lensK * 0.88, lensK * 0.7);
+    else dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
+    if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
+    else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
+    dpvRig.userData.leftGoodman.setSwitchPulse(dpvSwitchPulse);
+  }
   if (!dpvRig.visible) return;
 
   // 平滑出场 / 收起插值
-  // 前半段收回手电，后半段抬起推进器，避免同时露出两只右手。
+  // 前半段收回徒手主灯，后半段抬起推进器，避免同时露出两只左手。
   const smoothB = smooth(.5, 1, dpvBlend);
   const stowDrop = (1 - smoothB) * .43;
   const climbDrop = cine ? (cine.drop || 0) : 0;
@@ -613,11 +583,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
     b.y * view + Math.sin(dpvSway) * 0.0045 * kick + vibY - stowDrop * view - climbDrop * 0.22 + dpvTuck * 0.065,
     b.z - 0.025 * dpvTrigVis + stowDrop * 0.25 + dpvTuck * 0.12
   );
-  // 左手灯头、漏光环和腕表背光
-  const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
-  dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
-  if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
-  else dpvRig.userData.headSpill.material.color.setRGB(0.015, 0.02, 0.025);
+  // 腕表背光与罗盘
   if (!hasWrist()) {
     dpvRig.userData.diveComp.update({
       depth: d.depth,

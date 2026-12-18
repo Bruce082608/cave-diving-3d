@@ -145,7 +145,7 @@ const RemoteDivers = (() => {
     const swim=d.drive;
     const hold=p.state==='diving' && !p.dpv && (p.torch ?? p.light>0);
     d.equip(!!p.dpv,!!hold,!!p.ccr,!!p.loopOn);
-    d.torch.scale.setScalar(hold ? 1 : .00001);
+    d.torch.scale.setScalar(hold || p.dpv ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
     head.rotation.x=d.pitch*(1-wet)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
@@ -177,12 +177,12 @@ const RemoteDivers = (() => {
         .96,wet),s*wet*.13,-s*lerp(.09+.46*jump,.46,wet));
       wrist.rotation.set(lerp(.06,.13,wet),-s*(.3+.9*wet),-s*.06);
       const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
-      limb.glove.scale.setScalar(s>0 && (p.dpv || hold) ? .00001 : 1);
+      limb.glove.scale.setScalar((s>0 && p.dpv) || (s<0 && (hold || p.dpv)) ? .00001 : 1);
       if(p.dpv && s>0) {
         gripArm(body,limb,dpv);
         continue;
       }
-      if ((s>0 && hold) || (s<0 && p.dpv)) swimArm(body,limb,d.stroke,wet,true,false);
+      if (s<0 && (hold || p.dpv)) swimArm(body,limb,d.stroke,wet,true,false);
       else if (weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
       if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
@@ -247,8 +247,10 @@ const RemoteDivers = (() => {
     const power=clamp(p.light,0,1)*(dpv?DPV_I:PRIMARY_I)*fade*(1-.8*U.uFlood.value);
     lens.visible=false;
     if (power<=0 || p.state!=='diving') return;
-    if (p.dpv) d.leftLamp.localToWorld(origin.set(0,-.08,0));
-    else if (d.torch.scale.x>.5) d.torch.localToWorld(origin.set(0,-.132,0));
+    if (d.torch.scale.x>.5) {
+      const ll = handLight.userData.lensLocal;
+      d.torch.localToWorld(ll ? origin.set(ll.x, ll.z, -ll.y) : origin.set(0,-.153,-.067));
+    }
     else origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
     lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;

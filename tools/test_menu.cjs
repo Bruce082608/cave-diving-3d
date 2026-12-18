@@ -209,8 +209,8 @@ async function run(browser) {
     const d = __G.diver;
     return { kind:d.activeLightKind, intensity:__dbg.flashlight.intensity, bat:[...d.light.bat] };
   });
-  if ((await lamp()).kind !== 'off') await page.keyboard.press('y');
-  await page.keyboard.press('y');
+  if ((await lamp()).kind !== 'off') await page.mouse.click(683, 384, { button: 'middle' });
+  await page.mouse.click(683, 384, { button: 'middle' });
   assert(['primary','dpv'].includes((await lamp()).kind));
   await page.keyboard.press('b');
   const backup = await lamp();

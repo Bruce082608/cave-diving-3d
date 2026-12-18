@@ -1,7 +1,7 @@
 // ---------- 键位：动作 → 按键 ----------
 // 按键用 KeyboardEvent.code 表示，只允许 Shift 组合（Alt、Ctrl 会撞上截图和浏览器快捷键）。
 // 玩家改过的键存在 SETTINGS.keymap，只记与默认不同的动作。
-// 固定不改的键：Esc 暂停、数字 1–6 快捷格、Alt + 数字选气瓶、← / → 滚转、鼠标按键。
+// 固定不改的键：Esc 暂停、数字 1–6 快捷格、Alt + 数字选气瓶、← / → 滚转、鼠标左键与侧键。
 const KEY_GROUPS = {
   move: { name: '游动', color: '#7cc8ff' },
   line: { name: '引导绳', color: '#ece6d2' },
@@ -24,7 +24,7 @@ const KEY_ACTIONS = [
   { id: 'interact', name: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', short: '交互', def: 'KeyF', group: 'line' },
   { id: 'reel', name: '线轴：开始 / 停止布线', short: '布线', def: 'KeyR', group: 'line' },
   { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
-  { id: 'light', name: '主灯开关', short: '主灯', def: 'KeyY', group: 'light' },
+  { id: 'light', name: '主灯开关', short: '主灯', def: 'Mouse1', group: 'light' },
   { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
   { id: 'battery', name: '换电池（休闲可换动力电池）', short: '换电池', def: 'KeyN', group: 'light' },
   { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
@@ -36,18 +36,19 @@ const KEY_ACTIONS = [
   { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
   { id: 'homeNav', name: '休闲 · 导航至最近出口', short: '返航', def: 'KeyJ', group: 'gear' },
   { id: 'map', name: '潜水板草图', short: '草图', def: 'KeyM', group: 'gear' },
-  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'KeyI', group: 'gear' },
+  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'Mouse2', group: 'gear' },
   { id: 'dpv', name: '收放推进器', short: '推进器', def: 'KeyU', group: 'gear' },
   { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
 ];
 // 触屏操作提示里用按钮名代替按键
 const TOUCH_ACTION_NAME = { interact: '交互', reel: '线轴', glow: '荧光棒', backup: '备用灯', light: '主灯', inflate: '充气',
   deflate: '放气', deco: '⏩', homeNav:'返航', map: '草图', calm: '稳呼吸', fwd: '摇杆↑', back: '摇杆↓', swap: '换气', stage: '系瓶',
-  battery: '电池', dpv: '推进器', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
+  battery: '电池', dpv: '推进器', dpvGear: '换挡', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
 const KEY_NAME = { Space: '空格', ShiftLeft: 'Shift', Tab: 'Tab', Enter: '回车', Backspace: '退格', Backquote: '`', Minus: '-',
   Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.',
-  Slash: '/', ArrowUp: '↑', ArrowDown: '↓', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn' };
-const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Space|Tab|Enter|Backspace|ShiftLeft|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|ArrowUp|ArrowDown|Insert|Delete|Home|End|PageUp|PageDown)$/;
+  Slash: '/', ArrowUp: '↑', ArrowDown: '↓', Insert: 'Ins', Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn',
+  Mouse1: '鼠标中键', Mouse2: '鼠标右键' };
+const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Mouse[12]|Space|Tab|Enter|Backspace|ShiftLeft|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|ArrowUp|ArrowDown|Insert|Delete|Home|End|PageUp|PageDown)$/;
 
 const Keys = (() => {
   const byId = Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a]));

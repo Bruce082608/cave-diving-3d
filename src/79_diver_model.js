@@ -451,16 +451,13 @@ function buildDiverPattern(accent) {
     }
   }
   const light=handLight.userData;
-  const torch=bone(limbs[1].wrist,'HandLamp',-light.wrist.x,-light.wrist.z,light.wrist.y);
+  const torch=bone(limbs[0].wrist,'HandLamp',-light.wrist.x,-light.wrist.z,light.wrist.y);
   const lampMatrix=torch.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationX(-half));
   bake(torch,light.glove,lampMatrix);
   bake(torch,light.lightBody,lampMatrix);
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
   const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
-  cyl(leftLamp,0x223941,0,0,0,.032,.154);
-  cyl(leftLamp,0xe0ad4f,0,-.058,0,.036,.018);
-  cyl(leftLamp,0xc6e6ee,0,-.077,0,.029,.005);
   for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
   for(const child of hub.children) bake(rotor,child);
 
@@ -515,8 +512,9 @@ function buildDiverModel(material,accent,pattern) {
     variant=state;
     const hidden=new Set();
     if(!drive) {hidden.add(dpv);hidden.add(rotor);hidden.add(leftLamp);}
-    if(drive||hold) hidden.add(limbs[1].glove);
-    if(!hold) hidden.add(torch);
+    if(drive) hidden.add(limbs[1].glove);
+    if(hold||drive) hidden.add(limbs[0].glove);
+    else hidden.add(torch);
     hidden.add(ccr?openRig:loopRig);
     hidden.add(loop?regulator:hoses);
     let n=0;

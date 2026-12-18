@@ -25,6 +25,19 @@ async function roomRequest(channel, arg) {
   return invoke(channel, arg)
 }
 
+const fsListeners = new Set()
+ipcRenderer.on('cave:fullscreen', (_event, value) => {
+  for (const callback of fsListeners) callback(!!value)
+})
+
+contextBridge.exposeInMainWorld('caveWindow', {
+  isFullscreen: () => invoke('cave:fullscreen').then(r => !!r?.fullscreen),
+  setFullscreen: on => invoke('cave:fullscreen', !!on).then(r => !!r?.fullscreen),
+  onFullscreen(callback) {
+    if (typeof callback === 'function') fsListeners.add(callback)
+  }
+})
+
 contextBridge.exposeInMainWorld('caveNet', {
   status,
   create: () => roomRequest('cave:create'),

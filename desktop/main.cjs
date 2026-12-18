@@ -78,6 +78,10 @@ function start() {
   })
   // Advertise room support only after every room channel is registered.
   handle('status', () => ({ roomsReady: true, room: transport?.room || undefined }))
+  handle('fullscreen', value => {
+    if (typeof value === 'boolean') win.setFullScreen(value)
+    return { fullscreen: win.isFullScreen() }
+  })
   app.on('before-quit', leave)
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(() => {
@@ -91,6 +95,11 @@ function start() {
       }
     })
     win.removeMenu()
+    const sendFullscreen = on => {
+      if (win && !win.isDestroyed()) win.webContents.send('cave:fullscreen', !!on)
+    }
+    win.on('enter-full-screen', () => sendFullscreen(true))
+    win.on('leave-full-screen', () => sendFullscreen(false))
     const contents = win.webContents
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-navigate', (event, url) => { if (url !== game.href) event.preventDefault() })

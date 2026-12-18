@@ -47,8 +47,8 @@ const SwimStroke = (() => {
     if (effort>0) stroke=(stroke+dt*(d.boosting ? .92 : .54+.17*smooth(0,1.6,d.speed)))%1;
     else stroke=.74;
     const amount=smooth(0,1,effort)*(1-smooth(0,.48,getDpvBlend()));
-    left=amount*(1-smooth(0,.32,Wrist.progress));
-    right=d.reel.laying || d.onLine ? 0 : amount*(1-smooth(0,.48,lamp));
+    left=amount*(1-Math.max(smooth(0,.32,Wrist.progress),smooth(0,.48,lamp)));
+    right=d.reel.laying || d.onLine ? 0 : amount;
     const view=gearScale(), narrow=Math.min(1,camera.aspect/1.24);
     for (const {root,side,hand,sleeve,setGrip} of arms) {
       const weight=side<0?left:right;

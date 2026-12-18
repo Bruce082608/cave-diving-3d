@@ -492,16 +492,26 @@ const DiverHands = (() => {
     }
 
     if (open) {
-      const fingers=[];
-      for (let i=0;i<4;i++) {
-        const x=[-32,-10,12,32][i], z=[-87,-89,-86,-79][i], length=[86,94,88,70][i];
-        const path=[0,.32,.56,.8,1].map(t=>[x*(1+.19*t),3-5*(x/32)**2-12*t*t,z-length*t]);
-        fingers.push(digit(path,[0,1,0],[11.4,11.8,11,10][i],false,
-          f=>new V(-x*.16*f,-16*f*f,6*f*f)));
+      const goodman = open === 'goodman';
+      const fingers = [];
+      for (let i = 0; i < 4; i++) {
+        const x = [-32, -10, 12, 32][i], z = [-87, -89, -86, -79][i], length = [86, 94, 88, 70][i];
+        const path = [0, .32, .56, .8, 1].map(t => goodman
+          ? [x * (1 + .07 * t), 2 - 5 * (x / 32) ** 2 - 9 * t - 26 * t * t, z - length * (t - .13 * t * t)]
+          : [x * (1 + .19 * t), 3 - 5 * (x / 32) ** 2 - 12 * t * t, z - length * t]);
+        fingers.push(digit(path, [0, 1, 0], [11.4, 11.8, 11, 10][i], false,
+          f => goodman ? new V(-x * .10 * f, -16 * f * f, 12 * f * f) : new V(-x * .16 * f, -16 * f * f, 6 * f * f)));
       }
-      fingers.push(digit([[-17,-8,-27],[-36,-9,-48],[-54,-12,-70],[-64,-17,-95],[-66,-23,-117]],
-        [0,1,0],14,true,f=>new V(11*f,-6*f,0)));
-      return {setGrip(t) { for (const m of fingers) m.morphTargetInfluences[0]=t; }};
+      const thumbPath = goodman
+        ? [[-18, -10, -25], [-38, -13, -40], [-58, -15, -56], [-68, -12, -76], [-61, -4, -98]]
+        : [[-17, -8, -27], [-36, -9, -48], [-54, -12, -70], [-64, -17, -95], [-66, -23, -117]];
+      const thumb = digit(thumbPath, [0, 1, 0], 14, true,
+        f => goodman ? new V(10 * f, 5 * f, -2 * f) : new V(11 * f, -6 * f, 0));
+      if (!goodman) fingers.push(thumb);
+      return {
+        setGrip(t) { const v = clampVal(t, 0, 1); for (const m of fingers) m.morphTargetInfluences[0] = v; },
+        setSwitch(t) { if (goodman) thumb.morphTargetInfluences[0] = clampVal(t, 0, 1); }
+      };
     }
     const curl = lamp ? [3.89, 4.04, 3.97, 3.74] : [3.47, 4.42, 4.25, 3.95];
     const fingers = [];
@@ -943,133 +953,243 @@ const DiverHands = (() => {
     return {side,root,hand,sleeve:forearm.group,setGrip};
   }
 
+  // DIR 硬质 CNC 铝合金古德曼手架 + 主罐灯灯头（左手腕骨原点：+X 拇指侧，+Y 手背，-Z 朝前）
+  function buildGoodmanLamp(mats = buildSharedAssets().mats) {
+    const T = _THREE;
+    const group = new T.Group();
+    const bracket = new T.Group();
+    const head = new T.Group();
+    group.add(bracket, head);
+
+    // 1. 掌底横板与滚花防滑横杆（手掌横向平穿于上下板之间，四指保持半张放松）
+    addM(bracket, new T.BoxGeometry(0.104, 0.0055, 0.028), mats.lightAnod, m => {
+      m.position.set(-0.0005, -0.029, -0.064);
+    });
+    addM(bracket, new T.CylinderGeometry(0.0098, 0.0098, 0.078, 18), mats.lightKnurl, m => {
+      m.rotation.z = Math.PI / 2;
+      m.position.set(-0.0005, -0.030, -0.064);
+    });
+    for (const sx of [-0.041, 0.040]) {
+      addM(bracket, new T.CylinderGeometry(0.0112, 0.0112, 0.005, 16), mats.lightHead, m => {
+        m.rotation.z = Math.PI / 2;
+        m.position.set(sx, -0.030, -0.064);
+      });
+    }
+
+    // 2. 两侧 CNC 铝合金立柱（外侧贴小指缘，内侧穿过虎口）+ 不锈钢内六角螺栓
+    const boltGeo = new T.CylinderGeometry(0.0032, 0.0032, 0.0036, 6);
+    boltGeo.rotateZ(Math.PI / 2);
+    for (const [sx, sz, sd, side] of [[-0.0495, -0.064, 0.026, -1], [0.0485, -0.066, 0.024, 1]]) {
+      addM(bracket, new T.BoxGeometry(0.0056, 0.063, sd), mats.lightHead, m => {
+        m.position.set(sx, 0.0, sz);
+      });
+      // 立柱镂空减重槽装饰条
+      addM(bracket, new T.BoxGeometry(0.0064, 0.020, 0.0065), mats.cuffTrim, m => {
+        m.position.set(sx, 0.0, sz);
+      });
+      for (const by of [-0.019, 0.019]) {
+        addM(bracket, boltGeo, mats.steel, m => {
+          m.position.set(sx + side * 0.0034, by, sz);
+        });
+      }
+    }
+    // 内侧厚手套高度调节滚花旋钮
+    addM(bracket, new T.CylinderGeometry(0.0052, 0.0052, 0.006, 12), mats.steel, m => {
+      m.rotation.z = Math.PI / 2;
+      m.position.set(0.0535, 0.019, -0.066);
+    });
+
+    // 3. 手背顶部圆角倒角 CNC 安装桥板 + 四角沉头螺钉 + 后端双头钩挂环 (D-ring)
+    {
+      const pw = 0.102, pd = 0.050, pr = 0.007;
+      const sh = new T.Shape();
+      sh.moveTo(-pw / 2 + pr, -pd / 2);
+      sh.lineTo(pw / 2 - pr, -pd / 2);
+      sh.quadraticCurveTo(pw / 2, -pd / 2, pw / 2, -pd / 2 + pr);
+      sh.lineTo(pw / 2, pd / 2 - pr);
+      sh.quadraticCurveTo(pw / 2, pd / 2, pw / 2 - pr, pd / 2);
+      sh.lineTo(-pw / 2 + pr, pd / 2);
+      sh.quadraticCurveTo(-pw / 2, pd / 2, -pw / 2, pd / 2 - pr);
+      sh.lineTo(-pw / 2, -pd / 2 + pr);
+      sh.quadraticCurveTo(-pw / 2, -pd / 2, -pw / 2 + pr, -pd / 2);
+      const plateGeo = new T.ExtrudeGeometry(sh, { depth: 0.0046, bevelEnabled: true, bevelThickness: 0.0014, bevelSize: 0.0014, bevelSegments: 2 });
+      plateGeo.rotateX(Math.PI / 2);
+      addM(bracket, plateGeo, mats.lightHead, m => {
+        m.position.set(-0.0005, 0.0320, -0.062);
+      });
+    }
+    const topBoltGeo = new T.CylinderGeometry(0.0028, 0.0028, 0.0026, 6);
+    for (const bx of [-0.041, 0.040]) for (const bz of [-0.080, -0.044]) {
+      addM(bracket, topBoltGeo, mats.steel, m => { m.position.set(bx, 0.0332, bz); });
+    }
+    // 桥板后缘不锈钢双头钩挂环（收灯挂胸前 D 环用）
+    addM(bracket, new T.TorusGeometry(0.0105, 0.0021, 8, 16), mats.steel, m => {
+      m.rotation.x = Math.PI / 2 - 0.18;
+      m.position.set(-0.032, 0.028, -0.029);
+    });
+
+    // 4. 背部马鞍形灯座夹具
+    addM(bracket, new T.BoxGeometry(0.036, 0.014, 0.046), mats.lightAnod, m => {
+      m.position.set(0, 0.0385, -0.062);
+    });
+    for (const sx of [-0.0195, 0.0195]) {
+      addM(bracket, boltGeo, mats.steel, m => { m.position.set(sx, 0.039, -0.062); });
+    }
+
+    // 5. 紧凑型技术罐灯灯头（固定在手背正上方，朝 -Z 照射）
+    head.position.set(0, 0.067, -0.072);
+    const bodyPts = [
+      new T.Vector2(0.0001, 0.058),
+      new T.Vector2(0.018, 0.056),
+      new T.Vector2(0.022, 0.046),
+      new T.Vector2(0.024, 0.016),
+      new T.Vector2(0.028, -0.008),
+      new T.Vector2(0.034, -0.036),
+      new T.Vector2(0.037, -0.062),
+      new T.Vector2(0.0375, -0.082),
+      new T.Vector2(0.030, -0.082),
+      new T.Vector2(0.028, -0.065),
+    ].reverse();
+    const bodyGeo = new T.LatheGeometry(bodyPts, 32);
+    bodyGeo.rotateX(Math.PI / 2);
+    addM(head, bodyGeo, mats.lightAnod);
+
+    addM(head, new T.CylinderGeometry(0.0245, 0.0245, 0.034, 28, 1, true), mats.lightKnurl, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = 0.024;
+    });
+    for (let i = 0; i < 5; i++) {
+      addM(head, new T.TorusGeometry(0.0315 + (i > 1 ? 0.004 : 0), 0.0019, 6, 30), mats.lightHead, m => {
+        m.position.z = -0.018 - i * 0.011;
+      });
+    }
+    addM(head, new T.TorusGeometry(0.0365, 0.0029, 8, 30), mats.steel, m => { m.position.z = -0.082; });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      addM(head, new T.BoxGeometry(0.0078, 0.0044, 0.008), mats.steel, m => {
+        m.position.set(Math.cos(a) * 0.0355, Math.sin(a) * 0.0355, -0.086);
+        m.rotation.z = a;
+      });
+    }
+    addM(head, new T.CylinderGeometry(0.029, 0.013, 0.022, 24, 1, true), mats.reflector, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = -0.070;
+    });
+    const lensMat = new T.MeshBasicMaterial({ color: 0xffffff });
+    const lens = addM(head, new T.CircleGeometry(0.0305, 24), lensMat, m => {
+      m.position.z = -0.081;
+      m.rotation.y = Math.PI;
+    });
+    const spillMat = new T.MeshBasicMaterial({ color: 0x35484e });
+    const spillRing = addM(head, new T.TorusGeometry(0.0365, 0.0021, 6, 28), spillMat, m => {
+      m.position.z = -0.068;
+    });
+
+    // 尾部右侧磁控/压电拨动开关（第一人称可见反馈）
+    const switchRing = new T.Group();
+    switchRing.position.set(0.017, 0.013, 0.038);
+    switchRing.rotation.z = -0.82;
+    addM(switchRing, new T.CylinderGeometry(0.0072, 0.0082, 0.004, 20), mats.cuffTrim, m => { m.position.y = 0.004; });
+    const switchLug = addM(switchRing, new T.CylinderGeometry(0.0048, 0.0056, 0.0032, 20), mats.orangePip, m => { m.position.y = 0.0068; });
+    head.add(switchRing);
+
+    // 尾部黄铜防水格兰头与通往腰部电池罐的线缆（紧贴左腕外下侧向下绕出，抬腕看表时不挡表壳）
+    addM(head, new T.CylinderGeometry(0.0085, 0.0105, 0.018, 12), mats.brass, m => {
+      m.rotation.x = Math.PI / 2;
+      m.position.z = 0.066;
+    });
+    const cordCurve = new T.CatmullRomCurve3([
+      new T.Vector3(0, 0.067, 0.002),
+      new T.Vector3(-0.024, 0.052, 0.024),
+      new T.Vector3(-0.056, 0.008, 0.038),
+      new T.Vector3(-0.072, -0.038, 0.056),
+      new T.Vector3(-0.076, -0.086, 0.098),
+    ]);
+    addM(bracket, new T.TubeGeometry(cordCurve, 16, 0.0044, 8, false), mats.cord);
+
+    const setLightState = (intensity, isBackup = false) => {
+      const on = intensity > 0;
+      const k = on ? (1.2 + intensity / 300) : 0.05;
+      if (isBackup) lensMat.color.setRGB(k, k * 0.88, k * 0.7);
+      else lensMat.color.setScalar(k);
+      spillMat.color.setRGB(on ? 0.24 : 0.015, on ? 0.30 : 0.02, on ? 0.32 : 0.025);
+    };
+    const setSwitchPulse = t => {
+      const v = clampVal(t, 0, 1);
+      switchLug.position.y = 0.0068 - SWITCH_TRAVEL_MM * 0.001 * v;
+    };
+    return {
+      group, bracket, head, lens, spillRing, switchRing, switchLug,
+      lensLocal: new T.Vector3(0, 0.067, -0.153),
+      setLightState, setSwitchPulse,
+    };
+  }
+
   function buildPrimaryHandLightRig() {
     const T = _THREE;
     const { mats } = buildSharedAssets();
     const handLight = new T.Group();
-    const lightGroup = new T.Group();
-    handLight.add(lightGroup);
-    const bodyPts = [
-      new T.Vector2(.0001, .087),
-      new T.Vector2(.016, .084),
-      new T.Vector2(.018, .075),
-      new T.Vector2(.018, -.052),
-      new T.Vector2(.026, -.058),
-      new T.Vector2(0.034, -0.064),
-      new T.Vector2(0.036, -0.082),
-      new T.Vector2(0.043, -0.102),
-      new T.Vector2(0.044, -0.127),
-      new T.Vector2(0.035, -0.127),
-      new T.Vector2(0.033, -0.108),
-    ].reverse();
-    const bodyGeo = new T.LatheGeometry(bodyPts, 32);
-    bodyGeo.rotateX(Math.PI / 2);
-    addM(lightGroup, bodyGeo, mats.lightAnod);
-
-    addM(lightGroup, new T.CylinderGeometry(LIGHT_GRIP_RADIUS, LIGHT_GRIP_RADIUS, .106, 32, 1, true), mats.lightKnurl, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = 0.002;
-    });
-    for (let i = 0; i < 5; i++) {
-      addM(lightGroup, new T.TorusGeometry(0.037 + (i > 1 ? 0.005 : 0), 0.0019, 6, 32), mats.lightHead, m => {
-        m.position.z = -0.070 - i * 0.011;
-      });
-    }
-    addM(lightGroup, new T.TorusGeometry(0.0425, 0.0030, 8, 32), mats.steel, m => { m.position.z = -0.127; });
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      addM(lightGroup, new T.BoxGeometry(0.0085, 0.0048, 0.0085), mats.steel, m => {
-        m.position.set(Math.cos(a) * 0.0415, Math.sin(a) * 0.0415, -0.131);
-        m.rotation.z = a;
-      });
-    }
-    addM(lightGroup, new T.CylinderGeometry(0.034, 0.015, 0.024, 24, 1, true), mats.reflector, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = -0.114;
-    });
-    const lensMat = new T.MeshBasicMaterial({ color: 0xffffff });
-    const lens = addM(lightGroup, new T.CircleGeometry(0.036, 24), lensMat, m => {
-      m.position.z = -0.126; m.rotation.y = Math.PI;
-    });
-    const spillMat = new T.MeshBasicMaterial({ color: 0x35484e });
-    const spillRing = addM(lightGroup, new T.TorusGeometry(0.0432, 0.0020, 6, 28), spillMat, m => {
-      m.position.z = -0.114;
-    });
-
-    const switchRing = new T.Group();
-    switchRing.position.z = -.021;
-    switchRing.rotation.z = SWITCH_ANGLE;
-    addM(switchRing, new T.CylinderGeometry(.009, .010, .004, 24), mats.cuffTrim, m => m.position.y = .019);
-    const switchLug = addM(switchRing, new T.CylinderGeometry(.006, .007, .003, 24), mats.orangePip, m => m.position.y = .022);
-    lightGroup.add(switchRing);
-    for (const z of [.056,.062,.078]) addM(lightGroup, new T.TorusGeometry(.018, .0017, 8, 36), mats.lightHead, m => m.position.z = z);
-
-    addM(lightGroup, new T.CylinderGeometry(0.010, 0.012, 0.020, 12), mats.brass, m => {
-      m.rotation.x = Math.PI / 2; m.position.z = .095;
-    });
     const handGroup = new T.Group();
+    // DIR 左手古德曼手架姿态：拇指侧微抬，手背朝上略向外，四指在灯头下方自然半张。
+    const roll = 0.22;
+    handGroup.rotation.set(0, 0, roll, 'ZXY');
     handLight.add(handGroup);
-    const cordCurve = new T.CatmullRomCurve3([
-      new T.Vector3(0, 0, 0.104),
-      new T.Vector3(-0.016, -0.034, 0.138),
-      new T.Vector3(-0.020, -0.092, 0.185),
-      new T.Vector3(-0.012, -0.175, 0.255),
-    ]);
-    addM(handLight, new T.TubeGeometry(cordCurve, 16, 0.0058, 8, false), mats.cord);
 
-    // 拇指朝上，手背朝右，四指由灯筒的右下方向内收拢。
-    const roll = .43;
-    handGroup.rotation.set(-Math.PI / 2, 0, roll, 'ZXY');
-    lightGroup.rotation.z = roll;
-    const W = new T.Vector3(.062, -.009, .092);
-    const E = new T.Vector3(.279, -.165, .52);
+    const goodman = buildGoodmanLamp(mats);
+    const lightGroup = goodman.group;
+    lightGroup.rotation.copy(handGroup.rotation);
+    handLight.add(lightGroup);
+
+    const W = new T.Vector3(0, 0, 0);
+    const E = new T.Vector3(-0.215, -0.155, 0.43);
     const forearm = buildForearmAssembly({
       parent: handLight,
-      side: 1,
+      side: -1,
       wPos: W,
       ePos: E,
-      wristRx: .032,
-      wristRy: .026,
-      cuffOverlap: .012, joinPalm: true,
-      wristUpHint: new T.Vector3(-.18, .98, .20).normalize(),
+      wristRx: 0.033,
+      wristRy: 0.025,
+      cuffOverlap: 0.010,
+      wristUpHint: new T.Vector3(-0.22, 0.96, 0.14).normalize(),
       mats,
     });
 
-    const grip = makeGlove(handGroup, mats, 1, forearm.cuff);
-    const compDist = .063;
+    const grip = makeGlove(handGroup, mats, -1, null, 'goodman');
+    const restCurl = 0.26;
+    grip.setGrip(restCurl);
+    const compDist = 0.072;
     const compMount = buildDiveComputerMount(
       forearm.group,
       forearm.pointAtDist(compDist),
       forearm.tanAtDist(compDist),
-      new T.Vector3(-0.56, 0.78, 0.26).normalize(),
+      new T.Vector3(0.42, 0.88, 0.22).normalize(),
       forearm.sleeveRadiusAt(compDist / forearm.totalLen),
       mats
     );
 
+    const lensLocal = goodman.lensLocal.clone().applyEuler(lightGroup.rotation);
     handLight.scale.setScalar(0.93);
-    handLight.position.set(.197, -.17, -.454);
-    handLight.rotation.set(.052, .10, 0);
+    handLight.position.set(-0.188, -0.192, -0.405);
+    handLight.rotation.set(0.032, -0.105, 0);
     handLight.userData.base = handLight.position.clone();
     handLight.userData.glove = handGroup;
     handLight.userData.lightBody = lightGroup;
     handLight.userData.wrist = W;
-    handLight.userData.lens = lens;
-    handLight.userData.spillRing = spillRing;
+    handLight.userData.forearm = forearm;
+    handLight.userData.lens = goodman.lens;
+    handLight.userData.lensLocal = lensLocal;
+    handLight.userData.spillRing = goodman.spillRing;
     handLight.userData.computerMount = compMount.group;
     handLight.userData.screen = compMount.screenMesh;
     handLight.userData.diveComp = compMount.diveComp;
-    handLight.userData.switchRing = switchRing;
-    handLight.userData.switchLug = switchLug;
+    handLight.userData.switchRing = goodman.switchRing;
+    handLight.userData.switchLug = goodman.switchLug;
 
-    handLight.userData.setLightState = (intensity, isBackup = false) => {
-      const on = intensity > 0;
-      const k = on ? (1.2 + intensity / 300) : 0.05;
-      if (isBackup) lens.material.color.setRGB(k, k * 0.88, k * 0.7);
-      else lens.material.color.setScalar(k);
-      spillMat.color.setRGB(on ? 0.24 : 0.015, on ? 0.30 : 0.02, on ? 0.32 : 0.025);
-    };
-    handLight.userData.setGripTension = grip.setGrip;
+    handLight.userData.setLightState = goodman.setLightState;
+    handLight.userData.setGripTension = t => grip.setGrip(restCurl + 0.52 * clampVal(t, 0, 1));
     handLight.userData.setSwitchPulse = t => {
       grip.setSwitch(t);
-      switchLug.position.y = .022 - SWITCH_TRAVEL_MM * .001 * t;
+      goodman.setSwitchPulse(t);
     };
     handLight.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; });
     return handLight;
@@ -1083,14 +1203,19 @@ const DiverHands = (() => {
     const handGroup = new T.Group();
     gripFrame.add(handGroup);
 
-    const grip = makeGlove(handGroup, mats, side);
+    const goodman = side < 0;
+    const grip = makeGlove(handGroup, mats, side, null, goodman ? 'goodman' : false);
+    const restCurl = goodman ? 0.26 : 0;
+    if (goodman) grip.setGrip(restCurl);
 
     // 前臂与腕口 + 潜水衣前臂袖筒
     gripFrame.updateMatrix();
-    const wristLocal = new T.Vector3(side * 0.028, -0.018, 0.064);
+    const wristLocal = goodman ? new T.Vector3(0, 0, 0) : new T.Vector3(side * 0.028, -0.018, 0.064);
     const wPosInDpv = wristLocal.clone().applyMatrix4(gripFrame.matrix);
     const ePosInDpv = new T.Vector3(side * 0.355, -0.16, 0.45);
-    const wristUpHint = new T.Vector3(side * -0.35, 0.90, 0.22).normalize();
+    const wristUpHint = goodman
+      ? new T.Vector3(-0.22, 0.96, 0.14).normalize()
+      : new T.Vector3(side * -0.35, 0.90, 0.22).normalize();
 
     const forearm = buildForearmAssembly({
       parent: dpvRig,
@@ -1124,10 +1249,11 @@ const DiverHands = (() => {
 
     return {
       side,
+      goodman,
       handGroup,
       forearmGroup: forearm.group,
       forearm, gripFrame, wPosInDpv, computerMount: diveCompMount?.group,
-      setTriggerPull: grip.setGrip,
+      setTriggerPull: goodman ? t => grip.setGrip(restCurl + 0.45 * clampVal(t, 0, 1)) : grip.setGrip,
       setSwitchPulse: grip.setSwitch,
       wristScreen: diveCompMount ? diveCompMount.screenMesh : null,
       diveComp: diveCompMount ? diveCompMount.diveComp : null,
@@ -1137,6 +1263,7 @@ const DiverHands = (() => {
 
   return {
     init,
+    buildGoodmanLamp,
     buildPrimaryHandLightRig,
     buildSwimArm,
     buildDpvHandRig,
@@ -1144,7 +1271,7 @@ const DiverHands = (() => {
   };
 })();
 
-// 主角右手：柔和哑光氯丁橡胶潜水手套、实时 OLED 潜水电脑与技术主灯（挂载于相机，使用独立 Layer 1 避免穿模）
+// 主角左手：古德曼手架技术主灯、哑光氯丁橡胶潜水手套与前臂腕表（挂载于相机 Layer 1 避免穿模）
 const handLight = DiverHands.buildPrimaryHandLightRig();
 handLight.traverse(o => { o.layers.set(1); });
 camera.add(handLight);

@@ -138,11 +138,23 @@ function buildWristDisplay(arm) {
   }
   const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
   body.layers.set(1);
-  // 划水袖筒上的表与抬腕共用网格、材质和实时屏幕。
+  // 划水袖筒与徒手左手前臂上的表与抬腕共用网格、材质和实时屏幕。
   const swimWatch=body.clone();
   swimWatch.position.set(0,0,.105);
   swimWatch.rotation.set(-Math.PI/2,0,Math.PI/2);
   SwimStroke.watchMount.add(swimWatch);
+  let handWatch=null;
+  const hArm=handLight.userData.forearm;
+  if (hArm) {
+    const hDir=hArm.tanAtDist(.105).negate();
+    const hZ=new V(-.42,.90,.06).projectOnPlane(hDir).normalize();
+    const hY=new V().crossVectors(hZ,hDir).normalize();
+    handWatch=body.clone();
+    handWatch.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(hDir,hY,hZ));
+    handWatch.position.copy(hArm.pointAtDist(.105));
+    handWatch.traverse(o=>{ o.layers.set(1); });
+    hArm.group.add(handWatch);
+  }
   body.updateMatrix(); screen.updateMatrix();
   const anchor = body.matrix.clone().multiply(screen.matrix);
   const pivot = forearm.pointAtDist(0);
@@ -155,10 +167,20 @@ function buildWristDisplay(arm) {
   forearm.group.add(sleeve);
   // 看表时手背朝向镜头，四指松握。旋转中心固定在袖口。
   const wrist = pivot.clone().applyMatrix4(arm.gripFrame.matrix.clone().invert());
-  const free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
-    .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
-  free.slerp(arm.gripFrame.quaternion, .50);
-  return {body, sleeve, ctx, map, anchor, inverse:anchor.clone().invert(), pivot, wrist, free};
+  let free;
+  if (arm.goodman) {
+    // 古德曼左手：+X 拇指侧、+Y 手背、-Z 指尖；表壳：+X 向手腕、+Y 小指侧、+Z 表背法线。
+    const align = new T.Quaternion().setFromRotationMatrix(
+      new T.Matrix4().makeBasis(new V(0, -1, 0), new V(0, 0, 1), new V(-1, 0, 0))
+    );
+    free = body.quaternion.clone().multiply(align)
+      .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.22, -.12, .08)));
+  } else {
+    free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
+      .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
+    free.slerp(arm.gripFrame.quaternion, .50);
+  }
+  return {body, handWatch, sleeve, ctx, map, anchor, inverse:anchor.clone().invert(), pivot, wrist, free};
 }
 
 // 左手和袖筒只用一份模型。用表面中心做姿态基准，松开后精确回到推进器握把。
@@ -210,7 +232,10 @@ const Wrist = (() => {
       display.sleeve.visible = false;
       drawWristFace(display.ctx, readDiveInstruments(game.diver), false);
     }
-    if (display) display.body.visible = on;
+    if (display) {
+      display.body.visible = on;
+      if (display.handWatch) display.handWatch.visible = on;
+    }
     arm.compass.group.visible = handLight.userData.computerMount.visible = right.computerMount.visible = !on;
   }
   function reset() {
@@ -229,7 +254,7 @@ const Wrist = (() => {
     syncHint();
     setRaisedRig(progress > 0);
     // 过场中也用实时读数。手臂完全在视野外时跳过纹理上传。
-    if (active && (dpvRig.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
+    if (active && (dpvRig.visible || handLight.visible || root.visible || SwimStroke.watchMount.parent.visible)) {
       screenTimer -= dt;
       if (screenTimer <= 0) {
         const readings = readDiveInstruments(game.diver);

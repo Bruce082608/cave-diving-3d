@@ -1053,10 +1053,12 @@ class Diver {
   handPos(out) {
     const f = this.forward(new THREE.Vector3());
     const r = Attitude.right(this,new THREE.Vector3());
-    return out.copy(this.pos).addScaledVector(r,.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
+    return out.copy(this.pos).addScaledVector(r,-.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
   }
   reelPos(out) {
-    this.handPos(out);
+    const f = this.forward(new THREE.Vector3());
+    const r = Attitude.right(this,new THREE.Vector3());
+    out.copy(this.pos).addScaledVector(r,.22).addScaledVector(f,.35).addScaledVector(Attitude.up(this,new THREE.Vector3()),-.22);
     if (WF.field(out.x, out.y, out.z) < 0.16) out.copy(this.pos);
     return out;
   }

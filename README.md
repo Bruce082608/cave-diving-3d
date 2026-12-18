@@ -283,11 +283,11 @@
 <tr><th>分类</th><th>按键</th></tr>
 <tr><td>🏊 游动</td><td><code>W</code><code>A</code><code>S</code><code>D</code> 移动 · <code>空格</code> / <code>C</code> 上浮 / 下潜 · <code>Q</code> / <code>E</code> 左右滚转 · <code>Shift</code> 冲刺（带推进器时加速） · 鼠标转头</td></tr>
 <tr><td>🧵 引导绳</td><td><code>F</code> 交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体 · <code>R</code> 线轴布线 · <code>G</code> 丢荧光棒</td></tr>
-<tr><td>🔦 灯具</td><td><code>Y</code> 主灯 · <code>B</code> 备用灯 · <code>N</code> 换电池</td></tr>
+<tr><td>🔦 灯具</td><td><code>鼠标中键</code> 主灯 · <code>B</code> 备用灯 · <code>N</code> 换电池</td></tr>
 <tr><td>🛢️ 气瓶</td><td><code>X</code> 换气 · <code>K</code> 挂瓶 · <code>Alt</code> + <code>1</code>–<code>6</code> 按编号选气瓶</td></tr>
 <tr><td>🫁 身体</td><td><code>↑</code> / <code>↓</code> BCD 充气 / 放气 · 按住 <code>V</code> 稳住呼吸 · <code>T</code> 减压站快进</td></tr>
 <tr><td>🧭 姿态</td><td>正常和完全拟真支持六自由度。<code>Q</code> / <code>E</code> 或 <code>←</code> / <code>→</code> 滚转，鼠标侧键微调，触屏双指旋转。正常可按住 <code>L</code> 回正，自动回正默认关闭，可在设置中开启。首次下水后游戏里会提示怎么滚转。过窄洞要顺着通道，侧身避开岩棱；侧挂瓶与推进器会占空间，卡住可后退调整。</td></tr>
-<tr><td>🎒 装备与地图</td><td><code>Tab</code> 背包 · <code>M</code> 草图 · <code>U</code> 推进器 · <code>I</code> 换挡 · <code>1</code>–<code>6</code> 快捷栏 · <code>H</code> 隐藏界面 · <code>Esc</code> 暂停</td></tr>
+<tr><td>🎒 装备与地图</td><td><code>Tab</code> 背包 · <code>M</code> 草图 · <code>U</code> 推进器 · <code>鼠标右键</code> 换挡 · <code>1</code>–<code>6</code> 快捷栏 · <code>H</code> 隐藏界面 · <code>Esc</code> 暂停</td></tr>
 </table>
 
 - **联机交接**时，靠近并面向队友按 `F`。抢走正在供气的侧挂瓶会让对方自动切换气源。
@@ -323,7 +323,7 @@
 
 休闲档的免减压时间显示 ∞，可直接出水再潜。氮醉、氧暴露、碳醉、低氧及高压神经症状仍会影响视听或操作，单凭这些症状不会遇难。**断气、CCR 氧气或吸收剂耗尽仍然致命**。三档基础耗气相同，窄洞卡住仍要自己脱困。
 
-右手操控拖带式推进器时，左手独立持灯和看表。休闲自动选挡，仍可换通用电池。正常和完全拟真按 `I` 换挡，动力电池上岸补满。低速、巡航、高速标称每游戏分钟 12、24、36 米，满电连续运行约 40、20、12 现实分钟（未计低电限速）。腕表和背包的挡位续航以游戏分钟估算。高速惯性和扬沙更大，剩 25% 和 12% 时逐级限速。
+右手操控拖带式推进器时，左手独立持灯和看表。休闲自动选挡，仍可换通用电池。正常和完全拟真默认按鼠标右键换挡，鼠标中键开关主灯（均可在设置中改为键盘按键），动力电池上岸补满。低速、巡航、高速标称每游戏分钟 12、24、36 米，满电连续运行约 40、20、12 现实分钟（未计低电限速）。腕表和背包的挡位续航以游戏分钟估算。高速惯性和扬沙更大，剩 25% 和 12% 时逐级限速。
 
 ### 动力失效和队友拖带
 

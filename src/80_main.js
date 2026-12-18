@@ -1110,24 +1110,46 @@ document.addEventListener('pointerlockchange', () => {
   updateClickHint();
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
+canvas.addEventListener('contextmenu', e => { if (game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
   if ((e.button === 3 || e.button === 4) && Attitude.active(game.diver) && canDesktopLook()) {
     e.preventDefault(); game.keys['Side' + e.button] = true;
   }
   if (game.state === 'diving' && e.button === 0 && hasWrist() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
+  if (game.state === 'diving' && canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
+    const code = 'Mouse' + e.button;
+    if (e.button === 1) e.preventDefault();
+    const act = Keys.action({ code, shiftKey: e.shiftKey });
+    if (act) {
+      e.preventDefault();
+      if (DEBUG || document.pointerLockElement === canvas) {
+        Keys.press({ code });
+        doAction(act);
+      }
+    }
+  }
 });
 function releaseWrist() { game.keys.Wrist = false; }
+function releaseMouseBtns() {
+  Keys.release({ code: 'Mouse1' });
+  Keys.release({ code: 'Mouse2' });
+}
 addEventListener('mouseup', e => {
   if (e.button === 0) releaseWrist();
+  if (e.button === 1 || e.button === 2) Keys.release({ code: 'Mouse' + e.button });
   if ((e.button === 3 || e.button === 4) && game.keys['Side' + e.button]) {
     e.preventDefault(); game.keys['Side' + e.button] = false;
   }
 });
-addEventListener('blur', () => { game.keys.Side3 = game.keys.Side4 = false; });
+addEventListener('blur', () => { game.keys.Side3 = game.keys.Side4 = false; releaseMouseBtns(); });
 addEventListener('blur', releaseWrist);
 addEventListener('pointercancel', releaseWrist);
+addEventListener('pointercancel', releaseMouseBtns);
 document.addEventListener('pointerlockchange', releaseWrist);
+document.addEventListener('pointerlockchange', releaseMouseBtns);
 document.addEventListener('visibilitychange', releaseWrist);
+document.addEventListener('visibilitychange', releaseMouseBtns);
 canvas.addEventListener('click', () => { if (canDesktopLook()) lockPointer(); });
 addEventListener('pointerdown', (e) => { if (cine && !e.target.closest('button,select,input,#panel')) cineSkip(); });
 
@@ -1788,7 +1810,7 @@ function toggleLight(which, handheld = false) {
   if (which === 'primary') {
     if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
     L.mode = L.mode === 'primary' ? 'off' : 'primary';
-    handSwitchPulse = 1;
+    handSwitchPulse = 1; dpvTriggerSwitchAnim();
   } else {
     // B 只开关当前备用灯；背包和快捷栏可明确选择另一支。
     const idx = L.mode === 'backup' || L.bat[L.backupIdx] > 0 ? L.backupIdx : 3 - L.backupIdx;
@@ -1803,7 +1825,7 @@ function setBackupLamp(idx) {
   else if (L.bat[idx] > 0) { L.backupIdx = idx; L.mode = 'backup'; UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）'); }
   else { UI.toast('备用灯 ' + idx + ' 没电了', 'warn'); return; }
   // 关闭或耗尽时不能让被临时遮蔽的车灯重新亮起。
-  handSwitchPulse = 1;
+  handSwitchPulse = 1; dpvTriggerSwitchAnim();
 }
 function toggleBackupLamp(idx) {
   audio.click(0.12);
@@ -2438,7 +2460,9 @@ function updateLightsAndWater(dt, day, abyssDark) {
   updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, I / PRIMARY_I);
   Wrist.update(dt);
   SwimStroke.update(d,dt);
-  handLight.visible = handLight.visible && SwimStroke.lamp > 0;
+  const showLeftLamp = dpvRig.visible || (Wrist.visible && d.light.mode !== 'off');
+  dpvRig.userData.leftLamp.visible = dpvRig.userData.leftGrip.visible = showLeftLamp;
+  handLight.visible = handLight.visible && SwimStroke.lamp > 0 && Wrist.progress < 0.14;
   if (handLight.visible) updateHand(dt);
   // 沿光束做球体追踪，找到光斑位置，放置反弹光
   if (I > 0) {
@@ -2486,12 +2510,13 @@ function updateHand(dt) {
   const view = gearScale();
   const narrow = Math.min(1, camera.aspect / 1.18);
   handLight.scale.setScalar(.93 * view * Math.sqrt(narrow));
-  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()),1-SwimStroke.lamp) * .39 * view;
+  const stowDrop = Math.max(smooth(0, .5, getDpvBlend()), 1 - SwimStroke.lamp, smooth(0, .14, Wrist.progress) * .65) * .39 * view;
   // 广角时腕表比灯头更靠近相机，给近端额外留出画面边距。
   const wide = smooth(1, 1.35, view);
   const trem = game.state === 'diving' ? (d.tremor || 0) * .0035 * view : 0;
+  const sideSign = Math.sign(b.x) || 1;
   handLight.position.set(
-    (b.x - .035 * wide) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05 + hpnsTremor(game.t, 3.3) * trem,
+    (b.x - .035 * wide * sideSign) * view * narrow + Math.sin(handSway * .5) * .004 * kick + drop * .05 * sideSign + hpnsTremor(game.t, 3.3) * trem,
     (b.y + .042 * wide) * view + Math.sin(handSway) * .006 * kick - drop * .2 - stowDrop + hpnsTremor(game.t, 6.1) * trem,
     b.z + drop * .06
   );
@@ -4691,7 +4716,7 @@ function shiftDpv() {
   if (!d.hasDpv || casualDive() || d.dpvFault || !d.dpvBat) return;
   const count=d.dpvBat<=12?1:d.dpvBat<=25?2:3;
   d.dpvGear=(DPV_GEARS.indexOf(d.driveGear)+1)%count;
-  audio.click(.14); dpvTriggerSwitchAnim();
+  audio.click(.14);
   UI.toast(d.driveStatus+' · '+d.driveGear.speed+' m/min'+(count<3?' · 低电限速':''));
 }
 function toggleDpv() {
@@ -4764,34 +4789,135 @@ function syncDiveUI() {
   if (wasVisible !== playing) resetTouch();
 }
 // ---------- 全屏 ----------
-const FS_OK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
-const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const deskWin = window.caveWindow && typeof window.caveWindow.setFullscreen === 'function' ? window.caveWindow : null;
+let deskFs = false;
+const fsMedia = matchMedia('(display-mode: fullscreen)');
+const FS_ENTER_ICON = 'M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5';
+const FS_EXIT_ICON = 'M9 4v5H3m18 0h-6V4m0 16v-5h6M3 15h6v5';
+const fsApiEnabled = () => {
+  const el = document.documentElement;
+  if (!(el.requestFullscreen || el.webkitRequestFullscreen)) return false;
+  return document.fullscreenEnabled !== false && document.webkitFullscreenEnabled !== false;
+};
+const FS_OK = !!deskWin || fsApiEnabled();
+const isDomFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+const isBrowserFullscreen = () => !deskWin && !isDomFullscreen() && fsMedia.matches;
+const isFullscreen = () => (deskWin ? (deskFs || isDomFullscreen()) : (isDomFullscreen() || fsMedia.matches));
 const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-function updateFullscreenUI() {
-  const fs = isFullscreen();
-  for (const b of document.querySelectorAll('.fsBtn')) { b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs)); if (b.id !== 'tFull') (b.querySelector('span') || b).textContent = fs ? '退出全屏' : '全屏'; }
+let fsNotice = '', fsManualPending = false;
+function showFsNotice(msg) {
+  fsNotice = msg || '';
   const hint = $('fsHint');
-  if (!FS_OK && IS_TOUCH && !STANDALONE) { hint.textContent = '此浏览器不支持网页全屏（如 iPhone）：可在 Safari 点「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。'; hint.classList.remove('hidden'); }
+  if (hint) {
+    if (fsNotice) { hint.textContent = fsNotice; hint.classList.remove('hidden'); }
+    else if (FS_OK || !IS_TOUCH || STANDALONE) { hint.textContent = ''; hint.classList.add('hidden'); }
+  }
+  if (msg && $('menu')?.classList.contains('hidden') && typeof UI !== 'undefined' && UI.showToast) {
+    UI.showToast(msg, 'warn', 4200);
+  }
+}
+function updateFullscreenUI(clearNotice = false) {
+  if (clearNotice && fsNotice) showFsNotice('');
+  const fs = isFullscreen();
+  const label = fs ? '退出全屏' : '全屏';
+  for (const b of document.querySelectorAll('.fsBtn')) {
+    b.classList.toggle('fsHidden', !FS_OK || (b.id === 'tFull' && fs));
+    if (b.id !== 'tFull') {
+      (b.querySelector('span') || b).textContent = label;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      const p = b.querySelector('svg path');
+      if (p) p.setAttribute('d', fs ? FS_EXIT_ICON : FS_ENTER_ICON);
+    }
+  }
+  const hint = $('fsHint');
+  if (!FS_OK && IS_TOUCH && !STANDALONE && !fsNotice) { hint.textContent = '此浏览器不支持网页全屏（如 iPhone）：可在 Safari 点「分享 → 添加到主屏幕」，从桌面图标打开即为全屏。'; hint.classList.remove('hidden'); }
+}
+function exitDomFullscreen(onDone) {
+  const ex = document.exitFullscreen || document.webkitExitFullscreen;
+  if (!ex) { if (onDone) onDone(); return; }
+  try {
+    const p = ex.call(document);
+    if (p && p.then) p.then(() => { if (onDone) onDone(); }, () => { if (onDone) onDone(); });
+    else if (onDone) setTimeout(onDone, 120);
+  } catch (e) { if (onDone) onDone(); }
 }
 function toggleFullscreen() {
-  if (!isFullscreen()) { enterFullscreen(); return; }
-  const ex = document.exitFullscreen || document.webkitExitFullscreen;
-  try { const p = ex && ex.call(document); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  if (deskWin) {
+    const target = !isFullscreen();
+    if (!target && isDomFullscreen()) exitDomFullscreen();
+    deskWin.setFullscreen(target).then(on => {
+      deskFs = !!on;
+      updateFullscreenUI(true);
+    }).catch(() => showFsNotice('未能切换全屏，请按 F11 试试。'));
+    return;
+  }
+  if (!isFullscreen()) { enterFullscreen(true); return; }
+  if (isBrowserFullscreen()) {
+    updateFullscreenUI();
+    showFsNotice('当前为浏览器 F11 全屏，网页无法直接退出，请按 F11 退出。');
+    return;
+  }
+  exitDomFullscreen(() => {
+    setTimeout(() => {
+      updateFullscreenUI();
+      if (isBrowserFullscreen()) showFsNotice('当前仍处于浏览器 F11 全屏，请按 F11 退出。');
+      else if (!isFullscreen()) showFsNotice('');
+    }, 120);
+  });
 }
-document.addEventListener('fullscreenchange', updateFullscreenUI);
-document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
+if (deskWin) {
+  deskWin.onFullscreen(on => { deskFs = !!on; updateFullscreenUI(true); });
+  deskWin.isFullscreen().then(on => { deskFs = !!on; updateFullscreenUI(); }).catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => updateFullscreenUI(true));
+document.addEventListener('webkitfullscreenchange', () => updateFullscreenUI(true));
+document.addEventListener('fullscreenerror', () => {
+  if (fsManualPending && !isFullscreen()) {
+    fsManualPending = false;
+    showFsNotice(IS_TOUCH ? '未能进入全屏，请重试。' : '当前窗口未能切换全屏，请按 F11 试试。');
+  }
+});
+if (fsMedia.addEventListener) fsMedia.addEventListener('change', () => updateFullscreenUI(true));
+else if (fsMedia.addListener) fsMedia.addListener(() => updateFullscreenUI(true));
 updateFullscreenUI();
 // 手机上开始/继续潜水时自动尝试全屏
 function goFullscreen() { if (IS_TOUCH) enterFullscreen(); }
 function lockLandscape() {
   try { const q = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) {}
 }
-function enterFullscreen() {
+function enterFullscreen(manual = false) {
+  if (deskWin) {
+    deskWin.setFullscreen(true).then(on => { deskFs = !!on; updateFullscreenUI(true); }).catch(() => {
+      if (manual) showFsNotice('未能切换全屏，请按 F11 试试。');
+    });
+    return;
+  }
   const el = document.documentElement;
   const rf = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!rf) return;
-  if (isFullscreen()) { lockLandscape(); return; }
-  try { const p = rf.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lockLandscape).catch(() => {}); else lockLandscape(); } catch (e) {}
+  if (!rf || !fsApiEnabled()) {
+    if (manual) showFsNotice('当前环境不支持网页全屏，请按 F11 或在独立浏览器窗口打开。');
+    return;
+  }
+  if (isFullscreen()) { updateFullscreenUI(); lockLandscape(); return; }
+  const fail = () => {
+    fsManualPending = false;
+    if (manual && !isFullscreen()) showFsNotice(IS_TOUCH ? '未能进入全屏，请重试。' : '当前窗口未能切换全屏，请按 F11 试试。');
+  };
+  const tryPlain = () => {
+    fsManualPending = manual;
+    try {
+      const p2 = rf.call(el);
+      if (p2 && p2.then) p2.then(() => { fsManualPending = false; showFsNotice(''); lockLandscape(); }, fail);
+      else { fsManualPending = false; lockLandscape(); }
+    } catch (e) { fail(); }
+  };
+  fsManualPending = false;
+  try {
+    const p = rf.call(el, { navigationUI: 'hide' });
+    if (p && p.then) p.then(() => { fsManualPending = false; showFsNotice(''); lockLandscape(); }, tryPlain);
+    else { fsManualPending = false; lockLandscape(); }
+  } catch (e) { tryPlain(); }
 }
 // 竖屏提示上的「全屏并横屏」：安卓浏览器全屏后可以直接锁定横屏；iPhone 不支持网页全屏，按钮不显示
 if (FS_OK) { $('rotateGo').hidden = false; $('rotateGo').onclick = (e) => { e.stopPropagation(); enterFullscreen(); }; }
@@ -4912,6 +5038,7 @@ if (IS_TOUCH) setupTouch();
 addEventListener('resize', () => {
   resize();
   updateClickHint();
+  updateFullscreenUI();
   requestGameFrame();
   if (game.state === 'menu' || (game.state === 'shore' && Dock.busy)) HoloMap.resize();
 });
