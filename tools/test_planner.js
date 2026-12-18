@@ -141,6 +141,11 @@ line.pts=[point(0),point(40,-70),point(730,-70),point(300)];
 const middle={gas:'tx',np:point(430,-70),bar:10,L:11};
 game.staged=[middle];
 game.diver.cns=25;
+game.restMinutes=0;
+const longCruise=calc('exit:1',fast);
+assert.ok(longCruise.ev.sim.cns>100 && !planner.apply('support:0'));
+// 保持 24 m/min 巡航，从较低的残余负荷开始验证多次运送。
+game.diver.cns=15;
 for (const interval of [0,45,720]) {
   game.restMinutes=interval;
   const r=calc('exit:1',fast);

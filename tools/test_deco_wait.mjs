@@ -177,7 +177,14 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
     d.tickBody(1,{},env,1.813,d.gasDef,0,0,0,0,true,true,false);
     draws.push([d.gas,d.dpvBat]);
     assert.equal(primary,100-100/((mode==='casual'?45:15)*60));
+    assert(d.light.bat[0]<primary && d.dpvBat<100);
     assert(!('failAt' in d.light));
+    const motor=d.dpvBat;
+    d.tickBody(1,{},env,1.813,d.gasDef,0,0,0,0,true,false,false);
+    assert.equal(d.dpvBat,motor);
+    d.dpvGear=2; d.dpvBat=25; assert.equal(d.driveGear.speed,24);
+    d.dpvBat=12; assert.equal(d.driveGear.speed,12);
+    d.dpvBat=0; assert.equal(d.activeLightKind,'primary');
     d.tanks[0].bar=.001;
     breathe(d,1);
     assert(d.outOfGas && d.active===0 && d.tanks[1].bar>0);

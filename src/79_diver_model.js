@@ -457,7 +457,11 @@ function buildDiverPattern(accent) {
   bake(torch,light.lightBody,lampMatrix);
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
-  for(const child of dpvRig.children) bake(dpv,child);
+  const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
+  cyl(leftLamp,0x223941,0,0,0,.032,.154);
+  cyl(leftLamp,0xe0ad4f,0,-.058,0,.036,.018);
+  cyl(leftLamp,0xc6e6ee,0,-.077,0,.029,.005);
+  for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
   for(const child of hub.children) bake(rotor,child);
 
   loft(loopRig,panel,[[-.14,.077,.055],[-.19,.097,.085],[-.63,.097,.085],[-.66,.08,.063]],.5,0,0,.293);
@@ -496,7 +500,7 @@ function buildDiverModel(material,accent,pattern) {
   const limbs=pattern.limbs.map(limb=>Object.fromEntries(Object.entries(limb)
     .map(([key,value])=>[key,value.isBone?copy(value):value])));
   const {Body:body,Head:head,Scooter:dpv,OpenKit:openRig,ClosedKit:loopRig,LoopHoses:hoses,
-    OpenHose:regulator,Propeller:rotor,HandLamp:torch}=Object.fromEntries(bones.map(b=>[b.name,b]));
+    OpenHose:regulator,Propeller:rotor,LeftLamp:leftLamp,HandLamp:torch}=Object.fromEntries(bones.map(b=>[b.name,b]));
   const mesh = new THREE.SkinnedMesh(geo,material);
   mesh.add(body,head,dpv);
   mesh.bind(new THREE.Skeleton(bones));
@@ -510,8 +514,7 @@ function buildDiverModel(material,accent,pattern) {
     if(state===variant) return;
     variant=state;
     const hidden=new Set();
-    if(!drive) {hidden.add(dpv);hidden.add(rotor);}
-    else hidden.add(limbs[0].glove);
+    if(!drive) {hidden.add(dpv);hidden.add(rotor);hidden.add(leftLamp);}
     if(drive||hold) hidden.add(limbs[1].glove);
     if(!hold) hidden.add(torch);
     hidden.add(ccr?openRig:loopRig);
@@ -535,6 +538,6 @@ function buildDiverModel(material,accent,pattern) {
   setColor(accent);
   equip(false,false,false,false);
   loopRig.scale.setScalar(.00001); hoses.scale.setScalar(.00001);
-  return {mesh,body,head,dpv,rotor,torch,limbs,setColor,equip,openRig,loopRig,hoses};
+  return {mesh,body,head,dpv,rotor,leftLamp,torch,limbs,setColor,equip,openRig,loopRig,hoses};
 }
 

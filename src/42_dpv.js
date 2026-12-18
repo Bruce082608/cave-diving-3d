@@ -1,5 +1,5 @@
 // =====================================================================
-//  水下推进器（DPV）高精度 3D 模型、双手握持与手臂绑定、自带手电及实时仪表动画
+//  拖带式 DPV · 右手扳机、左手洞穴灯、后导流罩和腰部拖绳
 // =====================================================================
 const dpvRig = new THREE.Group();
 
@@ -155,10 +155,10 @@ const dpvRig = new THREE.Group();
   const hullGroup = new THREE.Group();
   dpvRig.add(hullGroup);
 
-  // 1a. 碳纤维主电池筒 (z = -0.12 .. -0.37)
-  addM(hullGroup, new THREE.CylinderGeometry(0.080, 0.080, 0.25, 36, 1), mCarbon, m => {
+  // 1a. 碳纤维主电池筒 (z = -0.12 .. -0.53)
+  addM(hullGroup, new THREE.CylinderGeometry(0.080, 0.080, 0.41, 36, 1), mCarbon, m => {
     m.rotation.x = -Math.PI / 2;
-    m.position.z = -0.245;
+    m.position.z = -0.325;
   });
   // 技术标贴环带 (z = -0.175 .. -0.305)
   addM(hullGroup, new THREE.CylinderGeometry(0.0806, 0.0806, 0.13, 36, 1, true), mStencil, m => {
@@ -167,7 +167,7 @@ const dpvRig = new THREE.Group();
   });
 
   // 1b. 前后 CNC 卡箍环 + 黑色 O 形密封槽 + 左右快拆电池卡扣
-  for (const zc of [-0.125, -0.365]) {
+  for (const zc of [-0.125, -0.525]) {
     addM(hullGroup, new THREE.CylinderGeometry(0.085, 0.085, 0.022, 32), mAnodGun, m => {
       m.rotation.x = Math.PI / 2; m.position.z = zc;
     });
@@ -178,14 +178,14 @@ const dpvRig = new THREE.Group();
   for (const side of [-1, 1]) {
     // 电池舱快拆搭扣：直观体现“通用可换电池”结构
     const latch = new THREE.Group();
-    latch.position.set(side * 0.086, 0.005, -0.345);
+    latch.position.set(side * 0.086, 0.005, -0.505);
     addM(latch, new THREE.BoxGeometry(0.011, 0.024, 0.048), mSteel);
     addM(latch, new THREE.BoxGeometry(0.014, 0.018, 0.018), mOrange, m => { m.position.set(side * 0.002, 0, -0.022); });
     addM(latch, new THREE.CylinderGeometry(0.003, 0.003, 0.026, 8), mAnodDark, m => { m.position.set(side * 0.002, 0, 0.014); });
     hullGroup.add(latch);
   }
 
-  // 1c. 流体抛物线型导流鼻锥 (z = -0.37 .. -0.53)
+  // 1c. 流体抛物线型导流鼻锥 (z = -0.53 .. -0.69)
   {
     const pts = [];
     for (let i = 0; i <= 18; i++) {
@@ -196,10 +196,10 @@ const dpvRig = new THREE.Group();
     pts.reverse();
     const noseGeo = new THREE.LatheGeometry(pts, 36);
     noseGeo.rotateX(Math.PI / 2);
-    addM(hullGroup, noseGeo, mAnodDark, m => { m.position.z = -0.37; });
+    addM(hullGroup, noseGeo, mAnodDark, m => { m.position.z = -0.53; });
     // 防撞橡胶护圈与前拖曳环
-    addM(hullGroup, new THREE.TorusGeometry(0.068, 0.007, 10, 28), mBumper, m => { m.position.z = -0.455; });
-    addM(hullGroup, new THREE.TorusGeometry(0.015, 0.004, 8, 16), mSteel, m => { m.position.set(0, -0.015, -0.532); m.rotation.y = Math.PI / 2; });
+    addM(hullGroup, new THREE.TorusGeometry(0.068, 0.007, 10, 28), mBumper, m => { m.position.z = -0.615; });
+    addM(hullGroup, new THREE.TorusGeometry(0.015, 0.004, 8, 16), mSteel, m => { m.position.set(0, -0.015, -0.692); m.rotation.y = Math.PI / 2; });
   }
 
   // 1d. 尾段电机散热舱与 8 颗内六角法兰螺栓 (z = -0.025 .. -0.12)
@@ -240,7 +240,7 @@ const dpvRig = new THREE.Group();
     const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0018, bevelSegments: 2 });
     for (const side of [-1, 1]) {
       addM(hullGroup, finGeo, mAnodDark, m => {
-        m.position.set(side * 0.078, -0.012, -0.35);
+        m.position.set(side * 0.078, -0.012, -0.51);
         m.rotation.y = Math.PI / 2;
         if (side < 0) m.scale.z = -1;
       });
@@ -250,8 +250,8 @@ const dpvRig = new THREE.Group();
         new THREE.Vector3(side * 0.055, -0.061, -0.12),
         new THREE.Vector3(side * 0.055, -0.088, -0.133),
         new THREE.Vector3(side * 0.064, -0.098, -0.24),
-        new THREE.Vector3(side * 0.052, -0.085, -0.37),
-        new THREE.Vector3(side * 0.052, -0.055, -0.376),
+        new THREE.Vector3(side * 0.052, -0.085, -0.53),
+        new THREE.Vector3(side * 0.052, -0.055, -0.536),
       ]);
       addM(hullGroup, new THREE.TubeGeometry(curve, 16, 0.0055, 8, false), mSteel);
     }
@@ -342,21 +342,23 @@ const dpvRig = new THREE.Group();
   }
   dpvRig.userData.propHub = propHub;
 
-  // ==================== 4. 一体化前置战术 LED 主灯模组（按 F 开关） ====================
-  const headlightGroup = new THREE.Group();
-  headlightGroup.position.set(0, 0.118, -0.34);
-  dpvRig.add(headlightGroup);
-  {
-    // 双臂鞍形 CNC 抱箍支架 + 4 颗固定螺丝
-    addM(headlightGroup, new THREE.BoxGeometry(0.058, 0.026, 0.082), mAnodGun, m => { m.position.set(0, -0.026, 0.01); });
-    addM(headlightGroup, new THREE.CylinderGeometry(0.085, 0.085, 0.048, 24, 1, false, -0.55, 1.1), mAnodDark, m => {
-      m.rotation.x = Math.PI / 2; m.position.set(0, -0.118, 0.01);
-    });
-    const screwGeo = new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 6);
-    for (const sx of [-0.022, 0.022]) for (const sz of [-0.020, 0.040]) {
-      addM(headlightGroup, screwGeo, mSteel, m => { m.position.set(sx, -0.012, sz); });
-    }
+  // 拖绳绕开叶轮，从导流罩底部的拖环连至腰下。
+  const tow = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-.119,-.042), new THREE.Vector3(0,-.145,.12),
+    new THREE.Vector3(0,-.05,.54), new THREE.Vector3(0,.113,.88)
+  ]);
+  addM(hullGroup,new THREE.TubeGeometry(tow,24,.005,8,false),mOrange);
+  for(const end of [0,1]) addM(hullGroup,new THREE.TorusGeometry(.021,.004,8,20),mSteel,m=>{
+    m.position.copy(tow.getPoint(end)); m.rotation.y=Math.PI/2;
+  });
 
+  // 左手独立灯头，随手腕移动。
+  const headlightGroup = new THREE.Group();
+  headlightGroup.position.set(0,.087,-.024);
+  headlightGroup.rotation.set(-.24,-.18,.14);
+  dpvRig.userData.leftLamp = headlightGroup;
+  {
+    addM(headlightGroup, new THREE.BoxGeometry(.04,.028,.05),mAnodGun,m=>m.position.y=-.031);
     // 阶梯式铝镁合金散热灯身 + 6 道 CNC 散热鳍片
     const lampPts = [
       new THREE.Vector2(0.0001, 0.075),
@@ -400,22 +402,7 @@ const dpvRig = new THREE.Group();
     });
     dpvRig.userData.headLens = headLens;
 
-    // 尾部防水接头与铠装电源线（接入主耐压舱航插）
-    addM(headlightGroup, new THREE.CylinderGeometry(0.008, 0.009, 0.022, 12), mBrass, m => {
-      m.rotation.x = Math.PI / 2; m.position.set(0, -0.004, 0.078);
-    });
-    const cableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.108, -0.255),
-      new THREE.Vector3(0.014, 0.104, -0.222),
-      new THREE.Vector3(0.026, 0.090, -0.195),
-      new THREE.Vector3(0.024, 0.076, -0.175),
-    ]);
-    addM(hullGroup, new THREE.TubeGeometry(cableCurve, 14, 0.0048, 8, false), mSeal);
-    addM(hullGroup, new THREE.CylinderGeometry(0.008, 0.009, 0.016, 10), mBrass, m => {
-      m.position.set(0.024, 0.074, -0.175); m.rotation.z = -0.3;
-    });
   }
-  dpvRig.userData.headlightLocalPos = new THREE.Vector3(0, 0.118, -0.44);
 
   // ==================== 5. 倾斜式遥测仪表与控制仓（面向玩家视角） ====================
   const podGroup = new THREE.Group();
@@ -470,6 +457,7 @@ const dpvRig = new THREE.Group();
   // ==================== 6. 双手对称握把支架、人体工学握把与扳机 ====================
   const triggers = [], hands = [];
   for (const side of [-1, 1]) {
+    if (side>0) {
     // 导流罩侧耳连接座
     addM(hullGroup, new THREE.BoxGeometry(0.020, 0.026, 0.034), mAnodGun, m => {
       m.position.set(side * 0.112, -0.014, -0.045);
@@ -481,43 +469,48 @@ const dpvRig = new THREE.Group();
       new THREE.Vector3(side * 0.164, -0.014, 0.028),
     ]);
     addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
+    }
 
     // 握把局部坐标系：自然八字微倾握持角
     const gripFrame = new THREE.Group();
-    gripFrame.position.set(side * 0.164, -0.014, 0.036);
+    if (side>0) gripFrame.position.set(.164,-.014,.036);
+    else gripFrame.position.set(-.29,.017,-.064);
     gripFrame.rotation.set(0.24, side * -0.18, side * 0.14);
     dpvRig.add(gripFrame);
 
-    // 握把套筒 + 滚花防滑橡胶 + 上下端盖与配重块
-    addM(gripFrame, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
-    addM(gripFrame, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
-    addM(gripFrame, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
-    addM(gripFrame, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
+    const grip = new THREE.Group();
+    gripFrame.add(grip);
+    addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
+    addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
+    addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
+    addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
 
-    // 高可视阳极氧化红橙色推进扳机（位于握把前侧，食指扣动）
+    if (side>0) {
     const trigPivot = new THREE.Group();
     trigPivot.position.set(0, 0.038, -0.018);
     addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
     gripFrame.add(trigPivot);
     triggers.push(trigPivot);
+    }
 
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
     const handRig = DiverHands.buildDpvHandRig({ side, gripFrame, dpvRig });
     hands.push(handRig);
+    if (side<0) dpvRig.userData.leftGrip=grip;
     if (side === 1) {
       dpvRig.userData.wristScreen = handRig.wristScreen;
       dpvRig.userData.diveComp = handRig.diveComp;
     } else {
+      handRig.handGroup.add(grip, headlightGroup);
       dpvRig.userData.leftCompass = handRig.compass;
     }
   }
-  dpvRig.userData.leftTrigger = triggers[0];
-  dpvRig.userData.rightTrigger = triggers[1];
+  dpvRig.userData.rightTrigger = triggers[0];
   dpvRig.userData.hands = hands;
 
   // 默认挂载位置与状态初始化（紧凑比例与偏下前移位置，留出开阔洞穴前方视野）
   dpvRig.scale.setScalar(0.88);
-  dpvRig.userData.base = new THREE.Vector3(0, -0.212, -0.55);
+  dpvRig.userData.base = new THREE.Vector3(.055, -0.212, -0.55);
   dpvRig.position.copy(dpvRig.userData.base);
   dpvRig.visible = false;
   dpvRig.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.layers.set(1); });
@@ -544,8 +537,7 @@ function getDpvBlend() {
 }
 
 function getDpvHeadlightWorldPos(out) {
-  dpvRig.updateWorldMatrix(true, false);
-  return out.copy(dpvRig.userData.headlightLocalPos).applyMatrix4(dpvRig.matrixWorld);
+  return dpvRig.userData.headLens.getWorldPosition(out);
 }
 
 // 根据垂直视角调整装备在相机空间中的占比，竖屏时额外给双手留出横向空间。
@@ -561,6 +553,8 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   dpvRig.visible = visibleBase && dpvBlend >= .5;
   handLight.visible = visibleBase && dpvBlend < .5;
 
+  dpvRig.userData.leftLamp.visible = dpvRig.visible;
+  dpvRig.userData.leftGrip.visible = dpvRig.visible;
   if (!dpvRig.visible) return;
 
   // 平滑出场 / 收起插值
@@ -571,19 +565,18 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
 
   // 推进状态：按住 Shift 且有电时高速转动，常规游动时水流被动微转
   const propelling = (d.dpvThrust || 0) > 0.1 && d.dpvBat > 0;
-  const targetProp = propelling ? 38 : (d.kicking && d.dpvHeld ? 5.5 : 0);
+  const targetProp = propelling ? 48 * Math.sqrt(d.dpvThrust) : (d.kicking && d.dpvHeld ? 5.5 : 0);
   dpvPropVel = damp(dpvPropVel, targetProp, propelling ? 9 : 3.2, dt);
   dpvRig.userData.propHub.rotation.z -= dpvPropVel * dt;
 
   // 扳机、食指与旋钮动画
   dpvTrigVis = damp(dpvTrigVis, propelling ? 1 : 0, 14, dt);
-  dpvRig.userData.leftTrigger.rotation.x = -0.34 * dpvTrigVis;
   dpvRig.userData.rightTrigger.rotation.x = -0.34 * dpvTrigVis;
   for (const hand of dpvRig.userData.hands) {
-    hand.setTriggerPull(dpvTrigVis);
+    hand.setTriggerPull(hand.side>0 ? dpvTrigVis : 0);
     if (hand.side < 0) hand.setSwitchPulse(dpvSwitchPulse);
   }
-  dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis);
+  dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis*d.dpvThrust);
   dpvRig.userData.lightSwitch.position.z = dpvRig.userData.lightSwitchBaseZ - dpvSwitchPulse * 0.0045;
 
   // 朝向追随光束方向（带水中阻力迟滞与转向倾角）
@@ -670,7 +663,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
 
   // 推进器高速旋转时从导流罩后方逸出少量微气泡（克制频率避免遮挡视线）
   if (propelling && bubblesSys && game.state === 'diving' && !game.paused && d.pos.y < -0.25) {
-    dpvBubAcc += dt * 16;
+    dpvBubAcc += dt * 16 * d.dpvThrust;
     if (dpvBubAcc >= 1) {
       const n = Math.min(3, Math.floor(dpvBubAcc));
       dpvBubAcc -= n;

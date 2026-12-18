@@ -1524,6 +1524,7 @@ function doAction(code, directTank = false) {
     case 'swap': swapTank(); break;
     case 'stage': stageTank(); break;
     case 'battery': swapBattery(); break;
+    case 'dpvGear': shiftDpv(); break;
     case 'dpv': toggleDpv(); break;
     case 'map': toggleMap(); break;
     case 'hud':
@@ -1767,19 +1768,8 @@ function toggleLight(which, handheld = false) {
   const d = game.diver, L = d.light;
   audio.click(0.12);
   if (which === 'primary') {
-    if (d.dpvHeld && !handheld) {
-      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('battery') + ' 更换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'warn'); return; }
-      if (L.mode === 'backup') { L.mode = 'primary'; d.dpvLightOn = true; UI.toast('切回推进器自带手电'); }
-      else d.dpvLightOn = !d.dpvLightOn;
-      dpvTriggerSwitchAnim();
-      if (game.packOpen) renderDivePack();
-      return;
-    }
-    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
-    if (handheld && d.dpvOn) {
-      L.mode = 'primary';
-      toggleDpv();
-    } else L.mode = L.mode === 'primary' ? 'off' : 'primary';
+    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
+    L.mode = L.mode === 'primary' ? 'off' : 'primary';
     handSwitchPulse = 1;
   } else {
     // B 只开关当前备用灯；背包和快捷栏可明确选择另一支。
@@ -1795,7 +1785,6 @@ function setBackupLamp(idx) {
   else if (L.bat[idx] > 0) { L.backupIdx = idx; L.mode = 'backup'; UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）'); }
   else { UI.toast('备用灯 ' + idx + ' 没电了', 'warn'); return; }
   // 关闭或耗尽时不能让被临时遮蔽的车灯重新亮起。
-  if (d.dpvHeld) d.dpvLightOn = false;
   handSwitchPulse = 1;
 }
 function toggleBackupLamp(idx) {
@@ -2350,7 +2339,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
     ? (cine.kind === 'in' ? (cine.splashed && cine.light && d.hasDpv && d.dpvOn) : (cine.ph < 2 && d.dpvHeld))
     : ((game.state === 'diving' || game.state === 'dying') && d.dpvHeld);
   let activeKind = d.activeLightKind;
-  if (cine) activeKind = cine.light ? (wantDpv && d.dpvBat > 0 ? 'dpv' : (L.mode === 'backup' ? 'backup' : 'primary')) : 'off';
+  if (cine) activeKind = cine.light ? (L.mode === 'backup' ? 'backup' : 'primary') : 'off';
   let I = 0, ang = 0.16, pen = 0.55, col = tmpV2.set(1, 0.96, 0.9);
   const output = d.lampOutput(diving ? activeKind : 'off', dt);
   if (activeKind === 'primary') { I = PRIMARY_I * output; }
@@ -2399,7 +2388,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
   corona.position.copy(tmpV); corona.target.position.copy(flashlight.target.position);
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
   handLight.userData.setLightState(activeKind !== 'dpv' ? I : 0, activeKind === 'backup');
-  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, activeKind === 'dpv' ? I / DPV_I : 0);
+  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, I / PRIMARY_I);
   Wrist.update(dt);
   SwimStroke.update(d,dt);
   handLight.visible = handLight.visible && SwimStroke.lamp > 0;
@@ -2530,7 +2519,7 @@ function siltFlowCtx() {
   siltFlow.p = d.pos; siltFlow.v = d.vel; d.forward(siltFlow.f);
   siltFlow.tight = siltTight;
   siltFlow.kick = d.kicking ? (d.boosting ? 1 : 0.45) * Math.min(1, d.speed / 1.2 + 0.2) : 0;
-  siltFlow.dpv = d.dpvThrust > 0.1 ? Math.min(1, 0.4 + d.speed / 2.5) : 0;
+  siltFlow.dpv = d.dpvThrust > 0.1 ? Math.sqrt(d.dpvThrust) * Math.min(1, 0.4 + d.speed / 2.5) : 0;
   return siltFlow;
 }
 
@@ -2545,7 +2534,7 @@ let stirIdx = 0;
 function stirFloor(dt, d, p, tight) {
   const dpv = d.dpvThrust > 0.1;
   const sp = d.speed;
-  let power = dpv ? Math.min(1.4, 0.45 + sp * 0.4)
+  let power = dpv ? Math.sqrt(d.dpvThrust) * Math.min(1.4, 0.45 + sp * 0.4)
     : d.kicking ? (d.boosting ? 0.5 : 0.22) * Math.min(1.5, sp)
     : sp * 0.06;
   // 窄洞：慢慢挪也会蹭起泥，水流也更集中
@@ -2879,7 +2868,7 @@ function updateDiving(dt) {
         const onFloor = _g3[1] > 0.28;
         if (onFloor || fd < 1.5) {
           const prox = (2.8 - fd) / 2.8;
-          const rate = prox * (onFloor ? 1 : 0.4) * (0.6 + d.speed * 0.45) * dt * 11;
+          const rate = d.dpvThrust * prox * (onFloor ? 1 : 0.4) * (0.6 + d.speed * 0.45) * dt * 11;
           if (Math.random() < rate) {
             const sx = jet.x - _g3[0] * Math.max(0, fd - 0.22);
             const sy = jet.y - _g3[1] * Math.max(0, fd - 0.22);
@@ -2924,12 +2913,13 @@ function updateDiving(dt) {
   }
   // 灯与推进器电池提示
   dpvNeedBatCd = Math.max(0, dpvNeedBatCd - dt);
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (casualDive() && d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
   if (ev.dpvAutoStow) UI.toast('洞道太窄，已自动收起推进器 —— 慢速钻过', '', 3500);
-  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('battery') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
-  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('battery') + ' 换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
-  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('battery') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : K('boost')) + ' 可常规游动', 'warn', 4000); }
-  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
+  const motorHelp=casualDive()?'按 '+K('battery')+' 换电或收起踢蹼':'收起后踢蹼撤离，回岸充电';
+  if (ev.dpvBatLow) UI.toast('动力剩 25%，已限速 · '+motorHelp,'warn',5000);
+  if (ev.dpvBatDead) { UI.toast('动力耗尽 · '+motorHelp,'bad',6000); if (!wristMode()) audio.beep(1900,2); }
+  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('动力耗尽 · '+motorHelp,'warn',4000); }
+  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 15)) ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
 
   // 探索与发现
   const abyss = game.world.hiddenAbyss;
@@ -3105,7 +3095,7 @@ function updateDiving(dt) {
   if (sqState.stuck > 0) tension = 1; else if (sqk > 0.18) tension = Math.max(tension, smooth(0.15, 0.62, sqk) * 0.96);
   if (silt.vis > 0.35) tension = Math.max(tension, smooth(0.3, 0.78, silt.vis) * 0.95);
   if (d.ceil > 0) tension = Math.max(tension, 0.76);
-  const lowBatInCave = day < 0.15 && ((d.dpvHeld && d.dpvBat < 15) || (!d.dpvHeld && d.light.mode === 'primary' && d.light.bat[0] < 15));
+  const lowBatInCave = day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15;
   if (lowBatInCave) tension = Math.max(tension, 0.85);
   if (d.co2 > 0.4) tension = Math.max(tension, 0.65 + smooth(0.4, 0.9, d.co2) * 0.35);
   if (d.gasUnder > 2 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
@@ -3260,13 +3250,11 @@ function drawDiveStatus(d) {
   const st = (k, label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}" data-k="${k}"><i>${label}</i><b>${val}${extra}</b></span>`;
   const L = d.light, ak = d.activeLightKind;
   const spare = d.spareBat ? `<small>+${d.spareBat} 电池</small>` : '';
-  const lt = ak === 'dpv' ? st('light', '推进器手电', Math.round(d.dpvBat) + '%', '', spare)
-    : ak === 'primary' ? st('light', '主灯', Math.round(L.bat[0]) + '%', '', spare)
+  const lt = ak === 'primary' ? st('light', '主灯', Math.round(L.bat[0]) + '%', '', spare)
     : ak === 'backup' ? st('light', '备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
-    : d.dpvHeld ? st('light', '推进器手电', '关', '', spare)
     : st('light', '灯', '关', '', spare);
   const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map(t => `<em${d.feeding(t) ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
-  const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
+  const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvHeld ? d.driveStatus+' ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
   const lift = (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L';
   const buoy = buoyReal() ? st('buoy', '浮力', lift) : st('buoyAuto', '浮力', '自动');
   UI.setText('status', lt + gasTxt + dpvTxt + st('reel', '线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('glow', '荧光棒', d.glows) + buoy);
@@ -3365,7 +3353,7 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·自带手电' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
+    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
     return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
@@ -3373,7 +3361,7 @@ function packItemInnerHTML(it, mode) {
     const col = batR < 15 ? '#ff5544' : batR < 40 ? '#ffa43a' : '#7cc4e4';
     const badge = d.dpvBat <= 0 ? '<span class="piBadge warn">没电</span>' : d.dpvHeld ? '<span class="piBadge">双持中</span>' : d.dpvOn ? '<span class="piBadge">就绪</span>' : '<span class="piBadge warn">已收起</span>';
     return `${badge}${packItemSVG('dpv')}` +
-      `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.dpvLightOn ? '灯开' : '灯关'}</span>` +
+      `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.driveStatus}</span>` +
       `<span class="piMeter"><i data-live-bar="dpv-grid-bat" style="width:${pct}%;background:${col}"></i></span>`;
   }
   if (isTankItem(it.type)) {
@@ -3801,7 +3789,7 @@ function discardPackItem(item) {
   } else {
     switch (item.type) {
       case 'dpv':
-        d.hasDpv = d.dpvOn = d.dpvHeld = d.dpvLightOn = d.dpvAutoStowed = false;
+        d.hasDpv = d.dpvOn = d.dpvHeld = d.dpvAutoStowed = false;
         d.dpvThrust = d.dpvBat = 0;
         break;
       case 'bat': d.spareBat--; break;
@@ -3919,7 +3907,7 @@ function renderDivePack(soft = false) {
   const nearLine = LineIndex.nearest(d.pos, 2.2, np);
   const view = nearLine && ropeWindow(nearLine, np);
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
-    d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + (d.dpvLightOn ? 1 : 0) + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
+    d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + d.dpvFault + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
   const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
     +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop) : '';
   if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
@@ -3952,7 +3940,7 @@ function renderDivePack(soft = false) {
     update('dpv-bat', Math.round(d.dpvBat) + '%');
     meter('dpv-bat', d.dpvBat);
     const dpvGridEl = ov.querySelector('[data-live="dpv-grid-bat"]');
-    if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.dpvLightOn ? '灯开' : '灯关'}`;
+    if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.driveStatus}`;
     const dpvGridBarEl = ov.querySelector('[data-live-bar="dpv-grid-bat"]');
     if (dpvGridBarEl) dpvGridBarEl.style.width = clamp(d.dpvBat, 0, 100) + '%';
     for (const it of [...d.inv, ...d.overflowStages]) {
@@ -4037,7 +4025,7 @@ function renderDivePack(soft = false) {
   });
   const ccr = $('btnToggleCCR'); if (ccr) ccr.onclick = toggleCCR;
   const dpvb = $('btnToggleDpvCard'); if (dpvb) dpvb.onclick = () => toggleDpv();
-  const dpvL = $('btnToggleDpvLight'); if (dpvL) dpvL.onclick = () => { if (d.dpvHeld) toggleLight('primary'); else { d.dpvLightOn = !d.dpvLightOn; audio.click(0.12); renderDivePack(); } };
+  const gear = $('btnDpvGear'); if (gear) gear.onclick = shiftDpv;
   const dpvSw = $('btnSwapDpvLightBat'); if (dpvSw) dpvSw.onclick = () => exchangeDpvLightBattery();
   $('btnTogglePri').onclick = () => toggleLight('primary', true);
   ov.querySelectorAll('.backupBtn[data-bkp]').forEach(b => b.onclick = () => toggleBackupLamp(Number(b.dataset.bkp)));
@@ -4287,11 +4275,11 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
       if (!slot) { if (!silent) UI.toast('背包没有 2×2 空位放水下推进器', 'warn'); return false; }
       d.inv.push(PackGrid.makeItem('dpv', slot.x, slot.y));
-      d.hasDpv = true; d.dpvOn = true; d.dpvBat = l.dpv.bat; d.dpvLightOn = true; d.dpvBatWarned = false;
+      d.hasDpv = true; d.dpvOn = true; d.dpvBat = l.dpv.bat; d.dpvFault = ''; d.dpvBatWarned = false;
       l.dpv = null;
       if (!silent) { audio.clank(0.4); UI.toast('从遗体拾取水下推进器（电量 ' + Math.round(d.dpvBat) + '%）'); }
       return true;
-    } else if (l.dpv.bat > d.dpvBat + 2) {
+    } else if (casualDive() && l.dpv.bat > d.dpvBat + 2) {
       const old = Math.round(d.dpvBat);
       d.dpvBat = l.dpv.bat; d.dpvBatWarned = false;
       l.dpv.bat = old;
@@ -4313,7 +4301,7 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       return true;
     }
     // 背包满时若主灯或推进器电量不足，可直接换上满电电池
-    if (d.hasDpv && d.dpvBat < 85 && d.dpvBat <= d.light.bat[0]) {
+    if (casualDive() && d.hasDpv && d.dpvBat < 85 && d.dpvBat <= d.light.bat[0]) {
       d.dpvBat = 100; d.dpvBatWarned = false; l.bat--;
       if (!silent) { audio.click(0.18); UI.toast('背包已满，已直接为推进器换上遗体的满电电池'); }
       return true;
@@ -4403,7 +4391,7 @@ function renderCorpseModal() {
     </div>`);
   });
   if (l.dpv) {
-    const swap = d.hasDpv && l.dpv.bat > d.dpvBat + 2;
+    const swap = casualDive() && d.hasDpv && l.dpv.bat > d.dpvBat + 2;
     rows.push(`<div class="lootRow">
       <div class="lInfo"><b>水下推进器</b><small>剩余电量 ${l.dpv.bat}%${d.hasDpv ? (swap ? ' · 可互换更高电量电池' : ' · 你已携带推进器') : ' · 需 2×2 背包空位'}</small></div>
       <button type="button" class="sm primary" data-lk="dpv">${swap ? '换电' : '拾取'}</button>
@@ -4591,13 +4579,12 @@ function consumeSpareBat(d, specificItem = null) {
 }
 function exchangeDpvLightBattery() {
   const d = game.diver, L = d.light;
-  if (!d.hasDpv) return;
+  if (!casualDive() || !d.hasDpv) return;
   const tmp = d.dpvBat;
   d.dpvBat = L.bat[0];
   L.bat[0] = tmp;
   d.dpvBatWarned = d.dpvBat < 12;
   d.batWarned = L.bat[0] < 12;
-  if (d.dpvBat > 0) d.dpvLightOn = true;
   if (L.bat[0] > 0 && L.mode === 'off') L.mode = 'primary';
   audio.click(0.15);
   UI.toast(`已互换通用电池：推进器 ${Math.round(d.dpvBat)}% · 主灯 ${Math.round(L.bat[0])}%`);
@@ -4605,13 +4592,14 @@ function exchangeDpvLightBattery() {
 }
 function swapBattery(specificItem = null, target = 'auto') {
   const d = game.diver, L = d.light;
-  const dest = target === 'auto' ? (d.dpvHeld ? 'dpv' : 'primary') : target;
+  const dest = target === 'auto' ? (casualDive() && d.dpvHeld ? 'dpv' : 'primary') : target;
   if (dest === 'dpv') {
+    if (!casualDive()) { UI.toast('动力电池仅上岸充电','warn'); return; }
     if (!d.hasDpv) { UI.toast('未携带水下推进器', 'warn'); return; }
     if (d.spareBat > 0 || (specificItem && d.inv.includes(specificItem))) {
       if (d.dpvBat > 80) { UI.toast('推进器还有 ' + Math.round(d.dpvBat) + '% 电，先不用换'); return; }
       consumeSpareBat(d, specificItem);
-      d.dpvBat = 100; d.dpvBatWarned = false; d.dpvLightOn = true;
+      d.dpvBat = 100; d.dpvBatWarned = false;
       if (L.mode === 'backup') L.mode = 'primary';
       audio.click(0.15);
       UI.toast('为推进器换上新通用电池（还剩 ' + d.spareBat + ' 块）');
@@ -4631,8 +4619,16 @@ function swapBattery(specificItem = null, target = 'auto') {
     if (game.packOpen) renderDivePack();
     return;
   }
-  if (d.hasDpv && d.dpvBat > L.bat[0] + 10) { exchangeDpvLightBattery(); return; }
+  if (casualDive() && d.hasDpv && d.dpvBat > L.bat[0] + 10) { exchangeDpvLightBattery(); return; }
   UI.toast('没有可更换的通用电池了', 'warn');
+}
+function shiftDpv() {
+  const d=game.diver;
+  if (!d.hasDpv || casualDive() || d.dpvFault || !d.dpvBat) return;
+  const count=d.dpvBat<=12?1:d.dpvBat<=25?2:3;
+  d.dpvGear=(DPV_GEARS.indexOf(d.driveGear)+1)%count;
+  audio.click(.14); dpvTriggerSwitchAnim();
+  UI.toast(d.driveStatus+' · '+d.driveGear.speed+' m/min'+(count<3?' · 低电限速':''));
 }
 function toggleDpv() {
   const d = game.diver;
@@ -4640,10 +4636,10 @@ function toggleDpv() {
   d.dpvOn = !d.dpvOn;
   audio.click(0.14);
   if (d.dpvOn) {
-    if (d.onLine) UI.toast('水下推进器已就绪（松开引导绳后自动双手持握）');
-    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${K('light')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
+    if (d.onLine) UI.toast('松开引导绳后自动取出推进器');
+    else UI.toast(`按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${casualDive()?'自动换挡':(IS_TOUCH?'点挡位':K('dpvGear'))+'换挡'} · 左手照明`);
   } else {
-    UI.toast('推进器已收起，切回主灯');
+    UI.toast('推进器已收起');
   }
   if (game.packOpen) renderDivePack();
 }
@@ -4757,6 +4753,8 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tTank', otherTank || d.ccrOn);
   tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
   tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));
+  tbShow('tGear',d.dpvHeld && !casualDive());
+  tbSet('tGear',d.driveGear.name,'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
   const real = buoyReal();
   tbShow('tInf', real); tbShow('tDef', real);

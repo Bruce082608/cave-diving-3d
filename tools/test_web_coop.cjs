@@ -358,12 +358,13 @@ async function run(browser, url) {
       const errors=await host.evaluate(()=>{
         const {scene,dpvRig,THREE}=__dbg
         const mate=scene.getObjectByName('RemoteDiver'), dpv=mate.getObjectByName('Scooter')
-        return dpvRig.userData.hands.map(({side,wPosInDpv})=>{
+        if (!mate.getObjectByName('LeftLamp')) throw Error('No left lamp')
+        return dpvRig.userData.hands.filter(h=>h.side>0).map(({side,wPosInDpv})=>{
           const wrist=mate.getObjectByName(side<0?'LeftWrist':'RightWrist')
           return wrist.getWorldPosition(new THREE.Vector3()).distanceTo(dpv.localToWorld(wPosInDpv.clone()))
         })
       })
-      assert(errors.length===2 && errors.every(v=>v<.002),'DPV wrist gap (m) '+errors)
+      assert(errors.length===1 && errors.every(v=>v<.002),'DPV wrist gap (m) '+errors)
     }
     await checkGrip()
     const idleAngle=await host.evaluate(()=>__dbg.scene.getObjectByName('Propeller').rotation.z)

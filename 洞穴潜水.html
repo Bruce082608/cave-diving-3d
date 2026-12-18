@@ -2785,6 +2785,7 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
     <button class="tb chip" data-tap="battery" id="tClip"><span class="tl">穿墙</span></button>
     <button class="tb chip" data-tap="level" id="tFlood"><span class="tl">照明</span></button>
     <button class="tb chip hidden" data-hold="Wrist" id="tWrist"><span class="tl">看表</span></button>
+    <button class="tb chip hidden" data-tap="dpvGear" id="tGear"><span class="tl">换挡</span></button>
     <button class="tb chip hidden" data-tap="swap" id="tTank"><span class="tl">换气</span></button>
     <button class="tb chip hidden" data-tap="stage" id="tStage"><span class="tl">系瓶</span></button>
   </div>
@@ -3190,7 +3191,7 @@ const KEY_ACTIONS = [
   { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
   { id: 'light', name: '主灯开关', short: '主灯', def: 'KeyY', group: 'light' },
   { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
-  { id: 'battery', name: '换电池（主灯与推进器通用）', short: '换电池', def: 'KeyN', group: 'light' },
+  { id: 'battery', name: '换电池（休闲可换动力电池）', short: '换电池', def: 'KeyN', group: 'light' },
   { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
   { id: 'stage', name: '把侧挂瓶系在引导绳上', short: '挂瓶', def: 'KeyK', group: 'gas' },
   { id: 'inflate', name: 'BCD 充气', short: '充气', def: 'ArrowUp', group: 'body' },
@@ -3200,6 +3201,7 @@ const KEY_ACTIONS = [
   { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
   { id: 'homeNav', name: '休闲 · 导航至最近出口', short: '返航', def: 'KeyJ', group: 'gear' },
   { id: 'map', name: '潜水板草图', short: '草图', def: 'KeyM', group: 'gear' },
+  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'KeyI', group: 'gear' },
   { id: 'dpv', name: '收放推进器', short: '推进器', def: 'KeyU', group: 'gear' },
   { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
 ];
@@ -7294,7 +7296,7 @@ const handLight = DiverHands.buildPrimaryHandLightRig();
 handLight.traverse(o => { o.layers.set(1); });
 camera.add(handLight);
 // =====================================================================
-//  水下推进器（DPV）高精度 3D 模型、双手握持与手臂绑定、自带手电及实时仪表动画
+//  拖带式 DPV · 右手扳机、左手洞穴灯、后导流罩和腰部拖绳
 // =====================================================================
 const dpvRig = new THREE.Group();
 
@@ -7450,10 +7452,10 @@ const dpvRig = new THREE.Group();
   const hullGroup = new THREE.Group();
   dpvRig.add(hullGroup);
 
-  // 1a. 碳纤维主电池筒 (z = -0.12 .. -0.37)
-  addM(hullGroup, new THREE.CylinderGeometry(0.080, 0.080, 0.25, 36, 1), mCarbon, m => {
+  // 1a. 碳纤维主电池筒 (z = -0.12 .. -0.53)
+  addM(hullGroup, new THREE.CylinderGeometry(0.080, 0.080, 0.41, 36, 1), mCarbon, m => {
     m.rotation.x = -Math.PI / 2;
-    m.position.z = -0.245;
+    m.position.z = -0.325;
   });
   // 技术标贴环带 (z = -0.175 .. -0.305)
   addM(hullGroup, new THREE.CylinderGeometry(0.0806, 0.0806, 0.13, 36, 1, true), mStencil, m => {
@@ -7462,7 +7464,7 @@ const dpvRig = new THREE.Group();
   });
 
   // 1b. 前后 CNC 卡箍环 + 黑色 O 形密封槽 + 左右快拆电池卡扣
-  for (const zc of [-0.125, -0.365]) {
+  for (const zc of [-0.125, -0.525]) {
     addM(hullGroup, new THREE.CylinderGeometry(0.085, 0.085, 0.022, 32), mAnodGun, m => {
       m.rotation.x = Math.PI / 2; m.position.z = zc;
     });
@@ -7473,14 +7475,14 @@ const dpvRig = new THREE.Group();
   for (const side of [-1, 1]) {
     // 电池舱快拆搭扣：直观体现“通用可换电池”结构
     const latch = new THREE.Group();
-    latch.position.set(side * 0.086, 0.005, -0.345);
+    latch.position.set(side * 0.086, 0.005, -0.505);
     addM(latch, new THREE.BoxGeometry(0.011, 0.024, 0.048), mSteel);
     addM(latch, new THREE.BoxGeometry(0.014, 0.018, 0.018), mOrange, m => { m.position.set(side * 0.002, 0, -0.022); });
     addM(latch, new THREE.CylinderGeometry(0.003, 0.003, 0.026, 8), mAnodDark, m => { m.position.set(side * 0.002, 0, 0.014); });
     hullGroup.add(latch);
   }
 
-  // 1c. 流体抛物线型导流鼻锥 (z = -0.37 .. -0.53)
+  // 1c. 流体抛物线型导流鼻锥 (z = -0.53 .. -0.69)
   {
     const pts = [];
     for (let i = 0; i <= 18; i++) {
@@ -7491,10 +7493,10 @@ const dpvRig = new THREE.Group();
     pts.reverse();
     const noseGeo = new THREE.LatheGeometry(pts, 36);
     noseGeo.rotateX(Math.PI / 2);
-    addM(hullGroup, noseGeo, mAnodDark, m => { m.position.z = -0.37; });
+    addM(hullGroup, noseGeo, mAnodDark, m => { m.position.z = -0.53; });
     // 防撞橡胶护圈与前拖曳环
-    addM(hullGroup, new THREE.TorusGeometry(0.068, 0.007, 10, 28), mBumper, m => { m.position.z = -0.455; });
-    addM(hullGroup, new THREE.TorusGeometry(0.015, 0.004, 8, 16), mSteel, m => { m.position.set(0, -0.015, -0.532); m.rotation.y = Math.PI / 2; });
+    addM(hullGroup, new THREE.TorusGeometry(0.068, 0.007, 10, 28), mBumper, m => { m.position.z = -0.615; });
+    addM(hullGroup, new THREE.TorusGeometry(0.015, 0.004, 8, 16), mSteel, m => { m.position.set(0, -0.015, -0.692); m.rotation.y = Math.PI / 2; });
   }
 
   // 1d. 尾段电机散热舱与 8 颗内六角法兰螺栓 (z = -0.025 .. -0.12)
@@ -7535,7 +7537,7 @@ const dpvRig = new THREE.Group();
     const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.006, bevelEnabled: true, bevelThickness: 0.0018, bevelSize: 0.0018, bevelSegments: 2 });
     for (const side of [-1, 1]) {
       addM(hullGroup, finGeo, mAnodDark, m => {
-        m.position.set(side * 0.078, -0.012, -0.35);
+        m.position.set(side * 0.078, -0.012, -0.51);
         m.rotation.y = Math.PI / 2;
         if (side < 0) m.scale.z = -1;
       });
@@ -7545,8 +7547,8 @@ const dpvRig = new THREE.Group();
         new THREE.Vector3(side * 0.055, -0.061, -0.12),
         new THREE.Vector3(side * 0.055, -0.088, -0.133),
         new THREE.Vector3(side * 0.064, -0.098, -0.24),
-        new THREE.Vector3(side * 0.052, -0.085, -0.37),
-        new THREE.Vector3(side * 0.052, -0.055, -0.376),
+        new THREE.Vector3(side * 0.052, -0.085, -0.53),
+        new THREE.Vector3(side * 0.052, -0.055, -0.536),
       ]);
       addM(hullGroup, new THREE.TubeGeometry(curve, 16, 0.0055, 8, false), mSteel);
     }
@@ -7637,21 +7639,23 @@ const dpvRig = new THREE.Group();
   }
   dpvRig.userData.propHub = propHub;
 
-  // ==================== 4. 一体化前置战术 LED 主灯模组（按 F 开关） ====================
-  const headlightGroup = new THREE.Group();
-  headlightGroup.position.set(0, 0.118, -0.34);
-  dpvRig.add(headlightGroup);
-  {
-    // 双臂鞍形 CNC 抱箍支架 + 4 颗固定螺丝
-    addM(headlightGroup, new THREE.BoxGeometry(0.058, 0.026, 0.082), mAnodGun, m => { m.position.set(0, -0.026, 0.01); });
-    addM(headlightGroup, new THREE.CylinderGeometry(0.085, 0.085, 0.048, 24, 1, false, -0.55, 1.1), mAnodDark, m => {
-      m.rotation.x = Math.PI / 2; m.position.set(0, -0.118, 0.01);
-    });
-    const screwGeo = new THREE.CylinderGeometry(0.0032, 0.0032, 0.008, 6);
-    for (const sx of [-0.022, 0.022]) for (const sz of [-0.020, 0.040]) {
-      addM(headlightGroup, screwGeo, mSteel, m => { m.position.set(sx, -0.012, sz); });
-    }
+  // 拖绳绕开叶轮，从导流罩底部的拖环连至腰下。
+  const tow = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-.119,-.042), new THREE.Vector3(0,-.145,.12),
+    new THREE.Vector3(0,-.05,.54), new THREE.Vector3(0,.113,.88)
+  ]);
+  addM(hullGroup,new THREE.TubeGeometry(tow,24,.005,8,false),mOrange);
+  for(const end of [0,1]) addM(hullGroup,new THREE.TorusGeometry(.021,.004,8,20),mSteel,m=>{
+    m.position.copy(tow.getPoint(end)); m.rotation.y=Math.PI/2;
+  });
 
+  // 左手独立灯头，随手腕移动。
+  const headlightGroup = new THREE.Group();
+  headlightGroup.position.set(0,.087,-.024);
+  headlightGroup.rotation.set(-.24,-.18,.14);
+  dpvRig.userData.leftLamp = headlightGroup;
+  {
+    addM(headlightGroup, new THREE.BoxGeometry(.04,.028,.05),mAnodGun,m=>m.position.y=-.031);
     // 阶梯式铝镁合金散热灯身 + 6 道 CNC 散热鳍片
     const lampPts = [
       new THREE.Vector2(0.0001, 0.075),
@@ -7695,22 +7699,7 @@ const dpvRig = new THREE.Group();
     });
     dpvRig.userData.headLens = headLens;
 
-    // 尾部防水接头与铠装电源线（接入主耐压舱航插）
-    addM(headlightGroup, new THREE.CylinderGeometry(0.008, 0.009, 0.022, 12), mBrass, m => {
-      m.rotation.x = Math.PI / 2; m.position.set(0, -0.004, 0.078);
-    });
-    const cableCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.108, -0.255),
-      new THREE.Vector3(0.014, 0.104, -0.222),
-      new THREE.Vector3(0.026, 0.090, -0.195),
-      new THREE.Vector3(0.024, 0.076, -0.175),
-    ]);
-    addM(hullGroup, new THREE.TubeGeometry(cableCurve, 14, 0.0048, 8, false), mSeal);
-    addM(hullGroup, new THREE.CylinderGeometry(0.008, 0.009, 0.016, 10), mBrass, m => {
-      m.position.set(0.024, 0.074, -0.175); m.rotation.z = -0.3;
-    });
   }
-  dpvRig.userData.headlightLocalPos = new THREE.Vector3(0, 0.118, -0.44);
 
   // ==================== 5. 倾斜式遥测仪表与控制仓（面向玩家视角） ====================
   const podGroup = new THREE.Group();
@@ -7765,6 +7754,7 @@ const dpvRig = new THREE.Group();
   // ==================== 6. 双手对称握把支架、人体工学握把与扳机 ====================
   const triggers = [], hands = [];
   for (const side of [-1, 1]) {
+    if (side>0) {
     // 导流罩侧耳连接座
     addM(hullGroup, new THREE.BoxGeometry(0.020, 0.026, 0.034), mAnodGun, m => {
       m.position.set(side * 0.112, -0.014, -0.045);
@@ -7776,43 +7766,48 @@ const dpvRig = new THREE.Group();
       new THREE.Vector3(side * 0.164, -0.014, 0.028),
     ]);
     addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
+    }
 
     // 握把局部坐标系：自然八字微倾握持角
     const gripFrame = new THREE.Group();
-    gripFrame.position.set(side * 0.164, -0.014, 0.036);
+    if (side>0) gripFrame.position.set(.164,-.014,.036);
+    else gripFrame.position.set(-.29,.017,-.064);
     gripFrame.rotation.set(0.24, side * -0.18, side * 0.14);
     dpvRig.add(gripFrame);
 
-    // 握把套筒 + 滚花防滑橡胶 + 上下端盖与配重块
-    addM(gripFrame, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
-    addM(gripFrame, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
-    addM(gripFrame, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
-    addM(gripFrame, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
+    const grip = new THREE.Group();
+    gripFrame.add(grip);
+    addM(grip, new THREE.CylinderGeometry(0.0175, 0.0185, 0.112, 20), mRubber);
+    addM(grip, new THREE.CylinderGeometry(0.021, 0.021, 0.012, 18), mAnodDark, m => { m.position.y = 0.056; });
+    addM(grip, new THREE.CylinderGeometry(0.020, 0.018, 0.014, 18), mAnodGun, m => { m.position.y = -0.058; });
+    addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
 
-    // 高可视阳极氧化红橙色推进扳机（位于握把前侧，食指扣动）
+    if (side>0) {
     const trigPivot = new THREE.Group();
     trigPivot.position.set(0, 0.038, -0.018);
     addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
     gripFrame.add(trigPivot);
     triggers.push(trigPivot);
+    }
 
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
     const handRig = DiverHands.buildDpvHandRig({ side, gripFrame, dpvRig });
     hands.push(handRig);
+    if (side<0) dpvRig.userData.leftGrip=grip;
     if (side === 1) {
       dpvRig.userData.wristScreen = handRig.wristScreen;
       dpvRig.userData.diveComp = handRig.diveComp;
     } else {
+      handRig.handGroup.add(grip, headlightGroup);
       dpvRig.userData.leftCompass = handRig.compass;
     }
   }
-  dpvRig.userData.leftTrigger = triggers[0];
-  dpvRig.userData.rightTrigger = triggers[1];
+  dpvRig.userData.rightTrigger = triggers[0];
   dpvRig.userData.hands = hands;
 
   // 默认挂载位置与状态初始化（紧凑比例与偏下前移位置，留出开阔洞穴前方视野）
   dpvRig.scale.setScalar(0.88);
-  dpvRig.userData.base = new THREE.Vector3(0, -0.212, -0.55);
+  dpvRig.userData.base = new THREE.Vector3(.055, -0.212, -0.55);
   dpvRig.position.copy(dpvRig.userData.base);
   dpvRig.visible = false;
   dpvRig.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; o.layers.set(1); });
@@ -7839,8 +7834,7 @@ function getDpvBlend() {
 }
 
 function getDpvHeadlightWorldPos(out) {
-  dpvRig.updateWorldMatrix(true, false);
-  return out.copy(dpvRig.userData.headlightLocalPos).applyMatrix4(dpvRig.matrixWorld);
+  return dpvRig.userData.headLens.getWorldPosition(out);
 }
 
 // 根据垂直视角调整装备在相机空间中的占比，竖屏时额外给双手留出横向空间。
@@ -7856,6 +7850,8 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   dpvRig.visible = visibleBase && dpvBlend >= .5;
   handLight.visible = visibleBase && dpvBlend < .5;
 
+  dpvRig.userData.leftLamp.visible = dpvRig.visible;
+  dpvRig.userData.leftGrip.visible = dpvRig.visible;
   if (!dpvRig.visible) return;
 
   // 平滑出场 / 收起插值
@@ -7866,19 +7862,18 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
 
   // 推进状态：按住 Shift 且有电时高速转动，常规游动时水流被动微转
   const propelling = (d.dpvThrust || 0) > 0.1 && d.dpvBat > 0;
-  const targetProp = propelling ? 38 : (d.kicking && d.dpvHeld ? 5.5 : 0);
+  const targetProp = propelling ? 48 * Math.sqrt(d.dpvThrust) : (d.kicking && d.dpvHeld ? 5.5 : 0);
   dpvPropVel = damp(dpvPropVel, targetProp, propelling ? 9 : 3.2, dt);
   dpvRig.userData.propHub.rotation.z -= dpvPropVel * dt;
 
   // 扳机、食指与旋钮动画
   dpvTrigVis = damp(dpvTrigVis, propelling ? 1 : 0, 14, dt);
-  dpvRig.userData.leftTrigger.rotation.x = -0.34 * dpvTrigVis;
   dpvRig.userData.rightTrigger.rotation.x = -0.34 * dpvTrigVis;
   for (const hand of dpvRig.userData.hands) {
-    hand.setTriggerPull(dpvTrigVis);
+    hand.setTriggerPull(hand.side>0 ? dpvTrigVis : 0);
     if (hand.side < 0) hand.setSwitchPulse(dpvSwitchPulse);
   }
-  dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis);
+  dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis*d.dpvThrust);
   dpvRig.userData.lightSwitch.position.z = dpvRig.userData.lightSwitchBaseZ - dpvSwitchPulse * 0.0045;
 
   // 朝向追随光束方向（带水中阻力迟滞与转向倾角）
@@ -7965,7 +7960,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
 
   // 推进器高速旋转时从导流罩后方逸出少量微气泡（克制频率避免遮挡视线）
   if (propelling && bubblesSys && game.state === 'diving' && !game.paused && d.pos.y < -0.25) {
-    dpvBubAcc += dt * 16;
+    dpvBubAcc += dt * 16 * d.dpvThrust;
     if (dpvBubAcc >= 1) {
       const n = Math.min(3, Math.floor(dpvBubAcc));
       dpvBubAcc -= n;
@@ -14158,7 +14153,13 @@ const REEL_UNIT = 50;         // 每卷线轴 50 m
 const casualDive = () => typeof DIFF === 'function' && DIFF().id === 'casual';
 const torchMinutes = () => casualDive() ? 45 : PRIMARY_MIN;
 const PRIMARY_MIN = 15;       // 标准主灯与所有难度的推进器内置照明（现实分钟）
-const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
+// 速度按游戏分钟，满电全速 12 现实分钟。
+const DPV_MOTOR_MIN = 12;
+const DPV_GEARS = [
+  {name:'低速',speed:12,power:.30,drag:2.6},
+  {name:'巡航',speed:24,power:.60,drag:1.8},
+  {name:'高速',speed:36,power:1,drag:1.35}
+];
 // ---------- 背包：侧挂瓶占 1×2 格，循环主机和推进器占 2×2 格 ----------
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
@@ -14169,8 +14170,8 @@ const PACK_ITEMS = {
   stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
   ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
     desc:'替换双背瓶。氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。可在背包外接侧挂瓶，留足开放式撤离用气。'},
-  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `占 2×2 四格，双手持握。按住 <kbd>${K('boost')}</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>${K('light')}</kbd> 开关），与主灯共用通用电池（<kbd>${K('battery')}</kbd> 更换）；<kbd>${K('dpv')}</kbd> 或背包内收放（极窄洞内暂停）`; } },
-  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 分钟，推进器单独全速约 ${DPV_MOTOR_MIN} 分钟，车灯另计；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
+  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `右手控速，左手照明。按住 <kbd>${K('boost')}</kbd> 推进，<kbd>${K('dpv')}</kbd> 收放。${casualDive() ? '按空间自动调速，可换通用电池' : '<kbd>'+K('dpvGear')+'</kbd> 换挡，独立动力电池仅上岸补满'}。高速转弯更慢，更容易扬沙。低电量自动限速`; } },
+  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 现实分钟，${casualDive()?'也可给推进器换电':'不能给动力电池充电'}。拖到设备槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, get desc() { return `每包 ${GLOW_PACK} 支，双击或按 <kbd>${K('glow')}</kbd> 投放。最近 5 支常亮，上岸后保留。`; } },
 };
@@ -14408,7 +14409,8 @@ class Diver {
     this.dpvAutoStowNotified = false;
     this.dpvThrust = 0;
     this.dpvBat = 100;
-    this.dpvLightOn = true;
+    this.dpvGear = 1;
+    this.dpvFault = '';
     this.dpvBatWarned = false;
     this.active = 0;
     this.spareBat = lo.bat;
@@ -14501,9 +14503,16 @@ class Diver {
     }
     return bi;
   }
+  get driveGear() {
+    return DPV_GEARS[Math.min(this.dpvGear,this.dpvBat<=12?0:this.dpvBat<=25?1:2)];
+  }
+  get motorMinutes() {
+    return this.dpvFault ? 0 : this.dpvBat * .01 * TS * DPV_MOTOR_MIN / this.driveGear.power;
+  }
+  get driveStatus() {
+    return this.dpvFault || (this.dpvBat<=0 ? '没电' : this.driveGear.name+' '+Math.floor(this.motorMinutes)+'′');
+  }
   get activeLightKind() {
-    if (this.light.mode === 'backup') return 'backup';
-    if (this.dpvHeld) return (this.dpvLightOn && this.dpvBat > 0) ? 'dpv' : 'off';
     return this.light.mode;
   }
   // 按秒调度短暂断触，避免帧率改变闪烁频率。拔换电池或切灯时清掉上一个灯的断触。
@@ -14671,11 +14680,17 @@ class Diver {
     }
     const dpvHeld = this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
     this.dpvHeld = dpvHeld;
-    const dpvPropelling = dpvHeld && inp.boost && this.dpvBat > 0 && !this.outOfGas && this.sleepT <= 0;
+    if (casualDive() && dpvHeld) {
+      // 迟滞区避免在洞径边界反复换挡。
+      this.dpvGear = corridorClear < (this.dpvGear===0 ? 1.6 : 1.35) ? 0
+        : corridorClear > (this.dpvGear===2 ? 3 : 3.5) ? 2 : 1;
+    }
+    const dpvPropelling = dpvHeld && inp.boost && !this.dpvFault && this.dpvBat > 0 && !this.outOfGas && this.sleepT <= 0;
     if (dpvPropelling && tl <= 0.1) { thrust.copy(fwd); tl = 1; }
     const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
-    let acc = (dpvPropelling ? 5.4 * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    if (this.hasDpv && !casualDive() && (this.dpvFault || this.dpvBat<=0)) acc *= .8;
     acc *= (1 - (dpvPropelling ? 0.04 : 0.06) * this.stages) * (1 - 0.45 * sqAmt);   // 侧挂瓶增加阻力；窄洞里只能一点点往前挪
     acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
     acc *= 1 - 0.25 * this.vertigo;   // 眩晕恶心，使不上劲
@@ -14725,7 +14740,7 @@ class Diver {
       this.vel.addScaledVector(lineTan, -this.vel.dot(lineTan) * Math.min(1, dt * 8));
     }
     // 阻力
-    this.vel.multiplyScalar(Math.exp(-(1.8 + 1.6 * (inp.squeeze || 0)) * dt));
+    this.vel.multiplyScalar(Math.exp(-((dpvPropelling ? this.driveGear.drag : 1.8) + 1.6 * (inp.squeeze || 0)) * dt));
     Attitude.limit(this,this.squeezeFit);
     const prevPos = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
@@ -14790,7 +14805,7 @@ class Diver {
     this.kicking = tl > 0.1 && !dpvPropelling;
     this.swimmingForward = this.kicking && inp.f > .1;
     this.boosting = boost;
-    this.dpvThrust = dpvPropelling ? 1 : 0;
+    this.dpvThrust = dpvPropelling ? this.driveGear.power : 0;
 
     // ---- 深度与上升速度 ----
     const nd = this.depth;
@@ -14954,20 +14969,15 @@ class Diver {
     if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
     this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
 
-    // ---- 灯具与推进器共用电池 ----
+    // 手灯和马达分开耗电，滑行时不扣动力。
     const L = this.light;
     if (dpvHeld && inp.boost && this.dpvBat <= 0 && !this.outOfGas) events.dpvNeedBat = true;
-    if (dpvHeld && this.dpvBat > 0) {
-      let drain = 0;
-      if (dpvPropelling) drain += dt * 100 / (DPV_MOTOR_MIN * 60);
-      if (this.dpvLightOn && L.mode !== 'backup') drain += dt * 100 / (PRIMARY_MIN * 60);
-      if (drain > 0) {
-        this.dpvBat = Math.max(0, this.dpvBat - drain);
-        if (this.dpvBat < 12 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
-        if (this.dpvBat <= 0) events.dpvBatDead = true;
-      }
+    if (dpvPropelling && this.dpvBat > 0) {
+      this.dpvBat = Math.max(0, this.dpvBat - dt * this.driveGear.power * 100 / (DPV_MOTOR_MIN * 60));
+      if (this.dpvBat <= 25 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
+      if (this.dpvBat <= 0) events.dpvBatDead = true;
     }
-    if (L.mode === 'primary' && !dpvHeld) {
+    if (L.mode === 'primary') {
       L.bat[0] = Math.max(0, L.bat[0] - dt * 100 / (torchMinutes() * 60));
       if (L.bat[0] < 12 && !this.batWarned) { this.batWarned = true; events.batLow = true; }
       if (L.bat[0] <= 0) { L.mode = 'off'; events.lightDead = true; }
@@ -17597,7 +17607,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
     text('免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
     text(p.loop?'稀释 '+CCR.diluent(p.loop).label:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
-    text('GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right);
+    text(game.diver?.dpvHeld ? 'DPV '+game.diver.driveStatus : 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right, 175);
   }
   bar(14, 278, 596, 2, line);
   text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
@@ -17993,7 +18003,7 @@ const DiveRecords = (() => {
     cur.sumD += depth * dtMin; cur.max = Math.max(cur.max, depth);
     const moved = Math.max(0, d.dist - lastDist); lastDist = d.dist;
     if (d.speed > 0.35) {
-      const m = d.dpvThrust > 0.5 ? cur.movDpv : cur.movFin;
+      const m = d.dpvThrust > 0.1 ? cur.movDpv : cur.movFin;
       m[0] += moved; m[1] += dtMin; m[2] += dL; m[3] += pdt;
     }
     if (d.ceil > 0.05) cur.decoT += dtMin;
@@ -19321,8 +19331,8 @@ const Nav = {
   // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
   returnEstimate(d,pts) {
     const speed=clamp(d.dist/Math.max(1,d.realTime),.85,1.7);
-    const fin=11*(1-.06*d.stages), motor=26*(1-.04*d.stages);
-    let ride=d.dpvHeld ? d.dpvBat*.01*TS/(1/DPV_MOTOR_MIN+(d.dpvLightOn?1/PRIMARY_MIN:0)) : 0;
+    const fin=11*(1-.06*d.stages), motor=(d.driveGear?.speed || 24)*(1-.04*d.stages);
+    let ride=d.dpvHeld ? d.motorMinutes || 0 : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
     const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
@@ -20261,7 +20271,7 @@ const DivePlanner = (() => {
     // 日志的 m/min 是负重后的实测值，手填游速也是实际游速。只给空载默认值扣一次阻力。
     const measured = dpv ? st.vDpv : st.vFin;
     const vAuto = measured ? (dpv ? clamp(measured,12,40) : clamp(measured,5,20))
-      : (dpv ? 26 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
+      : (dpv ? 24 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
     const p = {
       dpv, bottom: S.bottom, sp:game.loadout.setpoint,
       sac: adv && S.sac > 0 ? S.sac : sacAuto,
@@ -20475,8 +20485,8 @@ const DivePlanner = (() => {
   const dpvMin = (sim, p) => Math.max(0, sim.t - sim.decoMin - (sim.through ? 0 : p.bottom)) / TS;
   function batteriesFor(sim, p, raw = false) {
     const realMin = sim.t / TS;
-    let n = Math.ceil(realMin / (p.dpv ? PRIMARY_MIN : torchMinutes())) - 1;            // 灯里装着一块
-    if (p.dpv) n += Math.ceil(dpvMin(sim, p) / DPV_MOTOR_MIN) - 1;   // 推进器只在游动时推，停留和减压不耗电
+    let n = Math.ceil(realMin / torchMinutes()) - 1;
+    if (p.dpv && casualDive()) n += Math.max(0,Math.ceil(dpvMin(sim,p) * .6 / DPV_MOTOR_MIN)-1);
     return raw ? Math.max(0, n + 1) : clamp(n + 1, 0, PACK_ITEMS.bat.max);   // 再多带一块备用
   }
   function maxTanks(p, bats) {
@@ -20910,7 +20920,7 @@ const DivePlanner = (() => {
         ${ev.p.ccr?'<p>规划预留侧挂瓶供撤离。外接回路会减少撤离余量。</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
         <button class="sm primary" data-pl-act="final" ${r.support || v.cls === 'bad' ? 'disabled' : ''}>按计划配装</button></section>
       <details><summary>估算说明</summary><p>按游戏中的用气和减压模型估算。迷路、泥沙和紧张都会增加耗气，请留足余量。</p>
-      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
+      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `巡航预计耗电 ${Math.ceil(dpvMin(ev.sim, ev.p)*60/DPV_MOTOR_MIN)}%，满电巡航约 20 现实分钟。${casualDive()?"可换电。":"仅上岸充电。"}` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
   }
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>
@@ -22104,7 +22114,7 @@ const CoopTrade=(()=>{
       case 'glow': d.glows-=item.amount; break;
       case 'reel': d.reel.left=Math.max(0,d.reel.left-item.amount); d.syncReelInv(); break;
       case 'dpv':
-        d.hasDpv=d.dpvHeld=d.dpvOn=d.dpvAutoStowed=d.dpvLightOn=false;
+        d.hasDpv=d.dpvHeld=d.dpvOn=d.dpvAutoStowed=false;
         d.dpvThrust=d.dpvBat=0; break;
     }
   }
@@ -22132,7 +22142,7 @@ const CoopTrade=(()=>{
       case 'glow': it.sticks=item.amount; d.glows+=it.sticks; break;
       case 'reel': d.reel.left+=item.amount; d.syncReelInv(); break;
       case 'dpv':
-        d.hasDpv=true; d.dpvBat=item.amount; d.dpvLightOn=true;
+        d.hasDpv=true; d.dpvBat=item.amount;
         d.dpvOn=d.dpvHeld=d.dpvBatWarned=d.dpvAutoStowed=d.dpvAutoStowNotified=false; break;
     }
   }
@@ -22918,7 +22928,11 @@ function buildDiverPattern(accent) {
   bake(torch,light.lightBody,lampMatrix);
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
-  for(const child of dpvRig.children) bake(dpv,child);
+  const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
+  cyl(leftLamp,0x223941,0,0,0,.032,.154);
+  cyl(leftLamp,0xe0ad4f,0,-.058,0,.036,.018);
+  cyl(leftLamp,0xc6e6ee,0,-.077,0,.029,.005);
+  for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
   for(const child of hub.children) bake(rotor,child);
 
   loft(loopRig,panel,[[-.14,.077,.055],[-.19,.097,.085],[-.63,.097,.085],[-.66,.08,.063]],.5,0,0,.293);
@@ -22957,7 +22971,7 @@ function buildDiverModel(material,accent,pattern) {
   const limbs=pattern.limbs.map(limb=>Object.fromEntries(Object.entries(limb)
     .map(([key,value])=>[key,value.isBone?copy(value):value])));
   const {Body:body,Head:head,Scooter:dpv,OpenKit:openRig,ClosedKit:loopRig,LoopHoses:hoses,
-    OpenHose:regulator,Propeller:rotor,HandLamp:torch}=Object.fromEntries(bones.map(b=>[b.name,b]));
+    OpenHose:regulator,Propeller:rotor,LeftLamp:leftLamp,HandLamp:torch}=Object.fromEntries(bones.map(b=>[b.name,b]));
   const mesh = new THREE.SkinnedMesh(geo,material);
   mesh.add(body,head,dpv);
   mesh.bind(new THREE.Skeleton(bones));
@@ -22971,8 +22985,7 @@ function buildDiverModel(material,accent,pattern) {
     if(state===variant) return;
     variant=state;
     const hidden=new Set();
-    if(!drive) {hidden.add(dpv);hidden.add(rotor);}
-    else hidden.add(limbs[0].glove);
+    if(!drive) {hidden.add(dpv);hidden.add(rotor);hidden.add(leftLamp);}
     if(drive||hold) hidden.add(limbs[1].glove);
     if(!hold) hidden.add(torch);
     hidden.add(ccr?openRig:loopRig);
@@ -22996,7 +23009,7 @@ function buildDiverModel(material,accent,pattern) {
   setColor(accent);
   equip(false,false,false,false);
   loopRig.scale.setScalar(.00001); hoses.scale.setScalar(.00001);
-  return {mesh,body,head,dpv,rotor,torch,limbs,setColor,equip,openRig,loopRig,hoses};
+  return {mesh,body,head,dpv,rotor,leftLamp,torch,limbs,setColor,equip,openRig,loopRig,hoses};
 }
 
 // 扬沙由触底的一端决定。每个姿态包只捎带新泥团的初始状态，后续由各自的水流推进。
@@ -23474,7 +23487,7 @@ function rigHTML(d, scope = 'dive') {
   const control = (id, action, info) => preview
     ? `disabled data-tip="${info}"`
     : `id="${id}" data-tip="${action}"`;
-  const L = d.light, primary = L.mode === 'primary' && !d.dpvHeld;
+  const L = d.light, primary = L.mode === 'primary';
   const tankTypes = Object.keys(TANK_ITEM_GAS).join(',');
   const meter = (key, value) => `<span class="rigMeter"><i class="${rigLevel(value)}" data-live-bar="${key}" style="width:${clamp(value,0,100)}%"></i></span>`;
   const bar = t => Math.max(0, Math.round(t.bar));
@@ -23506,16 +23519,16 @@ function rigHTML(d, scope = 'dive') {
       ${side || '<span class="rigVacant">未携带</span>'}
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >
-      <span class="rigName" data-tip="${preview ? '默认携带主灯和两支备用灯' : '右手 · 拖入通用电池更换'}">手电筒</span>
-      <button class="rigLine" aria-pressed="${primary}" ${control('btnTogglePri', d.dpvHeld ? '收起推进器' : primary ? '关闭主灯' : '开启主灯', '主灯 · 默认携带')}>${lamp}<strong data-live="pri-bat">${Math.round(L.bat[0])+'%'}</strong></button>
+      <span class="rigName" data-tip="${preview ? '默认携带主灯和两支备用灯' : '拖入通用电池更换'}">手电筒</span>
+      <button class="rigLine" aria-pressed="${primary}" ${control('btnTogglePri', primary ? '关闭主灯' : '开启主灯', '主灯 · 默认携带')}>${lamp}<strong data-live="pri-bat">${Math.round(L.bat[0])+'%'}</strong></button>
       ${meter('pri-bat', L.bat[0])}
       <div class="rigAux">${[1,2].map(i=>`<button class="backupBtn" ${preview ? 'disabled' : ''} data-bkp="${i}" aria-pressed="${L.mode==='backup' && L.backupIdx===i}" data-tip="${preview ? '' : '切换'}备用灯 ${i}">备${i} <span data-live="reserve-${i}">${Math.round(L.bat[i])}%</span></button>`).join('')}</div>
     </div>
-    <div class="rigSlot rigMotor dropZone" data-drop="dpv" data-accepts="${preview ? 'dpv' : d.hasDpv ? 'bat,dpv' : ''}">
-      <span class="rigName" data-tip="${preview ? '水下推进器占 2×2 格' : '左手 · 拖入电池换电或拖入推进器切换持握'}">推进器</span>
-      ${d.hasDpv ? `<button class="rigLine" aria-pressed="${d.dpvOn}" ${control('btnToggleDpvCard',d.dpvOn ? '收起推进器' : '双手持握推进器','自带照明，与主灯共用通用电池')}>${packItemSVG('dpv')}<strong data-live="dpv-bat">${Math.round(d.dpvBat)}%</strong></button>
+    <div class="rigSlot rigMotor dropZone" data-drop="dpv" data-accepts="${preview ? 'dpv' : d.hasDpv && casualDive() ? 'bat,dpv' : ''}">
+      <span class="rigName" data-tip="${preview ? '水下推进器占 2×2 格' : '右手操控 · 续航按当前挡位显示游戏分钟'}">推进器</span>
+      ${d.hasDpv ? `<button class="rigLine" aria-pressed="${d.dpvOn}" ${control('btnToggleDpvCard',d.dpvOn ? '收起推进器' : '右手操控推进器','拖带式推进器 · 左手持灯')}>${packItemSVG('dpv')}<strong data-live="dpv-bat">${Math.round(d.dpvBat)}%</strong></button>
       ${meter('dpv-bat', d.dpvBat)}
-      ${preview ? '' : `<div class="rigAux"><button id="btnToggleDpvLight" aria-pressed="${d.dpvLightOn && d.dpvBat>0}" data-tip="开关推进器灯">照明</button><button id="btnSwapDpvLightBat" data-tip="与主灯互换电池">换电</button></div>`} ` : '<span class="rigVacant">未携带</span>'}
+      ${preview ? '' : `<div class="rigAux">${casualDive()?'<button id="btnSwapDpvLightBat" data-tip="与主灯互换电池">互换电池</button>':'<button id="btnDpvGear" data-tip="低速、巡航、高速循环切换 · 动力电池仅上岸充电">换挡</button>'}</div>`} ` : '<span class="rigVacant">未携带</span>'}
     </div>
   </section>`;
 }
@@ -23961,12 +23974,12 @@ const RemoteDivers = (() => {
         .96,wet),s*wet*.13,-s*lerp(.09+.46*jump,.46,wet));
       wrist.rotation.set(lerp(.06,.13,wet),-s*(.3+.9*wet),-s*.06);
       const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
-      limb.glove.scale.setScalar(p.dpv || (s>0 && hold) ? .00001 : 1);
-      if(p.dpv) {
+      limb.glove.scale.setScalar(s>0 && (p.dpv || hold) ? .00001 : 1);
+      if(p.dpv && s>0) {
         gripArm(body,limb,dpv);
         continue;
       }
-      if (s>0 && hold) swimArm(body,limb,d.stroke,wet,true,false);
+      if ((s>0 && hold) || (s<0 && p.dpv)) swimArm(body,limb,d.stroke,wet,true,false);
       else if (weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
       if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
@@ -24021,7 +24034,7 @@ const RemoteDivers = (() => {
     const power=clamp(p.light,0,1)*(dpv?DPV_I:PRIMARY_I)*fade*(1-.8*U.uFlood.value);
     lens.visible=false;
     if (power<=0 || p.state!=='diving') return;
-    if (dpv) d.dpv.localToWorld(origin.copy(dpvRig.userData.headlightLocalPos));
+    if (p.dpv) d.leftLamp.localToWorld(origin.set(0,-.08,0));
     else if (d.torch.scale.x>.5) d.torch.localToWorld(origin.set(0,-.132,0));
     else origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
     lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
@@ -24102,7 +24115,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -25824,6 +25837,7 @@ function doAction(code, directTank = false) {
     case 'swap': swapTank(); break;
     case 'stage': stageTank(); break;
     case 'battery': swapBattery(); break;
+    case 'dpvGear': shiftDpv(); break;
     case 'dpv': toggleDpv(); break;
     case 'map': toggleMap(); break;
     case 'hud':
@@ -26067,19 +26081,8 @@ function toggleLight(which, handheld = false) {
   const d = game.diver, L = d.light;
   audio.click(0.12);
   if (which === 'primary') {
-    if (d.dpvHeld && !handheld) {
-      if (d.dpvBat <= 0) { UI.toast('推进器电池耗尽 —— 按 ' + K('battery') + ' 更换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'warn'); return; }
-      if (L.mode === 'backup') { L.mode = 'primary'; d.dpvLightOn = true; UI.toast('切回推进器自带手电'); }
-      else d.dpvLightOn = !d.dpvLightOn;
-      dpvTriggerSwitchAnim();
-      if (game.packOpen) renderDivePack();
-      return;
-    }
-    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
-    if (handheld && d.dpvOn) {
-      L.mode = 'primary';
-      toggleDpv();
-    } else L.mode = L.mode === 'primary' ? 'off' : 'primary';
+    if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
+    L.mode = L.mode === 'primary' ? 'off' : 'primary';
     handSwitchPulse = 1;
   } else {
     // B 只开关当前备用灯；背包和快捷栏可明确选择另一支。
@@ -26095,7 +26098,6 @@ function setBackupLamp(idx) {
   else if (L.bat[idx] > 0) { L.backupIdx = idx; L.mode = 'backup'; UI.toast('备用灯 ' + idx + '（' + Math.round(L.bat[idx]) + '%）'); }
   else { UI.toast('备用灯 ' + idx + ' 没电了', 'warn'); return; }
   // 关闭或耗尽时不能让被临时遮蔽的车灯重新亮起。
-  if (d.dpvHeld) d.dpvLightOn = false;
   handSwitchPulse = 1;
 }
 function toggleBackupLamp(idx) {
@@ -26650,7 +26652,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
     ? (cine.kind === 'in' ? (cine.splashed && cine.light && d.hasDpv && d.dpvOn) : (cine.ph < 2 && d.dpvHeld))
     : ((game.state === 'diving' || game.state === 'dying') && d.dpvHeld);
   let activeKind = d.activeLightKind;
-  if (cine) activeKind = cine.light ? (wantDpv && d.dpvBat > 0 ? 'dpv' : (L.mode === 'backup' ? 'backup' : 'primary')) : 'off';
+  if (cine) activeKind = cine.light ? (L.mode === 'backup' ? 'backup' : 'primary') : 'off';
   let I = 0, ang = 0.16, pen = 0.55, col = tmpV2.set(1, 0.96, 0.9);
   const output = d.lampOutput(diving ? activeKind : 'off', dt);
   if (activeKind === 'primary') { I = PRIMARY_I * output; }
@@ -26699,7 +26701,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
   corona.position.copy(tmpV); corona.target.position.copy(flashlight.target.position);
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
   handLight.userData.setLightState(activeKind !== 'dpv' ? I : 0, activeKind === 'backup');
-  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, activeKind === 'dpv' ? I / DPV_I : 0);
+  updateDpvRig(dt, d, lightDir, wantDpv, cine, bubbles, I / PRIMARY_I);
   Wrist.update(dt);
   SwimStroke.update(d,dt);
   handLight.visible = handLight.visible && SwimStroke.lamp > 0;
@@ -26830,7 +26832,7 @@ function siltFlowCtx() {
   siltFlow.p = d.pos; siltFlow.v = d.vel; d.forward(siltFlow.f);
   siltFlow.tight = siltTight;
   siltFlow.kick = d.kicking ? (d.boosting ? 1 : 0.45) * Math.min(1, d.speed / 1.2 + 0.2) : 0;
-  siltFlow.dpv = d.dpvThrust > 0.1 ? Math.min(1, 0.4 + d.speed / 2.5) : 0;
+  siltFlow.dpv = d.dpvThrust > 0.1 ? Math.sqrt(d.dpvThrust) * Math.min(1, 0.4 + d.speed / 2.5) : 0;
   return siltFlow;
 }
 
@@ -26845,7 +26847,7 @@ let stirIdx = 0;
 function stirFloor(dt, d, p, tight) {
   const dpv = d.dpvThrust > 0.1;
   const sp = d.speed;
-  let power = dpv ? Math.min(1.4, 0.45 + sp * 0.4)
+  let power = dpv ? Math.sqrt(d.dpvThrust) * Math.min(1.4, 0.45 + sp * 0.4)
     : d.kicking ? (d.boosting ? 0.5 : 0.22) * Math.min(1.5, sp)
     : sp * 0.06;
   // 窄洞：慢慢挪也会蹭起泥，水流也更集中
@@ -27179,7 +27181,7 @@ function updateDiving(dt) {
         const onFloor = _g3[1] > 0.28;
         if (onFloor || fd < 1.5) {
           const prox = (2.8 - fd) / 2.8;
-          const rate = prox * (onFloor ? 1 : 0.4) * (0.6 + d.speed * 0.45) * dt * 11;
+          const rate = d.dpvThrust * prox * (onFloor ? 1 : 0.4) * (0.6 + d.speed * 0.45) * dt * 11;
           if (Math.random() < rate) {
             const sx = jet.x - _g3[0] * Math.max(0, fd - 0.22);
             const sy = jet.y - _g3[1] * Math.max(0, fd - 0.22);
@@ -27224,12 +27226,13 @@ function updateDiving(dt) {
   }
   // 灯与推进器电池提示
   dpvNeedBatCd = Math.max(0, dpvNeedBatCd - dt);
-  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
+  if (ev.batLow) UI.toast('主灯电量不足 12%' + tipR(d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (casualDive() && d.hasDpv && d.dpvBat > 20 ? ' —— 可按 ' + K('battery') + ' 与推进器互换电池' : '，没有备用电池了'), ''), 'warn', 5000);
   if (ev.dpvAutoStow) UI.toast('洞道太窄，已自动收起推进器 —— 慢速钻过', '', 3500);
-  if (ev.dpvBatLow) UI.toast('推进器电量不足 12%' + (d.spareBat ? ' —— 按 ' + K('battery') + ' 换通用电池（还有 ' + d.spareBat + ' 块）' : (d.light.bat[0] > 20 ? ' —— 按 ' + K('battery') + ' 可拆主灯电池来用' : '，即将断电')), 'warn', 5000);
-  if (ev.dpvBatDead) { UI.toast('推进器电池耗尽！按 ' + K('battery') + ' 换通用电池，或按 ' + K('dpv') + ' 收起改用手电', 'bad', 6000); if (!wristMode()) audio.beep(1900, 2); }
-  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('推进器没电了 —— 按 ' + K('battery') + ' 更换通用电池，松开 ' + (IS_TOUCH ? '「推进」' : K('boost')) + ' 可常规游动', 'warn', 4000); }
-  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (d.hasDpv && d.dpvBat > 15)) ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
+  const motorHelp=casualDive()?'按 '+K('battery')+' 换电或收起踢蹼':'收起后踢蹼撤离，回岸充电';
+  if (ev.dpvBatLow) UI.toast('动力剩 25%，已限速 · '+motorHelp,'warn',5000);
+  if (ev.dpvBatDead) { UI.toast('动力耗尽 · '+motorHelp,'bad',6000); if (!wristMode()) audio.beep(1900,2); }
+  if (ev.dpvNeedBat && dpvNeedBatCd <= 0) { dpvNeedBatCd = 3.5; UI.toast('动力耗尽 · '+motorHelp,'warn',4000); }
+  if (ev.lightDead) UI.toast('灯的电池耗尽' + (d.light.mode === 'off' && (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 15)) ? ' —— 按 ' + K('battery') + ' 换通用电池' : ''), 'bad');
 
   // 探索与发现
   const abyss = game.world.hiddenAbyss;
@@ -27405,7 +27408,7 @@ function updateDiving(dt) {
   if (sqState.stuck > 0) tension = 1; else if (sqk > 0.18) tension = Math.max(tension, smooth(0.15, 0.62, sqk) * 0.96);
   if (silt.vis > 0.35) tension = Math.max(tension, smooth(0.3, 0.78, silt.vis) * 0.95);
   if (d.ceil > 0) tension = Math.max(tension, 0.76);
-  const lowBatInCave = day < 0.15 && ((d.dpvHeld && d.dpvBat < 15) || (!d.dpvHeld && d.light.mode === 'primary' && d.light.bat[0] < 15));
+  const lowBatInCave = day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15;
   if (lowBatInCave) tension = Math.max(tension, 0.85);
   if (d.co2 > 0.4) tension = Math.max(tension, 0.65 + smooth(0.4, 0.9, d.co2) * 0.35);
   if (d.gasUnder > 2 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
@@ -27560,13 +27563,11 @@ function drawDiveStatus(d) {
   const st = (k, label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}" data-k="${k}"><i>${label}</i><b>${val}${extra}</b></span>`;
   const L = d.light, ak = d.activeLightKind;
   const spare = d.spareBat ? `<small>+${d.spareBat} 电池</small>` : '';
-  const lt = ak === 'dpv' ? st('light', '推进器手电', Math.round(d.dpvBat) + '%', '', spare)
-    : ak === 'primary' ? st('light', '主灯', Math.round(L.bat[0]) + '%', '', spare)
+  const lt = ak === 'primary' ? st('light', '主灯', Math.round(L.bat[0]) + '%', '', spare)
     : ak === 'backup' ? st('light', '备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
-    : d.dpvHeld ? st('light', '推进器手电', '关', '', spare)
     : st('light', '灯', '关', '', spare);
   const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map(t => `<em${d.feeding(t) ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
-  const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
+  const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvHeld ? d.driveStatus+' ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
   const lift = (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L';
   const buoy = buoyReal() ? st('buoy', '浮力', lift) : st('buoyAuto', '浮力', '自动');
   UI.setText('status', lt + gasTxt + dpvTxt + st('reel', '线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('glow', '荧光棒', d.glows) + buoy);
@@ -27665,7 +27666,7 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·自带手电' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
+    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
     return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
@@ -27673,7 +27674,7 @@ function packItemInnerHTML(it, mode) {
     const col = batR < 15 ? '#ff5544' : batR < 40 ? '#ffa43a' : '#7cc4e4';
     const badge = d.dpvBat <= 0 ? '<span class="piBadge warn">没电</span>' : d.dpvHeld ? '<span class="piBadge">双持中</span>' : d.dpvOn ? '<span class="piBadge">就绪</span>' : '<span class="piBadge warn">已收起</span>';
     return `${badge}${packItemSVG('dpv')}` +
-      `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.dpvLightOn ? '灯开' : '灯关'}</span>` +
+      `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.driveStatus}</span>` +
       `<span class="piMeter"><i data-live-bar="dpv-grid-bat" style="width:${pct}%;background:${col}"></i></span>`;
   }
   if (isTankItem(it.type)) {
@@ -28101,7 +28102,7 @@ function discardPackItem(item) {
   } else {
     switch (item.type) {
       case 'dpv':
-        d.hasDpv = d.dpvOn = d.dpvHeld = d.dpvLightOn = d.dpvAutoStowed = false;
+        d.hasDpv = d.dpvOn = d.dpvHeld = d.dpvAutoStowed = false;
         d.dpvThrust = d.dpvBat = 0;
         break;
       case 'bat': d.spareBat--; break;
@@ -28219,7 +28220,7 @@ function renderDivePack(soft = false) {
   const nearLine = LineIndex.nearest(d.pos, 2.2, np);
   const view = nearLine && ropeWindow(nearLine, np);
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
-    d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + (d.dpvLightOn ? 1 : 0) + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
+    d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + d.dpvFault + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
   const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
     +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop) : '';
   if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
@@ -28252,7 +28253,7 @@ function renderDivePack(soft = false) {
     update('dpv-bat', Math.round(d.dpvBat) + '%');
     meter('dpv-bat', d.dpvBat);
     const dpvGridEl = ov.querySelector('[data-live="dpv-grid-bat"]');
-    if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.dpvLightOn ? '灯开' : '灯关'}`;
+    if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.driveStatus}`;
     const dpvGridBarEl = ov.querySelector('[data-live-bar="dpv-grid-bat"]');
     if (dpvGridBarEl) dpvGridBarEl.style.width = clamp(d.dpvBat, 0, 100) + '%';
     for (const it of [...d.inv, ...d.overflowStages]) {
@@ -28337,7 +28338,7 @@ function renderDivePack(soft = false) {
   });
   const ccr = $('btnToggleCCR'); if (ccr) ccr.onclick = toggleCCR;
   const dpvb = $('btnToggleDpvCard'); if (dpvb) dpvb.onclick = () => toggleDpv();
-  const dpvL = $('btnToggleDpvLight'); if (dpvL) dpvL.onclick = () => { if (d.dpvHeld) toggleLight('primary'); else { d.dpvLightOn = !d.dpvLightOn; audio.click(0.12); renderDivePack(); } };
+  const gear = $('btnDpvGear'); if (gear) gear.onclick = shiftDpv;
   const dpvSw = $('btnSwapDpvLightBat'); if (dpvSw) dpvSw.onclick = () => exchangeDpvLightBattery();
   $('btnTogglePri').onclick = () => toggleLight('primary', true);
   ov.querySelectorAll('.backupBtn[data-bkp]').forEach(b => b.onclick = () => toggleBackupLamp(Number(b.dataset.bkp)));
@@ -28587,11 +28588,11 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
       if (!slot) { if (!silent) UI.toast('背包没有 2×2 空位放水下推进器', 'warn'); return false; }
       d.inv.push(PackGrid.makeItem('dpv', slot.x, slot.y));
-      d.hasDpv = true; d.dpvOn = true; d.dpvBat = l.dpv.bat; d.dpvLightOn = true; d.dpvBatWarned = false;
+      d.hasDpv = true; d.dpvOn = true; d.dpvBat = l.dpv.bat; d.dpvFault = ''; d.dpvBatWarned = false;
       l.dpv = null;
       if (!silent) { audio.clank(0.4); UI.toast('从遗体拾取水下推进器（电量 ' + Math.round(d.dpvBat) + '%）'); }
       return true;
-    } else if (l.dpv.bat > d.dpvBat + 2) {
+    } else if (casualDive() && l.dpv.bat > d.dpvBat + 2) {
       const old = Math.round(d.dpvBat);
       d.dpvBat = l.dpv.bat; d.dpvBatWarned = false;
       l.dpv.bat = old;
@@ -28613,7 +28614,7 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       return true;
     }
     // 背包满时若主灯或推进器电量不足，可直接换上满电电池
-    if (d.hasDpv && d.dpvBat < 85 && d.dpvBat <= d.light.bat[0]) {
+    if (casualDive() && d.hasDpv && d.dpvBat < 85 && d.dpvBat <= d.light.bat[0]) {
       d.dpvBat = 100; d.dpvBatWarned = false; l.bat--;
       if (!silent) { audio.click(0.18); UI.toast('背包已满，已直接为推进器换上遗体的满电电池'); }
       return true;
@@ -28703,7 +28704,7 @@ function renderCorpseModal() {
     </div>`);
   });
   if (l.dpv) {
-    const swap = d.hasDpv && l.dpv.bat > d.dpvBat + 2;
+    const swap = casualDive() && d.hasDpv && l.dpv.bat > d.dpvBat + 2;
     rows.push(`<div class="lootRow">
       <div class="lInfo"><b>水下推进器</b><small>剩余电量 ${l.dpv.bat}%${d.hasDpv ? (swap ? ' · 可互换更高电量电池' : ' · 你已携带推进器') : ' · 需 2×2 背包空位'}</small></div>
       <button type="button" class="sm primary" data-lk="dpv">${swap ? '换电' : '拾取'}</button>
@@ -28891,13 +28892,12 @@ function consumeSpareBat(d, specificItem = null) {
 }
 function exchangeDpvLightBattery() {
   const d = game.diver, L = d.light;
-  if (!d.hasDpv) return;
+  if (!casualDive() || !d.hasDpv) return;
   const tmp = d.dpvBat;
   d.dpvBat = L.bat[0];
   L.bat[0] = tmp;
   d.dpvBatWarned = d.dpvBat < 12;
   d.batWarned = L.bat[0] < 12;
-  if (d.dpvBat > 0) d.dpvLightOn = true;
   if (L.bat[0] > 0 && L.mode === 'off') L.mode = 'primary';
   audio.click(0.15);
   UI.toast(`已互换通用电池：推进器 ${Math.round(d.dpvBat)}% · 主灯 ${Math.round(L.bat[0])}%`);
@@ -28905,13 +28905,14 @@ function exchangeDpvLightBattery() {
 }
 function swapBattery(specificItem = null, target = 'auto') {
   const d = game.diver, L = d.light;
-  const dest = target === 'auto' ? (d.dpvHeld ? 'dpv' : 'primary') : target;
+  const dest = target === 'auto' ? (casualDive() && d.dpvHeld ? 'dpv' : 'primary') : target;
   if (dest === 'dpv') {
+    if (!casualDive()) { UI.toast('动力电池仅上岸充电','warn'); return; }
     if (!d.hasDpv) { UI.toast('未携带水下推进器', 'warn'); return; }
     if (d.spareBat > 0 || (specificItem && d.inv.includes(specificItem))) {
       if (d.dpvBat > 80) { UI.toast('推进器还有 ' + Math.round(d.dpvBat) + '% 电，先不用换'); return; }
       consumeSpareBat(d, specificItem);
-      d.dpvBat = 100; d.dpvBatWarned = false; d.dpvLightOn = true;
+      d.dpvBat = 100; d.dpvBatWarned = false;
       if (L.mode === 'backup') L.mode = 'primary';
       audio.click(0.15);
       UI.toast('为推进器换上新通用电池（还剩 ' + d.spareBat + ' 块）');
@@ -28931,8 +28932,16 @@ function swapBattery(specificItem = null, target = 'auto') {
     if (game.packOpen) renderDivePack();
     return;
   }
-  if (d.hasDpv && d.dpvBat > L.bat[0] + 10) { exchangeDpvLightBattery(); return; }
+  if (casualDive() && d.hasDpv && d.dpvBat > L.bat[0] + 10) { exchangeDpvLightBattery(); return; }
   UI.toast('没有可更换的通用电池了', 'warn');
+}
+function shiftDpv() {
+  const d=game.diver;
+  if (!d.hasDpv || casualDive() || d.dpvFault || !d.dpvBat) return;
+  const count=d.dpvBat<=12?1:d.dpvBat<=25?2:3;
+  d.dpvGear=(DPV_GEARS.indexOf(d.driveGear)+1)%count;
+  audio.click(.14); dpvTriggerSwitchAnim();
+  UI.toast(d.driveStatus+' · '+d.driveGear.speed+' m/min'+(count<3?' · 低电限速':''));
 }
 function toggleDpv() {
   const d = game.diver;
@@ -28940,10 +28949,10 @@ function toggleDpv() {
   d.dpvOn = !d.dpvOn;
   audio.click(0.14);
   if (d.dpvOn) {
-    if (d.onLine) UI.toast('水下推进器已就绪（松开引导绳后自动双手持握）');
-    else UI.toast(`双手持握推进器：按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${K('light')} 自带手电（电量 ${Math.round(d.dpvBat)}%）`);
+    if (d.onLine) UI.toast('松开引导绳后自动取出推进器');
+    else UI.toast(`按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${casualDive()?'自动换挡':(IS_TOUCH?'点挡位':K('dpvGear'))+'换挡'} · 左手照明`);
   } else {
-    UI.toast('推进器已收起，切回主灯');
+    UI.toast('推进器已收起');
   }
   if (game.packOpen) renderDivePack();
 }
@@ -29057,6 +29066,8 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tTank', otherTank || d.ccrOn);
   tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
   tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));
+  tbShow('tGear',d.dpvHeld && !casualDive());
+  tbSet('tGear',d.driveGear.name,'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
   const real = buoyReal();
   tbShow('tInf', real); tbShow('tDef', real);

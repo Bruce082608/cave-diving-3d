@@ -277,8 +277,8 @@ const Nav = {
   // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
   returnEstimate(d,pts) {
     const speed=clamp(d.dist/Math.max(1,d.realTime),.85,1.7);
-    const fin=11*(1-.06*d.stages), motor=26*(1-.04*d.stages);
-    let ride=d.dpvHeld ? d.dpvBat*.01*TS/(1/DPV_MOTOR_MIN+(d.dpvLightOn?1/PRIMARY_MIN:0)) : 0;
+    const fin=11*(1-.06*d.stages), motor=(d.driveGear?.speed || 24)*(1-.04*d.stages);
+    let ride=d.dpvHeld ? d.motorMinutes || 0 : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
     const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);

@@ -219,7 +219,7 @@ function rigHTML(d, scope = 'dive') {
   const control = (id, action, info) => preview
     ? `disabled data-tip="${info}"`
     : `id="${id}" data-tip="${action}"`;
-  const L = d.light, primary = L.mode === 'primary' && !d.dpvHeld;
+  const L = d.light, primary = L.mode === 'primary';
   const tankTypes = Object.keys(TANK_ITEM_GAS).join(',');
   const meter = (key, value) => `<span class="rigMeter"><i class="${rigLevel(value)}" data-live-bar="${key}" style="width:${clamp(value,0,100)}%"></i></span>`;
   const bar = t => Math.max(0, Math.round(t.bar));
@@ -251,16 +251,16 @@ function rigHTML(d, scope = 'dive') {
       ${side || '<span class="rigVacant">未携带</span>'}
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >
-      <span class="rigName" data-tip="${preview ? '默认携带主灯和两支备用灯' : '右手 · 拖入通用电池更换'}">手电筒</span>
-      <button class="rigLine" aria-pressed="${primary}" ${control('btnTogglePri', d.dpvHeld ? '收起推进器' : primary ? '关闭主灯' : '开启主灯', '主灯 · 默认携带')}>${lamp}<strong data-live="pri-bat">${Math.round(L.bat[0])+'%'}</strong></button>
+      <span class="rigName" data-tip="${preview ? '默认携带主灯和两支备用灯' : '拖入通用电池更换'}">手电筒</span>
+      <button class="rigLine" aria-pressed="${primary}" ${control('btnTogglePri', primary ? '关闭主灯' : '开启主灯', '主灯 · 默认携带')}>${lamp}<strong data-live="pri-bat">${Math.round(L.bat[0])+'%'}</strong></button>
       ${meter('pri-bat', L.bat[0])}
       <div class="rigAux">${[1,2].map(i=>`<button class="backupBtn" ${preview ? 'disabled' : ''} data-bkp="${i}" aria-pressed="${L.mode==='backup' && L.backupIdx===i}" data-tip="${preview ? '' : '切换'}备用灯 ${i}">备${i} <span data-live="reserve-${i}">${Math.round(L.bat[i])}%</span></button>`).join('')}</div>
     </div>
-    <div class="rigSlot rigMotor dropZone" data-drop="dpv" data-accepts="${preview ? 'dpv' : d.hasDpv ? 'bat,dpv' : ''}">
-      <span class="rigName" data-tip="${preview ? '水下推进器占 2×2 格' : '左手 · 拖入电池换电或拖入推进器切换持握'}">推进器</span>
-      ${d.hasDpv ? `<button class="rigLine" aria-pressed="${d.dpvOn}" ${control('btnToggleDpvCard',d.dpvOn ? '收起推进器' : '双手持握推进器','自带照明，与主灯共用通用电池')}>${packItemSVG('dpv')}<strong data-live="dpv-bat">${Math.round(d.dpvBat)}%</strong></button>
+    <div class="rigSlot rigMotor dropZone" data-drop="dpv" data-accepts="${preview ? 'dpv' : d.hasDpv && casualDive() ? 'bat,dpv' : ''}">
+      <span class="rigName" data-tip="${preview ? '水下推进器占 2×2 格' : '右手操控 · 续航按当前挡位显示游戏分钟'}">推进器</span>
+      ${d.hasDpv ? `<button class="rigLine" aria-pressed="${d.dpvOn}" ${control('btnToggleDpvCard',d.dpvOn ? '收起推进器' : '右手操控推进器','拖带式推进器 · 左手持灯')}>${packItemSVG('dpv')}<strong data-live="dpv-bat">${Math.round(d.dpvBat)}%</strong></button>
       ${meter('dpv-bat', d.dpvBat)}
-      ${preview ? '' : `<div class="rigAux"><button id="btnToggleDpvLight" aria-pressed="${d.dpvLightOn && d.dpvBat>0}" data-tip="开关推进器灯">照明</button><button id="btnSwapDpvLightBat" data-tip="与主灯互换电池">换电</button></div>`} ` : '<span class="rigVacant">未携带</span>'}
+      ${preview ? '' : `<div class="rigAux">${casualDive()?'<button id="btnSwapDpvLightBat" data-tip="与主灯互换电池">互换电池</button>':'<button id="btnDpvGear" data-tip="低速、巡航、高速循环切换 · 动力电池仅上岸充电">换挡</button>'}</div>`} ` : '<span class="rigVacant">未携带</span>'}
     </div>
   </section>`;
 }

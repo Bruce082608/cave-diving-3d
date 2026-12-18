@@ -171,7 +171,13 @@ const REEL_UNIT = 50;         // 每卷线轴 50 m
 const casualDive = () => typeof DIFF === 'function' && DIFF().id === 'casual';
 const torchMinutes = () => casualDive() ? 45 : PRIMARY_MIN;
 const PRIMARY_MIN = 15;       // 标准主灯与所有难度的推进器内置照明（现实分钟）
-const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
+// 速度按游戏分钟，满电全速 12 现实分钟。
+const DPV_MOTOR_MIN = 12;
+const DPV_GEARS = [
+  {name:'低速',speed:12,power:.30,drag:2.6},
+  {name:'巡航',speed:24,power:.60,drag:1.8},
+  {name:'高速',speed:36,power:1,drag:1.35}
+];
 // ---------- 背包：侧挂瓶占 1×2 格，循环主机和推进器占 2×2 格 ----------
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
@@ -182,8 +188,8 @@ const PACK_ITEMS = {
   stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
   ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
     desc:'替换双背瓶。氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。可在背包外接侧挂瓶，留足开放式撤离用气。'},
-  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `占 2×2 四格，双手持握。按住 <kbd>${K('boost')}</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>${K('light')}</kbd> 开关），与主灯共用通用电池（<kbd>${K('battery')}</kbd> 更换）；<kbd>${K('dpv')}</kbd> 或背包内收放（极窄洞内暂停）`; } },
-  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 分钟，推进器单独全速约 ${DPV_MOTOR_MIN} 分钟，车灯另计；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
+  dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `右手控速，左手照明。按住 <kbd>${K('boost')}</kbd> 推进，<kbd>${K('dpv')}</kbd> 收放。${casualDive() ? '按空间自动调速，可换通用电池' : '<kbd>'+K('dpvGear')+'</kbd> 换挡，独立动力电池仅上岸补满'}。高速转弯更慢，更容易扬沙。低电量自动限速`; } },
+  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 现实分钟，${casualDive()?'也可给推进器换电':'不能给动力电池充电'}。拖到设备槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, get desc() { return `每包 ${GLOW_PACK} 支，双击或按 <kbd>${K('glow')}</kbd> 投放。最近 5 支常亮，上岸后保留。`; } },
 };
@@ -421,7 +427,8 @@ class Diver {
     this.dpvAutoStowNotified = false;
     this.dpvThrust = 0;
     this.dpvBat = 100;
-    this.dpvLightOn = true;
+    this.dpvGear = 1;
+    this.dpvFault = '';
     this.dpvBatWarned = false;
     this.active = 0;
     this.spareBat = lo.bat;
@@ -514,9 +521,16 @@ class Diver {
     }
     return bi;
   }
+  get driveGear() {
+    return DPV_GEARS[Math.min(this.dpvGear,this.dpvBat<=12?0:this.dpvBat<=25?1:2)];
+  }
+  get motorMinutes() {
+    return this.dpvFault ? 0 : this.dpvBat * .01 * TS * DPV_MOTOR_MIN / this.driveGear.power;
+  }
+  get driveStatus() {
+    return this.dpvFault || (this.dpvBat<=0 ? '没电' : this.driveGear.name+' '+Math.floor(this.motorMinutes)+'′');
+  }
   get activeLightKind() {
-    if (this.light.mode === 'backup') return 'backup';
-    if (this.dpvHeld) return (this.dpvLightOn && this.dpvBat > 0) ? 'dpv' : 'off';
     return this.light.mode;
   }
   // 按秒调度短暂断触，避免帧率改变闪烁频率。拔换电池或切灯时清掉上一个灯的断触。
@@ -684,11 +698,17 @@ class Diver {
     }
     const dpvHeld = this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
     this.dpvHeld = dpvHeld;
-    const dpvPropelling = dpvHeld && inp.boost && this.dpvBat > 0 && !this.outOfGas && this.sleepT <= 0;
+    if (casualDive() && dpvHeld) {
+      // 迟滞区避免在洞径边界反复换挡。
+      this.dpvGear = corridorClear < (this.dpvGear===0 ? 1.6 : 1.35) ? 0
+        : corridorClear > (this.dpvGear===2 ? 3 : 3.5) ? 2 : 1;
+    }
+    const dpvPropelling = dpvHeld && inp.boost && !this.dpvFault && this.dpvBat > 0 && !this.outOfGas && this.sleepT <= 0;
     if (dpvPropelling && tl <= 0.1) { thrust.copy(fwd); tl = 1; }
     const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
-    let acc = (dpvPropelling ? 5.4 * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    if (this.hasDpv && !casualDive() && (this.dpvFault || this.dpvBat<=0)) acc *= .8;
     acc *= (1 - (dpvPropelling ? 0.04 : 0.06) * this.stages) * (1 - 0.45 * sqAmt);   // 侧挂瓶增加阻力；窄洞里只能一点点往前挪
     acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
     acc *= 1 - 0.25 * this.vertigo;   // 眩晕恶心，使不上劲
@@ -738,7 +758,7 @@ class Diver {
       this.vel.addScaledVector(lineTan, -this.vel.dot(lineTan) * Math.min(1, dt * 8));
     }
     // 阻力
-    this.vel.multiplyScalar(Math.exp(-(1.8 + 1.6 * (inp.squeeze || 0)) * dt));
+    this.vel.multiplyScalar(Math.exp(-((dpvPropelling ? this.driveGear.drag : 1.8) + 1.6 * (inp.squeeze || 0)) * dt));
     Attitude.limit(this,this.squeezeFit);
     const prevPos = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
@@ -803,7 +823,7 @@ class Diver {
     this.kicking = tl > 0.1 && !dpvPropelling;
     this.swimmingForward = this.kicking && inp.f > .1;
     this.boosting = boost;
-    this.dpvThrust = dpvPropelling ? 1 : 0;
+    this.dpvThrust = dpvPropelling ? this.driveGear.power : 0;
 
     // ---- 深度与上升速度 ----
     const nd = this.depth;
@@ -967,20 +987,15 @@ class Diver {
     if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
     this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
 
-    // ---- 灯具与推进器共用电池 ----
+    // 手灯和马达分开耗电，滑行时不扣动力。
     const L = this.light;
     if (dpvHeld && inp.boost && this.dpvBat <= 0 && !this.outOfGas) events.dpvNeedBat = true;
-    if (dpvHeld && this.dpvBat > 0) {
-      let drain = 0;
-      if (dpvPropelling) drain += dt * 100 / (DPV_MOTOR_MIN * 60);
-      if (this.dpvLightOn && L.mode !== 'backup') drain += dt * 100 / (PRIMARY_MIN * 60);
-      if (drain > 0) {
-        this.dpvBat = Math.max(0, this.dpvBat - drain);
-        if (this.dpvBat < 12 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
-        if (this.dpvBat <= 0) events.dpvBatDead = true;
-      }
+    if (dpvPropelling && this.dpvBat > 0) {
+      this.dpvBat = Math.max(0, this.dpvBat - dt * this.driveGear.power * 100 / (DPV_MOTOR_MIN * 60));
+      if (this.dpvBat <= 25 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
+      if (this.dpvBat <= 0) events.dpvBatDead = true;
     }
-    if (L.mode === 'primary' && !dpvHeld) {
+    if (L.mode === 'primary') {
       L.bat[0] = Math.max(0, L.bat[0] - dt * 100 / (torchMinutes() * 60));
       if (L.bat[0] < 12 && !this.batWarned) { this.batWarned = true; events.batLow = true; }
       if (L.bat[0] <= 0) { L.mode = 'off'; events.lightDead = true; }

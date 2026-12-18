@@ -105,7 +105,7 @@ const DivePlanner = (() => {
     // 日志的 m/min 是负重后的实测值，手填游速也是实际游速。只给空载默认值扣一次阻力。
     const measured = dpv ? st.vDpv : st.vFin;
     const vAuto = measured ? (dpv ? clamp(measured,12,40) : clamp(measured,5,20))
-      : (dpv ? 26 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
+      : (dpv ? 24 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
     const p = {
       dpv, bottom: S.bottom, sp:game.loadout.setpoint,
       sac: adv && S.sac > 0 ? S.sac : sacAuto,
@@ -319,8 +319,8 @@ const DivePlanner = (() => {
   const dpvMin = (sim, p) => Math.max(0, sim.t - sim.decoMin - (sim.through ? 0 : p.bottom)) / TS;
   function batteriesFor(sim, p, raw = false) {
     const realMin = sim.t / TS;
-    let n = Math.ceil(realMin / (p.dpv ? PRIMARY_MIN : torchMinutes())) - 1;            // 灯里装着一块
-    if (p.dpv) n += Math.ceil(dpvMin(sim, p) / DPV_MOTOR_MIN) - 1;   // 推进器只在游动时推，停留和减压不耗电
+    let n = Math.ceil(realMin / torchMinutes()) - 1;
+    if (p.dpv && casualDive()) n += Math.max(0,Math.ceil(dpvMin(sim,p) * .6 / DPV_MOTOR_MIN)-1);
     return raw ? Math.max(0, n + 1) : clamp(n + 1, 0, PACK_ITEMS.bat.max);   // 再多带一块备用
   }
   function maxTanks(p, bats) {
@@ -754,7 +754,7 @@ const DivePlanner = (() => {
         ${ev.p.ccr?'<p>规划预留侧挂瓶供撤离。外接回路会减少撤离余量。</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
         <button class="sm primary" data-pl-act="final" ${r.support || v.cls === 'bad' ? 'disabled' : ''}>按计划配装</button></section>
       <details><summary>估算说明</summary><p>按游戏中的用气和减压模型估算。迷路、泥沙和紧张都会增加耗气，请留足余量。</p>
-      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
+      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `巡航预计耗电 ${Math.ceil(dpvMin(ev.sim, ev.p)*60/DPV_MOTOR_MIN)}%，满电巡航约 20 现实分钟。${casualDive()?"可换电。":"仅上岸充电。"}` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
   }
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>

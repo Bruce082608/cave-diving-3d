@@ -26,7 +26,7 @@ const KEY_ACTIONS = [
   { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
   { id: 'light', name: '主灯开关', short: '主灯', def: 'KeyY', group: 'light' },
   { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
-  { id: 'battery', name: '换电池（主灯与推进器通用）', short: '换电池', def: 'KeyN', group: 'light' },
+  { id: 'battery', name: '换电池（休闲可换动力电池）', short: '换电池', def: 'KeyN', group: 'light' },
   { id: 'swap', name: '换气：自动换到适合当前深度的气瓶', short: '换气', def: 'KeyX', group: 'gas' },
   { id: 'stage', name: '把侧挂瓶系在引导绳上', short: '挂瓶', def: 'KeyK', group: 'gas' },
   { id: 'inflate', name: 'BCD 充气', short: '充气', def: 'ArrowUp', group: 'body' },
@@ -36,6 +36,7 @@ const KEY_ACTIONS = [
   { id: 'pack', name: '背包', def: 'Tab', group: 'gear' },
   { id: 'homeNav', name: '休闲 · 导航至最近出口', short: '返航', def: 'KeyJ', group: 'gear' },
   { id: 'map', name: '潜水板草图', short: '草图', def: 'KeyM', group: 'gear' },
+  { id: 'dpvGear', name: '推进器换挡', short: '换挡', def: 'KeyI', group: 'gear' },
   { id: 'dpv', name: '收放推进器', short: '推进器', def: 'KeyU', group: 'gear' },
   { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
 ];

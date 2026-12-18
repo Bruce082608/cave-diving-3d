@@ -62,7 +62,7 @@ const CoopTrade=(()=>{
       case 'glow': d.glows-=item.amount; break;
       case 'reel': d.reel.left=Math.max(0,d.reel.left-item.amount); d.syncReelInv(); break;
       case 'dpv':
-        d.hasDpv=d.dpvHeld=d.dpvOn=d.dpvAutoStowed=d.dpvLightOn=false;
+        d.hasDpv=d.dpvHeld=d.dpvOn=d.dpvAutoStowed=false;
         d.dpvThrust=d.dpvBat=0; break;
     }
   }
@@ -90,7 +90,7 @@ const CoopTrade=(()=>{
       case 'glow': it.sticks=item.amount; d.glows+=it.sticks; break;
       case 'reel': d.reel.left+=item.amount; d.syncReelInv(); break;
       case 'dpv':
-        d.hasDpv=true; d.dpvBat=item.amount; d.dpvLightOn=true;
+        d.hasDpv=true; d.dpvBat=item.amount;
         d.dpvOn=d.dpvHeld=d.dpvBatWarned=d.dpvAutoStowed=d.dpvAutoStowNotified=false; break;
     }
   }

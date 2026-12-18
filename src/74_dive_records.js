@@ -71,7 +71,7 @@ const DiveRecords = (() => {
     cur.sumD += depth * dtMin; cur.max = Math.max(cur.max, depth);
     const moved = Math.max(0, d.dist - lastDist); lastDist = d.dist;
     if (d.speed > 0.35) {
-      const m = d.dpvThrust > 0.5 ? cur.movDpv : cur.movFin;
+      const m = d.dpvThrust > 0.1 ? cur.movDpv : cur.movFin;
       m[0] += moved; m[1] += dtMin; m[2] += dL; m[3] += pdt;
     }
     if (d.ceil > 0.05) cur.decoT += dtMin;
