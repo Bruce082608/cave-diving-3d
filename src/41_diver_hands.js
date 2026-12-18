@@ -29,7 +29,7 @@ const DiverHands = (() => {
   function lerpVal(a, b, t) { return a + (b - a) * t; }
   function smoothStep(a, b, x) { const t = clampVal((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
 
-  // ---------- 程序纹理（严格 sRGB 编码 + 中高明度织物贴图，杜绝 color*map 叠暗变黑） ----------
+  // ---------- 程序纹理：颜色使用 sRGB，凹凸贴图保留线性高度 ----------
   function makeCanvasTex(w, h, draw, repX = 1, repY = 1, isColor = true) {
     const T = _THREE;
     const cv = document.createElement('canvas');
@@ -52,44 +52,31 @@ const DiverHands = (() => {
     ensureEnv();
     const T = _THREE;
 
-    // 1. 细腻中性氯丁橡胶针织布纹（与顶点双色相乘：手背石板灰蓝、掌心暖灰麂皮）
-    const fabricMap = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#dde2e7';
+    // 氯丁橡胶表面的尼龙针织层。用同一组线圈生成明暗和起伏，底色由各裁片决定。
+    function knit(g, w, h, heightMap = false) {
+      g.fillStyle = heightMap ? '#626262' : '#c2c2c2';
       g.fillRect(0, 0, w, h);
-      const s = 6;
-      for (let y = 0; y < h; y += s) {
-        for (let x = 0; x < w; x += s) {
-          const p = ((x / s) + (y / s)) & 1;
-          g.fillStyle = p ? '#e7ecf0' : '#cdd4dc';
-          g.fillRect(x, y, s - 1, s - 1);
+      g.beginPath();
+      for (let y = -8; y < h; y += 8) {
+        for (let x = 0; x < w; x += 8) {
+          g.moveTo(x + 1, y);
+          g.quadraticCurveTo(x + 2, y + 5, x + 4, y + 8);
+          g.quadraticCurveTo(x + 6, y + 5, x + 7, y);
         }
       }
-      g.strokeStyle = 'rgba(255,255,255,0.12)';
-      g.lineWidth = 1;
-      for (let i = -h; i < w + h; i += 12) {
-        g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke();
-      }
-    }, 5, 5, true);
-
-    const fabricBump = makeCanvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#808080';
-      g.fillRect(0, 0, w, h);
-      const s = 6;
-      for (let y = 0; y < h; y += s) {
-        for (let x = 0; x < w; x += s) {
-          const p = ((x / s) + (y / s)) & 1;
-          g.fillStyle = p ? '#b8b8b8' : '#585858';
-          g.fillRect(x + 1, y + 1, s - 2, s - 2);
-        }
-      }
-    }, 5, 5, false);
+      g.strokeStyle = heightMap ? '#a4a4a4' : '#e9e9e9';
+      g.lineWidth = 2.5;
+      g.stroke();
+    }
+    const fabricMap = makeCanvasTex(256, 256, knit, 5, 2);
+    const fabricBump = makeCanvasTex(256, 256, (g,w,h) => knit(g,w,h,true), 5, 2, false);
 
     // 每根手指独立展开 UV。背面有分段橡胶护片，两侧是双线缝边，指尖是斜纹防滑层。
     const fingerMap = makeCanvasTex(512, 768, (g, w, h) => {
-      g.fillStyle = '#e5ebed'; g.fillRect(0, 0, w, h);
+      knit(g, w, h);
       g.translate(0, h); g.scale(1, -1);
-      g.fillStyle = '#91999f'; g.fillRect(0, h * .8, w, h * .2);
-      g.strokeStyle = '#bbc2c5'; g.lineWidth = 3;
+      g.fillStyle = '#c2c2c2'; g.fillRect(0, h * .8, w, h * .2);
+      g.strokeStyle = '#e0e0e0'; g.lineWidth = 3;
       for (let x = -26; x < w + 26; x += 23) {
         g.beginPath(); g.moveTo(x - 13, h * .84); g.lineTo(x, h * .9); g.lineTo(x - 13, h * .98); g.stroke();
       }
@@ -98,9 +85,9 @@ const DiverHands = (() => {
         g.beginPath();
         if (g.roundRect) g.roundRect(59, y * h, 138, (end - y) * h, 22);
         else g.rect(59, y * h, 138, (end - y) * h);
-        g.fillStyle = '#929ca1'; g.fill();
-        g.strokeStyle = '#6a747a'; g.lineWidth = 6; g.stroke();
-        g.strokeStyle = '#ced5d7'; g.lineWidth = 4;
+        g.fillStyle = '#aaaaaa'; g.fill();
+        g.strokeStyle = '#777777'; g.lineWidth = 6; g.stroke();
+        g.strokeStyle = '#d0d0d0'; g.lineWidth = 4;
         for (let j = y * h + 14; j < end * h - 9; j += 18) {
           g.beginPath(); g.moveTo(80, j); g.lineTo(128, j + 6); g.lineTo(176, j); g.stroke();
         }
@@ -174,17 +161,17 @@ const DiverHands = (() => {
     };
 
     const mats = {
-      // 核心双色哑光手套布料（roughness 0.93, metalness 0.0 -> 零金属反光！）
+      // 掌背为哑光布面，指腹防滑胶保留少量柔光。
       gloveOrganic: pm({
         color: 0xffffff,
         vertexColors: true,
         map: fabricMap,
         bumpMap: fabricBump,
         bumpScale: 0.0014,
-        roughness: 0.93,
+        roughness: 0.98,
         metalness: 0.0,
       }),
-      finger: pm({ vertexColors: true, map: fingerMap, bumpMap: fabricBump, bumpScale: .0011, roughness: .86 }),
+      finger: pm({ vertexColors: true, map: fingerMap, bumpMap: fingerMap, bumpScale: .0007, roughness: .95, metalness: 0 }),
       // 哑光潜水衣前臂袖筒
       sleeve: pm({
         color: 0xffffff,
@@ -225,7 +212,7 @@ const DiverHands = (() => {
     return m;
   }
 
-  // ---------- 通用网格构建：支持逐顶点双色布料着色（手背石板灰蓝 / 掌心暖灰麂皮） ----------
+  // ---------- 通用网格构建：支持逐顶点布料着色 ----------
   const LIN_BACK = new _THREE.Color(0x222a31);
 
   function buildLoftedGeometry(rings, { capStart = false, capEnd = false, ringColors = null, autoFixWinding = true } = {}) {
@@ -360,9 +347,8 @@ const DiverHands = (() => {
     const glove = new T.Group();
     glove.scale.set(side, 1, 1);
     parent.add(glove);
-    const shell = new T.Color(0x485d6c), suede = new T.Color(0x65747a);
-    const rubber = new T.Color(0x42596a), trim = new T.Color(0xe89136);
-    const thread = new T.Color(0xa1bbc0);
+    const shell = new T.Color(0x303437), suede = new T.Color(0x393c3d);
+    const rubber = new T.Color(0x35393b), thread = new T.Color(0x45494a);
     const bell = (x, w) => Math.exp(-Math.pow(x / w, 2));
     const signedPow = x => Math.sign(x) * Math.pow(Math.abs(x), 0.83);
 
@@ -472,7 +458,6 @@ const DiverHands = (() => {
           const col = shell.clone().lerp(suede, smoothStep(.12, -.38, v));
           col.lerp(rubber, guard * .84).lerp(rubber, smoothStep(.78, .84, f) * .95);
           if (seam && f < .78 && (!thumb || f > .26)) col.lerp(thread, .44);
-          if ((i === 32 || i === 33) && v > .24 && (thumb || j < 7)) col.copy(trim);
           col.multiplyScalar((.68 + .32 * Math.abs(v)) * (1 - .46 * flex) * (.62 + .38 * smoothStep(0, .28, f)) * (1 + .26 * rib));
           shades.push(col);
         }
