@@ -4820,8 +4820,11 @@ function atHiddenAbyssFloor(room, p) {
 const WF = WORLD_CODE();
 
 // ---------- 永久引导绳网络：连接所有天坑、大厅与重要深层垂直干道 ----------
+// 所有交汇节点先确定唯一锚点并锁定端点，保证分支严格相连（零断连）；
+// 每条边沿洞底或竖井单侧岩壁平滑布设，按通视与净空拆分为紧绷的系点跨段，并附带真实岩面锚点。
 function buildGuidelines(world) {
   const { nodes } = world;
+  const V3 = THREE.Vector3;
   const dijkstra = (srcs, allowed) => {
     const dist = nodes.map(() => Infinity), prev = nodes.map(() => null);
     const open = new Set();
@@ -4848,71 +4851,386 @@ function buildGuidelines(world) {
   }
   const cenIds = nodes.filter(n => n.type === 'cenote').map(n => n.id);
   const { dist: exitDist } = dijkstra(cenIds, lined);
+
+  const g3 = [0, 0, 0];
+  const rayRock = (ox, oy, oz, dx, dy, dz, maxD, maxStep = 0.55) => {
+    let f = WF.field(ox, oy, oz);
+    if (f <= 0.03) return { x: ox, y: oy, z: oz, dist: 0 };
+    let lo = 0, t = 0;
+    while (t < maxD) {
+      t = Math.min(maxD, t + Math.max(0.14, Math.min(maxStep, f * 0.6)));
+      f = WF.field(ox + dx * t, oy + dy * t, oz + dz * t);
+      if (f <= 0.03) {
+        let hi = t;
+        for (let k = 0; k < 4; k++) {
+          const m = (lo + hi) * 0.5;
+          if (WF.field(ox + dx * m, oy + dy * m, oz + dz * m) <= 0.03) hi = m;
+          else lo = m;
+        }
+        return { x: ox + dx * hi, y: oy + dy * hi, z: oz + dz * hi, dist: hi };
+      }
+      lo = t;
+    }
+    return null;
+  };
+  const finishHit = (h) => {
+    if (!h) return null;
+    WF.grad(h.x, h.y, h.z, g3, 0.22);
+    return { pos: new V3(h.x, h.y, h.z), norm: new V3(g3[0], g3[1], g3[2]), dist: h.dist };
+  };
+  const pushOut = (p, minF, iters = 5) => {
+    for (let k = 0; k < iters; k++) {
+      const f = WF.field(p.x, p.y, p.z);
+      if (f >= minF) return true;
+      WF.grad(p.x, p.y, p.z, g3, f < 0.3 ? 0.14 : 0.22);
+      const s = (minF - f) * 0.8 + 0.025;
+      p.x += g3[0] * s; p.y += g3[1] * s; p.z += g3[2] * s;
+    }
+    return WF.field(p.x, p.y, p.z) >= minF;
+  };
+  const segClear = (a, b, minF, minStep = 0.28) => {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
+    if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
+    if (L > minStep * 2.5) {
+      if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
+      if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
+    }
+    const inv = 1 / L;
+    for (let d = minStep; d < L; ) {
+      const t = d * inv;
+      const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
+      if (f < minF) return false;
+      d += Math.max(minStep, (f - minF) * 0.52);
+    }
+    return true;
+  };
+  const RING8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+  const RING6D = Array.from({ length: 6 }, (_, k) => [Math.cos(k * Math.PI / 3) * 0.71, -0.704, Math.sin(k * Math.PI / 3) * 0.71]);
+  const RING4U = Array.from({ length: 4 }, (_, k) => [Math.cos(k * Math.PI / 2) * 0.76, 0.65, Math.sin(k * Math.PI / 2) * 0.76]);
+  const findNearestRock = (p, maxD = 2.8, biasDir = null) => {
+    let best = null, bestScore = Infinity;
+    const probe = (dx, dy, dz, w) => {
+      const hit = rayRock(p.x, p.y, p.z, dx, dy, dz, Math.min(maxD, bestScore / w), 0.38);
+      if (!hit || hit.dist < 0.02) return;
+      const sc = hit.dist * w;
+      if (sc < bestScore) { bestScore = sc; best = hit; }
+    };
+    probe(0, -1, 0, 0.88);
+    if (!best || best.dist > 0.75) {
+      WF.grad(p.x, p.y, p.z, g3, 0.22);
+      probe(-g3[0], -g3[1], -g3[2], 0.92);
+    }
+    if (biasDir && (!best || best.dist > 0.9)) probe(biasDir.x, biasDir.y || 0, biasDir.z, 0.86);
+    if (!best || best.dist > 1.25) {
+      for (const [x, y, z] of RING6D) probe(x, y, z, 0.96);
+      for (const [x, z] of RING8) probe(x, 0, z, 1.0);
+      if (!best || best.dist > 2.2) for (const [x, y, z] of RING4U) probe(x, y, z, 1.25);
+    }
+    return finishHit(best);
+  };
+  const closestWall = (c, maxD = 12, prefDir = null) => {
+    let best = null, bestScore = Infinity, bestDx = 1, bestDz = 0;
+    const dirs = prefDir
+      ? [0, 0.55, -0.55].map(da => {
+          const ca = Math.cos(da), sa = Math.sin(da);
+          return [prefDir.x * ca - prefDir.z * sa, prefDir.x * sa + prefDir.z * ca, 1 + Math.abs(da) * 0.22];
+        })
+      : RING8.map(([x, z]) => [x, z, 1]);
+    for (const [dx, dz, w] of dirs) {
+      const hit = rayRock(c.x, c.y, c.z, dx, 0, dz, Math.min(maxD, bestScore / w), 0.65);
+      if (!hit || hit.dist < 0.12) continue;
+      const sc = hit.dist * w;
+      if (sc < bestScore) { bestScore = sc; best = hit; bestDx = dx; bestDz = dz; }
+    }
+    return best ? { hit: finishHit(best), dir: new V3(bestDx, 0, bestDz) } : null;
+  };
+  const ensureClearPath = (raw, cPts, minClear = 0.30) => {
+    const n = raw.length;
+    // 先将未锁定的端点逐级收回到安全的隧道中心线，绕开岩棚与石柱
+    const shifted = new Uint8Array(n);
+    shifted[0] = 5; shifted[n - 1] = 5;
+    for (let i = 1; i < n; i++) {
+      if (segClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
+      if (shifted[i - 1] >= 5 && shifted[i] >= 5) continue;
+      for (const j of [i - 1, i]) {
+        if (shifted[j] < 5) {
+          shifted[j]++;
+          raw[j].lerp(cPts[j], shifted[j] === 5 ? 1 : 0.40);
+          pushOut(raw[j], minClear + 0.10, 4);
+        }
+      }
+      i = Math.max(0, i - 2);
+    }
+    // 对紧邻锁定端点的个别遮挡段插入绕行中点，始终保持首尾端点纹丝不动
+    const out = [raw[0]];
+    const stack = [];
+    for (let i = n - 2; i >= 0; i--) stack.push([raw[i], raw[i + 1], cPts[i], cPts[i + 1], 0]);
+    while (stack.length) {
+      const [a, b, ca, cb, depth] = stack.pop();
+      if (segClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
+        out.push(b);
+        continue;
+      }
+      const mid = a.clone().lerp(b, 0.5);
+      const cen = ca.clone().lerp(cb, 0.5);
+      pushOut(cen, minClear + 0.20, 6);
+      for (let k = 0; k < 6 && WF.field(mid.x, mid.y, mid.z) < minClear + 0.18; k++) mid.lerp(cen, 0.5);
+      if (WF.field(mid.x, mid.y, mid.z) < minClear + 0.16) mid.copy(cen);
+      pushOut(mid, minClear + 0.18, 6);
+      if (mid.distanceTo(a) < 0.20 || mid.distanceTo(b) < 0.20) {
+        out.push(b);
+        continue;
+      }
+      stack.push([mid, b, cen, cb, depth + 1], [a, mid, ca, cen, depth + 1]);
+    }
+    return out;
+  };
+
+  // 1) 为每个连有主线的节点计算唯一共享锚点
+  const incident = new Map();
+  for (const e of lined) {
+    if (!incident.has(e.a)) incident.set(e.a, []);
+    if (!incident.has(e.b)) incident.set(e.b, []);
+    incident.get(e.a).push(e);
+    incident.get(e.b).push(e);
+  }
+  const lineNodes = new Map();
+  for (const [nid, inc] of incident) {
+    const n = nodes[nid];
+    let p = null, bias = null;
+    const base = new V3(n.x, n.y, n.z);
+    if (WF.field(base.x, base.y, base.z) < 0.35) pushOut(base, 0.42);
+    if (n.type !== 'abyss') {
+      const fh = finishHit(rayRock(base.x, base.y, base.z, 0, -1, 0, 38, 0.6));
+      if (fh && fh.dist <= 24 && fh.norm.y > 0.18) {
+        const cand = new V3(fh.pos.x, fh.pos.y + 0.42, fh.pos.z);
+        pushOut(cand, 0.38);
+        if (WF.field(cand.x, cand.y, cand.z) >= 0.34) p = cand;
+        else {
+          let bestF = WF.field(cand.x, cand.y, cand.z), bestP = cand;
+          for (const rad of [1.1, 2.2]) for (const [rx, rz] of RING8) {
+            const sx = base.x + rx * rad, sz = base.z + rz * rad;
+            if (WF.field(sx, base.y, sz) < 0.35) continue;
+            const h2 = rayRock(sx, base.y, sz, 0, -1, 0, 38, 0.6);
+            if (!h2 || h2.dist > 24) continue;
+            const q = new V3(h2.x, h2.y + 0.42, h2.z);
+            pushOut(q, 0.38);
+            const qf = WF.field(q.x, q.y, q.z);
+            if (qf > bestF) { bestF = qf; bestP = q; }
+          }
+          p = bestP;
+        }
+      }
+    }
+    if (!p) {
+      // 无底竖井或底部极深：锚在来路洞口旁侧的井壁岩沿上
+      const avg = new V3();
+      for (const e of inc) {
+        const tp = e.tun.pts;
+        const from = e.a === nid ? tp[0] : tp[tp.length - 1];
+        const to = e.a === nid ? tp[Math.min(2, tp.length - 1)] : tp[Math.max(0, tp.length - 3)];
+        const v = new V3(to.x - from.x, 0, to.z - from.z);
+        if (v.lengthSq() > 1e-4) avg.add(v.normalize());
+      }
+      if (avg.lengthSq() < 1e-4) avg.set(1, 0, 0);
+      else avg.normalize();
+      let bestW = null, bestSc = Infinity, bestDx = 1, bestDz = 0;
+      for (const da of [0.85, -0.85, 1.45, -1.45, 0.35, -0.35, 2.2, -2.2, Math.PI]) {
+        const ca = Math.cos(da), sa = Math.sin(da);
+        const dx = avg.x * ca - avg.z * sa, dz = avg.x * sa + avg.z * ca;
+        const wh = rayRock(base.x, base.y, base.z, dx, 0, dz, 18, 0.6);
+        if (!wh || wh.dist < 0.2) continue;
+        const sc = wh.dist * (1 + Math.abs(Math.abs(da) - 0.95) * 0.25);
+        if (sc < bestSc) { bestSc = sc; bestW = wh; bestDx = dx; bestDz = dz; }
+      }
+      if (bestW) {
+        const hit = finishHit(bestW);
+        const inward = hit.norm.clone().addScaledVector(bias = new V3(bestDx, 0, bestDz), -0.8).normalize();
+        p = hit.pos.clone().addScaledVector(inward, 0.56);
+        pushOut(p, 0.48);
+      } else {
+        p = base.clone();
+      }
+    }
+    const rock = findNearestRock(p, 3.2, bias);
+    lineNodes.set(nid, { nodeId: nid, pos: p, base: base.clone(), rock, deg: inc.length });
+  }
+
+  // 2) 逐边沿洞底/单侧井壁平滑布设，抽稀为紧绷系点跨段，再补轻微悬链线弧度
   const lines = [];
-  const jr = mulberry32(world.seed + 4242);
   for (const e of lined) {
     const tun = e.tun;
-    const pts = [];
-    for (let i = 0; i < tun.pts.length; i++) {
-      const c = tun.pts[i];
-      const prevC = tun.pts[Math.max(0, i - 1)], nextC = tun.pts[Math.min(tun.pts.length - 1, i + 1)];
-      const segDy = Math.abs(nextC.y - prevC.y), segDh = Math.hypot(nextC.x - prevC.x, nextC.z - prevC.z) + 0.01;
-      const steep = tun.style === 'shaft' || (segDy / segDh > 0.65);
+    const nA = lineNodes.get(e.a), nB = lineNodes.get(e.b);
+    const srcPts = tun.pts.map(p => new V3(p.x, p.y, p.z));
+    const curve = new THREE.CatmullRomCurve3(srcPts, false, 'centripetal', 0.5);
+    const cLen = curve.getLength();
+    const steps = Math.max(4, Math.round(cLen / 2.6));
+    const cPts = [];
+    for (let i = 0; i <= steps; i++) {
+      const cp = curve.getPoint(i / steps);
+      pushOut(cp, 0.38, 4);
+      cPts.push(cp);
+    }
+    // 选定竖井/陡道段的统一贴壁侧向，避免在井中反复横穿
+    let wallPref = null;
+    const midWall = closestWall(cPts[steps >> 1], 14);
+    if (midWall) wallPref = midWall.dir.clone();
+    else {
+      const dx = cPts[steps].x - cPts[0].x, dz = cPts[steps].z - cPts[0].z;
+      const dl = Math.hypot(dx, dz) || 1;
+      wallPref = new V3(-dz / dl, 0, dx / dl);
+    }
+    const curWall = wallPref.clone();
+    let raw = new Array(steps + 1);
+    raw[0] = nA.pos.clone();
+    raw[steps] = nB.pos.clone();
+    for (let i = 1; i < steps; i++) {
+      const c = cPts[i], pc = cPts[i - 1], nc = cPts[i + 1];
+      const segDy = Math.abs(nc.y - pc.y), segDh = Math.hypot(nc.x - pc.x, nc.z - pc.z) + 0.01;
+      let steep = tun.style === 'shaft' || segDy / segDh > 0.58;
+      if (!steep) {
+        const fh = rayRock(c.x, c.y, c.z, 0, -1, 0, 34, 0.6);
+        if (fh && fh.dist <= 20) {
+          const p = new V3(fh.x, Math.min(c.y + 0.25, fh.y + 0.42), fh.z);
+          pushOut(p, 0.38, 4);
+          raw[i] = p;
+        } else steep = true;
+      }
       if (steep) {
-        // 竖井/陡道里的引导绳顺着井道垂下，微微贴近一侧而非掉到井底
-        const ox = (jr() - 0.5) * 0.5, oz = (jr() - 0.5) * 0.5;
-        const p = new THREE.Vector3(c.x + ox, c.y, c.z + oz);
-        if (WF.field(p.x, p.y, p.z) < 0.4) p.set(c.x, c.y, c.z);
+        const w = closestWall(c, 12, curWall) || closestWall(c, 14);
+        if (w) {
+          curWall.lerp(w.dir, 0.25).normalize();
+          const inward = w.hit.norm.clone().addScaledVector(w.dir, -0.75).normalize();
+          const p = w.hit.pos.clone().addScaledVector(inward, 0.56);
+          pushOut(p, 0.48, 4);
+          raw[i] = p;
+        } else {
+          raw[i] = c.clone();
+        }
+      }
+    }
+    // 温和拉普拉斯平滑（锁定两端点），滤掉岩石噪声造成的高频上下折返
+    for (let it = 0; it < 4; it++) {
+      const next = raw.slice();
+      for (let i = 1; i < steps; i++) {
+        const cand = raw[i].clone().lerp(raw[i - 1].clone().add(raw[i + 1]).multiplyScalar(0.5), 0.42);
+        if (WF.field(cand.x, cand.y, cand.z) < 0.38) {
+          cand.lerp(cPts[i], 0.3);
+          pushOut(cand, 0.38, 3);
+        }
+        if (WF.field(cand.x, cand.y, cand.z) >= 0.36) next[i] = cand;
+      }
+      raw = next;
+    }
+    raw = ensureClearPath(raw, cPts, 0.30);
+
+    // 贪心通视抽稀为真实系点跨段（每跨 4~10.5 m，避免长跨悬空或穿岩）
+    const W = [raw[0].clone()];
+    const lastIdx = raw.length - 1;
+    let i = 0;
+    const ab = new V3(), ap = new V3(), proj = new V3();
+    while (i < lastIdx) {
+      let chosen = i + 1;
+      let maxJ = i + 1;
+      const limit = Math.min(lastIdx, i + 10);
+      for (let j = i + 2; j <= limit; j++) {
+        const a = raw[i], b = raw[j];
+        const L = a.distanceTo(b);
+        const slope = Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01);
+        const isSteep = tun.style === 'shaft' || slope > 0.55;
+        if (L > (isSteep ? 7.8 : 10.5)) break;
+        ab.subVectors(b, a);
+        const l2 = ab.lengthSq() || 1e-6;
+        let maxDev = 0;
+        const devCap = isSteep ? 0.95 : 0.78;
+        for (let k = i + 1; k < j; k++) {
+          ap.subVectors(raw[k], a);
+          const t = clamp(ap.dot(ab) / l2, 0, 1);
+          proj.copy(a).addScaledVector(ab, t);
+          const d = proj.distanceTo(raw[k]);
+          if (d > maxDev) { maxDev = d; if (maxDev > devCap) break; }
+        }
+        if (maxDev <= devCap) maxJ = j;
+      }
+      for (let j = maxJ; j > i + 1; j--) {
+        const a = raw[i], b = raw[j];
+        const L = a.distanceTo(b);
+        if (L > 4.2) {
+          const isSteep = tun.style === 'shaft' || Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01) > 0.55;
+          if (WF.field((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5) > (isSteep ? 1.8 : 1.55)) continue;
+        }
+        if (segClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+      }
+      W.push(raw[chosen].clone());
+      i = chosen;
+    }
+
+    // 中间系点向最近岩面适当收紧，缩短锚绳并记录精确岩面接触
+    const tieRocks = new Array(W.length).fill(null);
+    tieRocks[0] = nA.rock;
+    tieRocks[W.length - 1] = nB.rock;
+    for (let k = 1; k < W.length - 1; k++) {
+      const p = W[k], prevP = W[k - 1], nextP = W[k + 1];
+      const slope = Math.abs(nextP.y - prevP.y) / (Math.hypot(nextP.x - prevP.x, nextP.z - prevP.z) + 0.01);
+      const bias = (tun.style === 'shaft' || slope > 0.55) ? wallPref : null;
+      let rk = findNearestRock(p, 2.9, bias);
+      if (rk && rk.dist > 0.68) {
+        const goal = rk.pos.clone().addScaledVector(rk.norm, 0.40);
+        for (const frac of [0.9, 0.5]) {
+          const cand = p.clone().lerp(goal, frac);
+          if (WF.field(cand.x, cand.y, cand.z) < 0.38) continue;
+          if (segClear(prevP, cand, 0.30, 0.28) && segClear(cand, nextP, 0.30, 0.28)) {
+            p.copy(cand);
+            rk = findNearestRock(p, 2.9, bias) || rk;
+            break;
+          }
+        }
+      }
+      tieRocks[k] = (rk && rk.dist <= 2.8) ? rk : null;
+    }
+
+    // 细分跨段并加入极轻的自然悬链线下垂（保证紧绷感，同时避免生硬尖角）
+    const pts = [nA.pos.clone()];
+    const ties = [{ idx: 0, kind: nA.deg >= 2 ? 'junction' : 'end', rock: nA.rock, nodeId: e.a }];
+    for (let k = 0; k < W.length - 1; k++) {
+      const a = W[k], b = W[k + 1], L = a.distanceTo(b);
+      const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+      const sag = Math.min(0.065, 0.00085 * L * L * horiz);
+      const sub = L <= 2.1 ? 1 : Math.min(6, Math.ceil(L / 1.9));
+      for (let s = 1; s <= sub; s++) {
+        const t = s / sub;
+        const p = s === sub ? (k + 1 === W.length - 1 ? nB.pos.clone() : b.clone()) : a.clone().lerp(b, t);
+        if (s < sub && sag > 0.004) {
+          const drop = 4 * t * (1 - t) * sag;
+          if (WF.field(p.x, p.y - drop, p.z) >= 0.32) p.y -= drop;
+          else if (WF.field(p.x, p.y - drop * 0.4, p.z) >= 0.32) p.y -= drop * 0.4;
+        }
         pts.push(p);
+      }
+      if (k + 1 === W.length - 1) {
+        ties.push({ idx: pts.length - 1, kind: nB.deg >= 2 ? 'junction' : 'end', rock: nB.rock, nodeId: e.b });
       } else {
-        let y = c.y, found = false;
-        for (let d = 0; d < 12; d += 0.35) {
-          if (WF.field(c.x, c.y - d, c.z) < 0.55) { y = c.y - d + 0.75; found = true; break; }
-        }
-        if (!found) y = c.y;
-        pts.push(new THREE.Vector3(c.x + (jr() - 0.5) * 0.6, Math.min(y, c.y), c.z + (jr() - 0.5) * 0.6));
+        ties.push({ idx: pts.length - 1, kind: 'tie', rock: tieRocks[k + 1], nodeId: -1 });
       }
     }
-    // 贴底布绳可能绕过岩棚的上缘后直接穿入下层。整段检查净空，
-    // 有遮挡才把两端逐级收回到受保护的隧道中心，并复查相邻段。
-    const shifted = new Uint8Array(pts.length);
-    const probe = new THREE.Vector3();
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i-1], b = pts[i];
-      if (!nodes.some(n => n.formation && Math.min(a.distanceTo(n), b.distanceTo(n)) < Math.max(n.rx,n.ry,n.rz)+5)) continue;
-      const steps = Math.ceil(a.distanceTo(b) / .26) || 1;
-      for (let k = 0; k <= steps; k++) {
-        probe.lerpVectors(a, b, k / steps);
-        if (WF.field(probe.x, probe.y, probe.z) >= .4) continue;
-        if (shifted[i-1]===4 && shifted[i]===4) break;
-        for (const j of [i-1,i]) {
-          if (shifted[j]<4) pts[j].lerp(tun.pts[j], ++shifted[j]===4 ? 1 : .36);
+    // 兜底：若个别贴近锁定端点或下垂后的内部点略贴岩面，沿法向轻轻推离
+    for (let k = 1; k < pts.length - 1; k++) {
+      if (WF.field(pts[k].x, pts[k].y, pts[k].z) < 0.26) {
+        pushOut(pts[k], 0.32, 8);
+        if (WF.field(pts[k].x, pts[k].y, pts[k].z) < 0.24) {
+          pts[k].lerp(k < pts.length / 2 ? nA.base : nB.base, 0.45);
+          pushOut(pts[k], 0.32, 6);
         }
-        i = Math.max(0,i-2);
-        break;
       }
-    }
-    const fixed = [pts[0]];
-    for (let i = 1; i < pts.length; i++) {
-      const a = fixed[fixed.length - 1], b = pts[i];
-      let ok = true;
-      for (let t = 0.1; t < 1; t += 0.1) {
-        if (WF.field(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)) < 0.2) { ok = false; break; }
-      }
-      if (!ok) {
-        const c0 = tun.pts[i - 1], c1 = tun.pts[i];
-        const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-        const cen = new THREE.Vector3((c0.x + c1.x) / 2, (c0.y + c1.y) / 2, (c0.z + c1.z) / 2);
-        for (let k = 0; k < 6 && WF.field(mid.x, mid.y, mid.z) < 0.5; k++) mid.lerp(cen, 0.4);
-        fixed.push(mid);
-      }
-      fixed.push(b);
     }
     const towardStart = exitDist[e.a] <= exitDist[e.b];
-    lines.push({ pts: fixed, exitAtStart: towardStart, permanent: true, edge: e });
+    lines.push({ pts, exitAtStart: towardStart, permanent: true, edge: e, ties });
   }
   world.linedEdges = lined;
   world.exitDist = exitDist;
+  world.lineNodes = lineNodes;
   return lines;
 }
 // =====================================================================
@@ -5167,6 +5485,7 @@ const solarDocks = [], DOCK_LIGHT_COUNT = 9;
 const emptyDockLights = Array.from({length: DOCK_LIGHT_COUNT}, () => new THREE.Vector3(0, -90, 0));
 const U = {
   uTime: { value: 0 },
+  uPxScale: { value: 0.0014 },
   uCen: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uLPos: { value: new THREE.Vector3() },
   uLDir: { value: new THREE.Vector3(0, 0, -1) },
@@ -5269,6 +5588,7 @@ float cdDay(vec3 p){
 
 const WATER_GLSL = /* glsl */`
 uniform float uTime;
+uniform float uPxScale;
 uniform vec4 uCen[6];
 uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
 uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
@@ -6052,6 +6372,8 @@ class Post {
     renderer.render(this.scene, this.cam);
   }
   render(sc, cam, dt = 0) {
+    U.uPxScale.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / Math.max(1, this.h);
+    if (typeof syncRopeOrder === 'function') syncRopeOrder(cam.position.y);
     renderer.setRenderTarget(this.rt.scene);
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
     renderer.shadowMap.needsUpdate = flashlight.castShadow && flashlight.intensity > 0;
@@ -9439,24 +9761,658 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
   return total + landmarks;
 }
 
-// ---------- 引导绳渲染 ----------
-const LINE_VS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-const LINE_FS = `
-varying vec3 vW; uniform vec3 uColor;
-void main(){
-  vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3;
-  float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
-  vec3 lit = uColor * (uLCol * (sp * 0.9 + 0.015) / (ld * ld + 0.5) + uDayCol * cdDay(vW) * 0.4 + 0.002 + cdFloodL(vec3(0.0, 1.0, 0.0), vW) * 0.8);
-  for (int i = 0; i < uGlow.length(); i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float d = length(g.xyz - vW); lit += uColor * uGlowCol * g.w / (d * d + 0.5) * 0.3; } }
-  gl_FragColor = vec4(cdWater(lit, vW), 1.0);
-}`;
-function lineMaterial(col) {
-  return waterShader({ vertexShader: LINE_VS, fragmentShader: LINE_FS, uniforms: { uColor: { value: new THREE.Color(col) } } });
+// ---------- 引导绳渲染（三股编织 3D 圆柱丝带 + 岩钉锚点与系结） ----------
+const _ropeMeshes = [];
+let _ropeOrder = 1;
+function syncRopeOrder(camY) {
+  const ro = camY > 0.05 ? -1 : 1;
+  if (ro === _ropeOrder) return;
+  _ropeOrder = ro;
+  for (const m of _ropeMeshes) m.renderOrder = ro;
 }
-function polylinesToSegments(lines) {
-  const arr = [];
-  for (const l of lines) for (let i = 0; i < l.pts.length - 1; i++) { const a = l.pts[i], b = l.pts[i + 1]; arr.push(a.x, a.y, a.z, b.x, b.y, b.z); }
-  return new Float32Array(arr);
+function registerRopeMesh(m) {
+  m.renderOrder = _ropeOrder;
+  _ropeMeshes.push(m);
+  return m;
+}
+const ROPE_VS = /* glsl */`
+attribute vec3 aTan;
+attribute vec3 aRef;
+attribute vec3 aParam;
+varying vec3 vW, vSide, vTan, vRef;
+varying float vV, vAa, vS, vCov, vClose;
+uniform float uPxScale;
+void main(){
+  vec3 c = (modelMatrix * vec4(position, 1.0)).xyz;
+  vec3 vp = (viewMatrix * vec4(c, 1.0)).xyz;
+  float depth = max(-vp.z, 0.05);
+  vec3 toCam = normalize(cameraPosition - c);
+  vec3 tanW = normalize(mat3(modelMatrix) * aTan);
+  vec3 refW = normalize(mat3(modelMatrix) * aRef);
+  vec3 sideW = cross(tanW, toCam);
+  float sl = length(sideW);
+  sideW = sl > 1e-4 ? sideW / sl : refW;
+  float px = depth * uPxScale;
+  float baseR = aParam.z;
+  float minR = px * 0.65;
+  float coreR = max(baseR, minR);
+  float pad = px * 0.80;
+  float expandR = coreR + pad;
+  vCov = pow(clamp(baseR / minR, 0.0, 1.0), 0.62);
+  vClose = smoothstep(px * 1.1, px * 3.8, baseR);
+  vec3 wp = c + sideW * (aParam.x * expandR);
+  vW = wp; vSide = sideW; vTan = tanW; vRef = refW;
+  vV = aParam.x * (expandR / coreR);
+  vAa = pad / coreR;
+  vS = aParam.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`;
+const ROPE_FS = /* glsl */`
+varying vec3 vW, vSide, vTan, vRef;
+varying float vV, vAa, vS, vCov, vClose;
+uniform vec3 uColor;
+uniform float uWear;
+void main(){
+  float edge = 1.0 - smoothstep(1.0 - vAa * 0.30, 1.0 + vAa * 0.85, abs(vV));
+  float alpha = edge * vCov;
+  if (alpha < 0.015) discard;
+  float u = clamp(vV, -1.0, 1.0);
+  vec3 toCam = normalize(cameraPosition - vW);
+  vec3 T = normalize(vTan);
+  vec3 S = normalize(vSide);
+  vec3 F = normalize(cross(S, T));
+  if (dot(F, toCam) < 0.0) F = -F;
+  float nz = sqrt(max(1e-4, 1.0 - u * u));
+  vec3 N = normalize(S * u + F * nz);
+  float groove = 0.7;
+  if (vClose > 0.01) {
+    vec3 R0 = normalize(vRef - T * dot(vRef, T) + vec3(1e-5, 0.0, 0.0));
+    vec3 B0 = cross(T, R0);
+    float phi = atan(dot(N, B0), dot(N, R0));
+    float phase = 3.0 * (phi + vS * 118.0);
+    float strand = 0.5 + 0.5 * sin(phase);
+    groove = smoothstep(0.02, 0.52, strand);
+    vec3 tangPhi = normalize(cross(T, N));
+    vec3 helDir = normalize(tangPhi * 0.82 - T * 0.57);
+    N = normalize(N + helDir * (cos(phase) * 0.38 * vClose));
+  }
+  vec3 baseCol = uColor * mix(1.0, 0.74 + 0.28 * groove, vClose);
+  baseCol *= mix(0.86, 1.0, nz);
+  baseCol *= 1.0 - uWear * 0.08 * (0.5 + 0.5 * sin(vS * 0.67 + sin(vS * 0.17) * 2.3));
+  vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; vec3 L = -lv / ld;
+  float sp = smoothstep(uLCone.x - 0.04, uLCone.y, dot(-L, uLDir));
+  float cor = smoothstep(0.54, 0.96, dot(-L, uLDir)) * 0.22;
+  float att = 1.0 / (pow(ld, 1.7) + 0.42) * exp(-uBeamLoss * max(ld - 2.0, 0.0));
+  float nk = clamp(ld * ld / 5.5, 0.09, 1.0);
+  float ndl = clamp(dot(N, L) * 0.64 + 0.36, 0.0, 1.0);
+  float spec = pow(max(dot(N, normalize(L + toCam)), 0.0), 22.0) * (0.055 + 0.075 * groove * vClose);
+  vec3 lit = (baseCol * ndl + vec3(spec)) * uLCol * (sp * 0.46 + cor + 0.014) * att * nk;
+  for (int i = 0; i < 3; i++) {
+    if (i >= uPeerCount) break;
+    vec3 pv = vW - uPeerLamp[i].xyz; float pd = length(pv) + 1e-3;
+    float slope = uPeerAxis[i].w;
+    float ce = inversesqrt(1.0 + slope * slope);
+    float psp = smoothstep(ce - 0.05, min(0.999, ce + 0.08), dot(pv / pd, uPeerAxis[i].xyz));
+    float pndl = clamp(dot(N, -pv / pd) * 0.66 + 0.34, 0.0, 1.0);
+    float patt = (1.0 - smoothstep(0.85, 1.0, pd / max(uPeerLamp[i].w, 1.0))) / (pd * pd + 0.45);
+    lit += baseCol * uPeerRGB[i] * psp * pndl * patt * 0.6;
+  }
+  float day = cdDay(vW);
+  if (day > 0.002) {
+    float dlam = 0.38 + 0.62 * max(dot(N, cdDayDir(vW)), 0.0);
+    lit += baseCol * uDayCol * day * dlam * 0.68;
+  }
+  if (vW.y > -2.0) lit += baseCol * cdLampFill(vW, N) * 0.5;
+  if (uFlood > 0.0) lit += baseCol * cdFloodL(N, vW) * 0.85;
+  for (int i = 0; i < uGlow.length(); i++) {
+    vec4 g = uGlow[i];
+    if (g.w > 0.0) {
+      vec3 gv = g.xyz - vW; float gd = length(gv) + 1e-3;
+      float gl = clamp(dot(N, gv / gd) * 0.6 + 0.4, 0.0, 1.0);
+      lit += baseCol * uGlowCol * g.w * gl / (gd * gd + 0.45) * 0.38;
+    }
+  }
+  lit += baseCol * 0.0028;
+  gl_FragColor = vec4(cdWater(lit, vW, day), alpha);
+}`;
+function ropeMaterial(col, wear = 0.5) {
+  const m = waterShader({
+    vertexShader: ROPE_VS, fragmentShader: ROPE_FS,
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+    uniforms: { uColor: { value: new THREE.Color(col) }, uWear: { value: wear } },
+  });
+  ALL_PATCHED.push(m);
+  return m;
+}
+function fillRopeStrip(pts, radius, s0, pos, tan, ref, par, idx, vBase, iBase) {
+  const n = pts.length;
+  let px = 0, py = 1, pz = 0, rx = 1, ry = 0, rz = 0, s = s0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    if (i > 0) s += p.distanceTo(pts[i - 1]);
+    let tx, ty, tz;
+    if (i === 0) { tx = pts[1].x - p.x; ty = pts[1].y - p.y; tz = pts[1].z - p.z; }
+    else if (i === n - 1) { tx = p.x - pts[n - 2].x; ty = p.y - pts[n - 2].y; tz = p.z - pts[n - 2].z; }
+    else { tx = pts[i + 1].x - pts[i - 1].x; ty = pts[i + 1].y - pts[i - 1].y; tz = pts[i + 1].z - pts[i - 1].z; }
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl; ty /= tl; tz /= tl;
+    if (i === 0) {
+      const ax = Math.abs(ty) < 0.9 ? 0 : 1, ay = Math.abs(ty) < 0.9 ? 1 : 0, az = 0;
+      rx = ty * az - tz * ay; ry = tz * ax - tx * az; rz = tx * ay - ty * ax;
+    } else {
+      // 平行传输参考法向，避免竖井转向时编织纹理翻转
+      const dot = rx * tx + ry * ty + rz * tz;
+      rx -= tx * dot; ry -= ty * dot; rz -= tz * dot;
+    }
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    px = tx; py = ty; pz = tz;
+    const o = (vBase + i * 2) * 3;
+    pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
+    pos[o + 3] = p.x; pos[o + 4] = p.y; pos[o + 5] = p.z;
+    tan[o] = px; tan[o + 1] = py; tan[o + 2] = pz;
+    tan[o + 3] = px; tan[o + 4] = py; tan[o + 5] = pz;
+    ref[o] = rx; ref[o + 1] = ry; ref[o + 2] = rz;
+    ref[o + 3] = rx; ref[o + 4] = ry; ref[o + 5] = rz;
+    par[o] = -1; par[o + 1] = s; par[o + 2] = radius;
+    par[o + 3] = 1; par[o + 4] = s; par[o + 5] = radius;
+    if (i < n - 1 && idx) {
+      const v0 = vBase + i * 2, io = iBase + i * 6;
+      idx[io] = v0; idx[io + 1] = v0 + 1; idx[io + 2] = v0 + 2;
+      idx[io + 3] = v0 + 2; idx[io + 4] = v0 + 1; idx[io + 5] = v0 + 3;
+    }
+  }
+  return s;
+}
+function buildRopeGeometry(strips) {
+  let nVert = 0, nIdx = 0;
+  for (const st of strips) {
+    if (st.pts.length < 2) continue;
+    nVert += st.pts.length * 2;
+    nIdx += (st.pts.length - 1) * 6;
+  }
+  const g = new THREE.BufferGeometry();
+  if (!nVert) {
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setIndex([]);
+    return g;
+  }
+  const pos = new Float32Array(nVert * 3), tan = new Float32Array(nVert * 3);
+  const ref = new Float32Array(nVert * 3), par = new Float32Array(nVert * 3);
+  const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+  let vb = 0, ib = 0;
+  for (const st of strips) {
+    if (st.pts.length < 2) continue;
+    fillRopeStrip(st.pts, st.radius, st.s0 || 0, pos, tan, ref, par, idx, vb, ib);
+    vb += st.pts.length * 2;
+    ib += (st.pts.length - 1) * 6;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aTan', new THREE.BufferAttribute(tan, 3));
+  g.setAttribute('aRef', new THREE.BufferAttribute(ref, 3));
+  g.setAttribute('aParam', new THREE.BufferAttribute(par, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  if (g.boundingSphere) g.boundingSphere.radius += 0.8;
+  return g;
+}
+function createReelRopeMesh(mat) {
+  const rings = 9, nv = rings * 2, ni = (rings - 1) * 6;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  const idx = new Uint16Array(ni);
+  for (let i = 0; i < rings - 1; i++) {
+    const v0 = i * 2, io = i * 6;
+    idx[io] = v0; idx[io + 1] = v0 + 1; idx[io + 2] = v0 + 2;
+    idx[io + 3] = v0 + 2; idx[io + 4] = v0 + 1; idx[io + 5] = v0 + 3;
+  }
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const m = registerRopeMesh(new THREE.Mesh(g, mat));
+  m.frustumCulled = false; m.visible = false;
+  m.userData.pts = Array.from({ length: rings }, () => new THREE.Vector3());
+  return m;
+}
+function updateReelRopeMesh(mesh, a, b, rad = 0.0065) {
+  const L = a.distanceTo(b);
+  if (L < 0.01) { mesh.visible = false; return; }
+  const pts = mesh.userData.pts, n = pts.length;
+  const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+  const sag = Math.min(0.05, 0.0022 * L * L * horiz);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    pts[i].lerpVectors(a, b, t);
+    pts[i].y -= 4 * t * (1 - t) * sag;
+  }
+  const at = mesh.geometry.attributes;
+  fillRopeStrip(pts, rad, 0, at.position.array, at.aTan.array, at.aRef.array, at.aParam.array, null, 0, 0);
+  at.position.needsUpdate = at.aTan.needsUpdate = at.aRef.needsUpdate = at.aParam.needsUpdate = true;
+  mesh.visible = true;
+}
+// 局部射线命中实际渲染的洞穴三角网格，确保岩钉垫片严丝合缝贴在肉眼可见的岩面上
+function rayChunkMeshes(origin, dir, maxD, meshes) {
+  if (!meshes || !meshes.length) return null;
+  const ox = origin.x, oy = origin.y, oz = origin.z;
+  const dx = dir.x, dy = dir.y, dz = dir.z;
+  const mx = ox + dx * maxD * 0.5, my = oy + dy * maxD * 0.5, mz = oz + dz * maxD * 0.5;
+  const half = maxD * 0.5 + 0.15;
+  const x0 = Math.min(ox, ox + dx * maxD) - 0.03, x1 = Math.max(ox, ox + dx * maxD) + 0.03;
+  const y0 = Math.min(oy, oy + dy * maxD) - 0.03, y1 = Math.max(oy, oy + dy * maxD) + 0.03;
+  const z0 = Math.min(oz, oz + dz * maxD) - 0.03, z1 = Math.max(oz, oz + dz * maxD) + 0.03;
+  let bestT = maxD, bnx = 0, bny = 1, bnz = 0;
+  for (let mi = 0; mi < meshes.length; mi++) {
+    const g = meshes[mi].geometry, bs = g.boundingSphere;
+    if (!bs) continue;
+    const cx = bs.center.x - mx, cy = bs.center.y - my, cz = bs.center.z - mz;
+    const rr = bs.radius + half;
+    if (cx * cx + cy * cy + cz * cz > rr * rr) continue;
+    const pos = g.attributes.position.array, idx = g.index.array;
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
+      const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2];
+      const bx = pos[i1], by = pos[i1 + 1], bz = pos[i1 + 2];
+      const cx2 = pos[i2], cy2 = pos[i2 + 1], cz2 = pos[i2 + 2];
+      if ((ax < x0 && bx < x0 && cx2 < x0) || (ax > x1 && bx > x1 && cx2 > x1)) continue;
+      if ((ay < y0 && by < y0 && cy2 < y0) || (ay > y1 && by > y1 && cy2 > y1)) continue;
+      if ((az < z0 && bz < z0 && cz2 < z0) || (az > z1 && bz > z1 && cz2 > z1)) continue;
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cx2 - ax, e2y = cy2 - ay, e2z = cz2 - az;
+      const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+      const a = e1x * hx + e1y * hy + e1z * hz;
+      if (a > -1e-6 && a < 1e-6) continue;
+      const f = 1 / a;
+      const sx = ox - ax, sy = oy - ay, sz = oz - az;
+      const u = f * (sx * hx + sy * hy + sz * hz);
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const v = f * (dx * qx + dy * qy + dz * qz);
+      if (v < 0 || u + v > 1) continue;
+      const t = f * (e2x * qx + e2y * qy + e2z * qz);
+      if (t > 0.01 && t < bestT) {
+        bestT = t;
+        let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; }
+        bnx = nx; bny = ny; bnz = nz;
+      }
+    }
+  }
+  return bestT < maxD ? {
+    pos: new THREE.Vector3(ox + dx * bestT, oy + dy * bestT, oz + dz * bestT),
+    norm: new THREE.Vector3(bnx, bny, bnz),
+    dist: bestT,
+  } : null;
+}
+function probeRockSurface(p, maxD = 2.4, meshes = null) {
+  let best = null, bestSc = Infinity;
+  const dirs = [[0, -1, 0, 0.88]];
+  WF.grad(p.x, p.y, p.z, _g3, 0.22);
+  dirs.push([-_g3[0], -_g3[1], -_g3[2], 0.92]);
+  for (let k = 0; k < 6; k++) dirs.push([Math.cos(k * Math.PI / 3) * 0.78, -0.62, Math.sin(k * Math.PI / 3) * 0.78, 0.98]);
+  for (let k = 0; k < 6; k++) dirs.push([Math.cos(k * Math.PI / 3), 0, Math.sin(k * Math.PI / 3), 1.04]);
+  const d = new THREE.Vector3();
+  for (const [dx, dy, dz, w] of dirs) {
+    d.set(dx, dy, dz).normalize();
+    let hit = meshes ? rayChunkMeshes(p, d, Math.min(maxD, bestSc / w), meshes) : null;
+    if (!hit) {
+      let lo = 0, t = 0, f = WF.field(p.x, p.y, p.z);
+      const cap = Math.min(maxD, bestSc / w);
+      while (t < cap && f > 0.03) {
+        t = Math.min(cap, t + Math.max(0.12, Math.min(0.45, f * 0.55)));
+        f = WF.field(p.x + d.x * t, p.y + d.y * t, p.z + d.z * t);
+        if (f <= 0.03) {
+          let hi = t;
+          for (let k = 0; k < 4; k++) { const m = (lo + hi) * 0.5; if (WF.field(p.x + d.x * m, p.y + d.y * m, p.z + d.z * m) <= 0.03) hi = m; else lo = m; }
+          const hp = p.clone().addScaledVector(d, hi);
+          WF.grad(hp.x, hp.y, hp.z, _g3, 0.2);
+          hit = { pos: hp, norm: new THREE.Vector3(_g3[0], _g3[1], _g3[2]), dist: hi };
+          break;
+        }
+        lo = t;
+      }
+    }
+    if (hit && hit.dist * w < bestSc) { bestSc = hit.dist * w; best = hit; }
+    if (best && best.dist < 0.72) break;
+  }
+  return best;
+}
+let _ropeHW = null;
+function ropeHardwareAssets() {
+  if (_ropeHW) return _ropeHW;
+  const pm = (o) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), { caustic: false, near: true }); ALL_PATCHED.push(m); return m; };
+  // 岩面垫片 + 可伸缩刚性不锈钢岩桩 + 顶部吊环（低距直接扎在桩头，不出现反重力的细绳顶起）
+  const washerGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.013, 9); washerGeo.translate(0, 0.003, 0);
+  const stakeGeo = new THREE.CylinderGeometry(0.0072, 0.0102, 1.0, 7); stakeGeo.translate(0, 0.5, 0);
+  const eyeGeo = new THREE.TorusGeometry(0.016, 0.0048, 6, 12);
+  const core = new THREE.SphereGeometry(0.0115, 7, 5);
+  const k1 = new THREE.TorusGeometry(0.0115, 0.0062, 6, 10); k1.rotateX(0.65); k1.rotateZ(0.45);
+  const k2 = new THREE.TorusGeometry(0.0115, 0.0062, 6, 10); k2.rotateX(-0.72); k2.rotateY(1.1);
+  const k3 = new THREE.TorusGeometry(0.0105, 0.0056, 5, 9); k3.rotateY(0.4); k3.rotateZ(-0.95);
+  const knotGeo = mergeGeos([core, k1, k2, k3]);
+  const eyeWrapGeo = new THREE.TorusGeometry(0.0072, 0.0038, 5, 8);
+  const buoyGeo = new THREE.SphereGeometry(0.062, 10, 8); buoyGeo.scale(1, 1.35, 1);
+  const weightGeo = new THREE.CylinderGeometry(0.034, 0.046, 0.14, 10);
+  _ropeHW = {
+    washerGeo, stakeGeo, eyeGeo, knotGeo, eyeWrapGeo, buoyGeo, weightGeo,
+    pitonMat: pm({ color: 0x6f777c, roughness: 0.42, metalness: 0.55 }),
+    permKnotMat: pm({ color: 0xd4cfc2, roughness: 0.88, metalness: 0 }),
+    laidKnotMat: pm({ color: 0xd99626, roughness: 0.86, metalness: 0 }),
+    buoyMat: pm({ color: 0xd46a1c, roughness: 0.55, metalness: 0 }),
+    weightMat: pm({ color: 0x24282c, roughness: 0.72, metalness: 0.35 }),
+  };
+  return _ropeHW;
+}
+function addInstancedHW(items, geo, mat, parent, cellSize = 48) {
+  if (!items.length) return [];
+  const groups = new Map();
+  if (cellSize > 0) {
+    for (const it of items) {
+      const k = Math.floor(it.pos.x / cellSize) + ',' + Math.floor(it.pos.y / cellSize) + ',' + Math.floor(it.pos.z / cellSize);
+      let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(it);
+    }
+  } else groups.set('0', items);
+  const out = [], m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
+  for (const list of groups.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (it.sv) sc.copy(it.sv); else sc.setScalar(it.scale || 1);
+      m4.compose(it.pos, it.quat, sc);
+      im.setMatrixAt(i, m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    if (im.boundingSphere) im.boundingSphere.radius += 0.45;
+    im.matrixAutoUpdate = false;
+    im.castShadow = false; im.receiveShadow = true;
+    parent.add(im);
+    out.push(im);
+  }
+  return out;
+}
+// 在未锚定的平缓折点处做轻微圆角，避免悬空尖角；在已锚定系点或交汇处断开并用实体绳结衔接
+function splitAndSmoothLine(pts, breakSet, radius, sStart = 0, sagLaid = false) {
+  const strips = [], n = pts.length;
+  if (n < 2) return strips;
+  let cur = [pts[0]], s = sStart;
+  const flush = () => {
+    if (cur.length < 2) return;
+    let out = cur;
+    if (cur.length >= 3) {
+      out = [cur[0]];
+      for (let i = 1; i < cur.length - 1; i++) {
+        const a = cur[i - 1], b = cur[i], c = cur[i + 1];
+        const v1 = a.clone().sub(b), v2 = c.clone().sub(b);
+        const l1 = v1.length(), l2 = v2.length();
+        if (l1 > 0.25 && l2 > 0.25) {
+          const cos = v1.dot(v2) / (l1 * l2);
+          if (cos > -0.985 && cos < 0.72) {
+            const d = Math.min(0.26, l1 * 0.24, l2 * 0.24);
+            const p1 = b.clone().addScaledVector(v1, d / l1);
+            const p2 = b.clone().addScaledVector(v2, d / l2);
+            const mid = p1.clone().lerp(p2, 0.5).lerp(b, 0.25);
+            if (WF.field(mid.x, mid.y, mid.z) >= 0.22) { out.push(p1, mid, p2); continue; }
+          }
+        }
+        out.push(b);
+      }
+      out.push(cur[cur.length - 1]);
+    }
+    if (sagLaid) {
+      const sub = [out[0]];
+      for (let i = 0; i < out.length - 1; i++) {
+        const a = out[i], b = out[i + 1], L = a.distanceTo(b);
+        if (L > 1.8) {
+          const horiz = Math.hypot(b.x - a.x, b.z - a.z) / L;
+          const sag = Math.min(0.036, 0.0009 * L * L * horiz);
+          const m = a.clone().lerp(b, 0.5);
+          if (sag > 0.004 && WF.field(m.x, m.y - sag, m.z) >= 0.22) m.y -= sag;
+          sub.push(m);
+        }
+        sub.push(b);
+      }
+      out = sub;
+    }
+    strips.push({ pts: out, radius, s0: s });
+    for (let i = 1; i < out.length; i++) s += out[i].distanceTo(out[i - 1]);
+  };
+  for (let i = 1; i < n; i++) {
+    cur.push(pts[i]);
+    if (i < n - 1 && breakSet.has(i)) { flush(); cur = [pts[i]]; }
+  }
+  flush();
+  return strips;
+}
+function segMeshClear(a, b, meshes) {
+  const d = b.clone().sub(a), L = d.length();
+  if (L <= 0.24) return true;
+  d.multiplyScalar(1 / L);
+  return !rayChunkMeshes(a, d, L - 0.12, meshes);
+}
+// 将永久主线的系点尽量贴低到实际渲染的岩面上（约 0.18 m），消除“高脚晾衣绳”感；
+// 同时先统一落位所有共享交汇节点并同步到各条边，严格保持零断连。
+function seatGuidelinesOnMesh(world, perm, meshes) {
+  if (!meshes || !meshes.length || !world.lineNodes) return;
+  const hitRock = (p, rock) => {
+    if (!rock) return null;
+    const dir = rock.pos.clone().sub(p), dist = dir.length();
+    if (dist < 0.02 || dist > 3.2) return null;
+    dir.multiplyScalar(1 / dist);
+    return rayChunkMeshes(p, dir, dist + 1.4, meshes);
+  };
+  const incFirst = new Map();
+  for (const l of perm) {
+    const ties = l.ties || [];
+    if (ties.length < 2) continue;
+    (incFirst.get(l.edge.a) || (incFirst.set(l.edge.a, []), incFirst.get(l.edge.a))).push(l.pts[ties[1].idx]);
+    (incFirst.get(l.edge.b) || (incFirst.set(l.edge.b, []), incFirst.get(l.edge.b))).push(l.pts[ties[ties.length - 2].idx]);
+  }
+  for (const hub of world.lineNodes.values()) {
+    const hit = hitRock(hub.pos, hub.rock);
+    if (!hit) continue;
+    hub.surfHit = hit;
+    const dir = hub.pos.clone().sub(hit.pos), curD = dir.length();
+    if (curD <= 0.24) continue;
+    dir.multiplyScalar(1 / curD);
+    const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
+    const goal = hit.pos.clone().addScaledVector(upDir, 0.20);
+    const nbrs = incFirst.get(hub.nodeId) || [];
+    for (const frac of [1.0, 0.72, 0.45]) {
+      const cand = hub.pos.clone().lerp(goal, frac);
+      if (WF.field(cand.x, cand.y, cand.z) < 0.09) continue;
+      if (!segMeshClear(hub.pos, cand, meshes)) continue;
+      if (nbrs.some(nb => !segMeshClear(cand, nb, meshes))) continue;
+      hub.pos.copy(cand);
+      break;
+    }
+  }
+  const refitSpan = (pts, i0, i1) => {
+    if (i1 - i0 <= 1) return;
+    const a = pts[i0], b = pts[i1], L = a.distanceTo(b);
+    const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+    const sag = Math.min(0.045, 0.0007 * L * L * horiz);
+    for (let s = 1; s < i1 - i0; s++) {
+      const t = s / (i1 - i0), p = pts[i0 + s];
+      p.lerpVectors(a, b, t);
+      if (sag > 0.004) {
+        const drop = 4 * t * (1 - t) * sag;
+        if (WF.field(p.x, p.y - drop, p.z) >= 0.14) p.y -= drop;
+      }
+    }
+  };
+  for (const l of perm) {
+    const nA = world.lineNodes.get(l.edge.a), nB = world.lineNodes.get(l.edge.b);
+    const ties = l.ties || [];
+    if (nA) { l.pts[0].copy(nA.pos); if (ties[0]) ties[0].surfHit = nA.surfHit; }
+    if (nB) { l.pts[l.pts.length - 1].copy(nB.pos); if (ties.length > 1) ties[ties.length - 1].surfHit = nB.surfHit; }
+    for (let k = 1; k < ties.length - 1; k++) {
+      const ti = ties[k], p = l.pts[ti.idx];
+      const hit = hitRock(p, ti.rock);
+      if (!hit) continue;
+      ti.surfHit = hit;
+      const prevP = l.pts[ties[k - 1].idx], nextP = l.pts[ties[k + 1].idx];
+      const dir = p.clone().sub(hit.pos), curD = dir.length();
+      if (curD <= 0.22) continue;
+      dir.multiplyScalar(1 / curD);
+      const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
+      const goal = hit.pos.clone().addScaledVector(upDir, 0.18);
+      for (const frac of [1.0, 0.72, 0.45]) {
+        const cand = p.clone().lerp(goal, frac);
+        if (WF.field(cand.x, cand.y, cand.z) < 0.10) continue;
+        if (!segMeshClear(prevP, cand, meshes) || !segMeshClear(cand, nextP, meshes)) continue;
+        const m1 = prevP.clone().lerp(cand, 0.5), m2 = cand.clone().lerp(nextP, 0.5);
+        if (WF.field(m1.x, m1.y, m1.z) < 0.08 || WF.field(m2.x, m2.y, m2.z) < 0.08) continue;
+        p.copy(cand);
+        break;
+      }
+    }
+    for (let k = 0; k < ties.length - 1; k++) refitSpan(l.pts, ties[k].idx, ties[k + 1].idx);
+  }
+}
+function pushAnchorHardware(knotPos, rock, surfHit, scale, meshes, hwLists, tethers, tetherRad, maxTether = 2.6) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const qK = new THREE.Quaternion().setFromEuler(new THREE.Euler(knotPos.x * 3.1, knotPos.y * 5.7, knotPos.z * 2.3));
+  hwLists.knots.push({ pos: knotPos.clone(), quat: qK, scale });
+  const hit = surfHit || (() => {
+    if (!rock) return null;
+    const d = rock.pos.clone().sub(knotPos), dist = d.length();
+    if (dist < 0.02 || dist > maxTether + 0.6) return null;
+    d.multiplyScalar(1 / dist);
+    return rayChunkMeshes(knotPos, d, dist + 1.15, meshes) || rock;
+  })();
+  if (!hit) return;
+  const surf = hit.pos.clone();
+  const delta = knotPos.clone().sub(surf);
+  const tLen = delta.length();
+  if (tLen < 0.015 || tLen > maxTether) return;
+  const dir = delta.multiplyScalar(1 / tLen);
+  const qW = new THREE.Quaternion().setFromUnitVectors(up, hit.norm.clone().addScaledVector(dir, 0.25).normalize());
+  hwLists.washers.push({ pos: surf, quat: qW, scale });
+  const bury = 0.28;
+  const qTwist = new THREE.Quaternion().setFromAxisAngle(up, (knotPos.x * 1.7 + knotPos.z * 2.9) % 6.283);
+  if (tLen <= 0.56) {
+    // 近岩面：刚性不锈钢岩桩直插岩体，绳结直接绑在桩头吊环上
+    const qS = new THREE.Quaternion().setFromUnitVectors(up, dir).multiply(qTwist);
+    hwLists.stakes.push({ pos: surf.clone().addScaledVector(dir, -bury), quat: qS, sv: new THREE.Vector3(scale, tLen + bury, scale) });
+    hwLists.eyes.push({ pos: knotPos.clone().addScaledVector(dir, -0.008 * scale), quat: qS.clone(), scale });
+  } else {
+    // 较深跨空：岩面打入短岩钉，由细锚绳绷紧系到主线绳结
+    const pinDir = hit.norm.clone().addScaledVector(dir, 0.45).normalize();
+    const qS = new THREE.Quaternion().setFromUnitVectors(up, pinDir).multiply(qTwist);
+    const pinH = 0.072 * scale;
+    hwLists.stakes.push({ pos: surf.clone().addScaledVector(pinDir, -bury), quat: qS, sv: new THREE.Vector3(scale, pinH + bury, scale) });
+    const eye = surf.clone().addScaledVector(pinDir, pinH);
+    hwLists.eyes.push({ pos: eye, quat: qS.clone(), scale });
+    const mid = knotPos.clone().lerp(eye, 0.5);
+    tethers.push({ pts: [knotPos.clone(), mid, eye], radius: tetherRad, s0: (knotPos.x + knotPos.z) * 0.7 });
+    const qWrap = new THREE.Quaternion().setFromUnitVectors(up, knotPos.clone().sub(eye).normalize());
+    hwLists.wraps.push({ pos: eye.clone().addScaledVector(knotPos.clone().sub(eye).normalize(), 0.014 * scale), quat: qWrap, scale: scale * 0.95 });
+  }
+}
+function flushHardwareLists(hwLists, hw, knotMat, parent, cellSize) {
+  addInstancedHW(hwLists.washers, hw.washerGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.stakes, hw.stakeGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.eyes, hw.eyeGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.knots, hw.knotGeo, knotMat, parent, cellSize);
+  addInstancedHW(hwLists.wraps, hw.eyeWrapGeo, knotMat, parent, cellSize);
+}
+function buildPermanentGuidelines(world, perm, meshes, parent) {
+  const group = new THREE.Group();
+  const mat = ropeMaterial(0xdad5c6, 0.75);
+  const hw = ropeHardwareAssets();
+  const hwLists = { washers: [], stakes: [], eyes: [], knots: [], wraps: [] };
+  const seenNodes = new Set();
+  for (const l of perm) {
+    const breaks = new Set(), tethers = [];
+    for (const ti of l.ties || []) {
+      const p = l.pts[ti.idx];
+      if (!p) continue;
+      if (ti.rock || ti.kind !== 'tie') breaks.add(ti.idx);
+      if (ti.nodeId >= 0) {
+        if (seenNodes.has(ti.nodeId)) continue;
+        seenNodes.add(ti.nodeId);
+      }
+      if (ti.kind === 'junction') pushAnchorHardware(p, ti.rock, ti.surfHit, 1.32, meshes, hwLists, tethers, 0.0052, 2.6);
+      else if (ti.kind === 'end') pushAnchorHardware(p, ti.rock, ti.surfHit, 1.22, meshes, hwLists, tethers, 0.0050, 2.6);
+      else if (ti.rock) pushAnchorHardware(p, ti.rock, ti.surfHit, 0.98, meshes, hwLists, tethers, 0.0046, 2.4);
+    }
+    const strips = splitAndSmoothLine(l.pts, breaks, 0.0072, (l.edge ? l.edge.a * 7.3 + l.edge.b * 3.1 : 0), false);
+    for (const t of tethers) strips.push(t);
+    const mesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry(strips), mat));
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+  flushHardwareLists(hwLists, hw, hw.permKnotMat, group, 48);
+  parent.add(group);
+  return { group, mat };
+}
+function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
+  while (hwGroup.children.length) {
+    const ch = hwGroup.children[hwGroup.children.length - 1];
+    hwGroup.remove(ch);
+    if (ch.dispose) ch.dispose();
+  }
+  const allStrips = [];
+  const hwLists = { washers: [], stakes: [], eyes: [], knots: [], wraps: [] };
+  const hw = ropeHardwareAssets();
+  const np = new THREE.Vector3();
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  for (let li = 0; li < laid.length; li++) {
+    const l = laid[li], pts = l.pts, n = pts.length;
+    if (n < 1) continue;
+    const cache = l._rockCache || (l._rockCache = new Map());
+    const breaks = new Set(), tethers = [];
+    let sinceTie = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      if (i > 0) sinceTie += p.distanceTo(pts[i - 1]);
+      const isStart = i === 0, isEnd = i === n - 1 && l !== activeLine && n >= 2;
+      let sharp = false;
+      if (i > 0 && i < n - 1) {
+        v1.subVectors(pts[i - 1], p); v2.subVectors(pts[i + 1], p);
+        const l1 = v1.length(), l2 = v2.length();
+        if (l1 > 0.12 && l2 > 0.12) sharp = (v1.dot(v2) / (l1 * l2)) > -0.89;
+      }
+      if (!(isStart || isEnd || sharp || sinceTie >= 8.5)) continue;
+      const onOther = LineIndex.nearest(p, 0.09, np, l);
+      if (onOther) {
+        breaks.add(i);
+        pushAnchorHardware(p, null, null, isStart || isEnd ? 1.15 : 0.94, meshes, hwLists, tethers, 0.0040, 0);
+        sinceTie = 0;
+        continue;
+      }
+      const ck = i + ':' + Math.round(p.x * 20) + ',' + Math.round(p.y * 20) + ',' + Math.round(p.z * 20);
+      let rk = cache.get(ck);
+      if (rk === undefined) {
+        rk = probeRockSurface(p, isStart || isEnd ? 1.5 : 0.95, meshes) || null;
+        cache.set(ck, rk);
+      }
+      if (rk) {
+        breaks.add(i);
+        pushAnchorHardware(p, rk, rk, isStart || isEnd ? 1.05 : 0.86, meshes, hwLists, tethers, 0.0040, 1.5);
+        sinceTie = 0;
+      } else if (isStart || isEnd) {
+        breaks.add(i);
+        pushAnchorHardware(p, null, null, 1.02, meshes, hwLists, tethers, 0.0040, 0);
+        sinceTie = 0;
+      }
+    }
+    if (n >= 2) {
+      const strips = splitAndSmoothLine(pts, breaks, 0.0056, li * 13.7, true);
+      for (const st of strips) allStrips.push(st);
+    }
+    for (const t of tethers) allStrips.push(t);
+  }
+  ropeMesh.geometry.dispose();
+  ropeMesh.geometry = buildRopeGeometry(allStrips);
+  ropeMesh.visible = allStrips.length > 0;
+  flushHardwareLists(hwLists, hw, hw.laidKnotMat, hwGroup, 0);
 }
 
 // 引导绳空间索引（找最近的绳段）
@@ -9476,13 +10432,14 @@ const LineIndex = {
           let arr = this.map.get(k); if (!arr) this.map.set(k, arr = []); arr.push(idx);
         }
   },
-  nearest(p, maxD, out) {
+  nearest(p, maxD, out, skip = null) {
     const cs = this.cell;
     const arr = this.map.get(Math.floor(p.x / cs) + ',' + Math.floor(p.y / cs) + ',' + Math.floor(p.z / cs));
     if (!arr) return null;
     let best = null, bd = maxD;
     for (const idx of arr) {
       const s = this.segs[idx];
+      if (skip && s.line === skip) continue;
       const abx = s.b.x - s.a.x, aby = s.b.y - s.a.y, abz = s.b.z - s.a.z;
       const l2 = abx * abx + aby * aby + abz * abz || 1e-6;
       const t = clamp(((p.x - s.a.x) * abx + (p.y - s.a.y) * aby + (p.z - s.a.z) * abz) / l2, 0, 1);
@@ -23610,9 +24567,21 @@ function installSupplyLine(shore) {
   const line = {pts, permanent:true, exitAtStart:true};
   game.lines.push(line);
   LineIndex.addLine(line);
-  const mesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',
-    new THREE.BufferAttribute(polylinesToSegments([line]),3)), lineMaterial(0xffca5a));
-  worldGroup.add(mesh);
+  const mesh = registerRopeMesh(new THREE.Mesh(
+    buildRopeGeometry([{ pts, radius: 0.0085, s0: 0 }]),
+    ropeMaterial(0xe6b244, 0.35)
+  ));
+  const hw = ropeHardwareAssets();
+  const buoy = new THREE.Mesh(hw.buoyGeo, hw.buoyMat);
+  buoy.position.copy(pts[0]).setY(-0.02);
+  const topKnot = new THREE.Mesh(hw.knotGeo, hw.laidKnotMat);
+  topKnot.position.copy(pts[0]); topKnot.scale.setScalar(1.25);
+  const bot = pts[pts.length - 1];
+  const weight = new THREE.Mesh(hw.weightGeo, hw.weightMat);
+  weight.position.set(bot.x, bot.y - 0.07, bot.z);
+  const botKnot = new THREE.Mesh(hw.knotGeo, hw.laidKnotMat);
+  botKnot.position.copy(bot); botKnot.scale.setScalar(1.2);
+  worldGroup.add(mesh, buoy, topKnot, weight, botKnot);
   return line;
 }
 function stockSupplyLine(line) {
@@ -24314,7 +25283,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -24720,7 +25689,7 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, laidHwGroup, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
@@ -24793,6 +25762,7 @@ async function boot() {
 
   setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
   const perm = buildGuidelines(world);
+  seatGuidelinesOnMesh(world, perm, chunkMeshes);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
   wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
@@ -24800,12 +25770,12 @@ async function boot() {
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
   for (const l of perm) LineIndex.addLine(l);
-  permLineMesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(polylinesToSegments(perm), 3)), lineMaterial(0xf2efe2));
-  permLineMesh.frustumCulled = false; worldGroup.add(permLineMesh);
-  laidLineMesh = new THREE.LineSegments(new THREE.BufferGeometry(), lineMaterial(0xffc04a));
-  laidLineMesh.frustumCulled = false; worldGroup.add(laidLineMesh);
-  reelLineMesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), laidLineMesh.material);
-  reelLineMesh.frustumCulled = false; reelLineMesh.visible = false; worldGroup.add(reelLineMesh);
+  permLineMesh = buildPermanentGuidelines(world, perm, chunkMeshes, worldGroup).group;
+  laidLineMesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry([]), ropeMaterial(0xeaa630, 0.2)));
+  laidLineMesh.frustumCulled = false; laidLineMesh.visible = false; worldGroup.add(laidLineMesh);
+  laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
+  reelLineMesh = createReelRopeMesh(laidLineMesh.material);
+  worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
   warningSigns = buildWarningSigns(world, worldGroup, boulderMat);
   if (save && save.laid) for (const arr of save.laid) {
@@ -24907,8 +25877,9 @@ function buildArrowsAndTags(world, perm) {
       const len = a.distanceTo(b);
       acc += len;
       if (acc > 18) {
-        acc = 0;
         const p = a.clone().lerp(b, 0.5);
+        if (l.ties && l.ties.some(ti => l.pts[ti.idx] && l.pts[ti.idx].distanceToSquared(p) < 0.18)) continue;
+        acc = 0;
         const dir = (l.exitAtStart ? a.clone().sub(b) : b.clone().sub(a)).normalize();
         items.push({ p, dir });
         let arr = lineArrows.get(l); if (!arr) lineArrows.set(l, arr = []);
@@ -24965,8 +25936,26 @@ function buildArrowsAndTags(world, perm) {
       const d = Math.hypot(c.x - n.x, c.z - n.z);
       if (d < bd) { bd = d; best = c; }
     }
-    const fl = marchY(n.x, n.y, n.z, -1, 30);
-    const on = nearestOnLines(new THREE.Vector3(n.x, (fl != null ? fl + 0.9 : n.y), n.z), 30);
+    const hub = world.lineNodes?.get(n.id);
+    let on = null;
+    if (hub) {
+      const chosen = ls.slice().sort((a, b) => world.exitDist[a.other(n.id)] - world.exitDist[b.other(n.id)])[0];
+      const line = perm.find(l => l.edge === chosen) || perm.find(l => l.edge.a === n.id || l.edge.b === n.id);
+      if (line && line.pts.length >= 2) {
+        const atA = line.edge.a === n.id;
+        const p0 = atA ? line.pts[0] : line.pts[line.pts.length - 1];
+        const p1 = atA ? line.pts[1] : line.pts[line.pts.length - 2];
+        const seg = p1.clone().sub(p0), sl = seg.length();
+        if (sl > 1e-4) {
+          const tan = seg.multiplyScalar(1 / sl);
+          on = { point: p0.clone().addScaledVector(tan, Math.min(0.20, sl * 0.45)), tan };
+        }
+      }
+    }
+    if (!on) {
+      const fl = marchY(n.x, n.y, n.z, -1, 30);
+      on = nearestOnLines(new THREE.Vector3(n.x, (fl != null ? fl + 0.5 : n.y), n.z), 30);
+    }
     if (!on) continue;
     // 牌面所在平面包含绳子方向，牌子用扎带吊在绳子正下方；竖直的绳上牌子贴着绳子竖挂
     const u = on.tan, HOLE = TAG_H / 2 - 0.013, DROP = 0.022;
@@ -25000,9 +25989,7 @@ function buildArrowsAndTags(world, perm) {
 
 function rebuildLaidLines() {
   const laid = game.lines.filter(l => !l.permanent);
-  const arr = polylinesToSegments(laid);
-  laidLineMesh.geometry.dispose();
-  laidLineMesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  buildLaidGuidelines(laid, game.diver.reel.laying ? game.diver.reel.line : null, chunkMeshes, laidLineMesh, laidHwGroup);
 }
 
 // ---------- 菜单 ----------
@@ -26312,14 +27299,22 @@ function startReel() {
   // 起点系在附近的绳子或岩石上
   const np = new THREE.Vector3();
   const near = LineIndex.nearest(d.pos, 2.5, np);
-  const start = near ? np.clone() : hand.clone();
-  const line = { pts: [start, hand.clone()], exitAtStart: true, permanent: false };
+  let start = hand.clone(), onRock = false;
+  if (near) start = np.clone();
+  else {
+    const rk = probeRockSurface(hand, 2.4, chunkMeshes);
+    if (rk) {
+      const cand = rk.pos.clone().addScaledVector(rk.norm, 0.24);
+      if (WF.field(cand.x, cand.y, cand.z) >= 0.20) { start = cand; onRock = true; }
+    }
+  }
+  const line = { pts: [start], exitAtStart: true, permanent: false };
   game.lines.push(line);
   game.coop?.lineUpdate(line);
   d.reel.laying = true; d.reel.line = line;
-  d.reel.left -= start.distanceTo(hand);
+  rebuildLaidLines();
   audio.click(0.15);
-  UI.toast(near ? '已系上引导绳，开始布线' : '已系在岩石上，开始布线');
+  UI.toast(near ? '已系上引导绳，开始布线' : onRock ? '已系在岩石上，开始布线' : '已固定起点，开始布线');
   if (game.packOpen) renderDivePack();
 }
 function stopReel() {
@@ -26327,15 +27322,35 @@ function stopReel() {
   const line = d.reel.line;
   d.reel.laying = false; d.reel.line = null;
   reelLineMesh.visible = false;
-  if (!line) return;
-  if (line.pts.length < 2) { game.lines.splice(game.lines.indexOf(line), 1); return; }
+  if (!line || !line.pts.length) {
+    if (line) { const idx = game.lines.indexOf(line); if (idx >= 0) game.lines.splice(idx, 1); }
+    rebuildLaidLines();
+    return;
+  }
   const last = line.pts[line.pts.length - 1];
   const hand = d.reelPos(new THREE.Vector3());
-  const tail = last.distanceTo(hand);
-  if (tail > 0.5 && d.reel.left > 0) {
+  let end = hand.clone();
+  const np = new THREE.Vector3();
+  const near = LineIndex.nearest(hand, 1.8, np, line);
+  if (near) end.copy(np);
+  else {
+    const rk = probeRockSurface(hand, 2.2, chunkMeshes);
+    if (rk) {
+      const cand = rk.pos.clone().addScaledVector(rk.norm, 0.22);
+      if (WF.field(cand.x, cand.y, cand.z) >= 0.14 && segMeshClear(last, cand, chunkMeshes)) end.copy(cand);
+    }
+  }
+  const tail = last.distanceTo(end);
+  if (tail > 0.35 && d.reel.left > 0) {
     const length = Math.min(tail, d.reel.left);
-    line.pts.push(hand.lerp(last, 1 - length / tail));
+    line.pts.push(length < tail ? last.clone().lerp(end, length / tail) : end);
     d.reel.left -= length;
+  }
+  if (line.pts.length < 2) {
+    const idx = game.lines.indexOf(line);
+    if (idx >= 0) game.lines.splice(idx, 1);
+    rebuildLaidLines();
+    return;
   }
   for (let i = 0; i < line.pts.length - 1; i++) LineIndex.addSeg(line, i);
   line.indexed = line.pts.length;
@@ -27413,6 +28428,14 @@ function updateDiving(dt) {
   if (d.reel.laying) {
     const line = d.reel.line;
     if (ev.lineGrew) {
+      if (line.pts.length >= 2) {
+        const cur = line.pts[line.pts.length - 1], prev = line.pts[line.pts.length - 2];
+        const rk = probeRockSurface(cur, 1.85, chunkMeshes);
+        if (rk) {
+          const cand = rk.pos.clone().addScaledVector(rk.norm, 0.22);
+          if (WF.field(cand.x, cand.y, cand.z) >= 0.14 && segMeshClear(prev, cand, chunkMeshes)) cur.copy(cand);
+        }
+      }
       game.coop?.lineUpdate(line);
       d.syncReelInv();
       rebuildLaidLines();
@@ -27422,9 +28445,7 @@ function updateDiving(dt) {
     if (ev.reelEmpty) { UI.toast('线轴用尽！', 'warn'); stopReel(); }
     else {
       const a = line.pts[line.pts.length - 1], b = d.reelPos(tmpV);
-      const arr = reelLineMesh.geometry.attributes.position.array;
-      arr.set([a.x, a.y, a.z, b.x, b.y, b.z]); reelLineMesh.geometry.attributes.position.needsUpdate = true;
-      reelLineMesh.visible = true;
+      updateReelRopeMesh(reelLineMesh, a, b, 0.0056);
     }
   }
   // 灯与推进器电池提示
@@ -29403,7 +30424,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
-    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];},
+    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };

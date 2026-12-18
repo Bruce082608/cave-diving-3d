@@ -287,24 +287,658 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
   return total + landmarks;
 }
 
-// ---------- 引导绳渲染 ----------
-const LINE_VS = 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
-const LINE_FS = `
-varying vec3 vW; uniform vec3 uColor;
-void main(){
-  vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3;
-  float sp = smoothstep(uLCone.x - 0.03, uLCone.y, dot(lv / ld, uLDir));
-  vec3 lit = uColor * (uLCol * (sp * 0.9 + 0.015) / (ld * ld + 0.5) + uDayCol * cdDay(vW) * 0.4 + 0.002 + cdFloodL(vec3(0.0, 1.0, 0.0), vW) * 0.8);
-  for (int i = 0; i < uGlow.length(); i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float d = length(g.xyz - vW); lit += uColor * uGlowCol * g.w / (d * d + 0.5) * 0.3; } }
-  gl_FragColor = vec4(cdWater(lit, vW), 1.0);
-}`;
-function lineMaterial(col) {
-  return waterShader({ vertexShader: LINE_VS, fragmentShader: LINE_FS, uniforms: { uColor: { value: new THREE.Color(col) } } });
+// ---------- 引导绳渲染（三股编织 3D 圆柱丝带 + 岩钉锚点与系结） ----------
+const _ropeMeshes = [];
+let _ropeOrder = 1;
+function syncRopeOrder(camY) {
+  const ro = camY > 0.05 ? -1 : 1;
+  if (ro === _ropeOrder) return;
+  _ropeOrder = ro;
+  for (const m of _ropeMeshes) m.renderOrder = ro;
 }
-function polylinesToSegments(lines) {
-  const arr = [];
-  for (const l of lines) for (let i = 0; i < l.pts.length - 1; i++) { const a = l.pts[i], b = l.pts[i + 1]; arr.push(a.x, a.y, a.z, b.x, b.y, b.z); }
-  return new Float32Array(arr);
+function registerRopeMesh(m) {
+  m.renderOrder = _ropeOrder;
+  _ropeMeshes.push(m);
+  return m;
+}
+const ROPE_VS = /* glsl */`
+attribute vec3 aTan;
+attribute vec3 aRef;
+attribute vec3 aParam;
+varying vec3 vW, vSide, vTan, vRef;
+varying float vV, vAa, vS, vCov, vClose;
+uniform float uPxScale;
+void main(){
+  vec3 c = (modelMatrix * vec4(position, 1.0)).xyz;
+  vec3 vp = (viewMatrix * vec4(c, 1.0)).xyz;
+  float depth = max(-vp.z, 0.05);
+  vec3 toCam = normalize(cameraPosition - c);
+  vec3 tanW = normalize(mat3(modelMatrix) * aTan);
+  vec3 refW = normalize(mat3(modelMatrix) * aRef);
+  vec3 sideW = cross(tanW, toCam);
+  float sl = length(sideW);
+  sideW = sl > 1e-4 ? sideW / sl : refW;
+  float px = depth * uPxScale;
+  float baseR = aParam.z;
+  float minR = px * 0.65;
+  float coreR = max(baseR, minR);
+  float pad = px * 0.80;
+  float expandR = coreR + pad;
+  vCov = pow(clamp(baseR / minR, 0.0, 1.0), 0.62);
+  vClose = smoothstep(px * 1.1, px * 3.8, baseR);
+  vec3 wp = c + sideW * (aParam.x * expandR);
+  vW = wp; vSide = sideW; vTan = tanW; vRef = refW;
+  vV = aParam.x * (expandR / coreR);
+  vAa = pad / coreR;
+  vS = aParam.y;
+  gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+}`;
+const ROPE_FS = /* glsl */`
+varying vec3 vW, vSide, vTan, vRef;
+varying float vV, vAa, vS, vCov, vClose;
+uniform vec3 uColor;
+uniform float uWear;
+void main(){
+  float edge = 1.0 - smoothstep(1.0 - vAa * 0.30, 1.0 + vAa * 0.85, abs(vV));
+  float alpha = edge * vCov;
+  if (alpha < 0.015) discard;
+  float u = clamp(vV, -1.0, 1.0);
+  vec3 toCam = normalize(cameraPosition - vW);
+  vec3 T = normalize(vTan);
+  vec3 S = normalize(vSide);
+  vec3 F = normalize(cross(S, T));
+  if (dot(F, toCam) < 0.0) F = -F;
+  float nz = sqrt(max(1e-4, 1.0 - u * u));
+  vec3 N = normalize(S * u + F * nz);
+  float groove = 0.7;
+  if (vClose > 0.01) {
+    vec3 R0 = normalize(vRef - T * dot(vRef, T) + vec3(1e-5, 0.0, 0.0));
+    vec3 B0 = cross(T, R0);
+    float phi = atan(dot(N, B0), dot(N, R0));
+    float phase = 3.0 * (phi + vS * 118.0);
+    float strand = 0.5 + 0.5 * sin(phase);
+    groove = smoothstep(0.02, 0.52, strand);
+    vec3 tangPhi = normalize(cross(T, N));
+    vec3 helDir = normalize(tangPhi * 0.82 - T * 0.57);
+    N = normalize(N + helDir * (cos(phase) * 0.38 * vClose));
+  }
+  vec3 baseCol = uColor * mix(1.0, 0.74 + 0.28 * groove, vClose);
+  baseCol *= mix(0.86, 1.0, nz);
+  baseCol *= 1.0 - uWear * 0.08 * (0.5 + 0.5 * sin(vS * 0.67 + sin(vS * 0.17) * 2.3));
+  vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; vec3 L = -lv / ld;
+  float sp = smoothstep(uLCone.x - 0.04, uLCone.y, dot(-L, uLDir));
+  float cor = smoothstep(0.54, 0.96, dot(-L, uLDir)) * 0.22;
+  float att = 1.0 / (pow(ld, 1.7) + 0.42) * exp(-uBeamLoss * max(ld - 2.0, 0.0));
+  float nk = clamp(ld * ld / 5.5, 0.09, 1.0);
+  float ndl = clamp(dot(N, L) * 0.64 + 0.36, 0.0, 1.0);
+  float spec = pow(max(dot(N, normalize(L + toCam)), 0.0), 22.0) * (0.055 + 0.075 * groove * vClose);
+  vec3 lit = (baseCol * ndl + vec3(spec)) * uLCol * (sp * 0.46 + cor + 0.014) * att * nk;
+  for (int i = 0; i < 3; i++) {
+    if (i >= uPeerCount) break;
+    vec3 pv = vW - uPeerLamp[i].xyz; float pd = length(pv) + 1e-3;
+    float slope = uPeerAxis[i].w;
+    float ce = inversesqrt(1.0 + slope * slope);
+    float psp = smoothstep(ce - 0.05, min(0.999, ce + 0.08), dot(pv / pd, uPeerAxis[i].xyz));
+    float pndl = clamp(dot(N, -pv / pd) * 0.66 + 0.34, 0.0, 1.0);
+    float patt = (1.0 - smoothstep(0.85, 1.0, pd / max(uPeerLamp[i].w, 1.0))) / (pd * pd + 0.45);
+    lit += baseCol * uPeerRGB[i] * psp * pndl * patt * 0.6;
+  }
+  float day = cdDay(vW);
+  if (day > 0.002) {
+    float dlam = 0.38 + 0.62 * max(dot(N, cdDayDir(vW)), 0.0);
+    lit += baseCol * uDayCol * day * dlam * 0.68;
+  }
+  if (vW.y > -2.0) lit += baseCol * cdLampFill(vW, N) * 0.5;
+  if (uFlood > 0.0) lit += baseCol * cdFloodL(N, vW) * 0.85;
+  for (int i = 0; i < uGlow.length(); i++) {
+    vec4 g = uGlow[i];
+    if (g.w > 0.0) {
+      vec3 gv = g.xyz - vW; float gd = length(gv) + 1e-3;
+      float gl = clamp(dot(N, gv / gd) * 0.6 + 0.4, 0.0, 1.0);
+      lit += baseCol * uGlowCol * g.w * gl / (gd * gd + 0.45) * 0.38;
+    }
+  }
+  lit += baseCol * 0.0028;
+  gl_FragColor = vec4(cdWater(lit, vW, day), alpha);
+}`;
+function ropeMaterial(col, wear = 0.5) {
+  const m = waterShader({
+    vertexShader: ROPE_VS, fragmentShader: ROPE_FS,
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+    uniforms: { uColor: { value: new THREE.Color(col) }, uWear: { value: wear } },
+  });
+  ALL_PATCHED.push(m);
+  return m;
+}
+function fillRopeStrip(pts, radius, s0, pos, tan, ref, par, idx, vBase, iBase) {
+  const n = pts.length;
+  let px = 0, py = 1, pz = 0, rx = 1, ry = 0, rz = 0, s = s0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    if (i > 0) s += p.distanceTo(pts[i - 1]);
+    let tx, ty, tz;
+    if (i === 0) { tx = pts[1].x - p.x; ty = pts[1].y - p.y; tz = pts[1].z - p.z; }
+    else if (i === n - 1) { tx = p.x - pts[n - 2].x; ty = p.y - pts[n - 2].y; tz = p.z - pts[n - 2].z; }
+    else { tx = pts[i + 1].x - pts[i - 1].x; ty = pts[i + 1].y - pts[i - 1].y; tz = pts[i + 1].z - pts[i - 1].z; }
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl; ty /= tl; tz /= tl;
+    if (i === 0) {
+      const ax = Math.abs(ty) < 0.9 ? 0 : 1, ay = Math.abs(ty) < 0.9 ? 1 : 0, az = 0;
+      rx = ty * az - tz * ay; ry = tz * ax - tx * az; rz = tx * ay - ty * ax;
+    } else {
+      // 平行传输参考法向，避免竖井转向时编织纹理翻转
+      const dot = rx * tx + ry * ty + rz * tz;
+      rx -= tx * dot; ry -= ty * dot; rz -= tz * dot;
+    }
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; ry /= rl; rz /= rl;
+    px = tx; py = ty; pz = tz;
+    const o = (vBase + i * 2) * 3;
+    pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z;
+    pos[o + 3] = p.x; pos[o + 4] = p.y; pos[o + 5] = p.z;
+    tan[o] = px; tan[o + 1] = py; tan[o + 2] = pz;
+    tan[o + 3] = px; tan[o + 4] = py; tan[o + 5] = pz;
+    ref[o] = rx; ref[o + 1] = ry; ref[o + 2] = rz;
+    ref[o + 3] = rx; ref[o + 4] = ry; ref[o + 5] = rz;
+    par[o] = -1; par[o + 1] = s; par[o + 2] = radius;
+    par[o + 3] = 1; par[o + 4] = s; par[o + 5] = radius;
+    if (i < n - 1 && idx) {
+      const v0 = vBase + i * 2, io = iBase + i * 6;
+      idx[io] = v0; idx[io + 1] = v0 + 1; idx[io + 2] = v0 + 2;
+      idx[io + 3] = v0 + 2; idx[io + 4] = v0 + 1; idx[io + 5] = v0 + 3;
+    }
+  }
+  return s;
+}
+function buildRopeGeometry(strips) {
+  let nVert = 0, nIdx = 0;
+  for (const st of strips) {
+    if (st.pts.length < 2) continue;
+    nVert += st.pts.length * 2;
+    nIdx += (st.pts.length - 1) * 6;
+  }
+  const g = new THREE.BufferGeometry();
+  if (!nVert) {
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setIndex([]);
+    return g;
+  }
+  const pos = new Float32Array(nVert * 3), tan = new Float32Array(nVert * 3);
+  const ref = new Float32Array(nVert * 3), par = new Float32Array(nVert * 3);
+  const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+  let vb = 0, ib = 0;
+  for (const st of strips) {
+    if (st.pts.length < 2) continue;
+    fillRopeStrip(st.pts, st.radius, st.s0 || 0, pos, tan, ref, par, idx, vb, ib);
+    vb += st.pts.length * 2;
+    ib += (st.pts.length - 1) * 6;
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aTan', new THREE.BufferAttribute(tan, 3));
+  g.setAttribute('aRef', new THREE.BufferAttribute(ref, 3));
+  g.setAttribute('aParam', new THREE.BufferAttribute(par, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeBoundingSphere();
+  if (g.boundingSphere) g.boundingSphere.radius += 0.8;
+  return g;
+}
+function createReelRopeMesh(mat) {
+  const rings = 9, nv = rings * 2, ni = (rings - 1) * 6;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  const idx = new Uint16Array(ni);
+  for (let i = 0; i < rings - 1; i++) {
+    const v0 = i * 2, io = i * 6;
+    idx[io] = v0; idx[io + 1] = v0 + 1; idx[io + 2] = v0 + 2;
+    idx[io + 3] = v0 + 2; idx[io + 4] = v0 + 1; idx[io + 5] = v0 + 3;
+  }
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const m = registerRopeMesh(new THREE.Mesh(g, mat));
+  m.frustumCulled = false; m.visible = false;
+  m.userData.pts = Array.from({ length: rings }, () => new THREE.Vector3());
+  return m;
+}
+function updateReelRopeMesh(mesh, a, b, rad = 0.0065) {
+  const L = a.distanceTo(b);
+  if (L < 0.01) { mesh.visible = false; return; }
+  const pts = mesh.userData.pts, n = pts.length;
+  const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+  const sag = Math.min(0.05, 0.0022 * L * L * horiz);
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    pts[i].lerpVectors(a, b, t);
+    pts[i].y -= 4 * t * (1 - t) * sag;
+  }
+  const at = mesh.geometry.attributes;
+  fillRopeStrip(pts, rad, 0, at.position.array, at.aTan.array, at.aRef.array, at.aParam.array, null, 0, 0);
+  at.position.needsUpdate = at.aTan.needsUpdate = at.aRef.needsUpdate = at.aParam.needsUpdate = true;
+  mesh.visible = true;
+}
+// 局部射线命中实际渲染的洞穴三角网格，确保岩钉垫片严丝合缝贴在肉眼可见的岩面上
+function rayChunkMeshes(origin, dir, maxD, meshes) {
+  if (!meshes || !meshes.length) return null;
+  const ox = origin.x, oy = origin.y, oz = origin.z;
+  const dx = dir.x, dy = dir.y, dz = dir.z;
+  const mx = ox + dx * maxD * 0.5, my = oy + dy * maxD * 0.5, mz = oz + dz * maxD * 0.5;
+  const half = maxD * 0.5 + 0.15;
+  const x0 = Math.min(ox, ox + dx * maxD) - 0.03, x1 = Math.max(ox, ox + dx * maxD) + 0.03;
+  const y0 = Math.min(oy, oy + dy * maxD) - 0.03, y1 = Math.max(oy, oy + dy * maxD) + 0.03;
+  const z0 = Math.min(oz, oz + dz * maxD) - 0.03, z1 = Math.max(oz, oz + dz * maxD) + 0.03;
+  let bestT = maxD, bnx = 0, bny = 1, bnz = 0;
+  for (let mi = 0; mi < meshes.length; mi++) {
+    const g = meshes[mi].geometry, bs = g.boundingSphere;
+    if (!bs) continue;
+    const cx = bs.center.x - mx, cy = bs.center.y - my, cz = bs.center.z - mz;
+    const rr = bs.radius + half;
+    if (cx * cx + cy * cy + cz * cz > rr * rr) continue;
+    const pos = g.attributes.position.array, idx = g.index.array;
+    for (let i = 0; i < idx.length; i += 3) {
+      const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
+      const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2];
+      const bx = pos[i1], by = pos[i1 + 1], bz = pos[i1 + 2];
+      const cx2 = pos[i2], cy2 = pos[i2 + 1], cz2 = pos[i2 + 2];
+      if ((ax < x0 && bx < x0 && cx2 < x0) || (ax > x1 && bx > x1 && cx2 > x1)) continue;
+      if ((ay < y0 && by < y0 && cy2 < y0) || (ay > y1 && by > y1 && cy2 > y1)) continue;
+      if ((az < z0 && bz < z0 && cz2 < z0) || (az > z1 && bz > z1 && cz2 > z1)) continue;
+      const e1x = bx - ax, e1y = by - ay, e1z = bz - az;
+      const e2x = cx2 - ax, e2y = cy2 - ay, e2z = cz2 - az;
+      const hx = dy * e2z - dz * e2y, hy = dz * e2x - dx * e2z, hz = dx * e2y - dy * e2x;
+      const a = e1x * hx + e1y * hy + e1z * hz;
+      if (a > -1e-6 && a < 1e-6) continue;
+      const f = 1 / a;
+      const sx = ox - ax, sy = oy - ay, sz = oz - az;
+      const u = f * (sx * hx + sy * hy + sz * hz);
+      if (u < 0 || u > 1) continue;
+      const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+      const v = f * (dx * qx + dy * qy + dz * qz);
+      if (v < 0 || u + v > 1) continue;
+      const t = f * (e2x * qx + e2y * qy + e2z * qz);
+      if (t > 0.01 && t < bestT) {
+        bestT = t;
+        let nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        nx /= nl; ny /= nl; nz /= nl;
+        if (nx * dx + ny * dy + nz * dz > 0) { nx = -nx; ny = -ny; nz = -nz; }
+        bnx = nx; bny = ny; bnz = nz;
+      }
+    }
+  }
+  return bestT < maxD ? {
+    pos: new THREE.Vector3(ox + dx * bestT, oy + dy * bestT, oz + dz * bestT),
+    norm: new THREE.Vector3(bnx, bny, bnz),
+    dist: bestT,
+  } : null;
+}
+function probeRockSurface(p, maxD = 2.4, meshes = null) {
+  let best = null, bestSc = Infinity;
+  const dirs = [[0, -1, 0, 0.88]];
+  WF.grad(p.x, p.y, p.z, _g3, 0.22);
+  dirs.push([-_g3[0], -_g3[1], -_g3[2], 0.92]);
+  for (let k = 0; k < 6; k++) dirs.push([Math.cos(k * Math.PI / 3) * 0.78, -0.62, Math.sin(k * Math.PI / 3) * 0.78, 0.98]);
+  for (let k = 0; k < 6; k++) dirs.push([Math.cos(k * Math.PI / 3), 0, Math.sin(k * Math.PI / 3), 1.04]);
+  const d = new THREE.Vector3();
+  for (const [dx, dy, dz, w] of dirs) {
+    d.set(dx, dy, dz).normalize();
+    let hit = meshes ? rayChunkMeshes(p, d, Math.min(maxD, bestSc / w), meshes) : null;
+    if (!hit) {
+      let lo = 0, t = 0, f = WF.field(p.x, p.y, p.z);
+      const cap = Math.min(maxD, bestSc / w);
+      while (t < cap && f > 0.03) {
+        t = Math.min(cap, t + Math.max(0.12, Math.min(0.45, f * 0.55)));
+        f = WF.field(p.x + d.x * t, p.y + d.y * t, p.z + d.z * t);
+        if (f <= 0.03) {
+          let hi = t;
+          for (let k = 0; k < 4; k++) { const m = (lo + hi) * 0.5; if (WF.field(p.x + d.x * m, p.y + d.y * m, p.z + d.z * m) <= 0.03) hi = m; else lo = m; }
+          const hp = p.clone().addScaledVector(d, hi);
+          WF.grad(hp.x, hp.y, hp.z, _g3, 0.2);
+          hit = { pos: hp, norm: new THREE.Vector3(_g3[0], _g3[1], _g3[2]), dist: hi };
+          break;
+        }
+        lo = t;
+      }
+    }
+    if (hit && hit.dist * w < bestSc) { bestSc = hit.dist * w; best = hit; }
+    if (best && best.dist < 0.72) break;
+  }
+  return best;
+}
+let _ropeHW = null;
+function ropeHardwareAssets() {
+  if (_ropeHW) return _ropeHW;
+  const pm = (o) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), { caustic: false, near: true }); ALL_PATCHED.push(m); return m; };
+  // 岩面垫片 + 可伸缩刚性不锈钢岩桩 + 顶部吊环（低距直接扎在桩头，不出现反重力的细绳顶起）
+  const washerGeo = new THREE.CylinderGeometry(0.024, 0.032, 0.013, 9); washerGeo.translate(0, 0.003, 0);
+  const stakeGeo = new THREE.CylinderGeometry(0.0072, 0.0102, 1.0, 7); stakeGeo.translate(0, 0.5, 0);
+  const eyeGeo = new THREE.TorusGeometry(0.016, 0.0048, 6, 12);
+  const core = new THREE.SphereGeometry(0.0115, 7, 5);
+  const k1 = new THREE.TorusGeometry(0.0115, 0.0062, 6, 10); k1.rotateX(0.65); k1.rotateZ(0.45);
+  const k2 = new THREE.TorusGeometry(0.0115, 0.0062, 6, 10); k2.rotateX(-0.72); k2.rotateY(1.1);
+  const k3 = new THREE.TorusGeometry(0.0105, 0.0056, 5, 9); k3.rotateY(0.4); k3.rotateZ(-0.95);
+  const knotGeo = mergeGeos([core, k1, k2, k3]);
+  const eyeWrapGeo = new THREE.TorusGeometry(0.0072, 0.0038, 5, 8);
+  const buoyGeo = new THREE.SphereGeometry(0.062, 10, 8); buoyGeo.scale(1, 1.35, 1);
+  const weightGeo = new THREE.CylinderGeometry(0.034, 0.046, 0.14, 10);
+  _ropeHW = {
+    washerGeo, stakeGeo, eyeGeo, knotGeo, eyeWrapGeo, buoyGeo, weightGeo,
+    pitonMat: pm({ color: 0x6f777c, roughness: 0.42, metalness: 0.55 }),
+    permKnotMat: pm({ color: 0xd4cfc2, roughness: 0.88, metalness: 0 }),
+    laidKnotMat: pm({ color: 0xd99626, roughness: 0.86, metalness: 0 }),
+    buoyMat: pm({ color: 0xd46a1c, roughness: 0.55, metalness: 0 }),
+    weightMat: pm({ color: 0x24282c, roughness: 0.72, metalness: 0.35 }),
+  };
+  return _ropeHW;
+}
+function addInstancedHW(items, geo, mat, parent, cellSize = 48) {
+  if (!items.length) return [];
+  const groups = new Map();
+  if (cellSize > 0) {
+    for (const it of items) {
+      const k = Math.floor(it.pos.x / cellSize) + ',' + Math.floor(it.pos.y / cellSize) + ',' + Math.floor(it.pos.z / cellSize);
+      let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(it);
+    }
+  } else groups.set('0', items);
+  const out = [], m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
+  for (const list of groups.values()) {
+    const im = new THREE.InstancedMesh(geo, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (it.sv) sc.copy(it.sv); else sc.setScalar(it.scale || 1);
+      m4.compose(it.pos, it.quat, sc);
+      im.setMatrixAt(i, m4);
+    }
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    if (im.boundingSphere) im.boundingSphere.radius += 0.45;
+    im.matrixAutoUpdate = false;
+    im.castShadow = false; im.receiveShadow = true;
+    parent.add(im);
+    out.push(im);
+  }
+  return out;
+}
+// 在未锚定的平缓折点处做轻微圆角，避免悬空尖角；在已锚定系点或交汇处断开并用实体绳结衔接
+function splitAndSmoothLine(pts, breakSet, radius, sStart = 0, sagLaid = false) {
+  const strips = [], n = pts.length;
+  if (n < 2) return strips;
+  let cur = [pts[0]], s = sStart;
+  const flush = () => {
+    if (cur.length < 2) return;
+    let out = cur;
+    if (cur.length >= 3) {
+      out = [cur[0]];
+      for (let i = 1; i < cur.length - 1; i++) {
+        const a = cur[i - 1], b = cur[i], c = cur[i + 1];
+        const v1 = a.clone().sub(b), v2 = c.clone().sub(b);
+        const l1 = v1.length(), l2 = v2.length();
+        if (l1 > 0.25 && l2 > 0.25) {
+          const cos = v1.dot(v2) / (l1 * l2);
+          if (cos > -0.985 && cos < 0.72) {
+            const d = Math.min(0.26, l1 * 0.24, l2 * 0.24);
+            const p1 = b.clone().addScaledVector(v1, d / l1);
+            const p2 = b.clone().addScaledVector(v2, d / l2);
+            const mid = p1.clone().lerp(p2, 0.5).lerp(b, 0.25);
+            if (WF.field(mid.x, mid.y, mid.z) >= 0.22) { out.push(p1, mid, p2); continue; }
+          }
+        }
+        out.push(b);
+      }
+      out.push(cur[cur.length - 1]);
+    }
+    if (sagLaid) {
+      const sub = [out[0]];
+      for (let i = 0; i < out.length - 1; i++) {
+        const a = out[i], b = out[i + 1], L = a.distanceTo(b);
+        if (L > 1.8) {
+          const horiz = Math.hypot(b.x - a.x, b.z - a.z) / L;
+          const sag = Math.min(0.036, 0.0009 * L * L * horiz);
+          const m = a.clone().lerp(b, 0.5);
+          if (sag > 0.004 && WF.field(m.x, m.y - sag, m.z) >= 0.22) m.y -= sag;
+          sub.push(m);
+        }
+        sub.push(b);
+      }
+      out = sub;
+    }
+    strips.push({ pts: out, radius, s0: s });
+    for (let i = 1; i < out.length; i++) s += out[i].distanceTo(out[i - 1]);
+  };
+  for (let i = 1; i < n; i++) {
+    cur.push(pts[i]);
+    if (i < n - 1 && breakSet.has(i)) { flush(); cur = [pts[i]]; }
+  }
+  flush();
+  return strips;
+}
+function segMeshClear(a, b, meshes) {
+  const d = b.clone().sub(a), L = d.length();
+  if (L <= 0.24) return true;
+  d.multiplyScalar(1 / L);
+  return !rayChunkMeshes(a, d, L - 0.12, meshes);
+}
+// 将永久主线的系点尽量贴低到实际渲染的岩面上（约 0.18 m），消除“高脚晾衣绳”感；
+// 同时先统一落位所有共享交汇节点并同步到各条边，严格保持零断连。
+function seatGuidelinesOnMesh(world, perm, meshes) {
+  if (!meshes || !meshes.length || !world.lineNodes) return;
+  const hitRock = (p, rock) => {
+    if (!rock) return null;
+    const dir = rock.pos.clone().sub(p), dist = dir.length();
+    if (dist < 0.02 || dist > 3.2) return null;
+    dir.multiplyScalar(1 / dist);
+    return rayChunkMeshes(p, dir, dist + 1.4, meshes);
+  };
+  const incFirst = new Map();
+  for (const l of perm) {
+    const ties = l.ties || [];
+    if (ties.length < 2) continue;
+    (incFirst.get(l.edge.a) || (incFirst.set(l.edge.a, []), incFirst.get(l.edge.a))).push(l.pts[ties[1].idx]);
+    (incFirst.get(l.edge.b) || (incFirst.set(l.edge.b, []), incFirst.get(l.edge.b))).push(l.pts[ties[ties.length - 2].idx]);
+  }
+  for (const hub of world.lineNodes.values()) {
+    const hit = hitRock(hub.pos, hub.rock);
+    if (!hit) continue;
+    hub.surfHit = hit;
+    const dir = hub.pos.clone().sub(hit.pos), curD = dir.length();
+    if (curD <= 0.24) continue;
+    dir.multiplyScalar(1 / curD);
+    const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
+    const goal = hit.pos.clone().addScaledVector(upDir, 0.20);
+    const nbrs = incFirst.get(hub.nodeId) || [];
+    for (const frac of [1.0, 0.72, 0.45]) {
+      const cand = hub.pos.clone().lerp(goal, frac);
+      if (WF.field(cand.x, cand.y, cand.z) < 0.09) continue;
+      if (!segMeshClear(hub.pos, cand, meshes)) continue;
+      if (nbrs.some(nb => !segMeshClear(cand, nb, meshes))) continue;
+      hub.pos.copy(cand);
+      break;
+    }
+  }
+  const refitSpan = (pts, i0, i1) => {
+    if (i1 - i0 <= 1) return;
+    const a = pts[i0], b = pts[i1], L = a.distanceTo(b);
+    const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+    const sag = Math.min(0.045, 0.0007 * L * L * horiz);
+    for (let s = 1; s < i1 - i0; s++) {
+      const t = s / (i1 - i0), p = pts[i0 + s];
+      p.lerpVectors(a, b, t);
+      if (sag > 0.004) {
+        const drop = 4 * t * (1 - t) * sag;
+        if (WF.field(p.x, p.y - drop, p.z) >= 0.14) p.y -= drop;
+      }
+    }
+  };
+  for (const l of perm) {
+    const nA = world.lineNodes.get(l.edge.a), nB = world.lineNodes.get(l.edge.b);
+    const ties = l.ties || [];
+    if (nA) { l.pts[0].copy(nA.pos); if (ties[0]) ties[0].surfHit = nA.surfHit; }
+    if (nB) { l.pts[l.pts.length - 1].copy(nB.pos); if (ties.length > 1) ties[ties.length - 1].surfHit = nB.surfHit; }
+    for (let k = 1; k < ties.length - 1; k++) {
+      const ti = ties[k], p = l.pts[ti.idx];
+      const hit = hitRock(p, ti.rock);
+      if (!hit) continue;
+      ti.surfHit = hit;
+      const prevP = l.pts[ties[k - 1].idx], nextP = l.pts[ties[k + 1].idx];
+      const dir = p.clone().sub(hit.pos), curD = dir.length();
+      if (curD <= 0.22) continue;
+      dir.multiplyScalar(1 / curD);
+      const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
+      const goal = hit.pos.clone().addScaledVector(upDir, 0.18);
+      for (const frac of [1.0, 0.72, 0.45]) {
+        const cand = p.clone().lerp(goal, frac);
+        if (WF.field(cand.x, cand.y, cand.z) < 0.10) continue;
+        if (!segMeshClear(prevP, cand, meshes) || !segMeshClear(cand, nextP, meshes)) continue;
+        const m1 = prevP.clone().lerp(cand, 0.5), m2 = cand.clone().lerp(nextP, 0.5);
+        if (WF.field(m1.x, m1.y, m1.z) < 0.08 || WF.field(m2.x, m2.y, m2.z) < 0.08) continue;
+        p.copy(cand);
+        break;
+      }
+    }
+    for (let k = 0; k < ties.length - 1; k++) refitSpan(l.pts, ties[k].idx, ties[k + 1].idx);
+  }
+}
+function pushAnchorHardware(knotPos, rock, surfHit, scale, meshes, hwLists, tethers, tetherRad, maxTether = 2.6) {
+  const up = new THREE.Vector3(0, 1, 0);
+  const qK = new THREE.Quaternion().setFromEuler(new THREE.Euler(knotPos.x * 3.1, knotPos.y * 5.7, knotPos.z * 2.3));
+  hwLists.knots.push({ pos: knotPos.clone(), quat: qK, scale });
+  const hit = surfHit || (() => {
+    if (!rock) return null;
+    const d = rock.pos.clone().sub(knotPos), dist = d.length();
+    if (dist < 0.02 || dist > maxTether + 0.6) return null;
+    d.multiplyScalar(1 / dist);
+    return rayChunkMeshes(knotPos, d, dist + 1.15, meshes) || rock;
+  })();
+  if (!hit) return;
+  const surf = hit.pos.clone();
+  const delta = knotPos.clone().sub(surf);
+  const tLen = delta.length();
+  if (tLen < 0.015 || tLen > maxTether) return;
+  const dir = delta.multiplyScalar(1 / tLen);
+  const qW = new THREE.Quaternion().setFromUnitVectors(up, hit.norm.clone().addScaledVector(dir, 0.25).normalize());
+  hwLists.washers.push({ pos: surf, quat: qW, scale });
+  const bury = 0.28;
+  const qTwist = new THREE.Quaternion().setFromAxisAngle(up, (knotPos.x * 1.7 + knotPos.z * 2.9) % 6.283);
+  if (tLen <= 0.56) {
+    // 近岩面：刚性不锈钢岩桩直插岩体，绳结直接绑在桩头吊环上
+    const qS = new THREE.Quaternion().setFromUnitVectors(up, dir).multiply(qTwist);
+    hwLists.stakes.push({ pos: surf.clone().addScaledVector(dir, -bury), quat: qS, sv: new THREE.Vector3(scale, tLen + bury, scale) });
+    hwLists.eyes.push({ pos: knotPos.clone().addScaledVector(dir, -0.008 * scale), quat: qS.clone(), scale });
+  } else {
+    // 较深跨空：岩面打入短岩钉，由细锚绳绷紧系到主线绳结
+    const pinDir = hit.norm.clone().addScaledVector(dir, 0.45).normalize();
+    const qS = new THREE.Quaternion().setFromUnitVectors(up, pinDir).multiply(qTwist);
+    const pinH = 0.072 * scale;
+    hwLists.stakes.push({ pos: surf.clone().addScaledVector(pinDir, -bury), quat: qS, sv: new THREE.Vector3(scale, pinH + bury, scale) });
+    const eye = surf.clone().addScaledVector(pinDir, pinH);
+    hwLists.eyes.push({ pos: eye, quat: qS.clone(), scale });
+    const mid = knotPos.clone().lerp(eye, 0.5);
+    tethers.push({ pts: [knotPos.clone(), mid, eye], radius: tetherRad, s0: (knotPos.x + knotPos.z) * 0.7 });
+    const qWrap = new THREE.Quaternion().setFromUnitVectors(up, knotPos.clone().sub(eye).normalize());
+    hwLists.wraps.push({ pos: eye.clone().addScaledVector(knotPos.clone().sub(eye).normalize(), 0.014 * scale), quat: qWrap, scale: scale * 0.95 });
+  }
+}
+function flushHardwareLists(hwLists, hw, knotMat, parent, cellSize) {
+  addInstancedHW(hwLists.washers, hw.washerGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.stakes, hw.stakeGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.eyes, hw.eyeGeo, hw.pitonMat, parent, cellSize);
+  addInstancedHW(hwLists.knots, hw.knotGeo, knotMat, parent, cellSize);
+  addInstancedHW(hwLists.wraps, hw.eyeWrapGeo, knotMat, parent, cellSize);
+}
+function buildPermanentGuidelines(world, perm, meshes, parent) {
+  const group = new THREE.Group();
+  const mat = ropeMaterial(0xdad5c6, 0.75);
+  const hw = ropeHardwareAssets();
+  const hwLists = { washers: [], stakes: [], eyes: [], knots: [], wraps: [] };
+  const seenNodes = new Set();
+  for (const l of perm) {
+    const breaks = new Set(), tethers = [];
+    for (const ti of l.ties || []) {
+      const p = l.pts[ti.idx];
+      if (!p) continue;
+      if (ti.rock || ti.kind !== 'tie') breaks.add(ti.idx);
+      if (ti.nodeId >= 0) {
+        if (seenNodes.has(ti.nodeId)) continue;
+        seenNodes.add(ti.nodeId);
+      }
+      if (ti.kind === 'junction') pushAnchorHardware(p, ti.rock, ti.surfHit, 1.32, meshes, hwLists, tethers, 0.0052, 2.6);
+      else if (ti.kind === 'end') pushAnchorHardware(p, ti.rock, ti.surfHit, 1.22, meshes, hwLists, tethers, 0.0050, 2.6);
+      else if (ti.rock) pushAnchorHardware(p, ti.rock, ti.surfHit, 0.98, meshes, hwLists, tethers, 0.0046, 2.4);
+    }
+    const strips = splitAndSmoothLine(l.pts, breaks, 0.0072, (l.edge ? l.edge.a * 7.3 + l.edge.b * 3.1 : 0), false);
+    for (const t of tethers) strips.push(t);
+    const mesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry(strips), mat));
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+  flushHardwareLists(hwLists, hw, hw.permKnotMat, group, 48);
+  parent.add(group);
+  return { group, mat };
+}
+function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
+  while (hwGroup.children.length) {
+    const ch = hwGroup.children[hwGroup.children.length - 1];
+    hwGroup.remove(ch);
+    if (ch.dispose) ch.dispose();
+  }
+  const allStrips = [];
+  const hwLists = { washers: [], stakes: [], eyes: [], knots: [], wraps: [] };
+  const hw = ropeHardwareAssets();
+  const np = new THREE.Vector3();
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  for (let li = 0; li < laid.length; li++) {
+    const l = laid[li], pts = l.pts, n = pts.length;
+    if (n < 1) continue;
+    const cache = l._rockCache || (l._rockCache = new Map());
+    const breaks = new Set(), tethers = [];
+    let sinceTie = 0;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i];
+      if (i > 0) sinceTie += p.distanceTo(pts[i - 1]);
+      const isStart = i === 0, isEnd = i === n - 1 && l !== activeLine && n >= 2;
+      let sharp = false;
+      if (i > 0 && i < n - 1) {
+        v1.subVectors(pts[i - 1], p); v2.subVectors(pts[i + 1], p);
+        const l1 = v1.length(), l2 = v2.length();
+        if (l1 > 0.12 && l2 > 0.12) sharp = (v1.dot(v2) / (l1 * l2)) > -0.89;
+      }
+      if (!(isStart || isEnd || sharp || sinceTie >= 8.5)) continue;
+      const onOther = LineIndex.nearest(p, 0.09, np, l);
+      if (onOther) {
+        breaks.add(i);
+        pushAnchorHardware(p, null, null, isStart || isEnd ? 1.15 : 0.94, meshes, hwLists, tethers, 0.0040, 0);
+        sinceTie = 0;
+        continue;
+      }
+      const ck = i + ':' + Math.round(p.x * 20) + ',' + Math.round(p.y * 20) + ',' + Math.round(p.z * 20);
+      let rk = cache.get(ck);
+      if (rk === undefined) {
+        rk = probeRockSurface(p, isStart || isEnd ? 1.5 : 0.95, meshes) || null;
+        cache.set(ck, rk);
+      }
+      if (rk) {
+        breaks.add(i);
+        pushAnchorHardware(p, rk, rk, isStart || isEnd ? 1.05 : 0.86, meshes, hwLists, tethers, 0.0040, 1.5);
+        sinceTie = 0;
+      } else if (isStart || isEnd) {
+        breaks.add(i);
+        pushAnchorHardware(p, null, null, 1.02, meshes, hwLists, tethers, 0.0040, 0);
+        sinceTie = 0;
+      }
+    }
+    if (n >= 2) {
+      const strips = splitAndSmoothLine(pts, breaks, 0.0056, li * 13.7, true);
+      for (const st of strips) allStrips.push(st);
+    }
+    for (const t of tethers) allStrips.push(t);
+  }
+  ropeMesh.geometry.dispose();
+  ropeMesh.geometry = buildRopeGeometry(allStrips);
+  ropeMesh.visible = allStrips.length > 0;
+  flushHardwareLists(hwLists, hw, hw.laidKnotMat, hwGroup, 0);
 }
 
 // 引导绳空间索引（找最近的绳段）
@@ -324,13 +958,14 @@ const LineIndex = {
           let arr = this.map.get(k); if (!arr) this.map.set(k, arr = []); arr.push(idx);
         }
   },
-  nearest(p, maxD, out) {
+  nearest(p, maxD, out, skip = null) {
     const cs = this.cell;
     const arr = this.map.get(Math.floor(p.x / cs) + ',' + Math.floor(p.y / cs) + ',' + Math.floor(p.z / cs));
     if (!arr) return null;
     let best = null, bd = maxD;
     for (const idx of arr) {
       const s = this.segs[idx];
+      if (skip && s.line === skip) continue;
       const abx = s.b.x - s.a.x, aby = s.b.y - s.a.y, abz = s.b.z - s.a.z;
       const l2 = abx * abx + aby * aby + abz * abz || 1e-6;
       const t = clamp(((p.x - s.a.x) * abx + (p.y - s.a.y) * aby + (p.z - s.a.z) * abz) / l2, 0, 1);

@@ -208,7 +208,7 @@ class Explore {
 }
 
 // ---------- 加载 ----------
-let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
+let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, laidHwGroup, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 let chunkMeshes = [], abyssBackdrop, whaleFall;
 const tags = [];
@@ -281,6 +281,7 @@ async function boot() {
 
   setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
   const perm = buildGuidelines(world);
+  seatGuidelinesOnMesh(world, perm, chunkMeshes);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
   wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
@@ -288,12 +289,12 @@ async function boot() {
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
   for (const l of perm) LineIndex.addLine(l);
-  permLineMesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(polylinesToSegments(perm), 3)), lineMaterial(0xf2efe2));
-  permLineMesh.frustumCulled = false; worldGroup.add(permLineMesh);
-  laidLineMesh = new THREE.LineSegments(new THREE.BufferGeometry(), lineMaterial(0xffc04a));
-  laidLineMesh.frustumCulled = false; worldGroup.add(laidLineMesh);
-  reelLineMesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), laidLineMesh.material);
-  reelLineMesh.frustumCulled = false; reelLineMesh.visible = false; worldGroup.add(reelLineMesh);
+  permLineMesh = buildPermanentGuidelines(world, perm, chunkMeshes, worldGroup).group;
+  laidLineMesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry([]), ropeMaterial(0xeaa630, 0.2)));
+  laidLineMesh.frustumCulled = false; laidLineMesh.visible = false; worldGroup.add(laidLineMesh);
+  laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
+  reelLineMesh = createReelRopeMesh(laidLineMesh.material);
+  worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
   warningSigns = buildWarningSigns(world, worldGroup, boulderMat);
   if (save && save.laid) for (const arr of save.laid) {
@@ -395,8 +396,9 @@ function buildArrowsAndTags(world, perm) {
       const len = a.distanceTo(b);
       acc += len;
       if (acc > 18) {
-        acc = 0;
         const p = a.clone().lerp(b, 0.5);
+        if (l.ties && l.ties.some(ti => l.pts[ti.idx] && l.pts[ti.idx].distanceToSquared(p) < 0.18)) continue;
+        acc = 0;
         const dir = (l.exitAtStart ? a.clone().sub(b) : b.clone().sub(a)).normalize();
         items.push({ p, dir });
         let arr = lineArrows.get(l); if (!arr) lineArrows.set(l, arr = []);
@@ -453,8 +455,26 @@ function buildArrowsAndTags(world, perm) {
       const d = Math.hypot(c.x - n.x, c.z - n.z);
       if (d < bd) { bd = d; best = c; }
     }
-    const fl = marchY(n.x, n.y, n.z, -1, 30);
-    const on = nearestOnLines(new THREE.Vector3(n.x, (fl != null ? fl + 0.9 : n.y), n.z), 30);
+    const hub = world.lineNodes?.get(n.id);
+    let on = null;
+    if (hub) {
+      const chosen = ls.slice().sort((a, b) => world.exitDist[a.other(n.id)] - world.exitDist[b.other(n.id)])[0];
+      const line = perm.find(l => l.edge === chosen) || perm.find(l => l.edge.a === n.id || l.edge.b === n.id);
+      if (line && line.pts.length >= 2) {
+        const atA = line.edge.a === n.id;
+        const p0 = atA ? line.pts[0] : line.pts[line.pts.length - 1];
+        const p1 = atA ? line.pts[1] : line.pts[line.pts.length - 2];
+        const seg = p1.clone().sub(p0), sl = seg.length();
+        if (sl > 1e-4) {
+          const tan = seg.multiplyScalar(1 / sl);
+          on = { point: p0.clone().addScaledVector(tan, Math.min(0.20, sl * 0.45)), tan };
+        }
+      }
+    }
+    if (!on) {
+      const fl = marchY(n.x, n.y, n.z, -1, 30);
+      on = nearestOnLines(new THREE.Vector3(n.x, (fl != null ? fl + 0.5 : n.y), n.z), 30);
+    }
     if (!on) continue;
     // 牌面所在平面包含绳子方向，牌子用扎带吊在绳子正下方；竖直的绳上牌子贴着绳子竖挂
     const u = on.tan, HOLE = TAG_H / 2 - 0.013, DROP = 0.022;
@@ -488,9 +508,7 @@ function buildArrowsAndTags(world, perm) {
 
 function rebuildLaidLines() {
   const laid = game.lines.filter(l => !l.permanent);
-  const arr = polylinesToSegments(laid);
-  laidLineMesh.geometry.dispose();
-  laidLineMesh.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(arr, 3));
+  buildLaidGuidelines(laid, game.diver.reel.laying ? game.diver.reel.line : null, chunkMeshes, laidLineMesh, laidHwGroup);
 }
 
 // ---------- 菜单 ----------
@@ -1800,14 +1818,22 @@ function startReel() {
   // 起点系在附近的绳子或岩石上
   const np = new THREE.Vector3();
   const near = LineIndex.nearest(d.pos, 2.5, np);
-  const start = near ? np.clone() : hand.clone();
-  const line = { pts: [start, hand.clone()], exitAtStart: true, permanent: false };
+  let start = hand.clone(), onRock = false;
+  if (near) start = np.clone();
+  else {
+    const rk = probeRockSurface(hand, 2.4, chunkMeshes);
+    if (rk) {
+      const cand = rk.pos.clone().addScaledVector(rk.norm, 0.24);
+      if (WF.field(cand.x, cand.y, cand.z) >= 0.20) { start = cand; onRock = true; }
+    }
+  }
+  const line = { pts: [start], exitAtStart: true, permanent: false };
   game.lines.push(line);
   game.coop?.lineUpdate(line);
   d.reel.laying = true; d.reel.line = line;
-  d.reel.left -= start.distanceTo(hand);
+  rebuildLaidLines();
   audio.click(0.15);
-  UI.toast(near ? '已系上引导绳，开始布线' : '已系在岩石上，开始布线');
+  UI.toast(near ? '已系上引导绳，开始布线' : onRock ? '已系在岩石上，开始布线' : '已固定起点，开始布线');
   if (game.packOpen) renderDivePack();
 }
 function stopReel() {
@@ -1815,15 +1841,35 @@ function stopReel() {
   const line = d.reel.line;
   d.reel.laying = false; d.reel.line = null;
   reelLineMesh.visible = false;
-  if (!line) return;
-  if (line.pts.length < 2) { game.lines.splice(game.lines.indexOf(line), 1); return; }
+  if (!line || !line.pts.length) {
+    if (line) { const idx = game.lines.indexOf(line); if (idx >= 0) game.lines.splice(idx, 1); }
+    rebuildLaidLines();
+    return;
+  }
   const last = line.pts[line.pts.length - 1];
   const hand = d.reelPos(new THREE.Vector3());
-  const tail = last.distanceTo(hand);
-  if (tail > 0.5 && d.reel.left > 0) {
+  let end = hand.clone();
+  const np = new THREE.Vector3();
+  const near = LineIndex.nearest(hand, 1.8, np, line);
+  if (near) end.copy(np);
+  else {
+    const rk = probeRockSurface(hand, 2.2, chunkMeshes);
+    if (rk) {
+      const cand = rk.pos.clone().addScaledVector(rk.norm, 0.22);
+      if (WF.field(cand.x, cand.y, cand.z) >= 0.14 && segMeshClear(last, cand, chunkMeshes)) end.copy(cand);
+    }
+  }
+  const tail = last.distanceTo(end);
+  if (tail > 0.35 && d.reel.left > 0) {
     const length = Math.min(tail, d.reel.left);
-    line.pts.push(hand.lerp(last, 1 - length / tail));
+    line.pts.push(length < tail ? last.clone().lerp(end, length / tail) : end);
     d.reel.left -= length;
+  }
+  if (line.pts.length < 2) {
+    const idx = game.lines.indexOf(line);
+    if (idx >= 0) game.lines.splice(idx, 1);
+    rebuildLaidLines();
+    return;
   }
   for (let i = 0; i < line.pts.length - 1; i++) LineIndex.addSeg(line, i);
   line.indexed = line.pts.length;
@@ -2901,6 +2947,14 @@ function updateDiving(dt) {
   if (d.reel.laying) {
     const line = d.reel.line;
     if (ev.lineGrew) {
+      if (line.pts.length >= 2) {
+        const cur = line.pts[line.pts.length - 1], prev = line.pts[line.pts.length - 2];
+        const rk = probeRockSurface(cur, 1.85, chunkMeshes);
+        if (rk) {
+          const cand = rk.pos.clone().addScaledVector(rk.norm, 0.22);
+          if (WF.field(cand.x, cand.y, cand.z) >= 0.14 && segMeshClear(prev, cand, chunkMeshes)) cur.copy(cand);
+        }
+      }
       game.coop?.lineUpdate(line);
       d.syncReelInv();
       rebuildLaidLines();
@@ -2910,9 +2964,7 @@ function updateDiving(dt) {
     if (ev.reelEmpty) { UI.toast('线轴用尽！', 'warn'); stopReel(); }
     else {
       const a = line.pts[line.pts.length - 1], b = d.reelPos(tmpV);
-      const arr = reelLineMesh.geometry.attributes.position.array;
-      arr.set([a.x, a.y, a.z, b.x, b.y, b.z]); reelLineMesh.geometry.attributes.position.needsUpdate = true;
-      reelLineMesh.visible = true;
+      updateReelRopeMesh(reelLineMesh, a, b, 0.0056);
     }
   }
   // 灯与推进器电池提示
@@ -4891,7 +4943,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
-    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];},
+    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };

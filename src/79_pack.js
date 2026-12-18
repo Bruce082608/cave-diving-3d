@@ -157,9 +157,21 @@ function installSupplyLine(shore) {
   const line = {pts, permanent:true, exitAtStart:true};
   game.lines.push(line);
   LineIndex.addLine(line);
-  const mesh = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position',
-    new THREE.BufferAttribute(polylinesToSegments([line]),3)), lineMaterial(0xffca5a));
-  worldGroup.add(mesh);
+  const mesh = registerRopeMesh(new THREE.Mesh(
+    buildRopeGeometry([{ pts, radius: 0.0085, s0: 0 }]),
+    ropeMaterial(0xe6b244, 0.35)
+  ));
+  const hw = ropeHardwareAssets();
+  const buoy = new THREE.Mesh(hw.buoyGeo, hw.buoyMat);
+  buoy.position.copy(pts[0]).setY(-0.02);
+  const topKnot = new THREE.Mesh(hw.knotGeo, hw.laidKnotMat);
+  topKnot.position.copy(pts[0]); topKnot.scale.setScalar(1.25);
+  const bot = pts[pts.length - 1];
+  const weight = new THREE.Mesh(hw.weightGeo, hw.weightMat);
+  weight.position.set(bot.x, bot.y - 0.07, bot.z);
+  const botKnot = new THREE.Mesh(hw.knotGeo, hw.laidKnotMat);
+  botKnot.position.copy(bot); botKnot.scale.setScalar(1.2);
+  worldGroup.add(mesh, buoy, topKnot, weight, botKnot);
   return line;
 }
 function stockSupplyLine(line) {

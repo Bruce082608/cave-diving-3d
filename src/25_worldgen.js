@@ -977,8 +977,11 @@ function atHiddenAbyssFloor(room, p) {
 const WF = WORLD_CODE();
 
 // ---------- 永久引导绳网络：连接所有天坑、大厅与重要深层垂直干道 ----------
+// 所有交汇节点先确定唯一锚点并锁定端点，保证分支严格相连（零断连）；
+// 每条边沿洞底或竖井单侧岩壁平滑布设，按通视与净空拆分为紧绷的系点跨段，并附带真实岩面锚点。
 function buildGuidelines(world) {
   const { nodes } = world;
+  const V3 = THREE.Vector3;
   const dijkstra = (srcs, allowed) => {
     const dist = nodes.map(() => Infinity), prev = nodes.map(() => null);
     const open = new Set();
@@ -1005,70 +1008,385 @@ function buildGuidelines(world) {
   }
   const cenIds = nodes.filter(n => n.type === 'cenote').map(n => n.id);
   const { dist: exitDist } = dijkstra(cenIds, lined);
+
+  const g3 = [0, 0, 0];
+  const rayRock = (ox, oy, oz, dx, dy, dz, maxD, maxStep = 0.55) => {
+    let f = WF.field(ox, oy, oz);
+    if (f <= 0.03) return { x: ox, y: oy, z: oz, dist: 0 };
+    let lo = 0, t = 0;
+    while (t < maxD) {
+      t = Math.min(maxD, t + Math.max(0.14, Math.min(maxStep, f * 0.6)));
+      f = WF.field(ox + dx * t, oy + dy * t, oz + dz * t);
+      if (f <= 0.03) {
+        let hi = t;
+        for (let k = 0; k < 4; k++) {
+          const m = (lo + hi) * 0.5;
+          if (WF.field(ox + dx * m, oy + dy * m, oz + dz * m) <= 0.03) hi = m;
+          else lo = m;
+        }
+        return { x: ox + dx * hi, y: oy + dy * hi, z: oz + dz * hi, dist: hi };
+      }
+      lo = t;
+    }
+    return null;
+  };
+  const finishHit = (h) => {
+    if (!h) return null;
+    WF.grad(h.x, h.y, h.z, g3, 0.22);
+    return { pos: new V3(h.x, h.y, h.z), norm: new V3(g3[0], g3[1], g3[2]), dist: h.dist };
+  };
+  const pushOut = (p, minF, iters = 5) => {
+    for (let k = 0; k < iters; k++) {
+      const f = WF.field(p.x, p.y, p.z);
+      if (f >= minF) return true;
+      WF.grad(p.x, p.y, p.z, g3, f < 0.3 ? 0.14 : 0.22);
+      const s = (minF - f) * 0.8 + 0.025;
+      p.x += g3[0] * s; p.y += g3[1] * s; p.z += g3[2] * s;
+    }
+    return WF.field(p.x, p.y, p.z) >= minF;
+  };
+  const segClear = (a, b, minF, minStep = 0.28) => {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const L = Math.hypot(dx, dy, dz);
+    if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
+    if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
+    if (L > minStep * 2.5) {
+      if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
+      if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
+    }
+    const inv = 1 / L;
+    for (let d = minStep; d < L; ) {
+      const t = d * inv;
+      const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
+      if (f < minF) return false;
+      d += Math.max(minStep, (f - minF) * 0.52);
+    }
+    return true;
+  };
+  const RING8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
+  const RING6D = Array.from({ length: 6 }, (_, k) => [Math.cos(k * Math.PI / 3) * 0.71, -0.704, Math.sin(k * Math.PI / 3) * 0.71]);
+  const RING4U = Array.from({ length: 4 }, (_, k) => [Math.cos(k * Math.PI / 2) * 0.76, 0.65, Math.sin(k * Math.PI / 2) * 0.76]);
+  const findNearestRock = (p, maxD = 2.8, biasDir = null) => {
+    let best = null, bestScore = Infinity;
+    const probe = (dx, dy, dz, w) => {
+      const hit = rayRock(p.x, p.y, p.z, dx, dy, dz, Math.min(maxD, bestScore / w), 0.38);
+      if (!hit || hit.dist < 0.02) return;
+      const sc = hit.dist * w;
+      if (sc < bestScore) { bestScore = sc; best = hit; }
+    };
+    probe(0, -1, 0, 0.88);
+    if (!best || best.dist > 0.75) {
+      WF.grad(p.x, p.y, p.z, g3, 0.22);
+      probe(-g3[0], -g3[1], -g3[2], 0.92);
+    }
+    if (biasDir && (!best || best.dist > 0.9)) probe(biasDir.x, biasDir.y || 0, biasDir.z, 0.86);
+    if (!best || best.dist > 1.25) {
+      for (const [x, y, z] of RING6D) probe(x, y, z, 0.96);
+      for (const [x, z] of RING8) probe(x, 0, z, 1.0);
+      if (!best || best.dist > 2.2) for (const [x, y, z] of RING4U) probe(x, y, z, 1.25);
+    }
+    return finishHit(best);
+  };
+  const closestWall = (c, maxD = 12, prefDir = null) => {
+    let best = null, bestScore = Infinity, bestDx = 1, bestDz = 0;
+    const dirs = prefDir
+      ? [0, 0.55, -0.55].map(da => {
+          const ca = Math.cos(da), sa = Math.sin(da);
+          return [prefDir.x * ca - prefDir.z * sa, prefDir.x * sa + prefDir.z * ca, 1 + Math.abs(da) * 0.22];
+        })
+      : RING8.map(([x, z]) => [x, z, 1]);
+    for (const [dx, dz, w] of dirs) {
+      const hit = rayRock(c.x, c.y, c.z, dx, 0, dz, Math.min(maxD, bestScore / w), 0.65);
+      if (!hit || hit.dist < 0.12) continue;
+      const sc = hit.dist * w;
+      if (sc < bestScore) { bestScore = sc; best = hit; bestDx = dx; bestDz = dz; }
+    }
+    return best ? { hit: finishHit(best), dir: new V3(bestDx, 0, bestDz) } : null;
+  };
+  const ensureClearPath = (raw, cPts, minClear = 0.30) => {
+    const n = raw.length;
+    // 先将未锁定的端点逐级收回到安全的隧道中心线，绕开岩棚与石柱
+    const shifted = new Uint8Array(n);
+    shifted[0] = 5; shifted[n - 1] = 5;
+    for (let i = 1; i < n; i++) {
+      if (segClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
+      if (shifted[i - 1] >= 5 && shifted[i] >= 5) continue;
+      for (const j of [i - 1, i]) {
+        if (shifted[j] < 5) {
+          shifted[j]++;
+          raw[j].lerp(cPts[j], shifted[j] === 5 ? 1 : 0.40);
+          pushOut(raw[j], minClear + 0.10, 4);
+        }
+      }
+      i = Math.max(0, i - 2);
+    }
+    // 对紧邻锁定端点的个别遮挡段插入绕行中点，始终保持首尾端点纹丝不动
+    const out = [raw[0]];
+    const stack = [];
+    for (let i = n - 2; i >= 0; i--) stack.push([raw[i], raw[i + 1], cPts[i], cPts[i + 1], 0]);
+    while (stack.length) {
+      const [a, b, ca, cb, depth] = stack.pop();
+      if (segClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
+        out.push(b);
+        continue;
+      }
+      const mid = a.clone().lerp(b, 0.5);
+      const cen = ca.clone().lerp(cb, 0.5);
+      pushOut(cen, minClear + 0.20, 6);
+      for (let k = 0; k < 6 && WF.field(mid.x, mid.y, mid.z) < minClear + 0.18; k++) mid.lerp(cen, 0.5);
+      if (WF.field(mid.x, mid.y, mid.z) < minClear + 0.16) mid.copy(cen);
+      pushOut(mid, minClear + 0.18, 6);
+      if (mid.distanceTo(a) < 0.20 || mid.distanceTo(b) < 0.20) {
+        out.push(b);
+        continue;
+      }
+      stack.push([mid, b, cen, cb, depth + 1], [a, mid, ca, cen, depth + 1]);
+    }
+    return out;
+  };
+
+  // 1) 为每个连有主线的节点计算唯一共享锚点
+  const incident = new Map();
+  for (const e of lined) {
+    if (!incident.has(e.a)) incident.set(e.a, []);
+    if (!incident.has(e.b)) incident.set(e.b, []);
+    incident.get(e.a).push(e);
+    incident.get(e.b).push(e);
+  }
+  const lineNodes = new Map();
+  for (const [nid, inc] of incident) {
+    const n = nodes[nid];
+    let p = null, bias = null;
+    const base = new V3(n.x, n.y, n.z);
+    if (WF.field(base.x, base.y, base.z) < 0.35) pushOut(base, 0.42);
+    if (n.type !== 'abyss') {
+      const fh = finishHit(rayRock(base.x, base.y, base.z, 0, -1, 0, 38, 0.6));
+      if (fh && fh.dist <= 24 && fh.norm.y > 0.18) {
+        const cand = new V3(fh.pos.x, fh.pos.y + 0.42, fh.pos.z);
+        pushOut(cand, 0.38);
+        if (WF.field(cand.x, cand.y, cand.z) >= 0.34) p = cand;
+        else {
+          let bestF = WF.field(cand.x, cand.y, cand.z), bestP = cand;
+          for (const rad of [1.1, 2.2]) for (const [rx, rz] of RING8) {
+            const sx = base.x + rx * rad, sz = base.z + rz * rad;
+            if (WF.field(sx, base.y, sz) < 0.35) continue;
+            const h2 = rayRock(sx, base.y, sz, 0, -1, 0, 38, 0.6);
+            if (!h2 || h2.dist > 24) continue;
+            const q = new V3(h2.x, h2.y + 0.42, h2.z);
+            pushOut(q, 0.38);
+            const qf = WF.field(q.x, q.y, q.z);
+            if (qf > bestF) { bestF = qf; bestP = q; }
+          }
+          p = bestP;
+        }
+      }
+    }
+    if (!p) {
+      // 无底竖井或底部极深：锚在来路洞口旁侧的井壁岩沿上
+      const avg = new V3();
+      for (const e of inc) {
+        const tp = e.tun.pts;
+        const from = e.a === nid ? tp[0] : tp[tp.length - 1];
+        const to = e.a === nid ? tp[Math.min(2, tp.length - 1)] : tp[Math.max(0, tp.length - 3)];
+        const v = new V3(to.x - from.x, 0, to.z - from.z);
+        if (v.lengthSq() > 1e-4) avg.add(v.normalize());
+      }
+      if (avg.lengthSq() < 1e-4) avg.set(1, 0, 0);
+      else avg.normalize();
+      let bestW = null, bestSc = Infinity, bestDx = 1, bestDz = 0;
+      for (const da of [0.85, -0.85, 1.45, -1.45, 0.35, -0.35, 2.2, -2.2, Math.PI]) {
+        const ca = Math.cos(da), sa = Math.sin(da);
+        const dx = avg.x * ca - avg.z * sa, dz = avg.x * sa + avg.z * ca;
+        const wh = rayRock(base.x, base.y, base.z, dx, 0, dz, 18, 0.6);
+        if (!wh || wh.dist < 0.2) continue;
+        const sc = wh.dist * (1 + Math.abs(Math.abs(da) - 0.95) * 0.25);
+        if (sc < bestSc) { bestSc = sc; bestW = wh; bestDx = dx; bestDz = dz; }
+      }
+      if (bestW) {
+        const hit = finishHit(bestW);
+        const inward = hit.norm.clone().addScaledVector(bias = new V3(bestDx, 0, bestDz), -0.8).normalize();
+        p = hit.pos.clone().addScaledVector(inward, 0.56);
+        pushOut(p, 0.48);
+      } else {
+        p = base.clone();
+      }
+    }
+    const rock = findNearestRock(p, 3.2, bias);
+    lineNodes.set(nid, { nodeId: nid, pos: p, base: base.clone(), rock, deg: inc.length });
+  }
+
+  // 2) 逐边沿洞底/单侧井壁平滑布设，抽稀为紧绷系点跨段，再补轻微悬链线弧度
   const lines = [];
-  const jr = mulberry32(world.seed + 4242);
   for (const e of lined) {
     const tun = e.tun;
-    const pts = [];
-    for (let i = 0; i < tun.pts.length; i++) {
-      const c = tun.pts[i];
-      const prevC = tun.pts[Math.max(0, i - 1)], nextC = tun.pts[Math.min(tun.pts.length - 1, i + 1)];
-      const segDy = Math.abs(nextC.y - prevC.y), segDh = Math.hypot(nextC.x - prevC.x, nextC.z - prevC.z) + 0.01;
-      const steep = tun.style === 'shaft' || (segDy / segDh > 0.65);
+    const nA = lineNodes.get(e.a), nB = lineNodes.get(e.b);
+    const srcPts = tun.pts.map(p => new V3(p.x, p.y, p.z));
+    const curve = new THREE.CatmullRomCurve3(srcPts, false, 'centripetal', 0.5);
+    const cLen = curve.getLength();
+    const steps = Math.max(4, Math.round(cLen / 2.6));
+    const cPts = [];
+    for (let i = 0; i <= steps; i++) {
+      const cp = curve.getPoint(i / steps);
+      pushOut(cp, 0.38, 4);
+      cPts.push(cp);
+    }
+    // 选定竖井/陡道段的统一贴壁侧向，避免在井中反复横穿
+    let wallPref = null;
+    const midWall = closestWall(cPts[steps >> 1], 14);
+    if (midWall) wallPref = midWall.dir.clone();
+    else {
+      const dx = cPts[steps].x - cPts[0].x, dz = cPts[steps].z - cPts[0].z;
+      const dl = Math.hypot(dx, dz) || 1;
+      wallPref = new V3(-dz / dl, 0, dx / dl);
+    }
+    const curWall = wallPref.clone();
+    let raw = new Array(steps + 1);
+    raw[0] = nA.pos.clone();
+    raw[steps] = nB.pos.clone();
+    for (let i = 1; i < steps; i++) {
+      const c = cPts[i], pc = cPts[i - 1], nc = cPts[i + 1];
+      const segDy = Math.abs(nc.y - pc.y), segDh = Math.hypot(nc.x - pc.x, nc.z - pc.z) + 0.01;
+      let steep = tun.style === 'shaft' || segDy / segDh > 0.58;
+      if (!steep) {
+        const fh = rayRock(c.x, c.y, c.z, 0, -1, 0, 34, 0.6);
+        if (fh && fh.dist <= 20) {
+          const p = new V3(fh.x, Math.min(c.y + 0.25, fh.y + 0.42), fh.z);
+          pushOut(p, 0.38, 4);
+          raw[i] = p;
+        } else steep = true;
+      }
       if (steep) {
-        // 竖井/陡道里的引导绳顺着井道垂下，微微贴近一侧而非掉到井底
-        const ox = (jr() - 0.5) * 0.5, oz = (jr() - 0.5) * 0.5;
-        const p = new THREE.Vector3(c.x + ox, c.y, c.z + oz);
-        if (WF.field(p.x, p.y, p.z) < 0.4) p.set(c.x, c.y, c.z);
+        const w = closestWall(c, 12, curWall) || closestWall(c, 14);
+        if (w) {
+          curWall.lerp(w.dir, 0.25).normalize();
+          const inward = w.hit.norm.clone().addScaledVector(w.dir, -0.75).normalize();
+          const p = w.hit.pos.clone().addScaledVector(inward, 0.56);
+          pushOut(p, 0.48, 4);
+          raw[i] = p;
+        } else {
+          raw[i] = c.clone();
+        }
+      }
+    }
+    // 温和拉普拉斯平滑（锁定两端点），滤掉岩石噪声造成的高频上下折返
+    for (let it = 0; it < 4; it++) {
+      const next = raw.slice();
+      for (let i = 1; i < steps; i++) {
+        const cand = raw[i].clone().lerp(raw[i - 1].clone().add(raw[i + 1]).multiplyScalar(0.5), 0.42);
+        if (WF.field(cand.x, cand.y, cand.z) < 0.38) {
+          cand.lerp(cPts[i], 0.3);
+          pushOut(cand, 0.38, 3);
+        }
+        if (WF.field(cand.x, cand.y, cand.z) >= 0.36) next[i] = cand;
+      }
+      raw = next;
+    }
+    raw = ensureClearPath(raw, cPts, 0.30);
+
+    // 贪心通视抽稀为真实系点跨段（每跨 4~10.5 m，避免长跨悬空或穿岩）
+    const W = [raw[0].clone()];
+    const lastIdx = raw.length - 1;
+    let i = 0;
+    const ab = new V3(), ap = new V3(), proj = new V3();
+    while (i < lastIdx) {
+      let chosen = i + 1;
+      let maxJ = i + 1;
+      const limit = Math.min(lastIdx, i + 10);
+      for (let j = i + 2; j <= limit; j++) {
+        const a = raw[i], b = raw[j];
+        const L = a.distanceTo(b);
+        const slope = Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01);
+        const isSteep = tun.style === 'shaft' || slope > 0.55;
+        if (L > (isSteep ? 7.8 : 10.5)) break;
+        ab.subVectors(b, a);
+        const l2 = ab.lengthSq() || 1e-6;
+        let maxDev = 0;
+        const devCap = isSteep ? 0.95 : 0.78;
+        for (let k = i + 1; k < j; k++) {
+          ap.subVectors(raw[k], a);
+          const t = clamp(ap.dot(ab) / l2, 0, 1);
+          proj.copy(a).addScaledVector(ab, t);
+          const d = proj.distanceTo(raw[k]);
+          if (d > maxDev) { maxDev = d; if (maxDev > devCap) break; }
+        }
+        if (maxDev <= devCap) maxJ = j;
+      }
+      for (let j = maxJ; j > i + 1; j--) {
+        const a = raw[i], b = raw[j];
+        const L = a.distanceTo(b);
+        if (L > 4.2) {
+          const isSteep = tun.style === 'shaft' || Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01) > 0.55;
+          if (WF.field((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5) > (isSteep ? 1.8 : 1.55)) continue;
+        }
+        if (segClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+      }
+      W.push(raw[chosen].clone());
+      i = chosen;
+    }
+
+    // 中间系点向最近岩面适当收紧，缩短锚绳并记录精确岩面接触
+    const tieRocks = new Array(W.length).fill(null);
+    tieRocks[0] = nA.rock;
+    tieRocks[W.length - 1] = nB.rock;
+    for (let k = 1; k < W.length - 1; k++) {
+      const p = W[k], prevP = W[k - 1], nextP = W[k + 1];
+      const slope = Math.abs(nextP.y - prevP.y) / (Math.hypot(nextP.x - prevP.x, nextP.z - prevP.z) + 0.01);
+      const bias = (tun.style === 'shaft' || slope > 0.55) ? wallPref : null;
+      let rk = findNearestRock(p, 2.9, bias);
+      if (rk && rk.dist > 0.68) {
+        const goal = rk.pos.clone().addScaledVector(rk.norm, 0.40);
+        for (const frac of [0.9, 0.5]) {
+          const cand = p.clone().lerp(goal, frac);
+          if (WF.field(cand.x, cand.y, cand.z) < 0.38) continue;
+          if (segClear(prevP, cand, 0.30, 0.28) && segClear(cand, nextP, 0.30, 0.28)) {
+            p.copy(cand);
+            rk = findNearestRock(p, 2.9, bias) || rk;
+            break;
+          }
+        }
+      }
+      tieRocks[k] = (rk && rk.dist <= 2.8) ? rk : null;
+    }
+
+    // 细分跨段并加入极轻的自然悬链线下垂（保证紧绷感，同时避免生硬尖角）
+    const pts = [nA.pos.clone()];
+    const ties = [{ idx: 0, kind: nA.deg >= 2 ? 'junction' : 'end', rock: nA.rock, nodeId: e.a }];
+    for (let k = 0; k < W.length - 1; k++) {
+      const a = W[k], b = W[k + 1], L = a.distanceTo(b);
+      const horiz = Math.hypot(b.x - a.x, b.z - a.z) / Math.max(L, 0.01);
+      const sag = Math.min(0.065, 0.00085 * L * L * horiz);
+      const sub = L <= 2.1 ? 1 : Math.min(6, Math.ceil(L / 1.9));
+      for (let s = 1; s <= sub; s++) {
+        const t = s / sub;
+        const p = s === sub ? (k + 1 === W.length - 1 ? nB.pos.clone() : b.clone()) : a.clone().lerp(b, t);
+        if (s < sub && sag > 0.004) {
+          const drop = 4 * t * (1 - t) * sag;
+          if (WF.field(p.x, p.y - drop, p.z) >= 0.32) p.y -= drop;
+          else if (WF.field(p.x, p.y - drop * 0.4, p.z) >= 0.32) p.y -= drop * 0.4;
+        }
         pts.push(p);
+      }
+      if (k + 1 === W.length - 1) {
+        ties.push({ idx: pts.length - 1, kind: nB.deg >= 2 ? 'junction' : 'end', rock: nB.rock, nodeId: e.b });
       } else {
-        let y = c.y, found = false;
-        for (let d = 0; d < 12; d += 0.35) {
-          if (WF.field(c.x, c.y - d, c.z) < 0.55) { y = c.y - d + 0.75; found = true; break; }
-        }
-        if (!found) y = c.y;
-        pts.push(new THREE.Vector3(c.x + (jr() - 0.5) * 0.6, Math.min(y, c.y), c.z + (jr() - 0.5) * 0.6));
+        ties.push({ idx: pts.length - 1, kind: 'tie', rock: tieRocks[k + 1], nodeId: -1 });
       }
     }
-    // 贴底布绳可能绕过岩棚的上缘后直接穿入下层。整段检查净空，
-    // 有遮挡才把两端逐级收回到受保护的隧道中心，并复查相邻段。
-    const shifted = new Uint8Array(pts.length);
-    const probe = new THREE.Vector3();
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i-1], b = pts[i];
-      if (!nodes.some(n => n.formation && Math.min(a.distanceTo(n), b.distanceTo(n)) < Math.max(n.rx,n.ry,n.rz)+5)) continue;
-      const steps = Math.ceil(a.distanceTo(b) / .26) || 1;
-      for (let k = 0; k <= steps; k++) {
-        probe.lerpVectors(a, b, k / steps);
-        if (WF.field(probe.x, probe.y, probe.z) >= .4) continue;
-        if (shifted[i-1]===4 && shifted[i]===4) break;
-        for (const j of [i-1,i]) {
-          if (shifted[j]<4) pts[j].lerp(tun.pts[j], ++shifted[j]===4 ? 1 : .36);
+    // 兜底：若个别贴近锁定端点或下垂后的内部点略贴岩面，沿法向轻轻推离
+    for (let k = 1; k < pts.length - 1; k++) {
+      if (WF.field(pts[k].x, pts[k].y, pts[k].z) < 0.26) {
+        pushOut(pts[k], 0.32, 8);
+        if (WF.field(pts[k].x, pts[k].y, pts[k].z) < 0.24) {
+          pts[k].lerp(k < pts.length / 2 ? nA.base : nB.base, 0.45);
+          pushOut(pts[k], 0.32, 6);
         }
-        i = Math.max(0,i-2);
-        break;
       }
-    }
-    const fixed = [pts[0]];
-    for (let i = 1; i < pts.length; i++) {
-      const a = fixed[fixed.length - 1], b = pts[i];
-      let ok = true;
-      for (let t = 0.1; t < 1; t += 0.1) {
-        if (WF.field(lerp(a.x, b.x, t), lerp(a.y, b.y, t), lerp(a.z, b.z, t)) < 0.2) { ok = false; break; }
-      }
-      if (!ok) {
-        const c0 = tun.pts[i - 1], c1 = tun.pts[i];
-        const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-        const cen = new THREE.Vector3((c0.x + c1.x) / 2, (c0.y + c1.y) / 2, (c0.z + c1.z) / 2);
-        for (let k = 0; k < 6 && WF.field(mid.x, mid.y, mid.z) < 0.5; k++) mid.lerp(cen, 0.4);
-        fixed.push(mid);
-      }
-      fixed.push(b);
     }
     const towardStart = exitDist[e.a] <= exitDist[e.b];
-    lines.push({ pts: fixed, exitAtStart: towardStart, permanent: true, edge: e });
+    lines.push({ pts, exitAtStart: towardStart, permanent: true, edge: e, ties });
   }
   world.linedEdges = lined;
   world.exitDist = exitDist;
+  world.lineNodes = lineNodes;
   return lines;
 }

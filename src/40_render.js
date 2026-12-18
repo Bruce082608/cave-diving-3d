@@ -83,6 +83,7 @@ const solarDocks = [], DOCK_LIGHT_COUNT = 9;
 const emptyDockLights = Array.from({length: DOCK_LIGHT_COUNT}, () => new THREE.Vector3(0, -90, 0));
 const U = {
   uTime: { value: 0 },
+  uPxScale: { value: 0.0014 },
   uCen: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uLPos: { value: new THREE.Vector3() },
   uLDir: { value: new THREE.Vector3(0, 0, -1) },
@@ -185,6 +186,7 @@ float cdDay(vec3 p){
 
 const WATER_GLSL = /* glsl */`
 uniform float uTime;
+uniform float uPxScale;
 uniform vec4 uCen[6];
 uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol;
 uniform float uScat; uniform float uFogDen; uniform vec3 uAbsorb; uniform vec3 uDayCol; uniform float uCamDay;
@@ -968,6 +970,8 @@ class Post {
     renderer.render(this.scene, this.cam);
   }
   render(sc, cam, dt = 0) {
+    U.uPxScale.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / Math.max(1, this.h);
+    if (typeof syncRopeOrder === 'function') syncRopeOrder(cam.position.y);
     renderer.setRenderTarget(this.rt.scene);
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
     renderer.shadowMap.needsUpdate = flashlight.castShadow && flashlight.intensity > 0;
