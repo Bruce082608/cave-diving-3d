@@ -62,7 +62,8 @@ const CoopChat = (() => {
     #chatPill b{min-width:1.4em;padding:0 5px;border-radius:999px;background:var(--beam);color:#1a1405;font:600 12px/1.5 var(--f-num)}
     #chatPill b:empty{display:none}
     body.touch #coopChat.game{top:auto;bottom:auto;--chatW:min(300px,40vw);font-size:13px}
-    body.touch #coopChat.game:not(.typing){top:var(--chatT,120px);max-height:28vh;justify-content:flex-start}
+    body.touch #coopChat.game:not(.typing){top:var(--chatT,120px);max-height:min(28vh,calc(100vh - var(--chatT,120px) - 6px));
+      max-height:min(28dvh,calc(100dvh - var(--chatT,120px) - 6px));justify-content:flex-start;width:min(var(--chatW),var(--chatFit,100vw))}
     body.touch #coopChat.game.typing{top:max(8px,env(safe-area-inset-top));max-height:calc(100dvh - 16px);--chatW:min(420px,60vw)}
     body.touch #coopChat.game.typing #chatLog{max-height:30dvh}
     body.touch #chatPill{bottom:auto;top:var(--pillT,40%)}`;
@@ -190,19 +191,28 @@ const CoopChat = (() => {
   // 远征中避开左上角地点字幕和左下角潜水电脑
   function place() {
     if (mode!=='game' || !root) return;
-    const H=innerHeight, top=$('info')?.getBoundingClientRect(), comp=$('computer')?.getBoundingClientRect();
-    let t=Math.max(90,(top?.bottom||0)+16), b=24;
+    const H=innerHeight, comp=$('computer')?.getBoundingClientRect();
+    // 上沿让开左上角的地点信息和队伍面板
+    const above=['info','coopTeam'].map(id=>$(id)).filter(el=>el && !el.hidden && el.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
+    let t=Math.max(90,...above.map(y=>y+16)), b=24;
     if (IS_TOUCH) {
       // 触屏：聊天按钮放在潜水电脑和充排气按钮下方，消息列在按钮下面
       const bottoms=['computer','tLeft'].map(id=>$(id)).filter(el=>el?.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
       t=Math.max(56,...bottoms)+8;
-      const p=`${t}`;
+      // 消息列不要压到底部物品栏上
+      const dock=$('tDock'), dr=dock?.getClientRects().length ? dock.getBoundingClientRect() : null;
+      const fit=dr && dr.top<t+38+H*.28 ? Math.max(150,dr.left-root.getBoundingClientRect().left-10) : 0;
+      const p=`${t}|${fit}`;
       if (placed===p) return;
       placed=p;
       pill.style.setProperty('--pillT',t+'px'); root.style.setProperty('--chatT',(t+38)+'px');
+      root.style.setProperty('--chatFit',fit?fit+'px':'100vw');
       return;
     }
     if (comp?.height && comp.top>H*.35) b=H-comp.top+16;
+    // 窄屏时状态条移到潜水电脑上方，聊天再往上让
+    const st=$('status'), sr=st?.getClientRects().length ? st.getBoundingClientRect() : null;
+    if (sr && sr.left<root.getBoundingClientRect().left+root.offsetWidth && sr.top>H*.35) b=Math.max(b,H-sr.top+12);
     const p=`${t}|${b}`;
     if (placed===p) return;
     placed=p;

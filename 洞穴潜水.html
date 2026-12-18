@@ -22830,7 +22830,8 @@ const CoopChat = (() => {
     #chatPill b{min-width:1.4em;padding:0 5px;border-radius:999px;background:var(--beam);color:#1a1405;font:600 12px/1.5 var(--f-num)}
     #chatPill b:empty{display:none}
     body.touch #coopChat.game{top:auto;bottom:auto;--chatW:min(300px,40vw);font-size:13px}
-    body.touch #coopChat.game:not(.typing){top:var(--chatT,120px);max-height:28vh;justify-content:flex-start}
+    body.touch #coopChat.game:not(.typing){top:var(--chatT,120px);max-height:min(28vh,calc(100vh - var(--chatT,120px) - 6px));
+      max-height:min(28dvh,calc(100dvh - var(--chatT,120px) - 6px));justify-content:flex-start;width:min(var(--chatW),var(--chatFit,100vw))}
     body.touch #coopChat.game.typing{top:max(8px,env(safe-area-inset-top));max-height:calc(100dvh - 16px);--chatW:min(420px,60vw)}
     body.touch #coopChat.game.typing #chatLog{max-height:30dvh}
     body.touch #chatPill{bottom:auto;top:var(--pillT,40%)}`;
@@ -22958,19 +22959,28 @@ const CoopChat = (() => {
   // 远征中避开左上角地点字幕和左下角潜水电脑
   function place() {
     if (mode!=='game' || !root) return;
-    const H=innerHeight, top=$('info')?.getBoundingClientRect(), comp=$('computer')?.getBoundingClientRect();
-    let t=Math.max(90,(top?.bottom||0)+16), b=24;
+    const H=innerHeight, comp=$('computer')?.getBoundingClientRect();
+    // 上沿让开左上角的地点信息和队伍面板
+    const above=['info','coopTeam'].map(id=>$(id)).filter(el=>el && !el.hidden && el.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
+    let t=Math.max(90,...above.map(y=>y+16)), b=24;
     if (IS_TOUCH) {
       // 触屏：聊天按钮放在潜水电脑和充排气按钮下方，消息列在按钮下面
       const bottoms=['computer','tLeft'].map(id=>$(id)).filter(el=>el?.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
       t=Math.max(56,...bottoms)+8;
-      const p=`${t}`;
+      // 消息列不要压到底部物品栏上
+      const dock=$('tDock'), dr=dock?.getClientRects().length ? dock.getBoundingClientRect() : null;
+      const fit=dr && dr.top<t+38+H*.28 ? Math.max(150,dr.left-root.getBoundingClientRect().left-10) : 0;
+      const p=`${t}|${fit}`;
       if (placed===p) return;
       placed=p;
       pill.style.setProperty('--pillT',t+'px'); root.style.setProperty('--chatT',(t+38)+'px');
+      root.style.setProperty('--chatFit',fit?fit+'px':'100vw');
       return;
     }
     if (comp?.height && comp.top>H*.35) b=H-comp.top+16;
+    // 窄屏时状态条移到潜水电脑上方，聊天再往上让
+    const st=$('status'), sr=st?.getClientRects().length ? st.getBoundingClientRect() : null;
+    if (sr && sr.left<root.getBoundingClientRect().left+root.offsetWidth && sr.top>H*.35) b=Math.max(b,H-sr.top+12);
     const p=`${t}|${b}`;
     if (placed===p) return;
     placed=p;
@@ -23166,6 +23176,8 @@ const Coop = (() => {
   const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
   const R = CoopRules, key='coop.departure.v1', protocol=1;
   const peers=new Map(), ready=new Set(), loaded=new Set(), lines=new Map();
+  // 队伍面板只用到网络和去留：最近收到的各人姿态时间（回传测延迟）、往返延迟、离队记录和名字
+  const recv=new Map(), links=new Map(), gone=new Map(), names=new Map();
   let room=null, trip=null, status={}, online=false, started=false, detached=false, leaving=false;
   let terrain;
   function fingerprint(world) {
@@ -23183,7 +23195,7 @@ const Coop = (() => {
   const broadcast=m=>ids().forEach(id=>send(id,m));
   const toast=text=>UI.toast(text,'warn',3200);
   function changed() { if (online) CoopUI.refresh(); }
-  const nameOf=(r,id)=>r?.members.find(m=>m.id===id)?.name || '队友';
+  const nameOf=(r,id)=>r?.members.find(m=>m.id===id)?.name || names.get(id) || '队友';
   // 成员进出和房主变更写进聊天记录
   function announce(prior,next) {
     if (!prior) return CoopChat.system(`已进入房间「${next.name||next.id}」`);
@@ -23196,13 +23208,20 @@ const Coop = (() => {
         if (list.length) send(m.id,{type:'chatlog',list});
       }
     }
-    for (const m of prior.members) if (!after.has(m.id)) CoopChat.system(`${m.name} 离开了${trip?'远征':'房间'}`);
+    for (const m of prior.members) if (!after.has(m.id)) {
+      if (!trip) { CoopChat.system(`${m.name} 离开了房间`); continue; }
+      // 正常离开会先发一帧告别姿态；没有告别就是断线
+      const p=peers.get(m.id), why=p?.bye?'left':'lost';
+      gone.set(m.id,{why,state:p?.state||''});
+      CoopChat.system(why==='left'?`${m.name} 离开了远征`:`${m.name} 断开连接，已退出远征`);
+    }
     if (prior.host!==next.host && after.has(prior.host)===false) CoopChat.system(`${nameOf(next,next.host)} 接任房主`);
   }
   function setRoom(next) {
     if (!next || leaving || detached) return;
     const prior=room;
     room=next;
+    for (const m of next.members) { names.set(m.id,m.name); gone.delete(m.id); }
     if (!prior || prior.id!==next.id || prior.host!==next.host || prior.members.map(m=>m.id).join()!==next.members.map(m=>m.id).join()) announce(prior,next);
     if (net.web) {
       ready.clear();
@@ -23210,7 +23229,7 @@ const Coop = (() => {
     }
     const members=ids();
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.includes(id)) {
-      ready.delete(id); peers.delete(id); loaded.delete(id);
+      ready.delete(id); peers.delete(id); loaded.delete(id); recv.delete(id); links.delete(id);
     }
     if (trip && prior && (prior.host!==room.host || prior.members.length!==room.members.length)) {
       if (prior.host!==room.host) { lastPermit=0; usedCycle=-1; }
@@ -23290,6 +23309,7 @@ const Coop = (() => {
     CoopUI.mount(api,status);
     if (!roomsReady()) return;
     CoopChat.mount(api);
+    CoopTeam.mount(api);
     online=true;
     if (status.error) CoopUI.error(status.error);
     if (trip) {
@@ -23318,6 +23338,7 @@ const Coop = (() => {
   }
   async function leave() {
     if (leaving || !room) return;
+    if (trip && started && !detached) broadcast({type:'pose',p:{...sample(),bye:true}});
     leaving=true;
     if (roomsReady()) {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
@@ -23346,11 +23367,18 @@ const Coop = (() => {
       ccr:d.hasCCR, loopOn:d.ccrOn, leak:d.ccrOn && d.loop.leak,
       ...RemoteDivers.motion(d,cine),
       atStop:dive && !!teamStop(d),
+      ack:acks(),
       seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.supply.netKey,
       diluting:d.ccrOn?d.loop.offDil?.netKey:undefined,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:dive?teamStop(d):0,est:dive && teamStop(d)?Math.max(1,d.plan.firstTime):0,
       n:++sent,at:now()};
+  }
+  // 把收到的每人最新姿态时间连同在本机停留的时长回传，对方据此算往返延迟，不依赖双方时钟一致
+  function acks() {
+    const out={}, time=now();
+    for (const [id,r] of recv) if (time-r.t<3000) out[id]=[Math.round(r.at),Math.round(time-r.t)];
+    return out;
   }
   function validKit(k) {
     return k && typeof k.key==='string' && Object.hasOwn(GAS_TANK_ITEM,k.gas) && Number.isFinite(k.bar) && k.bar>=0 && k.bar<=500 && k.L===STAGE_L;
@@ -23360,7 +23388,14 @@ const Coop = (() => {
       ![p.n,p.roll,p.speed,p.light,p.stop,p.est].every(Number.isFinite) || p.n<=(peers.get(from)?.n||0)) return;
     if (p.towTo===room.me && p.towLead && peers.get(from)?.towTo!==room.me && !game.diver.tow)
       UI.showToast('队友邀请拖带，面对面打开交接即可接受','',5000);
-    peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:now()});
+    const time=now();
+    if (Number.isFinite(p.at)) recv.set(from,{at:p.at,t:time});
+    const echo=p.ack && typeof p.ack==='object' ? p.ack[room.me] : null;
+    if (Array.isArray(echo) && echo.length===2 && echo.every(Number.isFinite)) {
+      const rtt=time-echo[0]-echo[1], link=links.get(from);
+      if (rtt>=0 && rtt<20000) links.set(from,{rtt:link?link.rtt*.75+rtt*.25:rtt,at:time});
+    }
+    peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:time});
     if (p.state==='diving' && Array.isArray(p.mud)) DiverWash.receive(p);
   }
   function applyBook(next) {
@@ -23583,6 +23618,7 @@ const Coop = (() => {
       if (!host() && time-hostAt>15000) disconnect('房主失联');
     }
     CoopUI.hud(p,voteSize || ids().length,voteCount,detached);
+    CoopTeam.update();
   }
   function render(dt) {
     if (!started) return;
@@ -23624,10 +23660,175 @@ const Coop = (() => {
       for (const [id,p] of peers) if (id!==room.me && R.fresh(p,now())) stop=Math.max(stop,p.stop||0);
       return stop;
     },
+    nameOf:id=>nameOf(room,id),get links(){return links;},get gone(){return gone;},
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},
     get pending(){return pending;},get voteCount(){return voteCount;},get peers(){return peers;},get book(){return book;}};
   return api;
+})();
+// 远征中的队伍面板：在队人数，每人只显示在水下、在岸上还是遇难，再加网络状态。
+// 深度、余气、位置这些故意不共享，洞里的事要靠沟通和眼睛。
+// 电脑上贴在左上角，手机上是罗盘下方的一排小标签。队友遇难、断线时提示全队。
+const CoopTeam = (() => {
+  const COLORS=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
+  const PLACE={diving:'水下',entering:'水下',shore:'岸上',exiting:'岸上',surface:'岸上',dying:'遇难',dead:'遇难'};
+  const SHOWN=['shore','entering','diving','exiting'];
+  const prev=new Map(), flashing=new Map();
+  let api, root, last='', drawn=0;
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+
+  function mount(session) {
+    if (root) return;
+    api=session;
+    const style=document.createElement('style');
+    style.textContent=`
+    #coopTeam{position:fixed;left:max(24px,env(safe-area-inset-left));top:66px;z-index:36;width:252px;box-sizing:border-box;pointer-events:none;
+      padding:7px 12px 7px;border-radius:4px;background:linear-gradient(90deg,#03141ad0 0%,#03141aa8 70%,#03141a00);
+      color:var(--line);font-size:13px;line-height:1.35;text-shadow:0 1px 3px #000c}
+    #coopTeam[hidden]{display:none}
+    #coopTeam header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-bottom:5px;margin-bottom:2px;
+      border-bottom:1px solid #ece6d222;font-size:11.5px;letter-spacing:.16em;color:var(--silt)}
+    #coopTeam header b{font:400 13px var(--f-num);letter-spacing:.04em;color:var(--line)}
+    #coopTeam header b.off{color:#ff8a6a}
+    #coopTeam .tm{display:grid;grid-template-columns:3px minmax(0,1fr) auto 62px;column-gap:8px;align-items:center;padding:4px 0}
+    #coopTeam .tm>i{align-self:stretch;border-radius:2px;background:var(--c)}
+    #coopTeam .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #coopTeam .nm em{font-style:normal;font-size:11px;letter-spacing:.06em;color:var(--silt);margin-left:5px}
+    #coopTeam .nm em.host{color:var(--beam)}
+    #coopTeam .nm .tiny{display:none}
+    #coopTeam .st{white-space:nowrap;font-size:12.5px;color:#aff2ce}
+    #coopTeam .tm.shore .st{color:#e9dcb4}
+    #coopTeam .tm.dead .st{color:#ff7a62;font-weight:600}
+    #coopTeam .tm.dead .nm{text-decoration:line-through;text-decoration-color:#ff7a6299}
+    #coopTeam .tm.off{opacity:.55}
+    #coopTeam .tm.off .st{color:var(--silt)}
+    #coopTeam .tm.flash{background:linear-gradient(90deg,#ff6a4a40,#ff6a4a00);border-radius:3px}
+    #coopTeam .net{display:inline-flex;align-items:center;gap:5px;justify-self:end;white-space:nowrap}
+    #coopTeam .sig{display:inline-flex;align-items:flex-end;gap:1.5px;height:10px}
+    #coopTeam .sig b{width:3px;border-radius:1px;background:#ece6d233}
+    #coopTeam .sig b:nth-child(1){height:4px}#coopTeam .sig b:nth-child(2){height:7px}#coopTeam .sig b:nth-child(3){height:10px}
+    #coopTeam .sig.good b{background:#7fe0a6}
+    #coopTeam .sig.ok b:not(:nth-child(3)){background:#f4cf7a}
+    #coopTeam .sig:is(.poor,.weak) b:nth-child(1){background:#ff8a6a}
+    #coopTeam .ms{min-width:3.2em;text-align:right;font:11.5px var(--f-num);color:var(--silt)}
+    #coopTeam .net.lost .ms{color:#ff8a6a}
+    body:has(:is(#packOverlay,#panel,#mapView,#pause,#surface,#death):not(.hidden)) #coopTeam,body.wrist-mode #coopTeam{visibility:hidden}
+    body.coopTeam:not(.touch) #achievementNotices{top:calc(var(--teamB,72px) + 10px)}
+    /* 顶部提示条居中，收窄一些免得压到左上角的面板 */
+    body.coopTeam:not(.touch,.guide-open) #signals{width:min(750px,65vw,calc(100vw - 600px))}
+    /* 首潜引导占着左上角，按键速查此时隐藏，面板挪到右上角 */
+    body.guide-open:not(.touch) #coopTeam{left:auto;right:max(24px,env(safe-area-inset-right));top:clamp(64px,14vh,116px);
+      background:linear-gradient(270deg,#03141ad0 0%,#03141aa8 70%,#03141a00)}
+    body.touch.coopTeam:not(.guide-open) #signals{top:calc(var(--teamB,60px) + 4px)}
+    body.touch.guide-open #coopTeam{display:none}
+    /* 手机：只列队友，罗盘下方一排小标签 */
+    body.touch #coopTeam{left:50%;transform:translateX(-50%);top:var(--teamT,36px);width:auto;max-width:min(62vw,520px);padding:0;background:none;
+      display:flex;gap:5px;font-size:12px}
+    body.touch #coopTeam[hidden]{display:none}
+    body.touch #coopTeam :is(header,.tm.me,.ms){display:none}
+    body.touch #coopTeam .tm{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 8px 2px 6px;border-radius:999px;
+      background:#041b23d9;border:1px solid #ece6d22a}
+    body.touch #coopTeam .tm>i{flex:none;width:7px;height:7px;border-radius:50%}
+    body.touch #coopTeam .nm{max-width:5em}
+    body.touch #coopTeam .nm :is(em,.full){display:none}
+    body.touch #coopTeam .nm .tiny{display:inline}
+    body.touch #coopTeam .tm.dead{border-color:#ff7a6277}`;
+    document.head.append(style);
+    root=document.createElement('section');
+    root.id='coopTeam'; root.hidden=true;
+    root.setAttribute('aria-label','队伍状态');
+    document.body.append(root);
+    addEventListener('resize',()=>{ last=''; });
+  }
+
+  // 一名队员当前该怎么显示：水下、岸上或遇难，外加网络。离队的人保留是否遇难。
+  function describe(id,time=performance.now()) {
+    const room=api.room, trip=api.trip, me=id===room.me;
+    const order=trip?trip.ids:room.members.map(m=>m.id), slot=order.indexOf(id);
+    const present=room.members.some(m=>m.id===id), p=api.peers.get(id), g=api.gone.get(id);
+    const o={id,name:api.nameOf(id),me,present,host:present && id===room.host,color:COLORS[slot]||'#8e9a90',
+      tone:'',label:'',short:'',signal:'',rtt:0};
+    if (!present) {
+      const dead=PLACE[g?.state]==='遇难';
+      o.tone=dead?'dead':'off';
+      o.label=api.detached && !me ? '失去联系' : dead ? '遇难 · 已离队' : g?.why==='left' ? '已离队' : '断线 · 已离队';
+      o.short=dead?'遇难':api.detached?'失联':g?.why==='left'?'离队':'断线';
+      return o;
+    }
+    const place=PLACE[me?game.state:p?.state];
+    o.label=o.short=place||'同步中';
+    o.tone=place==='遇难'?'dead':place==='岸上'?'shore':place?'water':'';
+    if (me) return o;
+    if (api.detached) { o.tone='off'; o.label=o.short='失去联系'; return o; }
+    const age=p?time-p.at:Infinity, link=api.links.get(id);
+    if (!p) o.signal='wait';
+    else if (age>6000) o.signal='lost';
+    else if (age>2000) o.signal='weak';
+    else if (!link) o.signal='wait';
+    else o.signal=link.rtt<120?'good':link.rtt<300?'ok':'poor';
+    o.rtt=link?Math.round(link.rtt):0;
+    // 断线时保留最后知道的位置，整行变暗
+    if (o.signal==='lost' && o.tone!=='dead') { o.tone='off'; o.short='断线'; }
+    return o;
+  }
+  // 手机标签放不下「潜水员 6523」这种默认名，只留能区分的编号
+  const tiny=n=>n.replace(/^潜水员\s*/,'') || n;
+  const netText=o=>o.signal==='lost'?'信号中断':o.signal==='weak'?'卡顿':o.signal==='wait'?'测速中':o.rtt?`${o.rtt}ms`:'';
+
+  function row(o,lit) {
+    const tags=(o.me?'<em>你</em>':'')+(o.host?'<em class="host">房主</em>':'');
+    const net=!o.me && o.signal && (o.tone!=='off' || o.signal==='lost')
+      ? `<span class="net ${o.signal}"><i class="sig ${o.signal}"><b></b><b></b><b></b></i><span class="ms">${netText(o)}</span></span>` : '<span></span>';
+    return `<div class="tm ${o.tone}${o.me?' me':''}${lit?' flash':''}" data-id="${esc(o.id)}" style="--c:${o.color}"><i></i>`
+      +`<span class="nm"><span class="full">${esc(o.name)}</span><span class="tiny">${esc(tiny(o.name))}</span>${tags}</span>`
+      +`<span class="st">${esc(IS_TOUCH?o.short:o.label)}</span>${net}</div>`;
+  }
+
+  // 只在状态翻转时提示一次。首次看到某人只记录，不提示。
+  function events(list) {
+    for (const o of list) {
+      if (o.me) continue;
+      const cur={dead:o.tone==='dead',lost:o.signal==='lost'}, before=prev.get(o.id);
+      prev.set(o.id,cur);
+      if (!before || api.detached) continue;
+      if (cur.dead && !before.dead) {
+        UI.toast(`队友 ${o.name} 遇难`,'warn',6000);
+        CoopChat.system(`${o.name} 遇难`);
+        audio.beep?.(880,3,.05);
+        flashing.set(o.id,performance.now()+3300); last='';
+      }
+      if (cur.lost && !before.lost) CoopChat.system(`${o.name} 信号中断`);
+      if (!cur.lost && before.lost && o.tone!=='off') CoopChat.system(`${o.name} 恢复连接`);
+    }
+  }
+
+  function list(time=performance.now()) {
+    if (!api?.room) return [];
+    const ids=api.trip?api.trip.ids:api.room.members.map(m=>m.id);
+    return ids.map(id=>describe(id,time));
+  }
+  function update() {
+    if (!root || !api?.room || !api.trip) return;
+    const time=performance.now(), rows=list(time);
+    if (api.started) events(rows);
+    const show=api.started && !!game.coop && SHOWN.includes(game.state);
+    if (root.hidden===show) { root.hidden=!show; document.body.classList.toggle('coopTeam',show); last=''; }
+    if (!show || time-drawn<240) return;
+    drawn=time;
+    const present=rows.filter(o=>o.present).length;
+    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${rows.length} 人</b>`;
+    for (const [id,until] of flashing) if (until<time) flashing.delete(id);
+    const html=`<header><span>远征队伍</span>${head}</header>`+rows.map(o=>row(o,flashing.has(o.id))).join('');
+    if (html===last) return;
+    last=html; root.innerHTML=html;
+    if (IS_TOUCH) {
+      const c=$('compass')?.getBoundingClientRect();
+      root.style.setProperty('--teamT',((c?.bottom||30)+5)+'px');
+    }
+    const b=root.getBoundingClientRect().bottom;
+    if (b>0) document.body.style.setProperty('--teamB',b+'px');
+  }
+  return {mount,update,describe,list,netText};
 })();
 // 水下交接：发送方只提交物品标识，双方收到同一版房主账本后才改背包。
 const CoopTrade=(()=>{
@@ -23972,8 +24173,11 @@ const CoopUI = (() => {
     #pause .teamMenu{width:min(400px,94vw);min-width:0;overflow:auto}
     #teamRoster{border-top:1px solid var(--hair);margin-top:12px;padding-top:8px;color:var(--silt);font-size:13px}
     #teamRoster div{display:flex;justify-content:space-between;gap:12px;line-height:1.8}
-    #teamRoster span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #teamRoster b{flex:none;color:#aff2ce;font-weight:400}
+    #teamRoster span{flex:1 1 auto;min-width:4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #teamRoster b{flex:0 1 auto;min-width:0;text-align:right;color:#aff2ce;font-weight:400}
+    #teamRoster [data-tone=shore] b{color:#e9dcb4}
+    #teamRoster [data-tone=dead] b{color:#ff7a62}
+    #teamRoster [data-tone=off] b{color:var(--silt)}
     @media(min-width:640px) and (max-height:540px), (min-width:681px) and (max-width:1000px){
       #surface #surfaceCard.teamReport{width:min(930px,94vw);width:min(930px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)))}
       .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px)}
@@ -24106,8 +24310,7 @@ const CoopUI = (() => {
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
   }
-  // 个人菜单和出水报告共用一份名单。只在显示状态发生变化时更新节点。
-  const states={shore:'岸上休整',entering:'正在入水',exiting:'正在出水',surface:'已出水',dying:'遇难',dead:'遇难'};
+  // 个人菜单和出水报告共用一份名单，状态和队伍面板一致。只在显示内容变化时更新节点。
   let list, lastRoster='';
   function roster(parent) {
     if (!list) { list=document.createElement('section'); list.id='teamRoster'; }
@@ -24117,20 +24320,19 @@ const CoopUI = (() => {
   }
   function refreshRoster() {
     if (!list || !api.room || (!game.paused && game.state!=='surface')) return;
-    const room=api.room, now=performance.now();
-    const rows=room.members.map(m=>{
-      const me=m.id===room.me, pose=api.peers.get(m.id);
-      const state=me?game.state:pose && now-pose.at<2000?pose.state:'';
-      const label=state==='diving' ? (pose?.still?'水下 · 菜单':pose?.atStop?'减压停留':'水下探索') : states[state] || '同步中…';
-      return [m.name+(me?'（你）':'')+(m.id===room.host?' · 房主':''),label];
+    const team=CoopTeam.list();
+    const rows=team.map(o=>{
+      const net=!o.me && o.present && !api.detached ? CoopTeam.netText(o) : '';
+      return [o.name+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
-    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${rows.length}/4`;
+    const present=team.filter(o=>o.present).length;
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${team.length} 人`;
     const key=title+JSON.stringify(rows);
     if (lastRoster===key) return;
     lastRoster=key;
-    list.replaceChildren(title,...rows.map(([name,status])=>{
+    list.replaceChildren(title,...rows.map(([name,status,tone])=>{
       const row=document.createElement('div'), who=document.createElement('span'), what=document.createElement('b');
-      who.textContent=name; what.textContent=status; row.append(who,what); return row;
+      who.textContent=name; what.textContent=status; row.dataset.tone=tone; row.append(who,what); return row;
     }));
   }
   async function run(fn) {
@@ -25903,7 +26105,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;

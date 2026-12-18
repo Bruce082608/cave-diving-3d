@@ -92,6 +92,7 @@ async function run(browser, url) {
     console.log('In-game chat verified')
     if(four){
       await testFour(pages)
+      await testTeam(pages)
       assert.deepEqual(errors,[])
       return
     }
@@ -689,6 +690,82 @@ async function testFour(pages){
   await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#quickHud [data-quick-key="primary"]'):lamp(p)))
   await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
   console.log('PASS: four players, three simultaneous lights, manual/low-gas navigation, no mandatory stops')
+}
+// 队伍面板只给三种状态（水下、岸上、遇难）和网络；深度、余气、死因都不共享
+async function testTeam(pages){
+  const [host,mate,third,touch]=pages
+  const shots=process.env.TEAM_SHOTS
+  const ids=await Promise.all(pages.map(p=>p.evaluate(()=>__G.coop.room.me)))
+  const row=(p,id,test,timeout=9000)=>p.waitForFunction((id,src)=>{
+    const r=document.querySelector(`#coopTeam .tm[data-id="${id}"]`)
+    return r && new Function('r','return '+src)(r)
+  },{timeout},id,test).catch(async e=>{
+    console.log('row:',await p.evaluate(id=>document.querySelector(`#coopTeam .tm[data-id="${id}"]`)?.outerHTML,id))
+    throw e
+  })
+  const chat=(p,text)=>p.waitForFunction(t=>[...document.querySelectorAll('#chatLog li')].some(li=>li.textContent.includes(t)),{timeout:9000},text)
+  // 自己的电脑告警（如本机余压不足）不算；提到队友名字的提示只能是「遇难」
+  const leak=p=>p.evaluate(()=>{
+    const text=document.querySelector('#coopTeam').textContent+document.querySelector('#chatLog').textContent+(document.querySelector('#teamRoster')?.textContent||'')
+    const names=__G.coop.room.members.filter(m=>m.id!==__G.coop.room.me).map(m=>m.name)
+    const toast=[...document.querySelectorAll('#toasts .toast')].map(t=>t.textContent.trim()).find(t=>names.some(n=>t.includes(n)) && !/^队友 .+ 遇难$/.test(t))
+    return toast || (/bar|气体耗尽|余气|减压|溺亡|\d+(\.\d)? m\b|没气/.test(text) && text)
+  })
+  await host.waitForFunction(()=>{
+    const el=document.querySelector('#coopTeam'), rows=[...el.querySelectorAll('.tm')]
+    return !el.hidden && rows.length===4 && el.querySelector('header b').textContent==='4 / 4 人' &&
+      rows.every(r=>r.querySelector('.st').textContent==='水下') &&
+      rows.filter(r=>!r.classList.contains('me')).every(r=>/^\d+ms$/.test(r.querySelector('.ms').textContent))
+  },{timeout:12000})
+  assert.equal(await leak(host),false)
+  assert(await host.evaluate(()=>{
+    const t=document.querySelector('#coopTeam').getBoundingClientRect()
+    const chatTop=parseFloat(getComputedStyle(document.querySelector('#coopChat')).getPropertyValue('--chatT'))
+    return t.left<40 && t.top>=60 && t.bottom<innerHeight*.45 && chatTop>=t.bottom
+  }))
+  // 手机只列三名队友，排在罗盘下方，提示条让到下面
+  await touch.waitForFunction(()=>{
+    const el=document.querySelector('#coopTeam'), rows=[...el.querySelectorAll('.tm')].filter(r=>getComputedStyle(r).display!=='none')
+    const c=document.querySelector('#compass').getBoundingClientRect(), r=el.getBoundingClientRect(), s=document.querySelector('#signals').getBoundingClientRect()
+    return !el.hidden && rows.length===3 && r.top>=c.bottom && r.left>=0 && r.right<=innerWidth && s.top>=r.bottom &&
+      rows.every(x=>x.querySelector('.st').textContent==='水下' && x.querySelector('.sig'))
+  },{timeout:9000})
+  if(shots){ await host.screenshot({path:shots+'team_host.png'}); await touch.screenshot({path:shots+'team_touch.png'}) }
+  // 队友没气不会告诉别人
+  await mate.evaluate(()=>{for(const t of __G.diver.tanks) t.bar=0})
+  await mate.waitForFunction(()=>__G.diver.outOfGas || __G.diver.bar<=0)
+  await new Promise(r=>setTimeout(r,1500))
+  await row(host,ids[1],`r.querySelector('.st').textContent==='水下' && r.classList.contains('water')`)
+  assert.equal(await leak(host),false)
+  await mate.evaluate(()=>{for(const t of __G.diver.tanks) t.bar=200; __G.diver.outOfGas=false; __G.diver.hold=0})
+  // 信号中断与恢复：触屏队员暂停发送
+  await touch.evaluate(()=>{window.__send=WebSocket.prototype.send; WebSocket.prototype.send=function(){}})
+  await row(host,ids[3],`r.classList.contains('off') && r.querySelector('.ms').textContent==='信号中断' && r.querySelector('.st').textContent==='水下'`,12000)
+  await chat(host,'信号中断')
+  assert.equal(await host.$eval('#coopTeam header b',b=>b.textContent),'4 / 4 人')
+  await touch.evaluate(()=>{WebSocket.prototype.send=window.__send})
+  await row(host,ids[3],`r.classList.contains('water') && /^\\d+ms$/.test(r.querySelector('.ms').textContent)`)
+  await chat(host,'恢复连接')
+  // 遇难：只说遇难，不说原因
+  await third.evaluate(()=>{__G.diver.dead='drown'})
+  await row(host,ids[2],`r.classList.contains('dead') && r.querySelector('.st').textContent==='遇难'`)
+  await chat(host,'遇难')
+  await host.waitForFunction(()=>document.querySelector('#toasts').textContent.includes('遇难'))
+  await row(touch,ids[2],`r.classList.contains('dead') && r.querySelector('.st').textContent==='遇难'`)
+  assert.equal(await leak(host),false)
+  if(shots){ await host.screenshot({path:shots+'team_dead.png'}); await touch.screenshot({path:shots+'team_dead_touch.png'}) }
+  // 遇难者离队后保留状态，人数减一
+  await Promise.all([third.waitForNavigation({waitUntil:'domcontentloaded',timeout:60000}),third.evaluate(()=>__G.coop.leave())])
+  await row(host,ids[2],`r.classList.contains('dead') && r.querySelector('.st').textContent==='遇难 · 已离队'`)
+  await host.waitForFunction(()=>document.querySelector('#coopTeam header b').textContent==='3 / 4 人')
+  await chat(host,'离开了远征')
+  await host.keyboard.press('Escape')
+  await host.waitForFunction(()=>/远征队伍 · 3\/4 人/.test(document.querySelector('#pause:not(.hidden) #teamRoster')?.textContent||'') &&
+    document.querySelector('#teamRoster').textContent.includes('遇难 · 已离队') && /水下 · \d+ms/.test(document.querySelector('#teamRoster').textContent))
+  assert.equal(await leak(host),false)
+  if(shots) await host.screenshot({path:shots+'team_pause.png'})
+  await host.keyboard.press('Escape')
+  console.log('PASS: team panel shows only water / shore / dead and the network; no depth, gas or cause leaks')
 }
 async function main() {
   let server, browser, url=process.argv[2]

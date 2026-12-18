@@ -113,8 +113,11 @@ const CoopUI = (() => {
     #pause .teamMenu{width:min(400px,94vw);min-width:0;overflow:auto}
     #teamRoster{border-top:1px solid var(--hair);margin-top:12px;padding-top:8px;color:var(--silt);font-size:13px}
     #teamRoster div{display:flex;justify-content:space-between;gap:12px;line-height:1.8}
-    #teamRoster span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-    #teamRoster b{flex:none;color:#aff2ce;font-weight:400}
+    #teamRoster span{flex:1 1 auto;min-width:4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #teamRoster b{flex:0 1 auto;min-width:0;text-align:right;color:#aff2ce;font-weight:400}
+    #teamRoster [data-tone=shore] b{color:#e9dcb4}
+    #teamRoster [data-tone=dead] b{color:#ff7a62}
+    #teamRoster [data-tone=off] b{color:var(--silt)}
     @media(min-width:640px) and (max-height:540px), (min-width:681px) and (max-width:1000px){
       #surface #surfaceCard.teamReport{width:min(930px,94vw);width:min(930px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)))}
       .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px)}
@@ -247,8 +250,7 @@ const CoopUI = (() => {
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
   }
-  // 个人菜单和出水报告共用一份名单。只在显示状态发生变化时更新节点。
-  const states={shore:'岸上休整',entering:'正在入水',exiting:'正在出水',surface:'已出水',dying:'遇难',dead:'遇难'};
+  // 个人菜单和出水报告共用一份名单，状态和队伍面板一致。只在显示内容变化时更新节点。
   let list, lastRoster='';
   function roster(parent) {
     if (!list) { list=document.createElement('section'); list.id='teamRoster'; }
@@ -258,20 +260,19 @@ const CoopUI = (() => {
   }
   function refreshRoster() {
     if (!list || !api.room || (!game.paused && game.state!=='surface')) return;
-    const room=api.room, now=performance.now();
-    const rows=room.members.map(m=>{
-      const me=m.id===room.me, pose=api.peers.get(m.id);
-      const state=me?game.state:pose && now-pose.at<2000?pose.state:'';
-      const label=state==='diving' ? (pose?.still?'水下 · 菜单':pose?.atStop?'减压停留':'水下探索') : states[state] || '同步中…';
-      return [m.name+(me?'（你）':'')+(m.id===room.host?' · 房主':''),label];
+    const team=CoopTeam.list();
+    const rows=team.map(o=>{
+      const net=!o.me && o.present && !api.detached ? CoopTeam.netText(o) : '';
+      return [o.name+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
-    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${rows.length}/4`;
+    const present=team.filter(o=>o.present).length;
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${team.length} 人`;
     const key=title+JSON.stringify(rows);
     if (lastRoster===key) return;
     lastRoster=key;
-    list.replaceChildren(title,...rows.map(([name,status])=>{
+    list.replaceChildren(title,...rows.map(([name,status,tone])=>{
       const row=document.createElement('div'), who=document.createElement('span'), what=document.createElement('b');
-      who.textContent=name; what.textContent=status; row.append(who,what); return row;
+      who.textContent=name; what.textContent=status; row.dataset.tone=tone; row.append(who,what); return row;
     }));
   }
   async function run(fn) {
