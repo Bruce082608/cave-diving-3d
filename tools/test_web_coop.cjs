@@ -17,40 +17,55 @@ async function run(browser, url) {
     assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu))
     await page.waitForSelector('#loading.hidden', {timeout:90000})
   }
-  const pages = await Promise.all([2617,3061].map(async seed => {
+  const four=process.env.CAVE_FOUR==='1'
+  const pages = await Promise.all((four ? [2617,3061,2617,3061] : [2617,3061]).map(async (seed,index) => {
     const page = await (await browser.createBrowserContext()).newPage()
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
     page.on('console', m => { if (m.type()==='error') console.error(m.location().url,m.text().slice(0,240)) })
-    await page.setViewport({width:1440, height:900})
+    await page.setViewport(four && index===3 ? {width:844,height:390,hasTouch:true} : four?{width:1080,height:680}:{width:1440, height:900})
     if (seed===3061) await page.evaluateOnNewDocument(()=>localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low'})))
     await page.goto(url + '?debug&seed=' + seed, {waitUntil:'domcontentloaded', timeout:90000})
     await loaded(page)
-    assert(await page.$eval('#updateLog',d=>d.open))
-    await page.click('#notesClose')
-    await page.click('#btnCoop')
+    if (page.viewport().hasTouch) {
+      assert(await page.$eval('#updateLog',d=>!d.open))
+      assert(await page.$eval('#btnUpdates',b=>b.classList.contains('unread')))
+      await page.tap('#btnCoop')
+    } else {
+      assert(await page.$eval('#updateLog',d=>d.open))
+      await page.click('#notesClose')
+      await page.click('#btnCoop')
+    }
     return page
   }))
   const [host, guest] = pages
   try {
+    if(four) await host.evaluate(()=>__dbg.setDifficulty('casual',true))
     await host.click('#coopLan')
     await host.waitForSelector('#coopId', {visible:true,timeout:12000})
     const code = await host.$eval('#coopId', e => e.value)
     assert.match(code, /^[A-Z2-9]{8}$/)
-    await guest.type('#coopCode',code.toLowerCase())
-    await guest.click('#coopJoin')
-    await guest.waitForSelector('#coopReady',{visible:true})
+    for(const member of pages.slice(1)){
+      await member.type('#coopCode',code.toLowerCase())
+      await member.click('#coopJoin')
+      await member.waitForSelector('#coopReady',{visible:true})
+    }
     assert(await host.$eval('#coopGo', b => b.disabled))
     await Promise.all(pages.map(p => p.click('#coopReady')))
     await host.waitForSelector('#coopGo:enabled')
-    console.log('Room joined, both ready')
+    console.log('Room joined, ready',pages.length)
     await Promise.all([...pages.map(p => p.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000})),host.click('#coopGo')])
     await Promise.all(pages.map(async p => {
       await loaded(p)
       assert(await p.$eval('#updateLog',d=>!d.open))
-      await p.waitForFunction(() => __G.state==='shore' && __G.coop?.peers.size===2)
+      await p.waitForFunction(size => __G.state==='shore' && __G.coop?.peers.size===size,{timeout:90000},pages.length)
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
     }))
-    console.log('Both at shore, poses received')
+    console.log('At shore, poses received',pages.length)
+    if(four){
+      await testFour(pages)
+      assert.deepEqual(errors,[])
+      return
+    }
     await testPersonalMenu(guest,'shore')
     await host.click('#dockExit')
     await host.waitForSelector('#pause:not(.hidden) #teamRoster')
@@ -94,6 +109,29 @@ async function run(browser, url) {
     await host.waitForSelector('#panel.station [data-prop=trunk] .kitTray #packBox .packLayout',{visible:true})
     assert(await host.$eval('#panelCard', el => getComputedStyle(el,'::before').backgroundImage.includes('data:image/webp')))
     await host.evaluate(() => Promise.all(document.getAnimations().filter(a => a.animationName==='unpack').map(a => a.finished)))
+    await host.click('#packBox [data-k=ccr][data-d="1"]')
+    await host.select('#packBox [data-loop=diluent]','tx')
+    await host.click('#packBox [data-bail]')
+    assert(await host.evaluate(()=>__G.loadout.diluent==='tx' && __G.loadout.stageTx===1))
+    const sizes=[[1920,1080],[2560,1440],[1366,768],[1280,720],[844,390],[390,844],[1440,900]]
+    async function panelSizes(selector,name) {
+      for(const [width,height] of sizes) {
+        await host.setViewport({width,height})
+        const metrics=await host.$eval(selector,el=>{
+          const r=el.getBoundingClientRect()
+          const box=el.querySelector('#pcRoute,.kitTray')
+          return [r.width,r.height,box.scrollWidth-box.clientWidth,box.scrollHeight-box.clientHeight].map(Math.round)
+        })
+        console.log(name,width,metrics)
+        await capture(host,name+width)
+        const compact=width<940 || height<=600
+        assert(metrics[0]>.69*width && metrics[1]>.75*height && metrics[2]<3)
+        assert(metrics[0]<=width*(compact ? .95 : .88) && metrics[1]<=height*(compact ? .94 : .88),
+          name+' 应保留四周的背景')
+        if(!compact) assert(metrics[3]<=1,name+' 首屏内容超出窗口 '+metrics[3]+' px')
+      }
+    }
+    await panelSizes('#panelCard','gear')
     if (process.env.GEAR_PREVIEW) await host.screenshot({path:process.env.GEAR_PREVIEW})
     await host.click('#setClose')
     assert(await host.evaluate(() => __dbg.Dock.walking()))
@@ -101,6 +139,26 @@ async function run(browser, url) {
     assert(await host.evaluate(() => __dbg.Dock.busy))
     await host.keyboard.press('f')
     assert(await host.evaluate(() => __dbg.Dock.walking()))
+    await host.evaluate(()=>{
+      const {shore:s,Dock}=__dbg
+      window.gearStart=__G.diver.pos.clone()
+      __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.pcU)
+      __G.diver.pos.y=s.stand.y
+      Dock.update(0)
+      if(Dock.target()!=='computer') throw Error('电脑未就位')
+      document.querySelector('#dockUse').click()
+    })
+    await panelSizes('#lcd','laptop')
+    await host.click('#pcMap')
+    await host.click('#pcInputs')
+    await host.click('#pcExpand')
+    assert(await host.$eval('#lcd',e=>e.clientWidth===innerWidth && !!e.querySelector('#planPage.mapOnly')))
+    await capture(host,'mapFull')
+    await host.click('#pcExpand')
+    assert(await host.$eval('#lcd',e=>e.clientWidth<innerWidth*.88 && e.clientHeight<innerHeight*.88))
+    await host.click('#pcLog')
+    await host.click('#pcClose')
+    await host.evaluate(()=>{__G.diver.pos.copy(gearStart); __dbg.Dock.update(0)})
     async function jump(p) {
       await p.evaluate(() => {
         const {scene,renderer} = __dbg
@@ -155,8 +213,12 @@ async function run(browser, url) {
         ({...entryStats, programsAfter:__dbg.renderer.info.programs.length})))
       await capture(p,pages.indexOf(p))
     }))
+    await host.keyboard.press('x')
+    assert(await host.evaluate(()=>!__G.diver.ccrOn && __G.diver.active>0))
     await host.keyboard.press('Tab')
     await host.waitForSelector('#packOverlay .packModal .kitTray .quickEditor',{visible:true})
+    await host.click('#btnToggleCCR')
+    assert(await host.evaluate(()=>__G.diver.ccrOn && __G.diver.active===0))
     for(const [width,height] of [[1440,900],[1366,768],[844,390],[390,844]]) {
       await host.setViewport({width,height})
       const bounds=await host.evaluate(async()=>{
@@ -168,11 +230,38 @@ async function run(browser, url) {
       })
       console.log('Underwater Tab',width,height,bounds)
       await capture(host,'bag'+width)
-      assert(bounds.case && bounds.x>0 && bounds.y>0 && bounds.overflowX<=1)
+      const margin=width<940 || height<=680 ? .025 : .055
+      assert(bounds.case && bounds.x>=width*margin && bounds.y>=height*margin && bounds.overflowX<=1)
     }
     await host.setViewport({width:1440,height:900})
     await host.click('#packCloseBtn')
     assert(await host.evaluate(()=>!__G.packOpen))
+    // 关灯跟游、侧看、正对、同时关灯。选择同一处已生成洞厅，避免人为修改环境光。
+    const hall=await host.evaluate(()=>{
+      const {WF}=__dbg
+      for (const n of __G.world.nodes) {
+        if(n.y>-12 || n.y< -65 || n.type==='cenote' || Math.hypot(n.x,n.z)<40) continue
+        if(WF.field(n.x,n.y,n.z)>6 && [-7,-4,0,4,7].every(z=>WF.field(n.x,n.y,n.z+z)>2))
+          return [n.x,n.y,n.z]
+      }
+    })
+    assert(hall)
+    await host.keyboard.press('y')
+    await host.evaluate(([x,y,z])=>__dbg.tp(x,y,z+6),hall)
+    for(const [name,yaw] of [['follow',0],['side',-Math.PI/2],['face',Math.PI]]){
+      await guest.evaluate(({hall:[x,y,z],yaw})=>__dbg.tp(x,y,z-2,yaw),{hall,yaw})
+      await host.waitForFunction(yaw=>{
+        const U=__dbg.U, axis=U.uPeerAxis.value[0]
+        return !__dbg.flashlight.intensity && U.uPeerCount.value===1 && U.uPeerRGB.value[0].x>300 &&
+          -axis.x*Math.sin(yaw)-axis.z*Math.cos(yaw)>.995
+      },{timeout:12000},yaw)
+      await capture(host,'beam_'+name)
+    }
+    await guest.keyboard.press('y')
+    await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
+    await capture(host,'beam_dark')
+    await Promise.all(pages.map(p=>p.keyboard.press('y')))
+    console.log('Dark adaptation and remote light directions verified',hall)
     // 从同伴侧面查看一次完整踢蹼，避免正对镜头时双腿被背瓶挡住。
     await Promise.all(pages.map((p,i)=>p.evaluate(observer=>{
       const {shore, tp}=__dbg
@@ -264,38 +353,64 @@ async function run(browser, url) {
       if (lead) Object.assign(__G.diver,{hasDpv:true,dpvOn:true,dpvBat:100})
     },i===1)))
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet && p.speed<.09))
+    // 两只手套固定在握把上，前臂末端必须与握把坐标系中的腕骨重合。
+    async function checkGrip() {
+      const errors=await host.evaluate(()=>{
+        const {scene,dpvRig,THREE}=__dbg
+        const mate=scene.getObjectByName('RemoteDiver'), dpv=mate.getObjectByName('Scooter')
+        return dpvRig.userData.hands.map(({side,wPosInDpv})=>{
+          const wrist=mate.getObjectByName(side<0?'LeftWrist':'RightWrist')
+          return wrist.getWorldPosition(new THREE.Vector3()).distanceTo(dpv.localToWorld(wPosInDpv.clone()))
+        })
+      })
+      assert(errors.length===2 && errors.every(v=>v<.002),'DPV wrist gap (m) '+errors)
+    }
+    await checkGrip()
+    const idleAngle=await host.evaluate(()=>__dbg.scene.getObjectByName('Propeller').rotation.z)
+    await capture(host,'dpvIdle')
     assert(await host.evaluate(()=>!__dbg.scene.getObjectByName('DiverWake').visible))
     await guest.keyboard.down('ShiftLeft')
     await host.waitForFunction(()=>__dbg.silt()._flows.some(f=>f.dpv>.4) && __dbg.scene.getObjectByName('DiverWake').geometry.instanceCount>=6)
+    await host.waitForFunction(idle=>Math.abs(__dbg.scene.getObjectByName('Propeller').rotation.z-idle)>.05,{},idleAngle)
+    await checkGrip()
     assert(await guest.evaluate(()=>__dbg.dpvRig.visible && ['SwimLeft','SwimRight'].every(n=>!__dbg.camera.getObjectByName(n).visible)))
     assert(await host.evaluate(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.strokeL && !p.strokeR)))
     await guest.keyboard.up('ShiftLeft')
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet) && !__dbg.scene.getObjectByName('DiverWake').visible,{timeout:12000})
     console.log('DPV idle, thrust, current and wake decay verified')
     await testContactAndTrade(host,guest,capture)
-    // 用同一站的真实减压计划验证：持续滚转也能投票，一人松键全员停止。
+    // 两个不同停留层，一人用 CCR：持续滚转也能投票，一人松键全员停止。
     await Promise.all(pages.map(async (p,i)=>{
       const stop=await p.evaluate(x=>{
         const d=__G.diver, {Deco}=__dbg
-        d.resetDive(true,{stage:0,bat:0,glow:0,reel:0,dpv:0,ccr:0})
-        __dbg.tp(x,-6,0)
-        d.bcd=4.6*1.6-4.2
-        Deco.step(d.T,24,38)
+        d.resetDive(true,{stage:1,bat:0,glow:0,reel:0,dpv:0,ccr:x?1:0})
+        __dbg.tp(x,x?-3.5:-6.7,0)
+        d.bcd=4.6*(1.013+d.depth/10)-4.2
+        Deco.step(d.T,24,x?25:38)
         const r=Deco.ceiling(d.T,0)
         d.anchor=r.anchor; d.ceil=r.c
         d.plan=Deco.plan(d.T,d.depth,d.anchor,d.gasDef)
         return d.plan.firstStop
       },i*3)
-      assert.equal(stop,6)
+      assert.equal(stop,i?3:6)
       await p.keyboard.down('e')
       await p.keyboard.down('t')
     }))
     await Promise.all(pages.map(p=>p.waitForFunction(()=>__G.keys.rollR && __dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:8000})))
+    // 一人先完成，另一人仍在本站，保持按键继续同步。
+    await guest.waitForFunction(()=>__G.diver.plan.firstStop===0 && __dbg.decoFF.on,{timeout:9000})
+    const before=await guest.evaluate(()=>__G.diver.diveTime)
+    await guest.waitForFunction(t=>__G.diver.plan.firstStop===0 && __dbg.decoFF.on && __G.diver.diveTime>t+5,{timeout:5000},before)
+    assert(await host.evaluate(()=>__dbg.decoFF.on))
     await guest.keyboard.up('t')
     await Promise.all(pages.map(p=>p.waitForFunction(()=>!__dbg.decoFF.on,{timeout:4000})))
+    // 仍按住的房主不用再按一次。无减压义务的队员可重新参与。
+    await guest.keyboard.down('t')
+    await Promise.all(pages.map(p=>p.waitForFunction(()=>__dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:4500})))
     await host.keyboard.up('t')
+    await guest.keyboard.up('t')
     await Promise.all(pages.map(p=>p.keyboard.up('e')))
-    console.log('Co-op decompression while rolling and release verified')
+    console.log('Mixed OC / CCR at 6 m and 3 m, continued waiting, rolling and release verified')
     await testPersonalMenu(guest,'diving')
     await testReturn(host,guest,capture)
     await host.close()
@@ -435,7 +550,8 @@ async function testContactAndTrade(host,guest,capture) {
   const move=async (page,selector)=>{
     const rev=await page.evaluate(()=>__G.coop.book.rev)
     await page.waitForSelector(selector+':enabled',{visible:true,timeout:5000})
-    await page.click(selector)
+    // 交接时网络同步可能重建按钮，在同一帧选择并点击当前可用的节点。
+    await page.$eval(selector+':enabled',button=>button.click())
     await Promise.all(pages.map(p=>p.waitForFunction(r=>__G.coop.book.rev>r && !__G.coop.pending &&
       [...__G.coop.peers.values()].every(m=>m.seen>r && !m.busy),{timeout:6000},rev)))
     const err=await page.evaluate(()=>__G.coop.book.receipts.find(r=>r.id===__G.coop.room.me)?.error)
@@ -450,13 +566,66 @@ async function testContactAndTrade(host,guest,capture) {
   await host.keyboard.press('f')
   await host.waitForSelector('#teamTrade[open] #tradeOwn button',{visible:true,timeout:5000})
   await capture(host,'trade')
-  for (const type of ['glow','reel','bat','dpv','ccr']) await move(host,`#tradeOwn [data-type=${type}]`)
+  assert.equal(await host.$('#tradeOwn [data-type=ccr]'),null)
+  for (const type of ['glow','reel','bat','dpv']) await move(host,`#tradeOwn [data-type=${type}]`)
   const inventory=p=>p.evaluate(()=>{const d=__G.diver; return [d.glows,d.reel.left,d.spareBat,d.hasDpv,d.dpvBat,d.hasCCR,d.inv.length]})
-  assert.deepEqual(await inventory(host),[0,0,0,false,0,false,1])
-  assert.deepEqual(await inventory(guest),[4,18.5,1,true,46,true,5])
+  assert.deepEqual(await inventory(host),[0,0,0,false,0,true,2])
+  assert.deepEqual(await inventory(guest),[4,18.5,1,true,46,false,4])
   await guest.evaluate(()=>__dbg.tp(0,-5,7))
   await host.waitForSelector('#teamTrade:not([open])',{timeout:3000})
   console.log('Grab active tank, give it back, transfer all gear and close at distance verified')
+}
+// CAVE_FOUR=1 使用四个隔离浏览器上下文进入同一间休闲房。
+async function testFour(pages){
+  const host=pages[0]
+  for(const p of pages) await p.evaluate(()=>{
+    if(__G.difficulty!=='casual') throw Error('未采用房主难度')
+    const {shore:s,Dock}=__dbg
+    __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
+    __G.diver.pos.y=s.stand.y
+    Dock.update(0)
+    document.querySelector('#dockUse').click()
+    if(__G.state!=='entering') throw Error('入水失败')
+    __dbg.beginDiving()
+  })
+  await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
+    const {shore:s,tp}=__dbg, d=__G.diver
+    const a=s.drop
+    tp(a.x+(i?3*(i-2):0),-8,a.z+(i?-2:4),i?(i-2)*.64:0)
+    if(i===3) {
+      __G.curTrail.unshift([a.x,-1.5,a.z],[a.x,-5,a.z])
+      __dbg.Nav.returnTimer=0
+    }
+    if(!i){
+      d.light.mode='off'
+      __G.curTrail.unshift([a.x,-1.5,a.z],[a.x,-5,a.z])
+      __dbg.Nav.returnTimer=0
+      __dbg.Deco.step(d.T,40,60)
+    }
+  },i)))
+  await host.waitForFunction(()=>__dbg.U.uPeerCount.value===3 && !__dbg.flashlight.intensity && __dbg.Nav.eta)
+  const touch=pages[3]
+  await touch.waitForSelector('#tGear #returnGuide:not(.hidden)',{visible:true,timeout:6000})
+  await touch.tap('#returnGuide')
+  await touch.waitForFunction(()=>__dbg.Nav.dest?.exit && __dbg.Nav.shown)
+  await touch.waitForFunction(()=>document.querySelector('#navMark svg').getBoundingClientRect().top >= document.querySelector('#tGear').getBoundingClientRect().bottom)
+  if(process.env.DIVE_PREVIEW) await touch.screenshot({path:process.env.DIVE_PREVIEW+'touch.png'})
+  await host.keyboard.press('j')
+  await host.waitForFunction(()=>__dbg.Nav.dest?.exit && __dbg.Nav.shown)
+  assert(await host.evaluate(()=>!__G.diver.plan.firstStop && !__G.diver.ceil && !__G.diver.dcs))
+  await host.evaluate(()=>{
+    const {Nav}=__dbg,d=__G.diver
+    Nav.clear();Nav.returnTimer=0
+    for(const t of d.tanks) t.bar=1
+  })
+  await host.waitForFunction(()=>__dbg.Nav.dest?.exit && document.querySelector('#returnGuide').dataset.level==='2')
+  await host.waitForFunction(()=>document.querySelector('#navMark svg').getBoundingClientRect().top >= document.querySelector('#toasts').getBoundingClientRect().bottom, {timeout:2500})
+  assert(await host.evaluate(()=>__G.diver.active===0))
+  await host.evaluate(()=>{for(const t of __G.diver.tanks)t.bar=200})
+  if(process.env.DIVE_PREVIEW) await host.screenshot({path:process.env.DIVE_PREVIEW+'four.png'})
+  await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#tLight'):p.keyboard.press('y')))
+  await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
+  console.log('PASS: four players, three simultaneous lights, manual/low-gas navigation, no mandatory stops')
 }
 async function main() {
   let server, browser, url=process.argv[2]

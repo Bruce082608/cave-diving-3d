@@ -800,7 +800,8 @@ class Silt {
         s: o && o.s0 ? o.s0 * (0.8 + Math.random() * 0.4) : (0.4 + Math.random() * 0.5) * sizeBoost,
         maxS: o && o.maxS ? o.maxS : 2.0 * Math.max(1, sizeBoost * 0.9),
         a: 0, amax: o && o.amax != null ? o.amax * (0.8 + Math.random() * 0.4) : 0.5 + Math.random() * 0.4,
-        life: 0, ttl: o && o.ttl ? o.ttl * (0.75 + Math.random() * 0.5) : 50 + Math.random() * 60,
+        // 只放慢消散，保留初始浓度、淡入、扩散与流速。
+        life: 0, ttl: (o && o.ttl ? o.ttl * (0.75 + Math.random() * 0.5) : 50 + Math.random() * 60) / .7,
         turb: o && o.turb != null ? o.turb : 0.6, vw: o && o.vw != null ? o.vw : 1,
         rot: Math.random() * 6.2832, spin: (Math.random() < 0.5 ? -1 : 1) * (0.45 + Math.random() * 0.6), boil: Math.random() * 20,
         nx: 0, ny: 1, nz: 0, nT: 0,

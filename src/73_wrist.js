@@ -26,7 +26,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
   bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
   text('深度  m', 112, 76, 23, blue, mid);
-  text('瓶压  bar', 320, 76, 23, gasColor, mid);
+  text(p.loop?'氧气  bar':'瓶压  bar', 320, 76, 23, gasColor, mid);
   text('已潜时长', 522, 76, 23, blue, mid);
   text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
   if (d.narc > .95 && blink) {
@@ -37,13 +37,13 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
   text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
   text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
-  text(p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
+  text(p.loop?'稀释 '+Math.round(p.loop.dilBar)+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
   text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
   // 瓶压色带与返程刻度
   const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
   bar(14, 202, 596, 10, '#16323b');
   bar(14, 202, px(p.bar) - 14, 10, gasColor);
-  bar(px(50) - 2, 199, 4, 16, '#ff6454'); bar(px(p.turn) - 2, 197, 4, 20, gold);
+  bar(px(50) - 2, 199, 4, 16, '#ff6454'); if (!p.loop) bar(px(p.turn) - 2, 197, 4, 20, gold);
   if (deco) {
     text('停留', 14, 260, 25, gold);
     text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
@@ -51,8 +51,8 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
     text('出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
   } else {
     text('免减压', 14, 260, 26, blue);
-    text(mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
-    text('返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
+    text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
+    text(p.loop?'吸收罐 '+Math.floor(wristMode()?p.loop.minutes:p.loop.scrub)+'′':'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
     text('GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right);
   }
   bar(14, 278, 596, 2, line);
@@ -61,9 +61,15 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   // 状态与适用深度分列，不挤占顶栏的浮力读数。指南示例不显示实时快进状态。
   const ff = d.ffStatus && wristMode();
   if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
-  text(d.gas.range, 610, 315, 24, d.gasBad ? red : dim, right, ff ? 120 : 280);
+  const cells=p.loop && wristMode() ? CCR.cells(p.loop,d.po2).map(v=>v.toFixed(2)).join('  ') : '';
+  text(cells || d.gas.range,610,315,cells?20:24,p.loop?.sensor || d.gasBad?red:dim,right,ff?125:280);
   bar(0, 332, 624, 52, '#0c242d');
-  if (tanks?.length > 1) {
+  if (p.loop) {
+    const l=p.loop, real=wristMode();
+    text(p.alarm || (p.bailout?'应急瓶就绪':'无合适应急瓶'),14,368,24,p.alarm?red:p.bailout?mint:gold,'left',174);
+    text((real?'累计 ':'吸收剂 ')+Math.floor(real?l.minutes:l.scrub)+'′',310,368,25,l.scrub<27?red:l.scrub<54?gold:white,mid,180);
+    text('SP '+CCR.mix(l,d.depth).target.toFixed(2),610,368,25,blue,right);
+  } else if (tanks?.length > 1) {
     const w = 610 / tanks.length;
     tanks.forEach((t, i) => {
       const x = 7 + w * i, active = t.name === p.name;

@@ -19,7 +19,28 @@ const packItemSVG = (() => {
   document.body.insertAdjacentHTML('beforeend',
     `<svg width="0" height="0" aria-hidden="true" style="position:absolute;pointer-events:none"><defs>${defs}
       <mask id="kit-stage-mask" style="mask-type:alpha"><use href="#kit-stage"/></mask>${deco}</defs></svg>`);
+  // 背挂循环器：氧气与稀释气用不同色带，中间是吸收罐。
+  const loopIcon=`<svg class="gearArt" viewBox="0 0 160 154" aria-hidden="true">
+    <rect x="27" y="39" width="106" height="102" rx="15" fill="#111c28" stroke="#435366" stroke-width="3"/>
+    ${[0,1].map(i=>`<g transform="translate(${i?160:0} 0) scale(${i?-1:1} 1)">
+      <path d="M55 42C37 18 7 19 10 48S52 84 80 84" fill="none" stroke="#0a1017" stroke-width="14"/>
+      <path d="M55 42C37 18 7 19 10 48S52 84 80 84" fill="none" stroke="#485660" stroke-width="11" stroke-dasharray="2 2"/>
+      <path d="M36 44V29M28 32H43" stroke="#d3a256" stroke-width="7"/>
+      <rect x="22" y="39" width="29" height="99" rx="13" fill="#344b60" stroke="#7a9099"/>
+      <rect x="25" y="41" width="20" height="93" rx="10" fill="#8699a8"/>
+      <rect x="28" y="44" width="8" height="88" rx="4" fill="#c1d3d8"/>
+      <path stroke="#1a2936" stroke-width="7" d="M21 62H52M21 113H52M23 137H50"/>
+      <rect x="22" y="72" width="29" height="20" fill="${i?'#e2b14c':'#55cdac'}"/>
+      </g>`).join('')}
+    <rect x="53" y="29" width="54" height="115" rx="11" fill="#0a121a" stroke="#475462" stroke-width="2"/>
+    <rect x="57" y="32" width="41" height="106" rx="7" fill="#263442"/>
+    <path d="M54 48H106M54 126H106" stroke="#546571" stroke-width="5"/>
+    <path d="M64 58H96" stroke="#92e4ca" stroke-width="4"/>
+    <path d="M65 100H94M65 107H94M65 114H94" stroke="#13212c" stroke-width="4"/>
+    <circle cx="80" cy="81" r="13" fill="#13212c" stroke="#b18a50" stroke-width="3"/>
+    <circle cx="80" cy="81" r="7" fill="#3c4f61"/></svg>`;
   return type => {
+    if (type==='ccr') return loopIcon;
     const id = type === 'backup1' || type === 'backup2' ? 'backup' : type;
     const [w,h] = GEAR_IMAGES[id === 'stageEAN' || id === 'stageO2' ? 'stage' : id];
     return `<svg class="gearArt" viewBox="0 0 ${w} ${h}" aria-hidden="true"><use href="#kit-${id}"/></svg>`;

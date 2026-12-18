@@ -17,8 +17,8 @@ const {sweep, Diver, Dock} = vm.runInNewContext([
   src('60_player'), src('61_attitude'), src('78_dock'), src('79_coop_collision'),
   '({sweep:CoopCollision.sweep, Diver, Dock})'
 ].join('\n'), {
-  THREE, game, WF, Colliders:{resolve:() => null}, performance:{now:() => 4000},
-  DIFF:() => ({id:'casual'}), buoyReal:() => false, Coop:coop, shores:[sh],
+  THREE, game, WF, SETTINGS:{autoLevel:false}, Colliders:{resolve:() => null}, performance:{now:() => 4000},
+  DIFF:() => ({id:game.difficulty||'normal'}), buoyReal:() => false, Coop:coop, shores:[sh],
   $:() => ({add:noop, animate:noop, style:{}, dataset:{}, _minute:0}), Option:class {},
   applyDesktopLook:noop, prepareDiveView:noop, resetDesktopLook:noop, lockPointer:noop,
   camera:{position:v(),rotation:new THREE.Euler()}, touch:{f:0,s:0}, K:noop, IS_TOUCH:false
@@ -35,6 +35,9 @@ function swim(from, to, dir = fwd) {
 
 // 正面、追尾、倒游时自己的蛙鞋、竖井，以及两条轴线中间相撞（不能只测端点）。
 peers.set('a', peer());
+game.difficulty='casual';
+close(swim(z(30),z(-30)).pos.z,.64);
+game.difficulty='normal';
 let r = swim(z(30), z(-30));
 assert(r.hit); close(r.pos.z,.76); close(r.velocity.length(),0);
 assert(!swim(r.pos,z(2)).hit);

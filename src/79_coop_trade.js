@@ -1,7 +1,7 @@
 // 水下交接：发送方只提交物品标识，双方收到同一版房主账本后才改背包。
 const CoopTrade=(()=>{
   const origin=new THREE.Vector3(), ray=new THREE.Vector3();
-  const types=['bat','glow','reel','dpv','ccr'];
+  const types=['bat','glow','reel','dpv'];
   let modal, selected, signature='', message='', noticeUntil=0;
   function clear(a,b) {
     origin.fromArray(a); ray.fromArray(b).sub(origin);
@@ -55,19 +55,19 @@ const CoopTrade=(()=>{
       return;
     }
     const idx=d.inv.findIndex(it=>keyOf(it)===item.key && it.type===item.type);
-    if (idx<0) return;
+    if (idx<0 || item.type==='ccr') return;
     d.inv.splice(idx,1);
     switch (item.type) {
       case 'bat': d.spareBat--; break;
       case 'glow': d.glows-=item.amount; break;
       case 'reel': d.reel.left=Math.max(0,d.reel.left-item.amount); d.syncReelInv(); break;
-      case 'ccr': d.hasCCR=d.ccrOn=false; break;
       case 'dpv':
         d.hasDpv=d.dpvHeld=d.dpvOn=d.dpvAutoStowed=d.dpvLightOn=false;
         d.dpvThrust=d.dpvBat=0; break;
     }
   }
   function receive(d,item) {
+    if (item.type==='ccr') return;
     const type=item.type==='tank'?GAS_TANK_ITEM[item.gas]:item.type;
     if (type==='reel' && capacity(d).reel>=item.amount) { d.reel.left+=item.amount; return; }
     const {w,h}=PACK_ITEMS[type];
@@ -89,7 +89,6 @@ const CoopTrade=(()=>{
       case 'bat': d.spareBat++; break;
       case 'glow': it.sticks=item.amount; d.glows+=it.sticks; break;
       case 'reel': d.reel.left+=item.amount; d.syncReelInv(); break;
-      case 'ccr': d.hasCCR=true; d.ccrOn=false; break;
       case 'dpv':
         d.hasDpv=true; d.dpvBat=item.amount; d.dpvLightOn=true;
         d.dpvOn=d.dpvHeld=d.dpvBatWarned=d.dpvAutoStowed=d.dpvAutoStowNotified=false; break;
@@ -119,7 +118,7 @@ const CoopTrade=(()=>{
       modal=document.createElement('dialog'); modal.id='teamTrade'; modal.setAttribute('aria-labelledby','tradeTitle');
       modal.innerHTML=`<header><div><small>好友远征　/　装备交接</small><h2 id="tradeTitle"></h2></div><button id="tradeClose" autofocus>收起 ×</button></header>
         <div class="tradeCols"><section><h3>我的背包 · 送给队友</h3><div id="tradeOwn"></div></section>
-        <section><h3>队友的侧挂瓶 · 可抢取</h3><div id="tradeKit"></div><p>主背瓶固定在身上。取走正在供气的侧挂瓶，会让对方切换气源。</p></section></div>
+        <section><h3>队友的侧挂瓶 · 可抢取</h3><div id="tradeKit"></div><p>主背瓶和 CCR 主机固定在身上。取走供气中的侧挂瓶可能让队友断气。</p></section></div>
         <footer id="tradeNotice" role="status"></footer>`;
       document.body.append(modal);
       $('tradeClose').onclick=()=>modal.close();
@@ -145,7 +144,7 @@ const CoopTrade=(()=>{
     const d=game.diver, name=Coop.room.members.find(m=>m.id===selected)?.name||'队友';
     $('tradeTitle').textContent=name+' · '+d.pos.distanceTo(origin.fromArray(peer.p)).toFixed(1)+' m';
     $('tradeNotice').textContent=Coop.pending?'正在确认交接…':performance.now()<noticeUntil?message:'保持面对面 · 交接时游戏不会暂停';
-    const own=[...d.inv,...d.overflowStages].map(it=>{
+    const own=[...d.inv,...d.overflowStages].filter(it=>it.type!=='ccr').map(it=>{
       const key=keyOf(it), t=it.tankRef;
       if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:t===d.tanks[d.active]};
       return offer(d,key) || {type:it.type,key,amount:d.reelMeters(it),blocked:true};

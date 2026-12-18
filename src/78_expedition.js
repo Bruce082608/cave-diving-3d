@@ -15,6 +15,7 @@ function dayPhase(minutes) {
 function restoreClock(save) {
   game.clockMinutes = Number.isFinite(save.clockMinutes) && save.clockMinutes>=0 ? save.clockMinutes : CLOCK_START;
   game.restMinutes = Number.isInteger(save.restMinutes) ? clamp(save.restMinutes,0,1440) : 720;
+  if (casualDive()) { game.pendingRest=''; return; }
   const unfinished = save.inWater || (save.clockMinutes == null && Deco.ceilGF(game.diver.T,GF_HI)>.3);
   game.pendingRest = ['rescue','rest','interrupted'].includes(save.pendingRest) ? save.pendingRest : unfinished ? 'interrupted' : '';
 }

@@ -24,7 +24,8 @@ const CoopCollision = (() => {
     if (!coop?.started || coop.detached || !room || game.state !== (swimming ? 'diving' : 'shore')) return false;
     move.subVectors(to, from);
     if (move.lengthSq() < 1e-18) return false;
-    const gap = 2 * (swimming ? swimR : walkR);
+    // 休闲仅缩小队员之间的水下接触范围，不影响岩壁碰撞或窄洞卡住判定。
+    const gap = 2 * (swimming ? (casualDive() ? .32 : swimR) : walkR);
     const range = move.length() + gap + (swimming ? 2 * length : 0);
     const now = performance.now(), near = [];
     for (const [id, p] of coop.peers) {

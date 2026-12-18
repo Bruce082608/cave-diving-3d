@@ -24,8 +24,12 @@ const SwimStroke = (() => {
     const t=phase-Math.floor(phase);
     path.getPoint(t,wrist); turn.getPoint(t,angles);
     wrist.x*=side; angles.y*=side; angles.z*=side;
-    reach.set(wrist.x-side*.223,wrist.y+.062,wrist.z-.206);
-    const length=reach.length();
+    solve(side,wrist,side*.223,-.062,.206);
+  }
+  // 共用双骨 IK，目标和肩关节都在面镜坐标系下。
+  function solve(side,target,x,y,z) {
+    reach.set(target.x-x,target.y-y,target.z-z);
+    const length=Math.max(.001,reach.length());
     reach.normalize();
     const along=(length*length+.301**2-.257**2)/(2*length);
     bend.set(side,-.65,0).projectOnPlane(reach).normalize();
@@ -63,8 +67,9 @@ const SwimStroke = (() => {
   function motion() {
     return {stroke,strokeL:left,strokeR:right,watch:Wrist.progress,torch:lamp>.5};
   }
-  return {reset,update,motion,sample,wrist,angles,upperDir,backDir,
+  return {reset,update,motion,sample,solve,wrist,angles,upperDir,backDir,
     get lamp(){return smooth(.48,1,lamp);},
     get visible(){return arms.some(a=>a.root.visible);},
+    glove:side=>arms.find(a=>a.side===side).hand,
     watchMount:arms[0].sleeve};
 })();

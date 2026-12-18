@@ -132,6 +132,7 @@ const Dock = (() => {
       camera.lookAt(sh.targets.computer);
       $('pcTitle').textContent = sh.cen.name + '　/　岸站';
       $('laptop').classList.remove('hidden');
+      mapInputs(innerWidth>720 && innerHeight>540 && !casualDive());
       $('pcRoute').innerHTML = DivePlanner.html(sh.cen.id);
       $('pcRoute').scrollTop = 0;
       page('pcPlan'); $('pcPlan').focus({preventScroll:true});
@@ -159,6 +160,7 @@ const Dock = (() => {
       $(button).setAttribute('aria-pressed', String(button === tab));
       $(content).classList.toggle('hidden', button !== tab);
     }
+    $('pcInputs').classList.toggle('hidden',tab!=='pcMap');
     if (tab === 'pcPlan') return;
     if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
     $('pcRecords').innerHTML = DiveRecords.html();
@@ -178,8 +180,19 @@ const Dock = (() => {
     $('logPage').scrollTop = 0;
   }
   function estimate() {
-    const depth = Number($('planDepth').value), minutes = Number($('planTime').value), gas = GASES[$('planMix').value];
+    const depth = Number($('planDepth').value), minutes = Number($('planTime').value), gas = $('planMix').value==='ccr'
+      ? CCR.mix(CCR.create(game.loadout.ccr?game.loadout.diluent:CCR.recommend(depth),game.loadout.setpoint),depth)
+      : GASES[$('planMix').value];
     $('planMeters').textContent = depth + ' m'; $('planMinutes').textContent = minutes + ' min';
+    if (casualDive()) {
+      const input=$('planInputs');
+      input.querySelector('small').textContent='休闲　/　定深用气估算';
+      input.querySelector('small:last-child').textContent='休闲模式无需减压。只估算定深停留，不计往返。水下需手动换瓶。';
+      const liters=gas.loop ? CCR.consume({...gas.loop,depth},depth,minutes,.7).oxygen : 13*ambP(depth)*minutes;
+      $('estimate').textContent=(gas.loop?'预计耗氧 ':'预计耗气 ')+Math.ceil(liters)+' L';
+      $('mixNote').textContent=depth>gas.max || depth<gas.min ? '超出所选气体的适用范围' : '';
+      return;
+    }
     const T = game.diver.T.slice();
     const ndl = Deco.ndl(T, depth, gas);
     Deco.step(T, depth, minutes, gas);
@@ -188,10 +201,11 @@ const Dock = (() => {
     $('estimate').innerHTML = metric('起始免减压时间', ndl >= 999 ? '≥ 999 min' : ndl.toFixed(1) + ' min') +
       metric('首个减压站', plan.firstStop ? `${plan.firstStop} m · ${plan.firstTime} min` : '无需停留') +
       metric('预计上升时间', (plan.truncated ? '≥ ' : '') + Math.ceil(plan.tts) + ' min');
-    const packed = gas.id === 'air' || Object.keys(TANK_ITEM_GAS).some(k => TANK_ITEM_GAS[k] === gas.id && game.loadout[k]);
-    $('mixNote').textContent = [!packed && '装备中未携带该气体', !gasSuits(gas.id,depth) && '超出游戏内气体适用范围'].filter(Boolean).join(' · ');
+    const packed = gas.loop ? game.loadout.ccr : (!game.loadout.ccr && gas.id==='air') || Object.keys(TANK_ITEM_GAS).some(k => TANK_ITEM_GAS[k] === gas.id && game.loadout[k]);
+    $('mixNote').textContent = [gas.loop && 'CCR · '+gas.mix+'稀释', !packed && '装备中未携带该气体', depth>gas.max && '超出游戏内气体适用范围', depth<gas.min && '超出游戏内气体适用范围'].filter(Boolean).join(' · ');
   }
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
+  $('planMix').add(new Option('CCR · 动态回路','ccr'));
   for (const id of ['planDepth','planTime','planMix']) $(id).oninput = estimate;
   for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
   $('pcRest').onclick = () => {
@@ -209,6 +223,19 @@ const Dock = (() => {
       page('pcPlan'); DivePlanner.mount($('pcRoute'));
       $('pcTitle').textContent=sh.cen.name+'　/　岸站';
     },true,restore);
+  };
+  function mapInputs(show) {
+    $('planPage').classList.toggle('mapOnly',!show);
+    $('pcInputs').setAttribute('aria-pressed',String(show));
+    if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
+  }
+  $('pcInputs').onclick = () => mapInputs($('planPage').classList.contains('mapOnly'));
+  $('pcExpand').onclick = () => {
+    const full=$('lcd').classList.toggle('maximized'), b=$('pcExpand');
+    b.setAttribute('aria-pressed',String(full));
+    b.setAttribute('aria-label',b.title=full?'还原窗口':'最大化');
+    b.textContent=full?'↙':'⛶';
+    if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
   };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, get busy() { return !!panel; }};

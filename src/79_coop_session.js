@@ -33,7 +33,7 @@ const Coop = (() => {
       ready.delete(id); peers.delete(id); loaded.delete(id);
     }
     if (trip && prior && (prior.host!==room.host || prior.members.length!==room.members.length)) {
-      if (prior.host!==room.host) lastPermit=0;
+      if (prior.host!==room.host) { lastPermit=0; usedCycle=-1; }
       release(); grant=null; pulse=0; lastSync=0; hostAt=now(); voteCount=0;
       for (const p of peers.values()) p.vote=false;
       toast(prior.host!==room.host?'房主已变更，继续远征':'队伍人数变化，已取消减压快进');
@@ -154,12 +154,14 @@ const Coop = (() => {
     const d=game.diver, dive=game.state==='diving';
     const kit=d.tanks.slice(1).map(t=>({key:t.netKey ||= room.me+':'+(++serial),gas:t.gas||'air',bar:t.bar,L:t.L}));
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
-      light:dive?clamp(flashlight.intensity/PRIMARY_I,0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
+      lampKind:dive?d.activeLightKind:'off',
+      light:dive && d.activeLightKind!=='off'?clamp(flashlight.intensity/(d.activeLightKind==='dpv'?DPV_I:PRIMARY_I),0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
+      ccr:d.hasCCR, loopOn:d.ccrOn, leak:d.ccrOn && d.loop.leak,
       ...RemoteDivers.motion(d,cine),
-      atStop:dive && d.plan.firstStop>0 && Math.abs(d.depth-d.plan.firstStop)<1.6,
+      atStop:dive && !!teamStop(d),
       seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
-      vote:held && eligible && dive && !game.paused && !document.hidden,stop:d.plan?.firstStop||0,est:decoFF.on?decoFF.est:d.plan?.firstTime||0,
+      vote:held && eligible && dive && !game.paused && !document.hidden,stop:dive?teamStop(d):0,est:dive && teamStop(d)?Math.max(1,d.plan.firstTime):0,
       n:++sent,at:now()};
   }
   function validKit(k) {
@@ -303,18 +305,24 @@ const Coop = (() => {
   function permission(m) {
     if (![m.pulse,m.cycle,m.stop,m.n].every(Number.isFinite) || m.n<=lastPermit) return;
     lastPermit=m.n; voteCount=m.count; voteSize=m.size;
-    if (!m.stop || !held || !eligible || m.stop!==game.diver.plan?.firstStop) {
-      if (decoFF.on) { held=false; stopDecoSkip(game.diver,'减压快进已中止'); }
+    if (!m.stop || !held || !eligible) {
+      const done=!m.stop && m.size>0 && m.size===m.count;
+      if (decoFF.on) {
+        // 同伴松开时立即停表，仍按住的队员保留准备状态。个人中断始终撤票。
+        const waiting=held && eligible && !done;
+        stopDecoSkip(game.diver,done?'本轮完成，请核对各自下一站':'减压快进已中止',done);
+        held=waiting;
+      }
       grant=null; return;
     }
-    if (grant?.cycle!==m.cycle) used=0;
+    if (usedCycle!==m.cycle) { usedCycle=m.cycle; used=0; }
     grant={...m,at:now()};
   }
-  let permitSeq=0, lastTick=0;
+  let permitSeq=0, lastTick=0, usedCycle=-1;
   function coordinate(time) {
     const v=R.vote(ids(),peers,time);
     if (!v.all) { cycle++; pulse=0; }
-    else pulse+=Math.min(.12,(time-lastTick)/1000)*v.est/clamp(3+v.est*.45,4,14);
+    else pulse+=Math.min(.12,(time-lastTick)/1000)*Math.min(4,v.est/clamp(3+v.est*.45,4,14));
     lastTick=time;
     const m={type:'permit',n:++permitSeq,cycle,stop:v.stop,count:v.count,size:v.size,pulse};
     permission(m); broadcast(m);
@@ -325,8 +333,9 @@ const Coop = (() => {
     if (trip && started) broadcast({type:'pose',p:sample()});
   }
   function updateVote(d,env) {
-    eligible=!env.stuck && !ffBlock(d);
-    if (!held || !eligible || !grant || now()-grant.at>450 || grant.stop!==d.plan.firstStop) {
+    eligible=!env.stuck && !document.hidden && !pending && !ffBlock(d);
+    if (held && !eligible && (game.packOpen || game.paused || game.mapOpen || document.hidden)) held=false;
+    if (!held || !eligible || !grant || now()-grant.at>450) {
       if (decoFF.on) release();
       return;
     }
@@ -389,6 +398,11 @@ const Coop = (() => {
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },
     stopped:()=>{held=false; grant=null;},
+    get partnerStop(){
+      let stop=0;
+      for (const [id,p] of peers) if (id!==room.me && R.fresh(p,now())) stop=Math.max(stop,p.stop||0);
+      return stop;
+    },
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},
     get pending(){return pending;},get voteCount(){return voteCount;},get peers(){return peers;},get book(){return book;}};

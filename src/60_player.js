@@ -28,10 +28,51 @@ const TANK_ITEM_GAS = { stage:'air', stageTx:'tx', stageDeep:'deep', stageEAN:'e
 const GAS_TANK_ITEM = Object.fromEntries(Object.entries(TANK_ITEM_GAS).map(([key,gas])=>[gas,key]));
 const isTankItem = (type) => !!TANK_ITEM_GAS[type];
 const gasSuits = (gasId, depth) => { const g = GASES[gasId] || GASES.air; return depth >= g.min - 0.5 && depth <= g.max + 0.5; };
-const CCR_GAS_FACTOR = 0.46;
-const CCR_CO2_HEART_START = 105, CCR_CO2_HEART_FULL = 140;
-const CCR_CO2_MAX_RATE = 0.045;  // 每现实秒额外累积的 CO₂ 上限
-const gasUse = (sac, pressure, dt, ccrOn = false) => sac / 60 * pressure * TS * dt * (ccrOn ? CCR_GAS_FACTOR : 1);
+const gasUse = (sac, pressure, dt) => sac / 60 * pressure * TS * dt;
+
+// 游戏预设，超深稀释气仅用于虚构的深渊。瓶容以水面升计，时间均为潜水分钟。
+const CCR = {
+  volume:3, pressure:200, lifetime:180,
+  presets:{
+    air:{label:'空气',oxygen:.21,helium:0,max:30},
+    tx:{label:'标准三混',oxygen:.10,helium:.60,max:100},
+    deep:{label:'深渊三混',oxygen:.03,helium:.85,max:320}
+  },
+  recommend(depth){ return depth>100?'deep':depth>30?'tx':'air'; },
+  create(key,sp=0){
+    const dil=Object.hasOwn(this.presets,key)?key:'air';
+    return {name:'CCR 氧气',short:'氧',back:true,loop:true,gas:dil,L:this.volume,bar:this.pressure,
+      dilBar:this.pressure,scrub:this.lifetime,depth:0,minutes:0,leak:false,flood:false,
+      sp:[1,1.2,1.3].includes(sp)?sp:0,starved:false,lowTime:0,sensor:false,injectionFault:false};
+  },
+  mix(loop,depth) {
+    const p=ambP(depth), g=this.presets[loop.gas];
+    const target=loop.sp || lerp(.7,1.28,smooth(3,12,depth));
+    // 不能凭空去掉稀释气自带的氧，浅处不超过环境压。断氧后回路氧逐渐耗尽。
+    const po2=clamp(target,g.oxygen*p,p*.98)*Math.exp(-loop.lowTime/9);
+    const fO2=po2/p, fHe=(1-fO2)*g.helium/(1-g.oxygen), fN2=Math.max(0,1-fO2-fHe);
+    return {loop,id:loop.gas,mix:g.label,short:g.label,range:'≤'+g.max+' m',min:0,max:g.max,
+      fO2,fN2,fHe,po2,target,color:'#82e1bc',narcF:(fN2+.23*fHe)/.79,densF:(32*fO2+28*fN2+4*fHe)/28.96};
+  },
+  consume(loop,depth,min,work) {
+    const delta=depth-loop.depth;
+    const oxygen=loop.injectionFault?0:(.15+work)*min+Math.max(0,-delta)*.18;
+    const diluent=Math.max(0,delta)*.65+(loop.leak?18*min:0);
+    loop.starved ||= diluent>loop.dilBar*this.volume;
+    loop.dilBar=Math.max(0,loop.dilBar-diluent/this.volume);
+    loop.bar=Math.max(0,loop.bar-oxygen/this.volume);
+    if (!loop.bar || loop.injectionFault) loop.lowTime+=min*60;
+    loop.scrub=Math.max(0,loop.scrub-work*min);
+    loop.minutes+=min; loop.depth=depth;
+    return {oxygen,diluent,scrub:work*min};
+  },
+  cells(l,po2) {
+    return [po2,Math.max(0,po2-.01),po2+(l.sensor ? .32 : .01)];
+  },
+  failure(l) {
+    return l.flood?'回路进水':l.injectionFault?'自动供氧故障':l.starved?'回路无法补气':!l.bar?'供氧中断':!l.scrub?'吸收剂耗尽':'';
+  }
+};
 // ---------- 高压神经综合征（HPNS）----------
 // 深处的静水压直接作用在神经上；氦几乎没有麻醉性，盖不住这些症状。氮的麻醉作用能抵消一部分。
 // 下降得越快越严重；在同一深度停一会儿，身体会慢慢适应。
@@ -59,9 +100,11 @@ function hpnsTick(s, nd, desc, pN2, dt) {
 }
 const hpnsTremor = (t, seed) => Math.sin(t * 57.3 + seed) * 0.6 + Math.sin(t * 71.1 + seed * 2.3) * 0.4;
 const REEL_UNIT = 50;         // 每卷线轴 50 m
-const PRIMARY_MIN = 15;       // 主灯（及推进器内置照明）一块电池约 15 分钟（现实时间）
+const casualDive = () => typeof DIFF === 'function' && DIFF().id === 'casual';
+const torchMinutes = () => casualDive() ? 45 : PRIMARY_MIN;
+const PRIMARY_MIN = 15;       // 标准主灯与所有难度的推进器内置照明（现实分钟）
 const DPV_MOTOR_MIN = 12;     // 水下推进器马达全速推进约 12 分钟（与主灯共用通用电池）
-// ---------- 背包：侧挂瓶占 1×2 格，循环面罩和推进器占 2×2 格 ----------
+// ---------- 背包：侧挂瓶占 1×2 格，循环主机和推进器占 2×2 格 ----------
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
   stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  get desc() { return `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>${K('swap')}</kbd> 换气；拖到引导绳或按 <kbd>${K('stage')}</kbd> 存放`; } },
@@ -69,9 +112,10 @@ const PACK_ITEMS = {
   stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
   stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
   stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · ${GASES.o2.range} · 浅水减压用，超出范围有严重氧中毒风险` },
-  ccr: { name: 'CCR 循环式呼吸面罩', unit: '套', cost: 4, w: 2, h: 2, max: 1, desc: `携带后入水自动启用，呼吸耗气约为开放式呼吸的 ${Math.round(CCR_GAS_FACTOR * 100)}%。心率超过 ${CCR_CO2_HEART_START} bpm 时更容易碳醉。沿用当前气瓶，可在背包中切回开放式呼吸。` },
+  ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
+    desc:'替换双背瓶。独立氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。请另带开放式应急瓶。'},
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `占 2×2 四格，双手持握。按住 <kbd>${K('boost')}</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>${K('light')}</kbd> 开关），与主灯共用通用电池（<kbd>${K('battery')}</kbd> 更换）；<kbd>${K('dpv')}</kbd> 或背包内收放（极窄洞内暂停）`; } },
-  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯与水下推进器通用，每块约 ${PRIMARY_MIN} 分钟；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
+  bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 分钟，推进器单独全速约 ${DPV_MOTOR_MIN} 分钟，车灯另计；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, get desc() { return `每包 ${GLOW_PACK} 支，双击或按 <kbd>${K('glow')}</kbd> 投放。最近 5 支常亮，上岸后保留。`; } },
 };
@@ -174,6 +218,7 @@ const Deco = {
     return T;
   },
   step(T, depth, dtMin, mix = GASES.air) {
+    if (mix.loop) mix=CCR.mix(mix.loop,depth);
     const dry = ambP(depth) - 0.0627;
     for (let i = 0; i < 16; i++) {
       T[i] += (dry * mix.fN2 - T[i]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C[i][0]));
@@ -287,6 +332,9 @@ class Diver {
     this.overflowStages = [];
     this.hasCCR = this.inv.some(it => it.type === 'ccr');
     this.ccrOn = this.hasCCR;
+    this.loop=this.hasCCR ? CCR.create(loadout?.diluent,loadout?.setpoint) : null;
+    if (this.loop) this.tanks[0]=this.loop;
+    this.loopWarning=''; this.leakTimer=0;
     this.hasDpv = (lo.dpv || 0) > 0;
     this.dpvOn = this.hasDpv;
     this.dpvHeld = false;
@@ -306,7 +354,7 @@ class Diver {
     this.diveTime = 0; this.realTime = 0; this.maxDepth = 0; this.dist = 0;
     this.dcs = 0; this.anchor = 0; this.ceil = 0; this.ndl = 999; this.plan = { firstStop: 0, firstTime: 0, tts: 0 };
     this.violation = 0; this.ascRate = 0; this.lastDepth = 0;
-    this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1, failed: false, failAt: -1,
+    this.light = { mode: 'primary', bat: [100, 100, 100], backupIdx: 1,
       flickerSource: null, nextDip: 0, dipTime: 0, dipLevel: 1 };
     this.reel = { left: lo.reel * REEL_UNIT, laying: false, line: null };
     this.glows = lo.glow * GLOW_PACK;
@@ -331,11 +379,18 @@ class Diver {
   get gas() { const t = this.tanks[this.active]; return t.L * t.bar; }
   set gas(v) { const t = this.tanks[this.active]; t.bar = v / t.L; }
   get bar() { return Math.max(0, this.tanks[this.active].bar); }
-  get bestBar() { return Math.max(...this.tanks.map(t => t.bar)); }
+  get bestBar() { return this.ccrOn?this.bar:Math.max(0,...this.tanks.map(t => t.loop?0:t.bar)); }
   get stages() { return this.tanks.length - 1; }
-  get gasDef() { return GASES[this.tanks[this.active].gas] || GASES.air; }
+  get gasDef() { return this.ccrOn ? CCR.mix(this.loop,this.depth) : GASES[this.tanks[this.active].gas] || GASES.air; }
+  get loopAlarm() {
+    if (!this.ccrOn) return '';
+    const l=this.loop;
+    return CCR.failure(l) || (l.leak?'回路漏气':l.sensor?'氧传感器偏差':this.depth>CCR.presets[l.gas].max?'稀释气超深':
+      l.scrub<9?'吸收剂临界':l.dilBar<15?'稀释气不足':l.bar<15?'氧气不足':'');
+  }
   get ccrCo2Rate() {
-    return this.ccrOn && !this.outOfGas ? CCR_CO2_MAX_RATE * smooth(CCR_CO2_HEART_START, CCR_CO2_HEART_FULL, this.heart) : 0;
+    if (!this.ccrOn || this.outOfGas) return 0;
+    return .21*(1-smooth(0,9,this.loop.scrub)) + .008*this.exert*this.exert;
   }
   // 侧挂瓶按气体分别编号：空气瓶1、三混瓶1、深混瓶1……
   renumber() {
@@ -352,7 +407,7 @@ class Diver {
     let bi = -1;
     for (let i = 0; i < this.tanks.length; i++) {
       const t = this.tanks[i];
-      if (i === exclude || t.bar <= 3 || !gasSuits(t.gas, depth)) continue;
+      if (t.loop || i === exclude || t.bar <= 3 || !gasSuits(t.gas, depth)) continue;
       if (bi < 0 || t.bar * t.L > this.tanks[bi].bar * this.tanks[bi].L) bi = i;
     }
     return bi;
@@ -366,12 +421,10 @@ class Diver {
   lampOutput(kind, dt) {
     const L = this.light, source = kind === 'backup' ? L.backupIdx : kind;
     const bat = kind === 'dpv' ? this.dpvBat : kind === 'backup' ? L.bat[source] : L.bat[0];
-    if (kind === 'off' || bat <= 0 || (kind === 'primary' && L.failed)) {
+    if (kind === 'off' || bat <= 0) {
       L.flickerSource = null;
       return 0;
     }
-    // 进水前的故障闪烁只影响主灯。
-    if (kind === 'primary' && L.failAt > 0) return Math.random() < .5 ? .15 + Math.random() * .4 : 1;
     if (bat >= 20) { L.flickerSource = null; return 1; }
     if (source !== L.flickerSource) {
       L.flickerSource = source;
@@ -392,17 +445,27 @@ class Diver {
   }
   // 换到下一个还有气的气瓶；返回新气瓶，没有可换的返回 null
   switchTank() {
+    if (this.ccrOn) return this.switchToTank(this.bestTankFor(this.depth));
     const n = this.tanks.length;
     for (let k = 1; k < n; k++) {
       const i = (this.active + k) % n;
       const tank = this.tanks[i];
-      if (tank.bar > 3 && (!GASES[tank.gas]?.deco || gasSuits(tank.gas, this.depth))) return this.switchToTank(i);
+      if (!tank.loop && tank.bar > 3 && (!GASES[tank.gas]?.deco || gasSuits(tank.gas, this.depth))) return this.switchToTank(i);
     }
     return null;
   }
   switchToTank(idx) {
     if (idx < 0 || idx >= this.tanks.length || this.tanks[idx].bar <= 3) return null;
+    const on=this.hasCCR && idx===0;
+    if (on && (CCR.failure(this.loop) || this.loop.leak || !this.loop.dilBar)) return null;
+    if (on && !this.ccrOn) {
+      // 重新接回时仍须补偿离开回路后增加的水压。
+      CCR.consume(this.loop,this.depth,0,0);
+      if (this.loop.starved) return null;
+    }
+    this.ccrOn=on;
     this.active = idx;
+    this.po2=this.gasDef.fO2*ambP(this.depth);
     this.planTimer = 0;
     if (this.outOfGas) { this.outOfGas = false; this.hold = 0; }
     return this.tanks[idx];
@@ -417,8 +480,12 @@ class Diver {
     const switched = this.active === idx;
     if (switched) {
       const best = this.bestTankFor(this.depth);
-      this.active = best >= 0 ? best : this.tanks.reduce((bi, x, i) => x.bar > this.tanks[bi].bar ? i : bi, 0);
-      this.switchToTank(this.active);
+      this.active = best>=0 ? best : this.hasCCR ? 0 : this.tanks.reduce((bi,x,i)=>x.bar>this.tanks[bi].bar?i:bi,0);
+      if (!this.switchToTank(this.active)) {
+        this.outOfGas=true; this.hold=0;
+        // 没有可用气源时不能从故障主机继续吸开放式气体。
+        if (this.hasCCR) this.active=0;
+      }
     } else if (this.active > idx) this.active--;
     this.renumber();
     this.planTimer = 0;
@@ -642,11 +709,29 @@ class Diver {
   }
   // 在同一深度压缩等待时间时，用相同的身体和装备模型，避免二次移动或布线。
   tickBody(dt,inp,env,P,gas,overK,sp,sqAmt,impact,dpvHeld,dpvPropelling,boost,fast=false) {
-    const nd=this.depth, dtMin=dt*TS/60;
+    const nd=this.depth, dtMin=dt*TS/60, casual=casualDive();
+    if (this.ccrOn) {
+      const l=this.loop;
+      // 普通蹭碰不会损坏设备。拟真下猛烈撞击会先损坏一枚探头，重复撞击才中断供氧。
+      if (!fast && impact>1.55 && this.realTime>(l.hitAt||0)) {
+        const difficulty=typeof DIFF==='function'?DIFF().id:'normal';
+        if (difficulty==='real' && (impact>2.2 || l.sensor)) {
+          l.injectionFault=l.sensor;
+          l.sensor=true;
+        } else if (sqAmt>.1 && difficulty!=='casual') {
+          if (l.leak) l.flood=true;
+          l.leak=true;
+        }
+        l.hitAt=this.realTime+4;
+      }
+      const work=clamp(.7+.6*this.exert+.4*this.stress+(boost ? .55 : 0)+(env.stuck && sp>.02 ? .65 : 0),.7,2.2);
+      CCR.consume(l,nd,dtMin,work);
+      P=ambP(nd); gas=this.gasDef;
+    }
     let hpnsJerk=false, hpnsSleep=false;
     // ---- 快速上升：耳压失衡 → 眩晕 ----
     // 超过约 11 m/分 开始累积（偶尔冲一下没事，持续快速上升才会出问题）；越浅相对压力变化越大，越难受
-    const ascEx = clamp(this.ascRate - 11, 0, 30);
+    const ascEx = casual ? 0 : clamp(this.ascRate - 11, 0, 30);
     if (ascEx > 0) this.ear = Math.min(1, this.ear + ascEx * 0.0075 * (0.5 + smooth(40, 5, nd)) * dt);
     else {
       // 停下来、往下沉一两米或按住 V 稳呼吸，耳压慢慢平衡
@@ -677,21 +762,28 @@ class Diver {
 
     // ---- 减压 ----
     Deco.step(this.T, nd, dtMin, gas);
-    const cr = Deco.ceiling(this.T, this.anchor);
-    this.anchor = cr.anchor; this.ceil = cr.c;
-    this.planTimer -= dt;
-    if (!fast && this.planTimer <= 0) {
-      this.planTimer = 0.5;
-      this.ndl = Deco.ndl(this.T, nd, gas);
-      this.plan = Deco.plan(this.T, nd, this.anchor, gas);
+    // 休闲仍记录组织负荷，但不生成强制停留、违规或减压病。
+    if (casual) {
+      this.anchor=this.ceil=this.violation=this.dcs=0;
+      this.ndl=999;
+      this.plan.firstStop=this.plan.firstTime=this.plan.tts=0;
+    } else {
+      const cr = Deco.ceiling(this.T, this.anchor);
+      this.anchor = cr.anchor; this.ceil = cr.c;
+      this.planTimer -= dt;
+      if (!fast && this.planTimer <= 0) {
+        this.planTimer = 0.5;
+        this.ndl = Deco.ndl(this.T, nd, gas);
+        this.plan = Deco.plan(this.T, nd, this.anchor, gas);
+      }
+      this.violation = Math.max(0, this.ceil - nd);
+      if (this.violation > 0.4) this.dcs += this.violation * 0.9 * dt;
+      if (this.ascRate > 12 && (this.ceil > 0 || nd > 6)) this.dcs += (this.ascRate - 12) * 0.035 * dt;
+      if (this.violation <= 0 && this.ascRate < 12) this.dcs = Math.max(0, this.dcs - (nd > this.ceil + 3 ? 0.35 : 0.1) * dt);
     }
-    this.violation = Math.max(0, this.ceil - nd);
-    if (this.violation > 0.4) this.dcs += this.violation * 0.9 * dt;
-    if (this.ascRate > 12 && (this.ceil > 0 || nd > 6)) this.dcs += (this.ascRate - 12) * 0.035 * dt;
-    if (this.violation <= 0 && this.ascRate < 12) this.dcs = Math.max(0, this.dcs - (nd > this.ceil + 3 ? 0.35 : 0.1) * dt);
 
     // ---- 氧中毒 / 碳醉（高碳酸血症） / 幻觉强度 ----
-    this.po2 = this.ccrOn && gasSuits(gas.id, nd) ? Math.min(1.28, gas.fO2 * P) : gas.fO2 * P;
+    this.po2 = gas.fO2 * P;
     const lim = cnsLimit(this.po2);
     if (isFinite(lim)) this.cns += 100 / lim * dtMin;
     else this.cns = Math.max(0, this.cns - dtMin * 100 / 720);
@@ -713,7 +805,7 @@ class Diver {
     if (env.dark) ds += 0.12;
     ds += 0.035 * smooth(0.3, 1.2, env.silt);   // 泥云让人心慌，但不是一瞬间就慌到顶
     if (env.lost) ds += 0.012;
-    if (this.tanks[0].bar < START_BAR * 2 / 3 * 0.75) ds += 0.006;
+    if (this.hasCCR ? this.loopAlarm : this.tanks[0].bar < START_BAR * 2 / 3 * 0.75) ds += 0.006;
     if (this.bestBar < 60) ds += 0.03;
     if (env.squeeze > 0.1) ds += 0.045 * env.squeeze;
     else if (env.tight) ds += 0.035;
@@ -728,18 +820,20 @@ class Diver {
     if (this.outOfGas) ds += 0.2;
     this.calm = inp.calm && sp < 0.35 && !this.outOfGas;
     if (this.calm) ds -= 0.11;
-    this.stress = clamp(this.stress + ds * dt, 0, 1);
+    this.stress = clamp(this.stress + (casual && ds>0 ? ds*.4 : ds) * dt, 0, 1);
     this.heart = damp(this.heart, 62 + 95 * this.stress + 30 * this.exert + 36 * this.co2, 0.8, dt);
 
     // ---- 呼吸与耗气 ----
     const SAC = 12 + 22 * this.exert + 16 * this.stress + 4 * this.narc + 14 * this.co2 - (this.calm ? 3 : 0);
     const events = { inhale:false, exhale:false, hpnsJerk, hpnsSleep };
-    if (!this.outOfGas) {
-      this.gas -= gasUse(SAC, P, dt, this.ccrOn);
+    if (this.ccrOn) {
+      if (this.loop.starved || this.loop.flood) { this.outOfGas=true; this.hold+=dt; }
+    } else if (!this.outOfGas) {
+      this.gas -= gasUse(SAC, P, dt);
       if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }
     } else {
       this.hold += dt;
-      if (env.atSurface) { this.outOfGas = false; this.hold = 0; }
+      if (env.atSurface && (this.active!==0 || !this.hasCCR)) { this.outOfGas = false; this.hold = 0; }
     }
     this.sac = SAC;
     const bpm = 11 + 10 * this.exert + 17 * this.stress + 11 * this.co2 - (this.calm ? 3 : 0);
@@ -749,7 +843,7 @@ class Diver {
       this.breathPhase = 'in'; this.breathT = 0; this.breathDur = 60 / bpm; events.inhale = true;
     }
     // 在太浅的地方吸低氧的三混气体：缺氧慢慢加重（没有气饿感），换回合适的气体后较快恢复
-    const leanT = this.gasUnder > 0 ? smooth(0, gas.min >= 90 ? 55 : 25, this.gasUnder) : 0;
+    const leanT = this.ccrOn ? 1-smooth(.07,.18,this.po2) : this.gasUnder > 0 ? smooth(0, gas.min >= 90 ? 55 : 25, this.gasUnder) : 0;
     this.lean = damp(this.lean, this.outOfGas ? 0 : leanT, leanT > this.lean ? 0.3 : 0.8, dt);
     if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
     this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
@@ -768,11 +862,9 @@ class Diver {
       }
     }
     if (L.mode === 'primary' && !dpvHeld) {
-      L.bat[0] = Math.max(0, L.bat[0] - dt * 100 / (PRIMARY_MIN * 60));
+      L.bat[0] = Math.max(0, L.bat[0] - dt * 100 / (torchMinutes() * 60));
       if (L.bat[0] < 12 && !this.batWarned) { this.batWarned = true; events.batLow = true; }
       if (L.bat[0] <= 0) { L.mode = 'off'; events.lightDead = true; }
-      if (!L.failed && L.failAt < 0 && this.realTime > 360 && env.inCave && Math.random() < dt * 0.0006) L.failAt = this.realTime + 3.5;
-      if (L.failAt > 0 && this.realTime > L.failAt) { L.failed = true; L.failAt = -1; L.mode = 'off'; events.lightFail = true; }
     } else if (L.mode === 'backup') {
       const i = L.backupIdx;
       L.bat[i] = Math.max(0, L.bat[i] - dt * 100 / (16 * 60));
@@ -781,11 +873,14 @@ class Diver {
 
     // ---- 死亡判定 ----
     if (this.hold > 32 && !this.dead) this.dead = 'drown';
-    if (this.dcs > 100 && !this.dead) this.dead = 'dcs';
-    if (this.cns >= 100 && !this.dead) this.dead = 'cns';
-    if (this.co2Hold > 16 && !this.dead) this.dead = 'co2';
-    if (this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
-    if (this.hpnsHold > 15 && !this.dead) this.dead = 'hpns';
+    // 气源耗尽仍按原时间判定。休闲免除生理致死，不豁免 CCR 的耗材耗尽。
+    const lossOfOxygen = this.ccrOn && !this.loop.bar;
+    const spentScrubber = this.ccrOn && !this.loop.scrub;
+    if (!casual && this.dcs > 100 && !this.dead) this.dead = 'dcs';
+    if (!casual && this.cns >= 100 && !this.dead) this.dead = 'cns';
+    if ((!casual || spentScrubber) && this.co2Hold > 16 && !this.dead) this.dead = 'co2';
+    if ((!casual || lossOfOxygen) && this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
+    if (!casual && this.hpnsHold > 15 && !this.dead) this.dead = 'hpns';
 
     events.sway = this.narc*.042 + this.co2*.025;
     return events;

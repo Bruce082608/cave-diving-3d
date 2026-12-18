@@ -106,6 +106,11 @@ const U = {
   uDockLights: { value: emptyDockLights },
   uCamDay: { value: 0 },
   uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
+  // 同局最多三名队友。单人时计数恒为零，不采样远端光柱。
+  uPeerCount: {value:0},
+  uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
+  uPeerAxis: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 方向、外锥斜率
+  uPeerRGB: {value:Array.from({length:3},()=>new THREE.Vector3())},
   uGlow: { value: Array.from({ length: GLOW_LIMIT }, () => new THREE.Vector4(0, 0, 0, 0)) },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
@@ -190,6 +195,9 @@ uniform vec4 uFluorite[3];
 uniform float uSiltScat; uniform float uTurb;
 ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
+uniform int uPeerCount;
+uniform vec4 uPeerLamp[3], uPeerAxis[3];
+uniform vec3 uPeerRGB[3];
 uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol; uniform float uHalo;
 uniform float uFlood;
 uniform float uHall;
@@ -372,6 +380,35 @@ vec3 cdSunShafts(vec3 ro, vec3 rd, float tMax){
   float phase = .42 + .38*inversesqrt(pow(max(.22,1.36-1.2*mu),3.));
   return sum*ds*.013*phase*vec3(.74,.96,1.)*uKeyLight*smoothstep(.12,.46,uSunDir.y);
 }
+// 视线与有限光锥相交，终止于观察者看到的表面或灯前第一面岩壁。
+// 沿锥内光程积分，让顺光、侧视、迎光都能看见亮芯和柔和外缘。
+vec3 cdPeerBeam(vec3 ro,vec3 rd,float tMax,vec4 lamp,vec4 axis,vec3 rgb){
+  vec3 o=ro-lamp.xyz;
+  float slope=axis.w, dv=dot(rd,axis.xyz), z0=dot(o,axis.xyz);
+  vec2 iv=cdCone(o,rd,axis.xyz,1./(1.+slope*slope),tMax);
+  if(dv>.00001) iv.y=min(iv.y,(lamp.w-z0)/dv);
+  else if(dv<-.00001) iv.x=max(iv.x,(lamp.w-z0)/dv);
+  else if(z0>lamp.w) return vec3(0.);
+  if(iv.y<=iv.x) return vec3(0.);
+  // 向灯头一端加密，避免从正面看时近处亮芯落在采样点之间。
+  float span=iv.y-iv.x;
+  const int N=5-2*CD_LOW;
+  vec3 sum=vec3(0.);
+  for(int j=0;j<N;j++){
+    float u=(float(j)+.5)/float(N);
+    float t=dv>0.?iv.x+span*u*u:iv.y-span*u*u;
+    vec3 q=o+t*rd;
+    float z=max(.0,z0+t*dv);
+    float r=length(q-z*axis.xyz)/(.035+slope*z);
+    float shape=(.36+.64*exp(-5.*r*r))*(1.-smoothstep(.55,1.,r));
+    float fall=(1.-smoothstep(.86,1.,z/lamp.w))*smoothstep(.08,.48,t);
+    vec3 tr=exp(-(uAbsorb+uTurb)*(z+t)-.48*uBeamLoss*max(0.,z-2.));
+    sum+=tr*shape*fall*(2.*u)/(.38+z*z);
+  }
+  // 横向光程较短，给清水中的侧向散射补偿；迎面保留低增益，以免眩光遮住整屏。
+  float side=1.-smoothstep(.82,1.,-dv);
+  return rgb*sum*(span/float(N))*(uScat*(1.+2.6*side)+.26*uSiltScat);
+}
 vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   vec3 acc = vec3(0.0);
   if (uLCol.r + uLCol.g + uLCol.b > 0.0) {
@@ -395,6 +432,9 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
       #endif
       acc += cdSand(beam + .88 * uLCol * halo / H) * uSiltScat;
     }
+  }
+  for(int i=0;i<uPeerCount;i++){
+    acc+=cdPeerBeam(ro,rd,tMax,uPeerLamp[i],uPeerAxis[i],uPeerRGB[i]);
   }
   for (int i = 0; i < uGlow.length(); i++) {
     vec4 g = uGlow[i]; if (g.w <= 0.0) continue;
@@ -525,11 +565,11 @@ function patchMaterial(mat, opts = {}) {
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }
         #endif`)
-      // 只衰减两个聚光灯（主光、外围光），不动荧光棒、日光、自发光和仪表。
+      // 按每一盏聚光灯自己的光程衰减，不动荧光棒、日光、自发光和仪表。
       .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
         'getSpotLightInfo( spotLight, geometryPosition, directLight );',
         `$&
-        directLight.color *= exp(-uBeamLoss * max(length(vCdW - uLPos) - 2.0, 0.0));`))
+        directLight.color *= exp(-uBeamLoss * max(length(spotLight.position - geometryPosition) - 2.0, 0.0));`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         #ifdef CD_HAND
         {

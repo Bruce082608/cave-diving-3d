@@ -28,7 +28,7 @@ const DiveRecords = (() => {
     d.tanks.forEach(t => track(t, t.back ? 'back' : 'pack', 0, 0));
   }
   function track(t, from, time, depth) {
-    const r = { name: t.name, gas: t.gas || 'air', L: t.L, s: +t.bar.toFixed(1), e: +t.bar.toFixed(1), from, fate: 'kept' };
+    const r = { name: t.name, gas: t.loop?'o2':t.gas || 'air', L: t.L, s: +t.bar.toFixed(1), e: +t.bar.toFixed(1), from, fate: 'kept' };
     if (from === 'cave') { r.tp = Math.round(time); r.at = +depth.toFixed(1); }
     tankRec.set(t, r); cur.tanks.push(r);
     return r;
@@ -44,7 +44,7 @@ const DiveRecords = (() => {
     for (const t of d.tanks) {
       const r = tankRec.get(t) || track(t, 'cave', time, depth);
       const pb = barRaw.get(t);       // 用没取整的压力算每帧耗气，取整会反复多算
-      if (pb != null) dL += Math.max(0, pb - t.bar) * r.L;
+      if (!t.loop && pb != null) dL += Math.max(0, pb - t.bar) * r.L;
       barRaw.set(t, t.bar);
       r.e = +t.bar.toFixed(1); r.name = t.name; seen.add(t);
       if (r.from === 'cave' && !r.evd) { r.evd = 1; cur.ev.push([Math.round(time), 'pick', +depth.toFixed(1), r.name, r.gas, Math.round(t.bar)]); }
@@ -53,15 +53,17 @@ const DiveRecords = (() => {
       r.fate = 'staged'; r.td = Math.round(time); r.dat = +depth.toFixed(1);
       cur.ev.push([Math.round(time), 'drop', +depth.toFixed(1), r.name, r.gas, Math.round(r.e)]);
     }
-    const act = d.tanks[d.active];
-    if (act && (act !== lastActive || act.gas !== lastGas)) {
-      if (lastActive) cur.ev.push([Math.round(time), 'gas', +depth.toFixed(1), act.name || '主背瓶', act.gas, Math.round(act.bar)]);
-      else cur.gas0 = act.gas;
-      lastActive = act; lastGas = act.gas;
+    if (d.loop) {
+      cur.loop={gas:d.loop.gas,bar:+d.loop.dilBar.toFixed(1),scrub:Math.floor(d.loop.scrub),minutes:Math.round(d.loop.minutes)};
     }
-    // 积分：压力 × 时间（算耗气率），开 CCR 时按耗气系数折算回开放式
-    // 游动和停留（悬停、减压）分开积分：两种状态的耗气率差得多，规划要分开用
-    const P = ambP(depth), pdt = d.outOfGas ? 0 : P * dtMin * (d.ccrOn ? CCR_GAS_FACTOR : 1);
+    const act = d.tanks[d.active], breath=d.ccrOn?'ccr':act?.gas;
+    if (act && (act !== lastActive || breath !== lastGas)) {
+      if (lastActive) cur.ev.push([Math.round(time), 'gas', +depth.toFixed(1), act.name || '主背瓶', breath, Math.round(act.bar)]);
+      else cur.gas0 = breath;
+      lastActive = act; lastGas = breath;
+    }
+    // 仅开放式采样进入后续 SAC 估算。CCR 另记两瓶及吸收剂。
+    const pdt=d.outOfGas || d.ccrOn ? 0 : ambP(depth)*dtMin;
     cur.pInt += pdt;
     if (d.speed > 0.35) { cur.lMove += dL; cur.pMove += pdt; } else { cur.lRest += dL; cur.pRest += pdt; }
     if (d.ccrOn) cur.ccr = true;
@@ -93,8 +95,9 @@ const DiveRecords = (() => {
     const out = Object.assign({}, r);
     out.avg = r.time > 0 ? +(r.sumD / (r.time / 60)).toFixed(1) : 0;
     out.max = +r.max.toFixed(1);
+    if (r.loop) r={...r,tanks:r.tanks.concat({name:'CCR 稀释气',gas:r.loop.gas,L:CCR.volume,s:CCR.pressure,e:r.loop.bar,from:'back',fate:'kept'})};
     out.liters = Math.round(r.tanks.reduce((s, t) => s + Math.max(0, t.s - t.e) * t.L, 0));
-    out.sac = r.pInt > 2 ? +(out.liters / r.pInt).toFixed(1) : 0;
+    out.sac = r.pInt > 2 ? +((r.lMove+r.lRest) / r.pInt).toFixed(1) : 0;
     out.sacMove = r.pMove > 2 ? +(r.lMove / r.pMove).toFixed(1) : 0;
     out.sacFin = r.movFin[3] > 2 ? +(r.movFin[2] / r.movFin[3]).toFixed(1) : 0;
     out.sacDpv = r.movDpv[3] > 2 ? +(r.movDpv[2] / r.movDpv[3]).toFixed(1) : 0;
@@ -153,7 +156,7 @@ const DiveRecords = (() => {
   // ---------- 给规划用的实测数据 ----------
   const median = (a) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[s.length >> 1]; };
   function stats() {
-    const recent = list.filter(r => r.end && r.end.kind !== 'open' && r.time > 240).slice(-6);
+    const recent = list.filter(r => (!r.ccr || r.loop) && r.end && r.end.kind !== 'open' && r.time > 240).slice(-6);
     // 旧日志只有合计值；仅当有一种游速样本时才归给对应游法。
     const movingRate = (key, speed, other) => median(recent.map(r =>
       r[key] ?? (r[speed] && !r[other] ? r.sacMove : 0)).filter(v => v > 4));
@@ -169,8 +172,8 @@ const DiveRecords = (() => {
   }
 
   // ---------- 回顾界面 ----------
-  const gasName = (g) => (GASES[g] || GASES.air).short;
-  const gasCol = (g) => (GASES[g] || GASES.air).color;
+  const gasName = (g) => g==='ccr'?'CCR':(GASES[g] || GASES.air).short;
+  const gasCol = (g) => g==='ccr'?'#82e1bc':(GASES[g] || GASES.air).color;
   const mm = (sec) => Math.round(sec / 60) + '′';
   const realMin = (sec) => (sec / TS / 60).toFixed(sec / TS < 600 ? 1 : 0);
   const when = (at) => { const t = new Date(at); return `${t.getMonth() + 1}月${t.getDate()}日 ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
@@ -232,7 +235,7 @@ const DiveRecords = (() => {
     const ts = niceStep(T / 60, 6) * 60;
     for (let v = 0; v <= T; v += ts) g += `<text x="${x(v)}" y="${PH - 10}" class="ax" text-anchor="middle">${Math.round(v / 60)}′</text>`;
     // 同一深度可适用多种气体；只标出本潜携带气体的上限，深潜时错开相邻标签。
-    const limits = [...new Set(r.tanks.map(t => t.gas))].map(id => GASES[id])
+    const limits = [...new Set(r.tanks.filter(t=>!t.name?.startsWith('CCR')).map(t => t.gas))].map(id => GASES[id])
       .filter(gas => gas && gas.max < D && gas.max < 999).sort((a,b) => a.max - b.max);
     let lastY = -Infinity, offset = 0;
     for (const gas of limits) {
@@ -309,6 +312,7 @@ const DiveRecords = (() => {
         ${cell('新发现', r.disc + ' 处')}
       </dl>
       ${gasLine ? `<p class="lgGas">${gasLine}</p>` : ''}
+      ${r.loop?`<p>CCR · ${CCR.presets[r.loop.gas]?.label}稀释 · 循环 ${r.loop.minutes}′ · 吸收剂余 ${r.loop.scrub}′</p>`:''}
       <h3>气瓶</h3>${tanksHTML(r)}
       ${notes.length ? `<ul class="lgNotes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}
     </div>`;

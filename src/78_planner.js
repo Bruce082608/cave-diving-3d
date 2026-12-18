@@ -112,11 +112,11 @@ const DivePlanner = (() => {
       sacRest: adv && S.sacRest > 0 ? S.sacRest : restAuto,
       vh: adv && S.vh > 0 ? S.vh : vAuto,
       descDeep: adv ? clamp(S.descDeep || 10, 3, 30) : 10,
-      hold: adv ? clamp(S.hold ?? 4, 0, 30) : 4,
+      hold: casualDive()?0:adv ? clamp(S.hold ?? 4, 0, 30) : 4,
       asc: adv ? clamp(S.asc || 9, 3, 12) : 9,
       reserve: adv && S.reserve === 'half' ? 0.5 : 1 / 3,
       stress: adv ? (S.stress || 1) : 1,
-      ccr: !!S.ccr, ean: !plain && !!S.ean, o2: !plain && !!S.o2,
+      ccr: !!S.ccr, ean: !casualDive() && !plain && !!S.ean, o2: !casualDive() && !plain && !!S.o2,
       sacAuto, restAuto, vAuto, statN: st.n,
     };
     p.vdesc = Math.min(p.vh, dpv ? 24 : 14);
@@ -125,20 +125,29 @@ const DivePlanner = (() => {
 
   // ---------- 剖面模拟 ----------
   // 终点为另一座天坑水面时单程穿越；其他目标和前置备气潜水均原路返航。
-  function simulate(route, p, T0, cns0) {
+  function simulate(route, p, T0, cns0, bailout=null) {
     const end = route.at(-1), through = end.surface != null && end.surface !== route[0].surface;
+    const loop=p.ccr ? CCR.create(CCR.recommend(Math.max(...route.map(r=>r.depth))),p.sp) : null;
+    const resources={oxygen:0,diluent:0,scrub:0}, checks=[];
     const T = Float64Array.from(T0);
-    const initial = Deco.ceiling(T, 0), low = Deco.ceilGF(T, GF_LO);
-    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, t = 0, depth = 0, ceil = initial.c, gas = 'air', decoMin = 0;
-    let ticks = 0, violation = ceil;
+    const casual=casualDive();
+    const initial = casual ? {anchor:0,c:0} : Deco.ceiling(T, bailout?.anchor||0), low = casual ? 0 : Deco.ceilGF(T, GF_LO);
+    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
+    let ticks = 0, violation = Math.max(0,ceil-depth);
     const hs = { hpns: 0, hpnsAcute: 0, hpnsDepth: 0 };
     let hpnsMax = 0;
     const use = {}, inPos = {};
     for (const g of GAS_ORDER) { use[g] = { in: 0, bottom: 0, out: 0, deco: 0 }; inPos[g] = []; }
-    const prof = [[0, 0, ceil, 'air']], wps = [{ t: 0, depth: 0, text: '入水', gas: 'air' }];
+    const prof = [[0, depth, ceil, gas]], wps = [{ t: 0, depth, text: '入水', gas }];
+    // 采样各段位置、最深处和目标停留结束。保留当时的组织、GF 锚点和氧暴露。
+    const checkpoint=s=>checks.push({T:T.slice(),s,depth,anchor,cns,t});
+    let nextSample=0;
+    const deepest=loop ? route.reduce((a,b)=>b.depth>a.depth?b:a) : null;
+    if (loop && through) checkpoint(0);
     let stop = null;
     // 仅在返程 / 穿越的上升段和减压等待用专气。两端都在范围内才换，重新下沉时回到原深度分段。
     const selectGas = (nd, phase) => {
+      if (loop) return;
       const mid = (depth + nd) / 2, back = phase === 'out' || phase === 'deco' || (through && nd < depth);
       let g = bandGas(mid);
       if (BANDS.includes(gas)) {
@@ -159,19 +168,25 @@ const DivePlanner = (() => {
     const step = (dt, nd, phase, s, rest = phase === 'bottom' || phase === 'deco') => {
       if (++ticks > 20000 || decoMin >= 2000) throw new Error('行程或减压等待超出模拟上限，请缩短路线。');
       selectGas(nd, phase);
-      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, gd = GASES[g];
+      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, gd = loop ? CCR.mix(loop,mid) : GASES[g];
       // 与实际下潜共用氮、氦双组分组织模型，不能再传旧版的等效惰性气体比例。
       Deco.step(T, mid, dt, gd);
-      const po2 = p.ccr && gasSuits(g, mid) ? Math.min(1.28, gd.fO2 * P) : gd.fO2 * P, lim = cnsLimit(po2);
+      const po2 = gd.fO2 * P, lim = cnsLimit(po2);
       cns = isFinite(lim) ? cns + 100 / lim * dt : Math.max(0, cns - dt * 100 / 720);
       cnsMax = Math.max(cnsMax, cns);
-      const L = (rest ? p.sacRest : p.sac) * p.stress * P * dt * (p.ccr ? CCR_GAS_FACTOR : 1);
-      use[g][phase] += L;
-      // 按游程排序，往返时同一备气点会经过两次。
-      inPos[g].push([phase === 'out' || (!through && phase === 'deco') ? 2 * end.s - s : s, L]);
+      if (loop) {
+        const used=CCR.consume(loop,nd,dt,clamp((rest ? .7 : p.dpv ? .85 : 1.1)*p.stress,.7,2.2));
+        for (const k in used) resources[k]+=used[k];
+      } else {
+        const L=(rest?p.sacRest:p.sac)*p.stress*P*dt;
+        use[g][phase]+=L;
+        const at=bailout ? (bailout.forward?s:end.s-s) :
+          phase==='out' || (!through && phase==='deco') ? 2*end.s-s : s;
+        inPos[g].push([at,L]);
+      }
       if (typeof hpnsTick === 'function') { hpnsTick(hs, nd, Math.max(0, (nd - depth) / dt), P * gd.fN2, dt * 60 / TS); hpnsMax = Math.max(hpnsMax, hs.hpns); }
       t += dt; depth = nd;
-      const r = Deco.ceiling(T, anchor); anchor = r.anchor; ceil = r.c;
+      if (!casual) { const r = Deco.ceiling(T, anchor); anchor = r.anchor; ceil = r.c; }
       violation = Math.max(violation, ceil - depth);
       if (t - prof.at(-1)[0] >= 0.5 || g !== prof.at(-1)[3]) prof.push([t, depth, ceil, g]);
     };
@@ -198,22 +213,26 @@ const DivePlanner = (() => {
         const desc = Math.min(speed, p.dpv ? 24 : 14);
         const rate = sub > 0 ? (depth > 100 ? Math.min(desc, p.descDeep) : desc) : p.asc;
         step(Math.max(len / n / speed, Math.abs(sub) / rate, 1e-3), nd, phase, s);
+        if (loop && phase==='in' && (s>=nextSample || (b===deepest && i===n))) {
+          checkpoint(s); nextSample=s+Math.max(1,end.s/6);
+        }
         if (phase === 'in' && p.hold > 0 && depth >= nextHold) { hold(p.hold, 'in', s, `适应停留 ${p.hold}′`); nextHold += 30; }
       }
     };
-    for (let i = 1; i < route.length; i++) move(route[i - 1], route[i], 'in');
-    if (!through) {
+    for (let i = 1; i < route.length; i++) move(route[i - 1], route[i], bailout?'out':'in');
+    if (!through && !bailout) {
       wps.push({ t, depth, text: '到达目的地', gas, target: true });
       hold(p.bottom, 'bottom', end.s, p.bottom ? `停留 ${p.bottom}′` : '');
+      if (loop) checkpoint(end.s);
       wps.push({ t, depth, text: '开始返程', gas });
       for (let i = route.length - 1; i > 0; i--) move(route[i], route[i - 1], 'out');
     }
     prof.push([t, 0, ceil, gas]);
-    wps.push({ t, depth: 0, text: through ? `${game.world.cenotes[end.surface].name}出水` : '出水', gas, target:through });
+    wps.push({ t, depth: 0, text: !bailout && through ? `${game.world.cenotes[end.surface].name}出水` : '出水', gas, target:through });
     const merged = [];
     for (const w of wps) {
       if (w.min == null) { merged.push(w); continue; }
-      const bin = Math.min(GASES[w.gas].max, Math.max(3, Math.ceil((w.depth - 0.05) / 3) * 3)), prev = merged.at(-1);
+      const bin = Math.min(loop?Infinity:GASES[w.gas].max, Math.max(3, Math.ceil((w.depth - 0.05) / 3) * 3)), prev = merged.at(-1);
       if (prev && prev.bin === bin && prev.gas === w.gas) prev.min += w.min;
       else merged.push(Object.assign(w, { bin, depth: bin }));
     }
@@ -221,7 +240,23 @@ const DivePlanner = (() => {
     for (const w of wps) if (w.min != null) w.text = `减压停留 ${w.min}′`;
     const total = {};
     for (const g of GAS_ORDER) { const u = use[g]; total[g] = u.in + u.bottom + u.out + u.deco; }
-    return { through, t, T, cns, cns0, low, violation, cnsMax, hpnsMax, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
+    // 各故障场景互斥，不能把它们相加。按气种分别取最坏需求。
+    const exits=[];
+    if (loop) for (const c of checks) {
+      const i=route.findIndex(v=>v.s>=c.s);
+      const b=route[i], a=route[Math.max(0,i-1)], f=(c.s-a.s)/(b.s-a.s||1);
+      const point={s:c.s,depth:c.depth};
+      for (const k of ['x','y','z']) point[k]=lerp(a[k],b[k],f);
+      const path=through?route.filter(v=>v.s>c.s):route.filter(v=>v.s<c.s).reverse();
+      if (!path.length) continue;
+      const oc=simulate([point,...path],{...p,ccr:false},c.T,c.cns,{...c,forward:through});
+      oc.start=c.s; oc.fromDepth=c.depth; oc.forward=through; oc.length=end.s;
+      exits.push(oc);
+      for (const g of GAS_ORDER) if (oc.total[g]>total[g]) {
+        total[g]=oc.total[g]; use[g]=oc.use[g]; inPos[g]=oc.inPos[g];
+      }
+    }
+    return { loop, resources, exits, through, t, T, cns, cns0, low, violation, cnsMax, hpnsMax, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
   }
 
   // ---------- 气量核算与备气计划 ----------
@@ -242,7 +277,24 @@ const DivePlanner = (() => {
   }
   const mult = (p) => 1 / (1 - p.reserve);
   // 每种气体：含储备要多少、洞里能补多少、随身至少要带多少
+  function exitSupply(exit,cave) {
+    return byGas(g=>cave[g].filter(v=>exit.forward?v.s>=exit.start:v.s<=exit.start)
+      .map(v=>({...v,s:exit.forward?v.s:exit.length-v.s})));
+  }
   function budget(sim, cave, p) {
+    if (sim.exits?.length) {
+      const rows={};
+      for (const exit of sim.exits) {
+        // 撤离只计故障点与出口之间、实际经过的瓶，按行进方向排序。
+        const available=exitSupply(exit,cave);
+        const scenario=budget(exit,available,p);
+        for (const g of GAS_ORDER) {
+          const row=scenario[g], prev=rows[g];
+          if (!prev || row.carryL>prev.carryL || (row.carryL===prev.carryL && row.need>prev.need)) rows[g]=row;
+        }
+      }
+      return rows;
+    }
     const rows = {};
     for (const g of GAS_ORDER) {
       const need = sim.total[g] * mult(p);
@@ -255,7 +307,7 @@ const DivePlanner = (() => {
         spent += litres;
         before = Math.max(before, spent*mult(p)-available);
       }
-      const backL = g === 'air' ? BACK_LITERS : 0;
+      const backL = !p.ccr && g === 'air' ? BACK_LITERS : 0;
       const carryL = Math.max(need - caveL, before, 0);
       const stages = Math.max(0, Math.ceil((carryL - backL) / STAGE_LITERS - 1e-6));
       rows[g] = { need, caveL, carryL, backL, stages, use: sim.use[g], total: sim.total[g] };
@@ -266,7 +318,7 @@ const DivePlanner = (() => {
   const dpvMin = (sim, p) => Math.max(0, sim.t - sim.decoMin - (sim.through ? 0 : p.bottom)) / TS;
   function batteriesFor(sim, p, raw = false) {
     const realMin = sim.t / TS;
-    let n = Math.ceil(realMin / PRIMARY_MIN) - 1;            // 灯里装着一块
+    let n = Math.ceil(realMin / (p.dpv ? PRIMARY_MIN : torchMinutes())) - 1;            // 灯里装着一块
     if (p.dpv) n += Math.ceil(dpvMin(sim, p) / DPV_MOTOR_MIN) - 1;   // 推进器只在游动时推，停留和减压不耗电
     return raw ? Math.max(0, n + 1) : clamp(n + 1, 0, PACK_ITEMS.bat.max);   // 再多带一块备用
   }
@@ -287,12 +339,13 @@ const DivePlanner = (() => {
   }
   const maxFor = g => PACK_ITEMS[GAS_TANK_ITEM[g]].max;
   // 备气潜水自带往返用气，洞内余气及新送的满瓶只计给目标潜，避免多次抵扣同一瓶。
-  function evaluate(route, body, cave, plain, cargo = 0) {
+  function evaluate(route, body, cave, plain, cargo = 0, openDelivery=false) {
     const tried = new Set();
     let carried = cargo, result;
     while (!tried.has(carried)) {
       tried.add(carried);
       const p = params(carried, plain);
+      if (openDelivery) p.ccr=false;
       if (cargo) { p.bottom = 2; p.vOut = params(carried - cargo, plain).vh; }
       const sim = simulate(route, p, body.T, body.cns), rows = budget(sim, cave, p);
       const batsNeed = batteriesFor(sim, p, true), bats = Math.min(batsNeed, PACK_ITEMS.bat.max), cap = maxTanks(p, bats);
@@ -315,7 +368,8 @@ const DivePlanner = (() => {
     const trip = dropRoute(route, g), at = trip.at(-1);
     if (at.surface != null) return null;
     for (let n = Math.min(need, STAGE_MAX, maxFor(g)); n > 0; n--) {
-      const own = evaluate(trip, body, byGas(() => []), plain, n);
+      // 短途送瓶可改用双背瓶，省出主机和应急瓶的空间。
+      const own = evaluate(trip, body, byGas(() => []), plain, n, S.ccr && at.depth<=30);
       const count = GAS_ORDER.reduce((s,k) => s + own.carry[k], 0);
       if (!own.unstable && !own.preTotal && n + count <= own.cap && own.carry[g] + n <= maxFor(g)) {
         return {g, at, n, own, ownCarry: own.carry, dives:1, perDive:n};
@@ -329,11 +383,21 @@ const DivePlanner = (() => {
     for (const k of steps) cave[k.g].push({s:k.at.s, L:k.n * STAGE_LITERS});
     const rows = budget(sim, cave, p);
     for (const g of GAS_ORDER) if (rows[g].stages > ev.carry[g]) return `到达${GASES[g].short}补给点前气量不足。`;
+    if (sim.exits?.length) {
+      for (const exit of sim.exits) {
+        const error=segmentLimit(exit,exitSupply(exit,cave),p,rows,exit.length);
+        if (error) return error;
+      }
+      return '';
+    }
+    return segmentLimit(sim,cave,p,rows);
+  }
+  function segmentLimit(sim,cave,p,rows,exitEnd=0) {
     const events = Object.values(cave).flat().filter(c => c.L > 0).map(c => c.s);
-    if (!sim.through) events.push(...events.map(s => 2 * sim.dist - s));
+    if (!exitEnd && !sim.through) events.push(...events.map(s => 2 * sim.dist - s));
     events.sort((a,b) => a-b);
     let prev = 0;
-    for (const end of [...events, sim.dist * (sim.through ? 1 : 2)]) {
+    for (const end of [...events, exitEnd || sim.dist * (sim.through ? 1 : 2)]) {
       let tanks = 0;
       for (const g of GAS_ORDER) {
         let used = 0;
@@ -347,7 +411,7 @@ const DivePlanner = (() => {
   }
   // 按实际顺序走完每一潜。只在相邻潜次间调用同一个水面休息模型，绝不等待 GF 自动清零。
   function sequence(route, body, cave, plain = false) {
-    const interval = game.restMinutes ?? 720;
+    const interval = casualDive()?0:(game.restMinutes ?? 720);
     const steps = [], sent = byGas(() => 0);
     let ev = evaluate(route, body, cave, plain), error = '';
     // 每批后用继承的组织、CNS 复算目标潜，运送次数由实际缺口决定。
@@ -418,8 +482,8 @@ const DivePlanner = (() => {
           return estimate(plan, extra, plain);
         } catch (e) { return { extra, plain, err:e.message }; }
       };
-      const estimates = [estimate(now, 0), compare(360), compare(720)];
-      if (S.ean || S.o2) estimates.push(compare(0, true));
+      const estimates = casualDive()?[estimate(now,0)]:[estimate(now, 0), compare(360), compare(720)];
+      if (!casualDive() && (S.ean || S.o2)) estimates.push(compare(0, true));
       return Object.assign(res, now, {route, estimates});
     } catch (e) {                     // 算不出来也保留目的地列表，能换一个再试
       console.error(e);
@@ -428,7 +492,7 @@ const DivePlanner = (() => {
   }
 
   // ---------- 界面 ----------
-  const gasCol = (g) => GASES[g].color, gasShort = (g) => GASES[g].short;
+  const gasCol = g=>g==='ccr'?'#82e1bc':GASES[g].color, gasShort = g=>g==='ccr'?'CCR':GASES[g].short;
   const mm = (min) => Math.round(min) + '′';
   const realM = (min) => (min / TS).toFixed(min / TS < 10 ? 1 : 0);
   const L = (v) => Math.round(v).toLocaleString('zh-CN') + ' L';
@@ -437,10 +501,18 @@ const DivePlanner = (() => {
     r.runs.forEach((ev,i) => {
       const sim = ev.sim, name = ev === r.ev ? '目标潜' : `备气 ${i+1}`;
       const issues = [], caution = [];
+      if (sim.loop) {
+        if (sim.maxDepth>CCR.presets[sim.loop.gas].max) issues.push('超出稀释气深度范围');
+        const u=sim.resources;
+        if (u.oxygen>=CCR.volume*CCR.pressure || u.diluent>=CCR.volume*CCR.pressure || u.scrub>=CCR.lifetime)
+          issues.push('CCR 氧气、稀释气或吸收剂续航不足');
+        else if (sim.loop.scrub<27 || sim.loop.bar<30 || sim.loop.dilBar<30) caution.push('CCR 余量偏低');
+        if (sim.exits.some(x=>x.cnsMax>=100 || x.violation>.4)) (casualDive()?caution:issues).push(casualDive()?'应急撤离时氧暴露偏高':'应急撤离时氧暴露或减压违规');
+      }
       if (sim.violation > .4) issues.push('超出游戏减压天花板');
       if (sim.low > .01) caution.push(`入水时仍有 GF 低值负荷 ${sim.low.toFixed(2)} m`);
-      if (sim.cnsMax >= 75) (sim.cnsMax >= 100 ? issues : caution).push(`CNS 峰值 ${Math.round(sim.cnsMax)}%`);
-      if (sim.hpnsMax >= .45) (sim.hpnsMax >= .95 ? issues : caution).push(`高压神经综合征峰值 ${Math.round(sim.hpnsMax*100)}%`);
+      if (sim.cnsMax >= 75) (!casualDive() && sim.cnsMax >= 100 ? issues : caution).push(`CNS 峰值 ${Math.round(sim.cnsMax)}%`);
+      if (sim.hpnsMax >= .45) (!casualDive() && sim.hpnsMax >= .95 ? issues : caution).push(`高压神经综合征峰值 ${Math.round(sim.hpnsMax*100)}%`);
       if (ev.batsNeed > ev.bats) issues.push(`备用电池需 ${ev.batsNeed} 块，最多带 ${ev.bats} 块`);
       if (ev.unstable) issues.push('负重和耗气估算未收敛');
       if (issues.length) bad.push(`${name}：${issues.join('，')}。`);
@@ -457,13 +529,15 @@ const DivePlanner = (() => {
   function estimate(plan, extra, plain = false) {
     const {ev, runs, minutes, total, rest} = plan, v = verdict(plan);
     return {extra, plain, minutes, rest, elapsed:extra+rest+minutes, count:runs.length,
-      litres:Object.values(total).reduce((a,b) => a+b, 0), deco:ev.sim.decoMin, target:ev.sim.t,
+      litres:runs.reduce((sum,{sim})=>sum+(sim.loop?sim.resources.oxygen+sim.resources.diluent:
+        Object.values(sim.total).reduce((a,b)=>a+b,0)),0), deco:ev.sim.decoMin, target:ev.sim.t,
       cns:Math.max(...runs.map(x => x.sim.cnsMax)), cls:v.cls, head:v.head, error:plan.error};
   }
   const duration = m => `${Math.floor(m / 60)} 时 ${Math.floor(m % 60)} 分`;
   function comparisons(r) {
+    if(casualDive()) return '';
     const lines = r.estimates.map(e => {
-      const label = e.plain ? '现在 · 不用专气' : e.extra ? `再休息 ${e.extra / 60} 小时` : '现在';
+      const label = e.plain ? (S.ccr?'应急不用专气':'现在 · 不用专气') : e.extra ? `再休息 ${e.extra / 60} 小时` : '现在';
       if (e.err) return `<tr><td>${label}</td><td colspan="6">无法估算</td></tr>`;
       return `<tr class="${e.cls === 'bad' ? 'short' : ''}"><td>${label}<small>${e.error || e.head}</small></td>
         <td>${e.count} 潜</td><td>${mm(e.target)} / ${e.deco}′</td><td>${Math.round(e.cns)}%</td>
@@ -476,10 +550,10 @@ const DivePlanner = (() => {
   const gasKey = g => `<i style="background:${gasCol(g)}"></i>${gasShort(g)}`;
   function gasTable(ev) {
     const gases = GAS_ORDER.filter(g => ev.rows[g].total > 0 || ev.rows[g].caveL > 0);
-    const headers = ['气体', '预计消耗', '含储备', '随身携带', '沿途已存', '余缺'];
+    const headers = ['气体', ev.p.ccr?'应急消耗':'预计消耗', '含储备', '随身携带', '沿途已存', '余缺'];
     const rows = gases.map(g => {
       const r = ev.rows[g], short = r.carryL - r.backL - ev.carry[g] * STAGE_LITERS;
-      const tanks = [g === 'air' && '背瓶', ev.carry[g] && `${ev.carry[g]} 瓶`].filter(Boolean).join(' + ');
+      const tanks = [!ev.p.ccr && g === 'air' && '背瓶', ev.carry[g] && `${ev.carry[g]} 瓶`].filter(Boolean).join(' + ');
       const cells = [`${gasKey(g)}<small>${GASES[g].range}</small>`, L(r.total), `<b>${L(r.need)}</b>`,
         tanks || '—', r.caveL ? L(r.caveL) : '—', short > 1 ? '缺 ' + L(short) : '充足'];
       return `<tr class="${short > 1 ? 'short' : 'fine'}">${cells.map((cell,i) =>
@@ -489,11 +563,16 @@ const DivePlanner = (() => {
       const u = ev.rows[g].use;
       return `<tr><td>${gasKey(g)}</td><td>${L(u.in + u.bottom)}</td>${ev.sim.through ? '' : `<td>${L(u.out)}</td>`}<td>${L(u.deco)}</td></tr>`;
     }).join('');
-    return `<h3>气量核算 <small>预留 ${ev.p.reserve > .4 ? '1/2' : '1/3'}</small></h3>
+    const {loop,resources:u,exits}=ev.sim;
+    const worst=exits?.reduce((a,b)=>!a || b.t>a.t?b:a,null);
+    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释</h3>
+      <p>氧气 ${L(u.oxygen)} / 600 L　·　稀释气 ${L(u.diluent)} / 600 L　·　吸收剂 ${mm(u.scrub)} / 180′</p>
+      ${worst?`<p>模拟 ${exits.length} 个故障点，最长撤离从沿程 ${Math.round(worst.start)} m、深 ${Math.round(worst.fromDepth)} m 处开始，需 ${mm(worst.t)}，含减压 ${mm(worst.decoMin)}。各气种按最大随身需求备瓶。</p>`:''}`:'';
+    return `${info}<h3>${loop?'开放式应急撤离':'气量核算'} <small>预留 ${ev.p.reserve > .4 ? '1/2' : '1/3'}</small></h3>
       <div class="plScroll"><table class="plGas plBudget"><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>
       <details><summary>分段用气与气瓶容量</summary>
         <table class="plGas"><thead><tr><th>气体</th>${ev.sim.through ? '<th>单程穿越</th>' : '<th>去程与停留</th><th>返程</th>'}<th>减压</th></tr></thead><tbody>${split}</tbody></table>
-        <p>主背瓶 ${L(BACK_LITERS)}　·　每个侧挂瓶 ${STAGE_L} L × ${STAGE_BAR} bar ≈ ${L(STAGE_LITERS)}</p>
+        <p>${loop?'无开放式主背瓶':'主背瓶 '+L(BACK_LITERS)}　·　每个侧挂瓶 ${STAGE_L} L × ${STAGE_BAR} bar ≈ ${L(STAGE_LITERS)}</p>
       </details>`;
   }
 
@@ -501,7 +580,7 @@ const DivePlanner = (() => {
     const parts = [];
     for (const g of GAS_ORDER) if (carry[g]) parts.push(`${carry[g]} 瓶${gasShort(g)}`);
     if (p.dpv) parts.push('推进器');
-    if (p.ccr) parts.push('CCR');
+    if (p.ccr) parts.push('CCR'); else parts.unshift('开放式双背瓶');
     parts.push(`${bats} 块备用电池`);
     return parts.join('、');
   }
@@ -607,7 +686,7 @@ const DivePlanner = (() => {
       <label><span>目的地</span><select data-pl="target">${targets(r)}</select></label>
       <label><span>目的地停留</span><select data-pl="bottom" ${r.through ? 'disabled' : ''}>${[0, 2, 5, 10, 20, 30].map(v => `<option value="${v}" ${v === (r.through ? 0 : S.bottom) ? 'selected' : ''}>${v ? v + ' 分钟' : '不作停留'}</option>`).join('')}</select></label>
       <div class="plTools">${toggle('dpv', '水下推进器')}${toggle('ccr', 'CCR 循环呼吸')}</div>
-      <div class="plTools">${toggle('ean', '高氧减压 · 21 m')}${toggle('o2', '纯氧减压 · 6 m')}</div>
+      ${casualDive()?'<p class="plCasual">休闲 · 无需减压停留。按路线备气，水下自行换瓶。</p>':`<div class="plTools">${toggle('ean', '高氧减压 · 21 m')}${toggle('o2', '纯氧减压 · 6 m')}</div>`}
       <div class="plRates">${rates(r.ev?.p || params())}</div>
     </div>`;
   }
@@ -645,9 +724,11 @@ const DivePlanner = (() => {
         ${stat(sim.through ? '单程穿越' : '往返总里程', Math.round(sim.dist*(sim.through ? 1 : 2)), 'm')}
         ${stat('最大深度', Math.round(sim.maxDepth), 'm')}
         ${stat('潜水时间', Math.round(sim.t), '分钟')}
-        ${stat('减压停留', sim.decoMin || '无', sim.decoMin ? '分钟' : '')}
+        ${casualDive() ? stat('实际用时约',realM(sim.t),'分钟')+
+          stat(sim.loop?'预计耗氧':'预计耗气',L(sim.loop?sim.resources.oxygen:Object.values(sim.total).reduce((a,b)=>a+b,0)))+
+          stat('备用电池',r.ev.bats,'块') : `${stat('减压停留', sim.decoMin || '无', sim.decoMin ? '分钟' : '')}
         ${stat('CNS 峰值', Math.round(sim.cnsMax), '%')}
-        ${stat('HPNS 峰值', sim.hpnsMax >= .05 ? Math.round(Math.min(.99, sim.hpnsMax) * 100) + '%' : '—')}
+        ${stat('HPNS 峰值', sim.hpnsMax >= .05 ? Math.round(Math.min(.99, sim.hpnsMax) * 100) + '%' : '—')}`}
       </dl>
       <div class="plVerdict ${v.cls}" role="status">
         <div><strong>${v.head}</strong><span>现实约 ${realM(sim.t)} 分钟</span>
@@ -668,15 +749,15 @@ const DivePlanner = (() => {
       ${gasTable(ev)}
       <section class="plKit"><div><h3>${r.support ? '完成备气后携带' : '建议装备'}</h3>
         <p>${loadoutLine(ev.carry, ev.p, ev.bats)}</p>
-        <p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p></div>
+        ${ev.p.ccr?'<p>应急瓶仅在离开回路后消耗</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
         <button class="sm primary" data-pl-act="final" ${r.support || v.cls === 'bad' ? 'disabled' : ''}>按计划配装</button></section>
       <details><summary>估算说明</summary><p>按游戏中的用气和减压模型估算。迷路、泥沙和紧张都会增加耗气，请留足余量。</p>
-      <p>主灯每块电池可用约 ${PRIMARY_MIN} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 可降低耗气，氧分压上限为 1.28。</p></details>`;
+      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按自动氧分压估算，勾选的减压瓶用于应急撤离。</p></details>`;
   }
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>
       <div class="plScroll">${profileSVG(sim)}</div>
-      <div class="plLegend"><span class="plReading">${IS_TOUCH ? '轻触' : '悬停'}查看读数</span>${GAS_ORDER.filter(g => sim.total[g] > 0).map(g => `<span>${gasKey(g)}</span>`).join('')}
+      <div class="plLegend"><span class="plReading">${IS_TOUCH ? '轻触' : '悬停'}查看读数</span>${(sim.loop?['ccr']:GAS_ORDER.filter(g => sim.total[g] > 0)).map(g => `<span>${gasKey(g)}</span>`).join('')}
       ${sim.prof.some(p => p[2] > .05) ? '<span class="ceiling">减压天花板</span>' : ''}</div>
       <h3>运行表</h3>${runtimeTable(sim)}`;
   }
@@ -794,7 +875,7 @@ const DivePlanner = (() => {
     while (packUsed(lo) > PACK_CAP && lo.reel > 1) lo.reel--;
     if (packUsed(lo) > PACK_CAP) return false;
     const items = PackGrid.fromLoadout(lo, null);
-    game.loadout = PackGrid.toLoadout(items); game.loadoutGrid = PackGrid.toLayout(items);
+    game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:0}; game.loadoutGrid = PackGrid.toLayout(items);
     game.lastCenote = r.cenId;
     active = { cen: r.cenId, label: step ? '备气潜水' : '计划', prof: DiveRecords.thin(ev.sim.prof, 160).map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
     if (game.state === 'shore') $('pcTitle').textContent = game.world.cenotes[r.cenId].name + '　/　已配装';

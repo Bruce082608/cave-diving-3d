@@ -1048,6 +1048,9 @@ const DiverHands = (() => {
     handLight.position.set(.197, -.17, -.454);
     handLight.rotation.set(.052, .10, 0);
     handLight.userData.base = handLight.position.clone();
+    handLight.userData.glove = handGroup;
+    handLight.userData.lightBody = lightGroup;
+    handLight.userData.wrist = W;
     handLight.userData.lens = lens;
     handLight.userData.spillRing = spillRing;
     handLight.userData.computerMount = compMount.group;
@@ -1123,7 +1126,7 @@ const DiverHands = (() => {
       side,
       handGroup,
       forearmGroup: forearm.group,
-      forearm, gripFrame, computerMount: diveCompMount?.group,
+      forearm, gripFrame, wPosInDpv, computerMount: diveCompMount?.group,
       setTriggerPull: grip.setGrip,
       setSwitchPulse: grip.setSwitch,
       wristScreen: diveCompMount ? diveCompMount.screenMesh : null,

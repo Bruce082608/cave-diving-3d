@@ -8,11 +8,11 @@ const THREE = await import('data:text/javascript;base64,'+lib.toString('base64')
 const boot=src('10_boot'), game={state:'diving',keys:{},history:[],dives:1};
 const controls={rescueDialog:{showModal(){this.open=true;},close(){this.open=false;}}};
 const RestClock={open(opts){this.confirm=opts.onConfirm;}};
-const {Diver,Deco,Attitude,ff,toggle,update,restoreClock,settleInterval}=vm.runInNewContext([
+const {Diver,Deco,CCR,Attitude,records,block,ff,toggle,update,restoreClock,settleInterval}=vm.runInNewContext([
   boot.match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   boot.match(/const DIFFICULTIES = [\s\S]+?(?=const buoyReal)/)[0],
-  src('60_player'),src('61_attitude'),src('62_deco_wait'),src('78_expedition'),
-  '({Diver,Deco,Attitude,ff:decoFF,toggle:toggleDecoSkip,update:updateDecoSkip,restoreClock,settleInterval})'
+  src('60_player'),src('61_attitude'),src('62_deco_wait'),src('74_dive_records'),src('78_expedition'),
+  '({Diver,Deco,CCR,Attitude,records:DiveRecords,block:ffBlock,ff:decoFF,toggle:toggleDecoSkip,update:updateDecoSkip,restoreClock,settleInterval})'
 ].join('\n'),{game,THREE,SETTINGS:{autoLevel:true},RestClock,
   $:id=>controls[id]??={},writeSave(){},audio:{beep(){},click(){}},UI:{toast(){}}});
 const env={squeeze:0,silt:0};
@@ -32,7 +32,7 @@ function station(mode='real', start=true) {
   }
   return d;
 }
-for(const mode of ['casual','normal','real']) {
+for(const mode of ['normal','real']) {
   const d=station(mode), gas=d.gas, n=d.T[0];
   for(let i=0;ff.on && i<250;i++) update(d,.05,{},env,{});
   assert.equal(d.ffStatus,'本站完成'); assert.equal(d.plan.firstStop,3);
@@ -78,3 +78,133 @@ assert.equal(next,1); assert.equal(game.clockMinutes,2760); assert.equal(game.pe
 settleInterval(()=>next++,true); RestClock.confirm(0); assert.equal(game.clockMinutes,2760);
 settleInterval(()=>next++,true); RestClock.confirm(1440); assert.equal(game.clockMinutes,4200);
 console.log('PASS: single-stop physiology, immediate moving starts, interrupts, gas cycling, rescue/reload and repeated rest');
+
+// 循环回路、开放应急和日志共享同一潜水员。
+const kit={ccr:1,stage:1,stageTx:1,diluent:'tx'};
+function breathe(d,seconds,impact=0) {
+  for (let i=0;i<seconds*10;i++) {
+    d.diveTime+=.6; d.realTime+=.1;
+    d.tickBody(.1,{},env,1.013+d.depth/10,d.gasDef,0,0,.3,i===0?impact:0,false,false,false,false);
+  }
+}
+{
+  const low=new Diver(kit), high=new Diver(kit);
+  low.pos.y=-20; high.pos.y=-60;
+  for(const d of [low,high]) {
+    breathe(d,1);
+    const bar=d.loop.bar, dil=d.loop.dilBar;
+    breathe(d,10);
+    assert.equal(d.loop.dilBar,dil);
+    assert(Math.abs(d.po2-1.28)<1e-6);
+    assert(d.loop.bar<bar && d.loop.scrub<180 && d.tanks[1].bar===207);
+    assert(Math.abs(d.gasDef.fN2+d.gasDef.fHe+d.gasDef.fO2-1)<1e-8);
+  }
+  assert(Math.abs(low.loop.bar-high.loop.bar)<.001);
+  assert(low.loop.dilBar>high.loop.dilBar && high.gasDef.fO2<low.gasDef.fO2);
+  const atDepth=high.loop.dilBar;
+  high.pos.y=-40; breathe(high,1);high.pos.y=-60;breathe(high,1);
+  assert(high.loop.dilBar<atDepth);
+  const t=high.switchTank(), before=high.loop.bar;
+  assert.equal(t.gas,'tx'); assert(!high.ccrOn); breathe(high,3);
+  assert(t.bar<207 && high.loop.bar===before);
+  assert(high.switchToTank(0) && high.ccrOn);
+  assert.equal(new Diver({ccr:1,stage:0}).switchTank(),null);
+}
+{
+  const l=CCR.create('deep'), deep=CCR.mix(l,300);
+  assert(deep.fHe>.7 && deep.po2<1.4);
+  const d=game.diver=new Diver(kit);
+  game.world={cenotes:[{name:'测试'}]};
+  records.begin(); d.pos.y=-6; breathe(d,3); records.tick(d);
+  assert.equal(records.save().open.tanks.length,4);
+  assert.equal(records.save().open.tanks.length,4);
+  d.loop.scrub=.01; breathe(d,4);
+  assert(d.co2>.3 && d.loopAlarm && !d.dead);
+  assert(d.switchTank()); assert(!d.switchToTank(0));
+  breathe(d,20); records.tick(d);
+  const log=records.save().open;
+  assert.equal(log.gas0,'ccr'); assert.equal(log.ev.at(-1)[4],'air');
+  assert(log.sac>8 && log.loop.scrub===0);
+}
+{
+  const d=game.diver=new Diver(kit);
+  d.pos.y=-6; Deco.step(d.T,24,38);
+  const c=Deco.ceiling(d.T,0); d.anchor=c.anchor; d.ceil=c.c;
+  d.plan=Deco.plan(d.T,d.depth,d.anchor,d.gasDef);
+  toggle(d); assert(ff.on); update(d,.2,{},env,{});
+  assert(d.loop.scrub<180 && d.tanks[1].bar===207);
+  d.loop.leak=true; update(d,.1,{},env,{});
+  assert(!ff.on && block(d));
+  d.loop.leak=false; d.loop.bar=.001; breathe(d,8);
+  assert(d.po2<.16 && d.hypoxia>.4 && d.loopAlarm);
+  assert(d.switchTank() && !d.ccrOn);
+}
+{
+  const d=game.diver=new Diver(kit);
+  d.pos.y=-5; game.coop={partnerStop:9,budget:()=>.3,stopped(){}};
+  assert.equal(block(d),''); toggle(d,true); assert(ff.on);
+  update(d,.1,{},env,{}); assert(ff.on && d.diveTime>17 && d.loop.scrub<180);
+  d.ceil=6; update(d,.1,{},env,{});assert(!ff.on);
+  game.coop=null;
+}
+console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, acceleration, buddy and ceiling');
+
+{
+  game.difficulty='real';
+  const d=game.diver=new Diver(kit);
+  d.pos.y=-10; breathe(d,5,2.4);
+  assert(d.loop.sensor && !d.loop.injectionFault);
+  assert(CCR.cells(d.loop,d.po2)[2]>d.po2+.25);
+  breathe(d,1,2.4); assert(d.loop.injectionFault && d.loop.bar>0);
+  assert(d.switchTank() && !d.switchToTank(0));
+  game.difficulty='normal';
+  const leak=new Diver(kit); leak.pos.y=-10;
+  breathe(leak,5,1.9); assert(leak.loop.leak && leak.loop.dilBar<197);
+  breathe(leak,1,1.9); assert(leak.loop.flood && leak.outOfGas);
+  assert(leak.switchTank() && !leak.outOfGas);
+}
+
+// 同样的深度、负荷与时间仍使用同一耗气模型，只有休闲主灯延长。
+{
+  const draws=[];
+  for(const mode of ['normal','real','casual']) {
+    game.difficulty=mode;
+    const d=new Diver({stage:1,dpv:1});
+    d.pos.y=-8; d.realTime=720;
+    d.tickBody(1,{}, {...env,inCave:true},1.813,d.gasDef,0,0,0,0,false,false,false);
+    const primary=d.light.bat[0];
+    d.tickBody(1,{},env,1.813,d.gasDef,0,0,0,0,true,true,false);
+    draws.push([d.gas,d.dpvBat]);
+    assert.equal(primary,100-100/((mode==='casual'?45:15)*60));
+    assert(!('failAt' in d.light));
+    d.tanks[0].bar=.001;
+    breathe(d,1);
+    assert(d.outOfGas && d.active===0 && d.tanks[1].bar>0);
+    breathe(d,32); assert.equal(d.dead,'drown');
+  }
+  assert.deepEqual(draws[0],draws[1]); assert.deepEqual(draws[1],draws[2]);
+}
+{
+  const d=station('casual',false);
+  Object.assign(d,{ascRate:35,cns:110,co2:1,co2Hold:22,hpnsHold:20,leanHold:20,dcs:200});
+  breathe(d,1);
+  assert.equal(d.dead,null); assert(d.co2>.5 && d.cns>100);
+  assert(!d.ceil && !d.dcs && !d.ear && !d.violation && !d.plan.firstStop);
+  assert.equal(block(d),'休闲模式无需减压');
+  const lean=new Diver({stageDeep:1,stage:0});
+  lean.pos.y=-5; lean.switchToTank(1); lean.gasUnder=95;
+  breathe(lean,32);
+  assert(lean.lean>.9 && lean.active===1 && !lean.dead);
+  for (const [key,death] of [['bar','hypoxia'],['scrub','co2'],['dilBar','drown']]){
+    const loop=new Diver(kit);
+    loop.loop[key]=0; loop.pos.y=-10;
+    breathe(loop,35);
+    assert.equal(loop.dead,death); assert(loop.ccrOn);
+  }
+  for (const mode of ['normal','real']){
+    game.difficulty=mode;
+    const hard=new Diver({stage:0}); hard.cns=105; breathe(hard,1);
+    assert.equal(hard.dead,'cns');
+  }
+}
+console.log('PASS: difficulty, manual switching, CCR exhaustion, lamp and DPV endurance');

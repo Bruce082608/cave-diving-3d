@@ -15,6 +15,9 @@ const Nav = {
   get pinStore() { return game.observer || this.divePins; },
   resetSession() {
     this.divePins = { pins: [], pinId: 0 };
+    this.returnTimer=0; this.autoShown=false;
+    this.eta=''; this.g=null;
+    $('returnGuide')?.classList.add('hidden');
     this.planPin = game.state === 'entering' && DIFF().id === 'normal' ? DivePlanner.markerFor(game.lastCenote) : null;
     this.clear();
   },
@@ -160,7 +163,7 @@ const Nav = {
       }
       return best;
     }
-    return cand[0].i;
+    return needLos ? -1 : cand[0].i;
   },
   astar(g, s, t) {
     const P = g.P, N = P.length;
@@ -207,14 +210,14 @@ const Nav = {
     }
     const g = this.graph();
     if (!g.P.length) return null;
-    const s = this.attach(g, from), t = this.attach(g, end, !!game.observer);
+    const s = this.attach(g, from), t = this.attach(g, end, !!game.observer || !!dest.exit);
     if (s < 0 || t < 0) return null;
     const r = s === t ? { ids: [s], cost: 0 } : this.astar(g, s, t);
     if (!r) return null;
     const pts = [from.clone(), ...r.ids.map(i => g.P[i].clone())];
     if (game.observer || this.clearLine(pts[pts.length - 1], end, .15)) pts.push(end);
     const path = this.smooth(pts);
-    const cost = game.observer ? path.reduce((sum,p,i) => i ? sum+p.distanceTo(path[i-1]) : 0, 0) : r.cost + from.distanceTo(g.P[s]);
+    const cost = path.reduce((sum,p,i) => i ? sum+p.distanceTo(path[i-1]) : 0, 0);
     return { pts:path, cost };
   },
   plan(from) {
@@ -253,17 +256,96 @@ const Nav = {
     const sh = shores[c.id];
     return sh ? { x: sh.drop.x, y: -1.6, z: sh.drop.z } : { x: c.x, y: -1.6, z: c.z };
   },
-  toNearestExit() {
+  nearestExit() {
     const from = game.diver.pos;
     let best = null;
     for (const c of game.world.cenotes) {
       if (!game.observer && !game.discovered.has(c.id)) continue;
-      const e = this.exitPoint(c);
+      const e = {...this.exitPoint(c),exit:true};
       const r = this.route(from, e);
-      if (r && (!best || r.cost < best.cost)) best = { cost: r.cost, dest: { ...e, name: c.name + '（出口）', exit: true } };
+      if (r && !game.observer && r.pts.at(-1).distanceToSquared(e)>1) continue;
+      if (r && (!best || r.cost < best.cost)) best = { pts:r.pts, cost: r.cost, dest: { ...e, name: c.name + '（出口）' } };
     }
+    return best;
+  },
+  toNearestExit() {
+    const best=this.nearestExit();
     if (!best) { UI.toast(game.observer ? '暂时找不到可达出口，开启穿墙可直达' : '找不到通往出口的已知路线', 'warn', 3500); return; }
-    this.setDest(best.dest);
+    this.setDest(best.dest,true); // 水下箭头已显示出口名和距离。
+  },
+  // 只对已知可达的水路估时。按携带气瓶的适用深度分段记账，
+  // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
+  returnEstimate(d,pts) {
+    const speed=clamp(d.dist/Math.max(1,d.realTime),.85,1.7);
+    const fin=11*(1-.06*d.stages), motor=26*(1-.04*d.stages);
+    let ride=d.dpvHeld ? d.dpvBat*.01*TS/(1/DPV_MOTOR_MIN+(d.dpvLightOn?1/PRIMARY_MIN:0)) : 0;
+    const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
+    const loop=d.ccrOn ? {...d.loop} : null;
+    const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
+    let time=0, margin=Infinity;
+    const legs=[];
+    for(let i=1;i<pts.length;i++){
+      const a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(Math.abs(a.y-b.y)/2));
+      const len=a.distanceTo(b)/n;
+      for(let k=1;k<=n;k++){
+        const depth=Math.max(0,-lerp(a.y,b.y,k/n)), driven=Math.min(ride,len/motor);
+        const swim=Math.max(0,len-driven*motor)/rate;
+        ride-=driven; time+=swim+driven;
+        if(loop) CCR.consume(loop,depth,swim+driven,1.1+.4*d.stress);
+        else {
+          const mid=Math.max(0,-lerp(a.y,b.y,(k-.5)/n));
+          const need=ambP(mid)*(Math.max(21,d.sac||0)*swim+Math.max(13,d.sac||0)*driven);
+          const options=bottles.filter(b=>gasSuits(b.gas,mid));
+          legs.push({need,options});
+        }
+      }
+    }
+    if(loop){
+      const ratio=(start,end)=>start>0 ? start/Math.max(.001,start-end) : 0;
+      margin=Math.min(ratio(d.loop.bar,loop.bar),ratio(d.loop.dilBar,loop.dilBar),ratio(d.loop.scrub,loop.scrub));
+      if(CCR.failure(loop)) margin=0;
+    } else {
+      // 单独检查每段的储备。浅水空气再多，也无法抵消深段缺少的三混气。
+      legs.sort((a,b)=>a.options.length-b.options.length);
+      const enough=factor=>{
+        const stock=new Map(bottles.map(b=>[b,b.bar*b.L]));
+        for(const {need,options} of legs){
+          let left=need*factor;
+          for(const b of options){
+            const used=Math.min(left,stock.get(b));
+            stock.set(b,stock.get(b)-used); left-=used;
+            if(left<.001) break;
+          }
+          if(left>.001) return false;
+        }
+        return true;
+      };
+      margin=enough(1.55)?1.55:enough(1.2)?1.2:0;
+    }
+    const sec=Math.ceil(time*60/TS);
+    return {margin,eta:Math.floor(sec/60)+'分'+String(sec%60).padStart(2,'0')+'秒'};
+  },
+  checkReturn(dt,d) {
+    const el=$('returnGuide');
+    const visible=game.hud && !game.mapOpen && !game.packOpen && !game.paused && !d.dead && d.depth>2 && !game.corpseOpen;
+    el.classList.toggle('hidden',!visible);
+    this.returnTimer-=dt;
+    if(!visible || this.returnTimer>0) return;
+    this.returnTimer=3;
+    const best=this.nearestExit();
+    const est=best && this.returnEstimate(d,best.pts);
+    this.eta=est?.eta || '';
+    const level=!est ? 0 : est.margin<1.2 ? 2 : est.margin<1.55 ? 1 : 0;
+    if(level===0) this.autoShown=false;
+    if(level===2 && !this.autoShown && best.cost>5){
+      this.autoShown=true;
+      if(!this.dest?.exit) this.setDest(best.dest,true);
+      UI.toast('返程余气可能不足 · 请核对沿途气瓶并手动换气','warn',5000);
+    }
+    el.dataset.level=String(level);
+    const label=!best?'暂无已知出口路线':level===2?'余气紧张':level===1?'建议返程':'返回出口';
+    el.textContent=IS_TOUCH ? (est ? (level===2?'余气紧张':'返航')+'\n'+est.eta : '返航')
+      : K('homeNav')+'  '+label+(est?' · 约 '+est.eta:'');
   },
   *waterways() {
     const w = game.world;
@@ -445,9 +527,14 @@ const Nav = {
       if (need <= left || i >= pts.length - 2) { this.tgt.copy(a).lerp(b, Math.min(1, t + need / Math.max(L, 1e-6))); break; }
       need -= left; i++; t = 0;
     }
+    if (!game.observer && !this.clearLine(p,this.tgt,.1)) {
+      // 弯道处收短前视距离，先指向拐点。
+      for(let k=i;k>bestI;k--) if(this.clearLine(p,pts[k],.1)){this.tgt.copy(pts[k]);break;}
+    }
     return bestD;
   },
   update(dt, d) {
+    if (!game.observer && casualDive()) this.checkReturn(dt,d);
     if (!this.dest) return;
     if (!this.enabled()) { this.hideMark(); return; }
     const p = d.pos;
@@ -458,7 +545,7 @@ const Nav = {
     }
     const end = this.path ? this.path[this.path.length - 1] : null;
     if (end && (p.distanceTo(end) < NAV_ARRIVE || Math.hypot(p.x - this.dest.x, p.y - this.dest.y, p.z - this.dest.z) < NAV_ARRIVE)) {
-      UI.toast(this.dest.exit && !game.observer ? '已到出口 · ' + this.dest.name.replace('（出口）', '') + ' —— 注意减压，慢慢上浮' : '已到达 · ' + this.dest.name, '', 4500);
+      UI.toast(this.dest.exit && !game.observer ? '已到出口 · ' + this.dest.name.replace('（出口）', '') + ' · 上浮至水面出水' : '已到达 · ' + this.dest.name, '', 4500);
       audio.beep(1500, 2, 0.04);
       this.clear();
       return;
@@ -473,6 +560,13 @@ const Nav = {
     const el = $('navMark');
     if (!this.path || game.mapOpen || !game.hud) { this.hideMark(); return; }
     if (!this.shown) { el.classList.remove('hidden'); this.shown = true; }
+    // 仅在提示区尺寸变化时测量，避免逐帧读取布局。
+    if (!this.noticeObserver && typeof ResizeObserver !== 'undefined') {
+      this.noticeObserver = new ResizeObserver(() => {
+        this.noticeBounds = $('toasts').getBoundingClientRect();
+      });
+      this.noticeObserver.observe($('toasts'));
+    }
     const W = innerWidth, H = innerHeight;
     const v = this._v.copy(this.tgt).applyMatrix4(camera.matrixWorldInverse);   // 相机空间：x 右、y 上、-z 前
     const ndc = this.tgt.clone().project(camera);
@@ -484,6 +578,17 @@ const Nav = {
       if (Math.abs(v.x) < 1e-3 && Math.abs(v.y) < 1e-3) a = Math.PI;
       // 贴在画面中部的一圈上（避开顶部罗盘和底部的仪表）
       x = W / 2 + Math.sin(a) * W * 0.3; y = H * 0.44 - Math.cos(a) * H * 0.2; rot = a * 180 / Math.PI;
+    }
+    const notices = this.noticeBounds;
+    let top = IS_TOUCH ? 116 : 58;
+    if (notices?.height && x > notices.left - 65 && x < notices.right + 65)
+      top = Math.max(top, notices.bottom);
+    if (y < top + (onScreen ? 39 : 20)) {
+      if (onScreen) {
+        rot = Math.atan2(x-W/2, H/2-y) * 180/Math.PI;
+        onScreen = false;
+      }
+      y = Math.min(top + 20, H * .52);
     }
     el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
     el.classList.toggle('on', onScreen);

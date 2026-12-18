@@ -1629,16 +1629,16 @@ body.touch #quickHud kbd{font-size:10px;left:3px;top:3px}
 #dockUse kbd{background:#fff7dc;border:none;color:#15201d;font:600 17px/1.65 var(--f-num);text-shadow:none;margin-right:10px;box-shadow:0 2px 4px #0007}
 body.touch #dockUse{left:auto;right:max(5%,env(safe-area-inset-right));bottom:12%;transform:none;border:1px solid #fff9e797;border-radius:40px;background:#091b1bb3;padding:12px 20px;font-size:15px}
 body.touch #dockUse::before{display:none}
-#laptop{display:grid;place-items:center;background:#0208099e;backdrop-filter:blur(5px);z-index:23}
-#lcd{width:min(94vw,1150px);height:min(86dvh,740px);display:grid;grid-template-rows:auto minmax(0,1fr);background:#061921;color:#daf4ef;border:13px solid #131a1d;border-radius:17px;box-sizing:border-box;position:relative;box-shadow:0 0 0 2px #566267,0 35px 80px #000b}
-#lcd:after{content:'';position:absolute;top:calc(100% + 14px);left:-3%;width:106%;height:11px;border-radius:3px 3px 16px 16px;background:linear-gradient(#859296,#334044)}
+#laptop{display:grid;place-items:center;background:#02080959;backdrop-filter:blur(2px);z-index:23}
+#lcd{width:min(84vw,1920px);height:min(84dvh,1200px);display:grid;grid-template-rows:auto minmax(0,1fr);background:#061921;color:#daf4ef;border:9px solid #131a1d;border-radius:17px;box-sizing:border-box;position:relative;box-shadow:0 0 0 2px #566267,0 22px 55px #0009}
+#lcd:after{content:'';position:absolute;top:calc(100% + 9px);left:-1.5%;width:103%;height:min(1.1dvh,11px);border-radius:3px 3px 16px 16px;background:linear-gradient(#859296,#334044)}
 #lcd>header{display:flex;align-items:center;gap:8px;padding:10px 2%;border-bottom:1px solid #54868566;background:#0d2932}
 #pcTitle{margin-right:auto;letter-spacing:.13em;color:#91d3ce}
 #lcd>header button{background:transparent;border:1px solid transparent;box-shadow:none;padding:7px 14px;color:#a9c9cb;white-space:nowrap}
 #lcd>header button[aria-pressed=true]{border-color:#71d7c7;color:#abffef;background:#173e42}
 #lcd>header #pcRest{margin-left:auto;color:#ffda95;border-color:#ffce7838;font-variant-numeric:tabular-nums}
 #lcd>header #pcClose{border-color:#88bdbc55}
-@media(max-width:1000px){#pcTitle{display:none}#pcRest span{display:none}}
+@media(max-width:1130px){#pcTitle{display:none}#pcRest span{display:none}}
 @media(max-width:540px){#lcd>header{flex-wrap:wrap}#lcd>header button{padding:4px!important;font-size:12px!important}}
 #lcd>.card{width:100%;max-width:none;max-height:none;min-width:0;min-height:0;border:0;border-radius:0;box-shadow:none;overflow:auto;touch-action:pan-y}
 #pcRoute{--pad:clamp(12px,2vw,28px);--muted:#a3b9b8;--water:#98dfd4;padding:0;scroll-padding-top:60px}
@@ -1665,7 +1665,7 @@ body.touch #dockUse::before{display:none}
 #diveRows span:first-child{color:#8df2de}
 #diveRows span:last-child{text-align:right;color:#f4cf7a}
 @media(max-height:580px),(max-width:720px){
-  #lcd{height:92dvh;border-width:6px}#lcd:after{top:calc(100% + 6px);height:6px}
+  #lcd{height:92dvh;width:94vw;border-width:4px}#lcd:after{display:none}
   #lcd>header{padding:4px;gap:2px}#lcd>header button{font-size:13px;padding:6px 9px}#pcTitle{display:none}
   #lcd>header button{padding-inline:clamp(2px,1.1vw,9px);letter-spacing:0}#pcRoute .plHeader button{padding-block:8px}
   #planPage{grid-template-columns:230px minmax(0,1fr)}#planInputs{padding:10px}#planInputs label{margin-top:8px}
@@ -1675,12 +1675,58 @@ body.touch #dockUse::before{display:none}
   #pcTitle{display:none}#planPage{display:block;overflow:auto;touch-action:pan-y}#planInputs{overflow:visible}#planPage .menuMap{height:320px}
   #logPage .logrow{grid-template-columns:repeat(2,1fr)}#diveRows>div{grid-template-columns:repeat(3,1fr)}
 }
+#loopLed{position:absolute;left:calc(50% - 4px);bottom:17%;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor,0 0 14px currentColor}
+.loopSetup{grid-column:1/-1;display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;color:#b8d6d1;font-size:13px;margin:0 0 7px}
+.loopSetup b{color:#90e3c3;letter-spacing:.1em}
+.loopSetup small{color:#eac784}
+.loopSetup select{font:inherit;background:#12272b;color:#c2eee1;padding:4px;border:1px solid #395a5b;border-radius:5px}
+#lcd.maximized{width:100vw;height:100dvh;border:0;border-radius:0;box-shadow:none}
+#lcd.maximized:after{display:none}
+#lcd>header #pcExpand{font:22px/1 sans-serif;min-width:34px;padding:6px}
+#pcInputs{color:#96e8d5}
+#planPage.mapOnly{display:grid;grid-template-columns:minmax(0,1fr)}
+#planPage.mapOnly #planInputs{display:none}
+#planPage.mapOnly .menuMap{height:100%}
+#pcRoute .plChart{min-height:clamp(340px,53dvh,810px)}
+#pcRoute .plForm{align-content:start;gap:clamp(12px,2dvh,25px)}
+@media(min-width:721px) and (min-height:581px){
+  #lcd:not(.maximized) #pcRoute .plChart{min-height:clamp(290px,46dvh,710px)}
+  #lcd:not(.maximized) #pcRoute .plForm{gap:clamp(8px,1.3dvh,18px)}
+  #lcd:not(.maximized) #pcRoute .plBody{padding-block:14px}
+}
+@media(min-width:721px) and (min-height:581px) and (max-height:860px){
+  #lcd:not(.maximized) #pcRoute .plForm>label:not(.plToggle){grid-template-columns:6em minmax(0,1fr);align-items:center}
+  #lcd:not(.maximized) #pcRoute .plEmpty{margin-top:10px;padding-top:8px}
+}
+@media(min-width:1024px) and (min-height:670px){
+  #lcd :is(.plHeader nav button,.plForm>label,.plForm select,.plTools label,.plStats dt,.plRates,.plDetail p,.plDetail td,#planInputs label,#diveRows>div){font-size:clamp(14px,1vw,18px)}
+  #lcd>header button{font-size:clamp(15px,1.1vw,20px)}
+  #pcRoute .plTop{grid-template-columns:clamp(315px,28%,470px) minmax(0,1fr)}
+  #pcRoute .plForm{max-height:62dvh;overflow-y:auto;overscroll-behavior:contain;padding-right:6px}
+  #planPage:not(.mapOnly){grid-template-columns:clamp(310px,25%,440px) minmax(0,1fr)}
+  #pcRoute .plStats{margin-top:14px}
+}
+@media(max-width:720px),(max-height:580px){
+  #lcd>header{padding-inline:max(4px,env(safe-area-inset-left));flex-wrap:wrap;justify-content:center}
+  #lcd>header button{flex:1;min-height:32px}
+  #pcRoute .plChart{min-height:64dvh}
+  #pcRoute .plHeader nav{gap:10px}
+  #pcRoute .plHeader nav button{font-size:13px}
+}
+#returnGuide{position:absolute;right:24px;top:18px;pointer-events:auto;z-index:12;
+  background:#04171bba;border:1px solid #89cebb66;border-radius:18px;padding:6px 14px;font:13px var(--f-sans);color:#a4e4d5;letter-spacing:.04em;white-space:nowrap}
+#returnGuide[data-level="1"]{color:#ffdc82;border-color:#eec575}
+#returnGuide[data-level="2"]{color:#ffab8f;border-color:#ff8962}
+body.touch #tGear #returnGuide{position:static;line-height:1.15;touch-action:none;min-width:62px;padding:0 3px;font-size:11px;border-radius:6px;white-space:pre}
+@media(max-width:760px){body.touch #tGear:has(#returnGuide:not(.hidden)){left:50%;gap:3px}}
+@media(max-width:940px){body:not(.touch) #returnGuide{right:8px;top:8px;padding:5px 9px;font-size:12px}}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
 
 <div id="hud" class="hidden">
+  <i id="loopLed" hidden></i>
   <div id="cross"></div>
   <canvas id="compass" width="560" height="48"></canvas>
   <div id="info"></div>
@@ -1691,6 +1737,7 @@ body.touch #dockUse::before{display:none}
   </div>
   <div id="lineDir"></div>
   <div id="prompt"></div>
+  <button id="returnGuide" data-tap="homeNav" class="hidden">返回出口</button>
   <div id="decoCard" class="hidden"></div>
   <canvas id="computer" width="340" height="200"></canvas>
   <canvas id="spg" width="190" height="190"></canvas>
@@ -1783,7 +1830,7 @@ body.touch #dockUse::before{display:none}
   <div id="mapNav" class="hidden">
     <span id="mapNavInfo" role="status"></span>
     <button class="sm" id="btnNavPin">标记当前位置</button>
-    <button class="sm" id="btnNavExit">最近出口</button>
+    <button class="sm" id="btnNavExit">返回最近出口</button>
     <button class="sm" id="btnNavClear">取消导航</button>
   </div>
   </div>
@@ -1860,7 +1907,7 @@ body.touch #dockUse::before{display:none}
 </div>
 <div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
   <div id="lcd">
-    <header><strong id="pcTitle"></strong><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcRest"><span></span>休息</button><button id="pcClose">离开电脑</button></header>
+    <header><strong id="pcTitle"></strong><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcRest"><span></span>休息</button><button id="pcInputs" class="hidden" aria-pressed="true">参数</button><button id="pcExpand" aria-pressed="false" title="最大化" aria-label="最大化">⛶</button><button id="pcClose">离开电脑</button></header>
     <section id="pcRoute" class="card"></section>
     <section id="planPage" class="hidden">
       <div id="planInputs">

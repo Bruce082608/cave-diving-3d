@@ -11,8 +11,12 @@ for (let n=2;n<=4;n++) {
   const vote=()=>rules.vote(ids,states,1050);
   assert.equal(vote().all,true);
   for (const id of ids) {
-    for (const override of [{vote:false},{state:'entering'},{state:'exiting'},{state:'shore',at:100},{at:100},{stop:3},{stop:0}]) {
+    for (const override of [{vote:false},{state:'entering'},{state:'exiting'},{state:'shore',at:100},{at:100},{stop:0}]) {
       states.set(id,{...diver(),...override}); assert.equal(vote().all,false);
+    }
+    for (const next of [{stop:3,est:8},{stop:0,est:0}]) {
+      states.set(id,{...diver(),...next}); assert(vote().all);
+      assert.equal(vote().est,next.est || 5);
     }
     for (const state of ['dead','surface','shore']) {
       states.set(id,{...diver(),state,vote:false});
@@ -26,6 +30,12 @@ for (let n=2;n<=4;n++) {
 }
 assert.equal(rules.vote(['A'],new Map([['A',diver()]]),1050).all,true);
 assert.equal(rules.vote(['A'],new Map([['A',{...diver(),state:'shore'}]]),1050).all,false);
+const waiting=new Map(members.map(id=>[id,{...diver(),stop:0,est:0}]));
+assert.equal(rules.vote(members,waiting,1050).all,false);
+waiting.get('A').stop=3; waiting.get('A').est=2;
+assert.equal(rules.vote(members,waiting,1050).all,true);
+waiting.get('D').vote=false;
+assert.equal(rules.vote(members,waiting,1050).all,false);
 const kit={key:'A:1',gas:'air',bar:117,L:11};
 const op={kind:'put',seq:1,key:kit.key,version:0,np:[1,2,3],dir:[1,0,0]};
 const take={kind:'take',key:kit.key,version:1,seq:2};

@@ -234,14 +234,14 @@ const UI = {
       g.fillStyle = DIM; g.font = '600 13px ' + J; g.fillText('免减压时间', 40, 140);
       const ndlColor = d.ndl < 5 ? WARN : '#79efd1';
       g.fillStyle = ndlColor; g.font = '600 38px ' + N;
-      g.fillText(this.fmtMin(d.ndl), 40, 182, 69);
+      g.fillText(casualDive()?'∞':this.fmtMin(d.ndl), 40, 182, 69);
       // 与 99+ 读数同一量程的余量指示。
       for (let i=0; i<10; i++) {
         g.fillStyle = d.ndl > i*10 ? ndlColor : '#234044';
         g.fillRect(116+i*7, 169-i, 5, 10+i);
       }
       g.font = '13px ' + J; g.textAlign = 'right';
-      const stop = d.depth > 2 && d.depth < 7 && d.maxDepth > 10;
+      const stop = !casualDive() && d.depth > 2 && d.depth < 7 && d.maxDepth > 10;
       g.fillStyle = stop ? HUDC.beam : DIM;
       if (stop) g.fillText('建议安全停留 5 m', W - 16, 161, 130);
       else if (d.gas) g.fillText('适用深度  ' + d.gas.range, W - 16, 161, 130);
@@ -338,6 +338,23 @@ const UI = {
     face.addColorStop(0, '#142226'); face.addColorStop(1, '#04090a');
     g.fillStyle = face; g.beginPath(); g.arc(cx, cy, R + 4, 0, 7); g.fill();
     g.restore();
+    if (d.loop) {
+      const l=d.loop, mint='#90e7c6', gold='#f2c474', red='#ff8371';
+      const line=(txt,y,size,color='#deefec')=>{
+        g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
+      };
+      g.textAlign='center'; g.textBaseline='middle';
+      line('CCR  ·  '+(l.sp?'SP '+l.sp:'AUTO'),37,12,mint);
+      line(d.alarm || CCR.presets[l.gas].label,57,14,d.alarm?red:mint);
+      for (const [i,name,value,max] of [[0,'O₂',l.bar,200],[1,'稀释',l.dilBar,200],[2,'吸收剂',l.scrub,180]]) {
+        const y=79+i*24, f=value/max;
+        line(name+'   '+Math.round(value)+(i===2?' min':' bar'),y,13);
+        g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);
+        g.fillStyle=f<.15?red:f<.3?gold:mint; g.fillRect(40,y+9,110*f,3);
+      }
+      line(d.bailout?'应急瓶可切换':'无合适应急瓶',154,11,d.bailout?mint:gold);
+      return;
+    }
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, MAX = 300;
     const ang = (b) => a0 + (a1 - a0) * clamp(b / MAX, 0, 1);
     // 色带：红 = 警戒低压，黄 = 返程与储备，绿 = 三分之一原则内的安全余量
@@ -1069,7 +1086,7 @@ function renderShortcuts() {
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
     ['左键', '按住看表'],
     [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
-    [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
+    casualDive() ? [k('calm') + ' / ' + k('homeNav'), '稳呼吸 / 返航'] : [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
     ['Esc', '暂停'],
   ];
   el.innerHTML = rows.map(([key, t, c]) => `<div${c ? ` class="${c}"` : ''}><kbd>${key}</kbd><span>${t}</span></div>`).join('');

@@ -15,7 +15,7 @@ const source = read('78_planner.js')
 const {planner,records,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM} = vm.runInNewContext([
   math,read('60_player.js'),read('74_dive_records.js'),read('77_nav.js'),read('77_plan_map.js'),source,
   '({planner:DivePlanner,records:DiveRecords,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM})'
-].join('\n'),{game,console,THREE:{Vector3:class {}},WF:{field:()=>1},discoveredCenotes:()=>cenotes,DIFF:()=>({id:'normal'}),
+].join('\n'),{game,console,THREE:{Vector3:class {}},WF:{field:()=>1},discoveredCenotes:()=>cenotes,DIFF:()=>({id:game.difficulty||'normal'}),
   packItemSVG:k=>k,cenoteOptionLabel:c=>c.name,$:id=>['pcRoute','logPage'].includes(id)?{addEventListener(){}}:null});
 game.diver.T = Deco.tissues();
 const original = [...game.diver.T];
@@ -65,6 +65,12 @@ game.trails=[]; nodes.pop();
 game.explore.has=()=>true;
 line.pts=[point(0),point(40,-46),point(850,-46),point(300)];
 const far=calc();
+game.difficulty='casual';
+const simple=calc();
+assert.equal(simple.ev.sim.decoMin,0);
+assert(simple.ev.sim.prof.every(p=>p[2]===0));
+assert(far.ev.sim.decoMin>0);
+game.difficulty='normal';
 assert.ok(far.support && far.ev.preTotal>0);
 assert.ok(far.support.steps.every(k=>!k.own.sim.through && k.own.sim.wps.some(w=>w.text==='开始返程')));
 assert.equal(planner.verdict(far).cls,'bad'); // 同一补给点堆瓶不能绕过侧挂上限
@@ -72,8 +78,22 @@ assert.equal(planner.apply('final'),false);
 assert.ok(far.support.steps.length >= 2 && far.support.steps.length <= 10);
 assert.equal(far.rest,720*far.support.steps.length);
 assert.equal(sim.total.ean+sim.total.o2,0);
-const both={ean:true,o2:true}, fast={...both,dpv:true,ccr:true};
+const both={ean:true,o2:true}, fast={...both,dpv:true};
 line.pts=[point(0),point(40,-46),point(350,-46),point(300)];
+const ccrRun=calc('exit:1',{dpv:true,ccr:true});
+const cycle=ccrRun.ev.sim;
+assert.equal(cycle.loop.gas,'tx');
+assert(cycle.exits.length>2 && cycle.prof.every(pt=>pt[3]==='ccr'));
+assert(cycle.resources.oxygen>0 && cycle.resources.diluent>0 && cycle.resources.scrub>0);
+assert.equal(ccrRun.ev.rows.air.backL,0);
+assert(cycle.exits.some(o=>o.total.tx>0) && cycle.total.air>0);
+assert.match(planner.gasHTML(ccrRun),/开放式应急撤离/);
+assert(planner.apply('final'));
+assert.equal(game.loadout.diluent,'tx');
+assert(game.loadout.ccr && game.loadout.stage && game.loadout.stageTx);
+const rescue=calc('exit:1',{...fast,ccr:true});
+assert(rescue.ev.sim.exits.some(o=>o.total.ean && o.total.o2));
+assert(rescue.ev.sim.wps.every(w=>w.gas==='ccr'));
 const single=calc('exit:1',fast), deco=single.ev.sim;
 assert.equal(single.support,null);
 assert.ok(deco.use.ean.deco>0 && deco.use.o2.deco>0 && deco.use.tx.in>0);
@@ -91,6 +111,14 @@ assert.equal(planner.apply('final'),true);
 assert.equal(game.loadout.stageEAN,1); assert.equal(game.loadout.stageO2,1);
 assert.ok(packUsed(game.loadout)<=16);
 const target={key:'point',...point(80,-46)};
+const returnPlan=calc('point',{ccr:true,target,bottom:5});
+const out=returnPlan.ev.sim;
+assert(!out.through && out.exits.length>1);
+assert(out.exits.every(o=>!o.forward && o.prof.at(-1)[1]===0));
+assert(out.exits.some(o=>o.fromDepth===46 && o.total.air>0 && o.total.tx>0));
+assert.equal(out.exits.at(-1).start,out.dist);
+assert(out.exits.at(-1).cns0>0);
+assert(out.wps.every(w=>w.gas==='ccr'));
 const round=calc('point',{...both,target,bottom:20}).ev.sim;
 assert.ok(round.total.tx && round.total.ean && round.total.o2);
 for (const g of ['ean','o2']) assert.equal(round.use[g].in+round.use[g].bottom,0);
@@ -101,7 +129,10 @@ assert.equal(planner.apply('final'),true);
 assert.equal(game.loadout.stageEAN+game.loadout.stageO2,0);
 
 // 两次备气和目标潜逐次重放，核对非默认间隔、零间隔，以及时间和用气合计。
-line.pts=[point(0),point(40,-70),point(680,-70),point(300)];
+line.pts=[point(0),point(40,-70),point(730,-70),point(300)];
+// OC 长路线中途已有一瓶余气，仍需两次前置运送，避免一次挂六瓶。
+const middle={gas:'tx',np:point(430,-70),bar:10,L:11};
+game.staged=[middle];
 game.diver.cns=25;
 for (const interval of [0,45,720]) {
   game.restMinutes=interval;
@@ -139,6 +170,7 @@ for (const interval of [0,45,720]) {
   assert.equal(planner.activeFor(0).label,'备气潜水');
 }
 game.staged=Array.from({length:10},()=>({gas:'air',np:point(-100),bar:120,L:11}));
+game.staged.push(middle);
 const full=calc('exit:1',fast);
 assert.ok(full.support.steps.length > 0 && Number.isFinite(full.support.dives));
 assert.equal(planner.apply('support:0'),true);

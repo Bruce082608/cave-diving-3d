@@ -3,7 +3,8 @@ const RemoteDivers = (() => {
   const pool = [], colors = [0xffb83e, 0x46e0cd, 0xff7150, 0x89aaff];
   const forward = new THREE.Vector3(), offset = new THREE.Vector3(), origin = new THREE.Vector3();
   const lamp = new THREE.Vector3(0, .109, -.139);
-  const range = 24, angle = .16;
+  const range = 36, angle = .16;
+  let darkAdapt=0;
 
   function suitMaterial(options) {
     const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false });
@@ -11,6 +12,7 @@ const RemoteDivers = (() => {
     // 仅在远端裁剪区使用屏幕网点渐隐，近处始终保持实体。
     mat.onBeforeCompile = shader => {
       water(shader);
+      if(options.vertexColors) shadeDiver(shader);
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `
         if (opacity < 1.0 && opacity <= fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))))) discard;
         #include <map_fragment>`).replace('#include <opaque_fragment>', `
@@ -25,48 +27,6 @@ const RemoteDivers = (() => {
     ALL_PATCHED.push(mat);
     return mat;
   }
-
-  function makeBeam() {
-    // 锥壳只画迎光的一层，轮廓按视线夹角软化；实际岩面照明由 SpotLight 负责。
-    const geo = new THREE.CylinderGeometry(.025, .025 + Math.tan(angle), 1, 24, 1, true);
-    geo.translate(0, -.5, 0).rotateX(Math.PI / 2);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { power: { value: 0 }, reach: { value: 1 }, uAbsorb: U.uAbsorb,
-        uTurb: U.uTurb, uScat: U.uScat, uSiltScat: U.uSiltScat, uBeamLoss: U.uBeamLoss },
-      vertexShader: `
-        varying vec3 vPos, vNormalEye;
-        varying float vT;
-        uniform float reach;
-        void main() {
-          vT = -position.z;
-          vec3 p = position;
-          p.xy *= (.025 + vT * .16138 * reach) / (.025 + vT * .16138);
-          p.z *= reach;
-          vPos = (modelViewMatrix * vec4(p, 1.)).xyz;
-          vNormalEye = normalMatrix * normal;
-          gl_Position = projectionMatrix * vec4(vPos, 1.);
-        }`,
-      fragmentShader: `
-        varying vec3 vPos, vNormalEye;
-        varying float vT;
-        uniform vec3 uAbsorb;
-        uniform float reach, power, uScat, uTurb, uSiltScat, uBeamLoss;
-        void main() {
-          float d = length(vPos), z = vT * reach;
-          float edge = smoothstep(0., .82, dot(normalize(vNormalEye), -normalize(vPos)));
-          float fade = smoothstep(.18,.7,d) * (1. - smoothstep(.68,1.,vT));
-          vec3 trans = exp(-(uAbsorb + uTurb) * (z + d) - uBeamLoss * max(0.,z-2.));
-          float scatter = power * (uScat + .65*uSiltScat) * .12 / (.45 + z);
-          gl_FragColor = vec4(vec3(1.,.96,.9) * trans * scatter * edge * fade, 1.);
-        }`
-    });
-    const beam = new THREE.Mesh(geo, mat);
-    beam.position.copy(lamp);
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, -range / 2), range * .54);
-    return beam;
-  }
-
 
   const visibleState = s => ['shore','entering','diving','exiting','surface'].includes(s);
   const last = new THREE.Vector3();
@@ -94,17 +54,18 @@ const RemoteDivers = (() => {
       kick:!!d.kicking && !game.paused,jet:d.dpvThrust>.1 && !game.paused,still:game.paused,climb};
   }
 
+  let pattern;
   function makeDiver() {
     const root=new THREE.Group();
     root.name='RemoteDiver';
     const material=suitMaterial({vertexColors:true,roughness:.53,metalness:.16});
-    const model=buildDiverModel(material,colors[0]);
+    if(!pattern) pattern=buildDiverPattern(colors[0]);
+    const model=buildDiverModel(material,colors[0],pattern);
     const lens=new THREE.Mesh(new THREE.SphereGeometry(.027,16,10),
       suitMaterial({color:0xa3c5cd,emissive:0xfff6e5}));
     lens.position.copy(lamp);
     lens.scale.z=.35;
-    const beam=makeBeam();
-    model.head.add(lens,beam);
+    model.head.add(lens);
     const contact=new THREE.Mesh(new THREE.PlaneGeometry(.82,.63),new THREE.ShaderMaterial({
       transparent:true,depthWrite:false,
       vertexShader:`varying vec2 p;
@@ -117,7 +78,7 @@ const RemoteDivers = (() => {
     root.add(model.mesh,contact);
     const spot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
     scene.add(root, spot, spot.target);
-    return {root,...model,material,lens,beam,spot,contact,id:null,slot:-1};
+    return {root,...model,material,lens,spot,contact,id:null,slot:-1};
   }
 
   const half=Math.PI/2;
@@ -149,9 +110,22 @@ const RemoteDivers = (() => {
     elbow.quaternion.slerp(inv.copy(upper).invert().multiply(lower),weight);
     wrist.quaternion.slerp(inv.copy(lower).invert().multiply(palm),weight);
   }
+  function gripArm(body,limb,dpv) {
+    const {s,arm,elbow,grip}=limb;
+    offset.copy(arm.position).applyQuaternion(body.quaternion).add(body.position);
+    dir.copy(grip).add(dpv.position);
+    SwimStroke.solve(s,dir,offset.x,offset.y,offset.z);
+    upper.setFromUnitVectors(down,SwimStroke.upperDir.normalize());
+    lower.setFromUnitVectors(down,SwimStroke.backDir.negate().normalize());
+    arm.quaternion.copy(body.quaternion).invert().multiply(upper);
+    elbow.quaternion.copy(upper).invert().multiply(lower);
+  }
   function pose(d,p,blend) {
     const {body,head,dpv}=d;
     const wet=d.wet;
+    d.loopRig.scale.setScalar(p.ccr?1:.00001);
+    d.openRig.scale.setScalar(p.ccr ? .00001 : 1);
+    d.hoses.scale.setScalar(p.loopOn?1:.00001);
     const read=(key,fallback=0)=>Number.isFinite(p[key])?p[key]:fallback;
     for (const key of ['along','across','jump','stride','cycle','strokeL','strokeR','watch']) {
       const value=read(key);
@@ -167,13 +141,14 @@ const RemoteDivers = (() => {
     d.drive=blend===1 ? drive : lerp(d.drive,drive,blend);
     const swim=d.drive;
     const hold=p.state==='diving' && !p.dpv && (p.torch ?? p.light>0);
+    d.equip(!!p.dpv,!!hold,!!p.ccr,!!p.loopOn);
     d.torch.scale.setScalar(hold ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
     head.rotation.x=d.pitch*(1-wet)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
     body.rotation.set(-half*wet-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
     dpv.scale.setScalar(p.dpv ? 1 : .00001);
-    dpv.position.set(0,-.33,-.39);
+    dpv.position.set(0,-.251,-.355);
     for (const limb of d.limbs) {
       const {s,arm,elbow,wrist,hip,knee,ankle,blade,tip}=limb;
       const swing=s*step, lift=Math.max(0,s*Math.cos(d.stride))*gait;
@@ -191,16 +166,21 @@ const RemoteDivers = (() => {
       tip.rotation.x=.045+.28*kick*swim;
       // 岸上、入水和双手握把的基础姿势，只有空闲的手参与划水。
       const groundArm=p.climb ? 1.77+.68*swing : .13-.41*swing*d.along;
-      const reach=p.dpv ? 2.29 : 2.08+.064*breath;
+      const reach=2.08+.064*breath;
       const brace=s>0?1.16:.5;
       arm.rotation.set(lerp(lerp(groundArm,brace,jump),reach,wet),0,
-        s*lerp(.16-.08*jump,p.dpv ? .07:.29,wet));
+        s*lerp(.16-.08*jump,.29,wet));
       elbow.rotation.set(lerp(.22+.24*lift+(s>0?1.98:1.28)*jump,
-        p.dpv ? .87:.96,wet),s*wet*.13,-s*lerp(.09+.46*jump,p.dpv ? .17:.46,wet));
-      wrist.rotation.set(lerp(.06,p.dpv?-.05:.13,wet),-s*(.3+.9*wet),-s*.06);
+        .96,wet),s*wet*.13,-s*lerp(.09+.46*jump,.46,wet));
+      wrist.rotation.set(lerp(.06,.13,wet),-s*(.3+.9*wet),-s*.06);
       const weight=clamp(s<0?d.strokeL:d.strokeR,0,1)*wet;
+      limb.glove.scale.setScalar(p.dpv || (s>0 && hold) ? .00001 : 1);
+      if(p.dpv) {
+        gripArm(body,limb,dpv);
+        continue;
+      }
       if (s>0 && hold) swimArm(body,limb,d.stroke,wet,true,false);
-      else if (!p.dpv && weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
+      else if (weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
       if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
     if (d.slot!==p.slot) d.setColor(colors[p.slot]);
@@ -208,7 +188,7 @@ const RemoteDivers = (() => {
   }
   const targetRotation = new THREE.Quaternion(), angles = new THREE.Euler();
   function draw(d, p, dt) {
-    const { root, spot, beam, lens } = d;
+    const { root, spot, lens } = d;
     const target=offset.fromArray(p.p);
     const reset = d.id !== p.id || p.at - d.lastAt > 650 || root.position.distanceToSquared(target)>2.25;
     if (reset) {
@@ -238,40 +218,51 @@ const RemoteDivers = (() => {
     if (!reset && d.state==='entering' && d.lastY>=0 && root.position.y<0 && dist<18) {
       bubbles.spawn(root.position.clone().setY(-.35),70,.46);
     }
+    if (p.leak && p.state==='diving' && dist<18 && (d.leakTimer=(d.leakTimer||0)-dt)<=0) {
+      bubbles.spawn(root.position.clone().addScaledVector(forward,-.26),5,.06);
+      d.leakTimer=.85;
+    }
     d.state=p.state; d.lastY=root.position.y;
     d.contact.visible=p.state==='shore' || p.state==='surface';
     pose(d,p,blend);
+    d.spin=lerp(reset?0:d.spin,p.dpv && p.jet && !p.still?58:0,1-Math.exp(-dt*9));
+    d.rotor.rotation.z=(d.rotor.rotation.z-d.spin*dt)%(2*Math.PI);
     DiverWash.emit(d,p,forward,dt,reset,dist);
     if (!root.visible) return;
     d.material.opacity = lens.material.opacity = fade;
-    const power = p.light * (p.dpv ? DPV_I : PRIMARY_I) * .68 * (1 - .8 * U.uFlood.value);
-    lens.material.emissiveIntensity = power * .12;
-    lens.visible = power > 0;
-    beam.visible = false;
-    if (power <= 0) return;
-    if (d.torch.scale.x>.5) {
-      // 灯头、光柱和照到岩壁的光斑共用右腕上的发光点。
-      d.torch.localToWorld(origin.set(0,-.112,0));
-      lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
-    } else {
-      lens.position.copy(lamp);
-      origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
-    }
-    beam.position.copy(lens.position);
+    const dpv=p.lampKind==='dpv' || (!p.lampKind && p.dpv), backup=p.lampKind==='backup';
+    const power=clamp(p.light,0,1)*(dpv?DPV_I:PRIMARY_I)*fade*(1-.8*U.uFlood.value);
+    lens.visible=false;
+    if (power<=0 || p.state!=='diving') return;
+    if (dpv) d.dpv.localToWorld(origin.copy(dpvRig.userData.headlightLocalPos));
+    else if (d.torch.scale.x>.5) d.torch.localToWorld(origin.set(0,-.132,0));
+    else origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
+    lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;
-    const hit = traceField(origin, forward, range);
+    const hit=traceField(origin,forward,backup?21:range);
+    spot.angle=dpv ? .175 : backup ? .12 : angle;
+    spot.penumbra=backup ? .4 : .55;
+    if (dpv) spot.color.setRGB(.95,.99,1);
+    else if (backup) spot.color.setRGB(1,.88,.7);
+    else spot.color.setRGB(1,.96,.9);
+    lens.visible=true;
+    lens.material.emissive.copy(spot.color);
+    lens.material.emissiveIntensity=power*.085;
     spot.position.copy(origin);
     spot.target.position.copy(origin).add(forward);
-    // 给光斑留出平滑衰减的余量，光束本身止于第一处岩壁。
-    spot.distance = Math.min(range, hit * 1.45 + .5);
-    spot.intensity = power * fade * smooth(.08, .54, hit) * Math.exp(-U.uTurb.value * hit);
-    beam.visible = hit > .1;
-    beam.material.uniforms.reach.value = hit;
-    beam.material.uniforms.power.value = power * fade;
+    spot.distance=Math.min(backup?21:range,hit*1.36+.45);
+    spot.intensity=power*smooth(.08,.54,hit)*Math.exp(-U.uTurb.value*hit);
+    if (hit>.1 && U.uPeerCount.value<3) {
+      const i=U.uPeerCount.value++;
+      U.uPeerLamp.value[i].set(origin.x,origin.y,origin.z,hit);
+      U.uPeerAxis.value[i].set(forward.x,forward.y,forward.z,Math.tan(spot.angle)*1.24);
+      const c=spot.color;
+      U.uPeerRGB.value[i].set(c.r,c.g,c.b).multiplyScalar(power*(1.25+darkAdapt*1.4));
+    }
   }
 
   // 灯数决定整个场景的着色器变体。载入合作洞穴时固定灯数，并让预热帧实际画到
-  // 带骨骼和顶点色的潜水服、灯镜和光束，避免首位队友入水时重新编译。
+  // 带骨骼和顶点色的潜水服、灯镜，避免首位队友入水时重新编译。
   function prepare(count) {
     DiverWash.prepare();
     while (pool.length < count) pool.push(makeDiver());
@@ -280,11 +271,15 @@ const RemoteDivers = (() => {
       pose(d, {slot:0, speed:0, dpv:true}, 1);
       d.root.position.set(0, 0, -4).applyQuaternion(camera.quaternion).add(camera.position);
       d.root.quaternion.copy(camera.quaternion);
-      d.root.visible = d.beam.visible = true;
+      d.root.visible = true;
     }
   }
 
   function update(dt, peers) {
+    U.uPeerCount.value=0;
+    const target=game.state==='diving' && game.diver.activeLightKind==='off' ?
+      (1-smooth(.001,.08,U.uCamDay.value))*(1-U.uFlood.value) : 0;
+    darkAdapt=damp(darkAdapt,target,target>darkAdapt?1.6:6,dt);
     for (const d of pool) {
       if (d.id !== null && peers.some(p => p.id === d.id)) continue;
       d.id = null;
@@ -311,11 +306,10 @@ const RemoteDivers = (() => {
         mat.dispose();
       }
       d.lens.geometry.dispose();
-      d.beam.geometry.dispose();
-      d.beam.material.dispose();
       d.spot.dispose();
     }
-    pool.length = 0;
+    pattern=null;
+    pool.length = U.uPeerCount.value = 0; darkAdapt=0;
     DiverWash.clear();
   }
 

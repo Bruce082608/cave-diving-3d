@@ -79,10 +79,10 @@ if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = 
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
 
-// ---------- 难度：三档用同一个洞、同一套物理与耗气，只区分能拿到多少信息与辅助（每个存档位单独记录） ----------
+// ---------- 难度：三档用同一个洞、同一套物理与耗气，按难度调整风险与辅助（每个存档位单独记录） ----------
 const DIFFICULTIES = {
   casual: { id: 'casual', name: '休闲', map: true, nav: true, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
-    desc: '保持水平。水下可看草图，设目的地后有箭头引路。到减压站后可快进。', buoy: 'easy' },
+    desc: '导航带路，无需减压。生理异常不致死，仍要手动换瓶，耗尽气源会遇难。', buoy: 'easy' },
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
     desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。到减压站后可快进。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,

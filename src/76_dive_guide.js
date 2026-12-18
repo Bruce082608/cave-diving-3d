@@ -12,7 +12,7 @@ const GUIDE_INSTRUMENTS = [
     note: '气体名称闪烁时留意深度适配。右下角 GF 40/85 是减压计算参数，旁边是该气体的适用深度。',
   },
   {
-    title: '压力表 · 当前瓶还剩多少气',
+    title: '开放式压力表 · 当前瓶还剩多少气',
     face: 'pressure',
     rows: [
       ['指针和大号 bar', '两者都指当前呼吸气瓶的余压。换气时，表跟着切到新气瓶。', [30, 58, 40, 15]],
@@ -31,7 +31,7 @@ const GUIDE_INSTRUMENTS = [
     ],
     get note() {
       const key = IS_TOUCH ? '减压卡' : '<kbd>' + K('deco') + '</kbd>';
-      const action = game.coop ? '水下队员在同一站按住' : '到站后轻按';
+      const action = game.coop ? '可异层或陪等，水下全员按住' : '到站后轻按';
       return action + key + '快进本站。回到天坑水面按 <kbd>' + (IS_TOUCH ? '出水' : K('interact')) + '</kbd> 出水补给。';
     },
   },
@@ -121,22 +121,23 @@ const DiveGuide = {
     }
     return true;
   },
-  get count() { return this.readoutsOnly ? GUIDE_INSTRUMENTS.length : 5; },
+  get count() { return this.readoutsOnly ? GUIDE_INSTRUMENTS.length - (casualDive()?1:0) : 5; },
   lesson() {
     const key = (pc, touch) => '<kbd>' + (IS_TOUCH ? touch : pc) + '</kbd>';
-    const interact = key('E', '抓绳');
+    const interact = key(K('interact'), '抓绳');
     switch (this.step) {
       case 0: return ['向前游 1 米', key('W', '左摇杆 ↑') + (IS_TOUCH ? ' 向前推，右侧滑动看方向' : ' 按住前进，移动鼠标转向'), true];
       case 1:
         if (this.inReach) return ['抓住引导绳', '现在按 ' + interact + ' 抓绳', true];
         return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
-      case 2: return ['已抓牢，试着松开', '再按一次 ' + key('E', '松绳') + ' 恢复自由游动', true];
+      case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
           ? ['左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
           : ['抬起左腕', '按住 ' + key('鼠标左键', '看表') + ' 查看潜水电脑', true];
         return [IS_TOUCH ? '看左上角的深度' : '看左下角的深度', '大数字是水深，单位是米。', false, 'computer'];
-      case 4: return wristMode()
+      case 4: if (casualDive()) return ['手动换气，记住回程',key(K('swap'),'换气')+' 换气。'+key(K('homeNav'),'返回出口')+' 沿已知水路返航，无需减压。',false,'pressure'];
+        return wristMode()
         ? ['记住返程刻度', '瓶压降到黄色刻度时，沿引导绳返回。']
         : [IS_TOUCH ? '看右上角的压力表' : '看右下角的压力表', '指针到橙色区时，沿引导绳返回。', false, 'pressure'];
     }
@@ -167,6 +168,15 @@ const DiveGuide = {
   renderReadout({face, rows, note}) {
     const stage = $('guideInstrument');
     stage.dataset.face = wristMode() ? 'wrist' : face;
+    if (face==='pressure' && game.diver.ccrOn && !wristMode()) {
+      $('guideTitle').textContent='CCR · 回路与应急气源';
+      rows=[
+        ['O₂ 与稀释气','氧气随运动负荷消耗，下降时还需补充稀释气。',[20,37,60,21]],
+        ['吸收剂','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[20,60,60,13]],
+        ['应急瓶','仅表示当前深度有可切换的侧挂瓶，撤离所需气量另算。',[29,76,42,11]]
+      ];
+      note='按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。回路完好时可在背包切回。';
+    }
     if (wristMode()) {
       const sample = [
         ['深度与时间', '顶栏是游戏时刻（时:分）。左侧是当前水深，右侧是已潜时长（分:秒）。', [1,1,98,48]],

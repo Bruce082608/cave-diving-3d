@@ -129,6 +129,8 @@ const dpvRig = new THREE.Group();
   };
   const mCarbon = pm({ color: 0x3b444d, map: carbonMap, bumpMap: carbonBump, bumpScale: 0.0025, roughness: 0.36, metalness: 0.25 });
   const mStencil = pm({ color: 0x5c646c, map: stencilTex, roughness: 0.45, metalness: 0.2 });
+  dpvRig.userData.carbon = carbonMap;
+  dpvRig.userData.stencil = stencilTex;
   const mAnodDark = pm({ color: 0x1e252c, roughness: 0.34, metalness: 0.72 });
   const mAnodGun = pm({ color: 0x333c44, roughness: 0.30, metalness: 0.78 });
   const mSteel = pm({ color: 0x7e8a92, roughness: 0.24, metalness: 0.90 });
@@ -245,9 +247,11 @@ const dpvRig = new THREE.Group();
     }
     for (const side of [-1, 1]) {
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.055, -0.088, -0.12),
+        new THREE.Vector3(side * 0.055, -0.061, -0.12),
+        new THREE.Vector3(side * 0.055, -0.088, -0.133),
         new THREE.Vector3(side * 0.064, -0.098, -0.24),
-        new THREE.Vector3(side * 0.052, -0.085, -0.39),
+        new THREE.Vector3(side * 0.052, -0.085, -0.37),
+        new THREE.Vector3(side * 0.052, -0.055, -0.376),
       ]);
       addM(hullGroup, new THREE.TubeGeometry(curve, 16, 0.0055, 8, false), mSteel);
     }

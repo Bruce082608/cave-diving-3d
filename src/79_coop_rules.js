@@ -7,9 +7,13 @@ const CoopRules = (() => {
     // 只排除明确不在水下的队员。入水过场、缺包和过期姿态一律阻止快进。
     const voters = ids.map(id => states.get(id)).filter(p =>
       !(p && now-p.at<650 && ['shore','surface','dead'].includes(p.state)));
-    const yes = voters.filter(p => fresh(p,now) && p.vote && p.stop > 0 && Number.isFinite(p.est) && p.est > 0);
-    const all = voters.length>0 && ids.length<=4 && yes.length===voters.length && yes.every(p => p.stop === yes[0].stop);
-    return {size:voters.length,count:yes.length, all, stop:all ? yes[0].stop : 0, est:all ? Math.min(...yes.map(p=>p.est)) : 0};
+    // 同步的是时间。stop=0 表示安全陪等，由至少一名正在减压的队员提供节奏。
+    const yes = voters.filter(p => fresh(p,now) && p.vote && Number.isFinite(p.stop) && p.stop>=0 &&
+      Number.isFinite(p.est) && (p.stop>0 ? p.est>0 : p.est===0));
+    const working = yes.filter(p=>p.stop>0);
+    const all = working.length>0 && ids.length<=4 && yes.length===voters.length;
+    return {size:voters.length,count:yes.length,all,stop:all ? Math.max(...working.map(p=>p.stop)) : 0,
+      est:all ? Math.max(...working.map(p=>p.est)) : 0};
   }
   const empty = () => ({rev:0,tanks:[],receipts:[],moves:[]});
   // 两人的面镜都必须朝向对方。由房主在相同坐标系内再检查一次洞壁。

@@ -23,7 +23,7 @@ const QuickBar = (() => {
     const L = d.light;
     switch (key) {
       case 'dpv': return [d.dpvHeld, !d.hasDpv, d.hasDpv ? d.dpvBat / 100 : 0];
-      case 'primary': return [d.activeLightKind === 'primary', L.failed || L.bat[0] <= 0, L.failed ? 0 : L.bat[0] / 100];
+      case 'primary': return [d.activeLightKind === 'primary', L.bat[0] <= 0, L.bat[0] / 100];
       case 'backup1': case 'backup2': {
         const i = Number(key.at(-1));
         return [L.mode === 'backup' && L.backupIdx === i, L.bat[i] <= 0, L.bat[i] / 100];
@@ -32,7 +32,7 @@ const QuickBar = (() => {
       case 'glow': return [false, !d.glows];
       case 'bat': return [false, !d.spareBat, d.spareBat / PACK_ITEMS.bat.max];
       case 'ccr': return [d.ccrOn, !d.hasCCR];
-      case 'back': return [d.active === 0, d.tanks[0].bar <= 3, d.tanks[0].bar / START_BAR];
+      case 'back': return [!d.hasCCR && d.active === 0, d.hasCCR || d.tanks[0].bar <= 3, d.tanks[0].bar / START_BAR];
       default: {
         const i = d.tanks.findIndex(t => t.name === key);
         return [i === d.active, i < 0 || d.tanks[i].bar <= 3, i < 0 ? 0 : d.tanks[i].bar / STAGE_BAR];
@@ -77,13 +77,13 @@ const QuickBar = (() => {
     switch (key) {
       case 'primary': toggleLight('primary', true); break;
       case 'backup1': case 'backup2': toggleBackupLamp(Number(key.at(-1))); break;
-      case 'ccr': if (d.hasCCR) toggleCCR(); else UI.toast('未携带 CCR 面罩', 'warn'); break;
+      case 'ccr': if (d.hasCCR) toggleCCR(); else UI.toast('未携带 CCR 主机', 'warn'); break;
       case 'dpv': toggleDpv(); break;
       case 'glow': dropGlow(); break;
       case 'reel': if (d.reel.laying) stopReel(); else startReel(); break;
       case 'bat': if (d.spareBat) swapBattery(); else UI.toast('没有备用电池', 'warn'); break;
       default: {
-        const idx = key === 'back' ? 0 : d.tanks.findIndex(t => t.name === key);
+        const idx = key === 'back' ? (d.hasCCR?-1:0) : d.tanks.findIndex(t => t.name === key);
         if (idx < 0) UI.toast('未携带' + key, 'warn');
         else if (idx !== d.active) switchToTankIndex(idx);
       }
@@ -127,7 +127,7 @@ const QuickBar = (() => {
     source(root.querySelector('.rigLight .rigLine'), 'primary');
     for (const b of root.querySelectorAll('[data-bkp]')) source(b, 'backup' + b.dataset.bkp);
     source(root.querySelector('.rigMotor .rigLine'), 'dpv');
-    source(root.querySelector('.rigBack'), 'back');
+    source(root.querySelector('.rigBack'), d.hasCCR?'ccr':'back');
     if (d.hasCCR) source(root.querySelector('.rigMask'), 'ccr');
     if (root !== $('packOverlay')) for (const b of root.querySelectorAll('[data-side]')) source(b, d.tanks[b.dataset.side].name);
     bar.diver = d;

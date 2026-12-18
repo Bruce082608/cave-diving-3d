@@ -27,12 +27,13 @@ const DiveLog = (() => {
     const gauge = wristMode() ? '抬腕查看' : '查看';
     switch (cause) {
       case 'drown': {
+        if (tank.loop) return ['回路失去供气',d.loopAlarm || '未能接通有效气源','准备适合各深度段的应急瓶，报警后及时换气。'];
         const spare = d.tanks[d.bestTankFor(d.depth, d.active)];
         return ['断气溺亡', spare
           ? `${tank.name}已经吸空。${spare.name} 还剩 ${Math.round(spare.bar)} bar，但你没能及时换气。`
           : `${tank.name}已经吸空，随身没有适合当前深度的备用气源。`,
           spare ? `听到低压报警后，先${gauge}瓶压和气体，再${swap}换到备用瓶。`
-            : '瓶压降到返程刻度时就沿绳返回。下次缩短探索距离，给回程和减压留足气量。'];
+            : '瓶压降到返程刻度时就沿绳返回。下次缩短探索距离，给返程留足气量。'];
       }
       case 'dcs':
         return ['减压病', peakViolation > .4
@@ -48,11 +49,13 @@ const DiveLog = (() => {
         return ['氧中毒', `中枢神经氧暴露（CNS）达到 ${Math.floor(d.cns)}%，抽搐让你失去了呼吸能力。`,
           '留意 PO₂ 和 CNS 两项读数。按深度选择游戏内的气体，缩短高氧分压下的停留时间。'];
       case 'hypoxia':
+        if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。','检查氧气余量，出现低氧警报时及时切换应急瓶。'];
         return ['缺氧昏迷', `你在浅水区仍在使用 ${gas.mix}。水深已低于这种气体的适用范围（${gas.range}），供氧不足。`,
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':
+        if (d.ccrOn && !d.loop.scrub) return ['吸收剂耗尽','吸收剂耗尽后，回路中的二氧化碳继续积聚。','检查吸收剂余量，并及时手动切换开放式应急瓶。'];
         return ['二氧化碳中毒', `失去意识时，CO₂ 积聚指数达到 ${Math.round(d.co2 * 100)}%，超过了角色能承受的限度。`,
-          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('calm')} 稳住呼吸${d.ccrOn ? '，并在背包里检查循环呼吸面罩' : ''}。`];
+          `深水中减少连续冲刺。呼吸变急时停下，按住 ${K('calm')} 稳住呼吸${d.ccrOn ? '，若吸收剂失效需切换开放式应急瓶' : ''}。`];
       case 'hpns':
         return ['高压神经综合征', peakDeepDesc > 14
           ? `100 m 以下最快以 ${peakDeepDesc.toFixed(0)} m/min 下降，神经系统来不及适应。在 ${Math.round(d.depth)} m 处剧烈震颤、抽搐，咬不住了呼吸器。`
