@@ -102,7 +102,7 @@ function bindPackTips(root, dive) {
       if (def) {
         const action = dive ? (type==='ccr'?'双击切换呼吸系统，主机仅可在岸上卸下':def.gas ? '拖到气源换气，拖到绳上存放，拖出窗口丢弃' : '双击使用，拖出窗口丢弃') :
           (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖入装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
-        const desc = dive && def.gas ? GASES[def.gas].mix + ' · 适用 ' + GASES[def.gas].range : def.desc;
+        const desc = dive && def.gas ? GASES[def.gas].mix + ' · 开放式适用 ' + GASES[def.gas].range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;
       }
       const art = el.querySelector('.gearArt')?.outerHTML || (el.hasAttribute('data-bkp') ? packItemSVG('backup') : '');
@@ -239,7 +239,7 @@ function rigHTML(d, scope = 'dive') {
     </button>
     <button class="rigSlot rigBack" aria-pressed="${!d.active}"
       ${d.hasCCR ? control('btnSwitchBack','查看循环状态 · 点击恢复可用回路','独立供氧和稀释气各 3 L × 200 bar') : control('btnSwitchBack', `主背瓶 · 空气 · ${GASES.air.range}<br>${d.active ? '点击切回主背瓶' : '当前供气中'}`, `主背瓶 · 空气 · ${GASES.air.range}<br>每次下潜自动配备，容量 ${TANK_L} L`)}>
-      <span class="rigName">${d.hasCCR?'CCR 氧气':'主背瓶'}<span>${preview ? '默认携带' : d.active ? '切回' : '供气中'}</span></span>
+      <span class="rigName">${d.hasCCR?'机内氧气':'主背瓶'}<span>${preview ? '默认携带' : d.active ? '切回' : d.loop?.offO2 ? '备用' : '供气中'}</span></span>
       <span class="mainGas">
         <span class="mainCylinders">${packItemSVG(d.hasCCR?'ccr':'back')}</span>
         <span><strong data-live="back">${bar(d.tanks[0])} bar</strong><small>${d.hasCCR ? '<span data-live="dil">稀释 '+bar({bar:d.loop.dilBar})+' bar</span>' : preview ? '不占背包格' : '空气 · ' + TANK_L + ' L'}</small></span>
@@ -247,7 +247,7 @@ function rigHTML(d, scope = 'dive') {
       ${meter('back',d.tanks[0].bar/(d.hasCCR?CCR.pressure:START_BAR)*100)}
     </button>
     <div class="rigSlot rigSide dropZone" data-drop="breathe" data-accepts="${tankTypes}">
-      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">${d.hasCCR?'应急瓶':'侧挂瓶'} <b>${d.stages}/${STAGE_MAX}</b></span>
+      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂瓶 <b>${d.stages}/${STAGE_MAX}</b></span>
       ${side || '<span class="rigVacant">未携带</span>'}
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >

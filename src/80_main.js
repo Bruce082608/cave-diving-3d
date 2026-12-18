@@ -2815,6 +2815,11 @@ function updateDiving(dt) {
     d.leakTimer=.85; bubbles.spawn(p.clone().addScaledVector(Attitude.right(d,tmpV2),.24),5,.06);
     audio.exhale(.45,.45);
   }
+  if (d.ccrOn && d.loop.vent>=.55) {
+    // 上浮时过量的回路气体从肩旁排出，按泄压量间歇冒泡。
+    d.loop.vent%=.55;
+    bubbles.spawn(p.clone().addScaledVector(Attitude.right(d,tmpV2),-.23),4,.05);
+  }
   if (ev.exhale && !d.ccrOn) {
     const f = d.forward(tmpV);
     const r=Attitude.right(d,tmpV2), up=Attitude.up(d,new THREE.Vector3());
@@ -2991,7 +2996,8 @@ function updateDiving(dt) {
   const alarm=d.loopAlarm || (d.ccrOn && d.loop.scrub<=27?'吸收剂余量低':d.ccrOn && d.loop.scrub<=54?'检查吸收剂余量':'');
   if (alarm && alarm!==d.loopWarning) {
     audio.beep(d.loopAlarm?2900:1650,d.loopAlarm?3:2);
-    advise('CCR · '+alarm+(d.loopAlarm?' · 检查应急气源':' · 评估返程'),d.loopAlarm?'bad':'warn',5500);
+    // 回路故障由实时警告条显示，换源恢复后立即消失。耗材预警单独短显。
+    if (!d.loopAlarm) advise('CCR · '+alarm+' · 评估返程','warn',5500);
   }
   d.loopWarning=alarm;
   if (!W.co2 && d.co2 > (ccrCo2Risk ? 0.30 : 0.45)) {
@@ -3116,7 +3122,7 @@ function updateDiving(dt) {
 
   const led=$('loopLed');
   led.hidden=!d.ccrOn;
-  if (d.ccrOn) led.style.color=d.loopAlarm?'#ff5148':d.loop.scrub<54 || d.loop.bar<50 || d.loop.dilBar<50?'#ffbd44':'#67ecc0';
+  if (d.ccrOn) led.style.color=d.loopAlarm?'#ff5148':d.loop.scrub<54 || d.bar<50 || CCR.diluentBar(d.loop)<50?'#ffbd44':'#67ecc0';
   updateDecoCard(d, atStop, dt);
   if (!wristMode() || IS_TOUCH) {
     const stN = nearStaged(p, 1.8), cpN = !stN ? nearCorpse(p, 2.5) : null;
@@ -3180,7 +3186,7 @@ function updateDiving(dt) {
   // 警告文字
   let warn = '';
   if (DIFF().advice) {
-    if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+(d.bestTankFor(d.depth)>=0?' · '+K('swap')+' 应急换气':' · 无合适应急瓶');
+    if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+' · '+loopAdvice(d);
     else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
     else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + d.gasDef.min + ' m 以下吸 —— ' + gasMismatchAdvice(d);
     else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
@@ -3233,7 +3239,7 @@ function updateDiving(dt) {
 
 function readDiveInstruments(d) {
   const tank = d.tanks[d.active];
-  const startBar = tank.loop?CCR.pressure:tank.back ? START_BAR : STAGE_BAR;
+  const startBar = tank.loop?(d.loop.offO2?STAGE_BAR:CCR.pressure):tank.back ? START_BAR : STAGE_BAR;
   const gasPerMinute = gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
   return {
     computer: {
@@ -3259,7 +3265,7 @@ function drawDiveStatus(d) {
     : ak === 'backup' ? st('light', '备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
     : d.dpvHeld ? st('light', '推进器手电', '关', '', spare)
     : st('light', '灯', '关', '', spare);
-  const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
+  const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map(t => `<em${d.feeding(t) ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
   const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
   const lift = (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L';
   const buoy = buoyReal() ? st('buoy', '浮力', lift) : st('buoyAuto', '浮力', '自动');
@@ -3379,10 +3385,11 @@ function packItemInnerHTML(it, mode) {
     const pct = clamp(t.bar / STAGE_BAR * 100, 0, 100);
     const col = bar < 50 ? '#ff5544' : bar < STAGE_BAR * 2 / 3 ? '#ffa43a' : '#86e3a6';
     const fit = gasSuits(t.gas, d.depth);
-    return `${active ? '<span class="piBadge">正在吸</span>' : ''}${packItemSVG(it.type)}` +
+    const badge=active?'正在吸':d.feeding(t)?(t===d.loop.offO2?'供氧':'稀释'):'';
+    return `${badge ? '<span class="piBadge">'+badge+'</span>' : ''}${packItemSVG(it.type)}` +
       `<span class="piLabel">${g.short}瓶</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
       `<span class="piMeter"><i data-live-bar="tank-${it.id}" style="width:${pct}%;background:${col}"></i></span>` +
-      `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${g.range}</span>`;
+      `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${d.hasCCR?'OC ':''}${g.range}</span>`;
   }
   if (it.type === 'bat') {
     return `${packItemSVG('bat')}<span class="piLabel">电池</span><span class="piSub">${torchMinutes()}'</span>`;
@@ -3687,7 +3694,7 @@ function renderPack(el) {
     ${game.loadoutTrimmed ? `<p class="note">原配置超出 ${PACK_CAP} 格，已重新摆放装备。可从下方补给列表调整。</p>` : ''}
     ${preview.loop ? `<div class="loopSetup">
       <b>CCR</b><label>稀释气 <select data-loop="diluent">${Object.entries(CCR.presets).map(([k,v])=>`<option value="${k}" ${preview.loop.gas===k?'selected':''}>${v.label} · ≤${v.max} m</option>`).join('')}</select></label>
-      ${DIFF().id==='real'?`<label>PO₂ <select data-loop="setpoint">${[0,1,1.2,1.3].map(v=>`<option value="${v}" ${v===preview.loop.sp?'selected':''}>${v||'自动'}</option>`).join('')}</select></label>`:''}
+      ${casualDive()?'目标 PO₂ '+CCR.defaultSP:`<label>目标 PO₂ <select data-loop="setpoint">${setpointOptions(preview.loop)}</select></label>`}
       <span>吸收剂 180′</span>
       <button class="sm" data-bail>配齐应急气</button>
       <small>${!nTanks?'⚠ 未带开放式气瓶':'按路线核对撤离余量'}</small>
@@ -3826,6 +3833,41 @@ function usePackItem(item) {
   else if (item.type === 'glow') dropGlow(item);
 }
 
+function setpointOptions(l) {
+  return CCR.setpoints.map(v=>`<option value="${v}" ${v===l.sp?'selected':''}>${v || CCR.defaultSP+' 默认'}</option>`).join('');
+}
+function loopAdvice(d) {
+  const l=d.loop, port=l.starved || (d.bar>0 && CCR.diluentBar(l)<15)?'offDil':'offO2';
+  const canFeed=!l.leak && !l.flood && !l.injectionFault && l.scrub>0 &&
+    (port==='offDil' || d.bar<15) && ((l[port] && !CCR.feedBlock(l,port,null,d.depth)) ||
+      d.tanks.some(t=>t!==l[port] && CCR.compatible(port,t) && !CCR.feedBlock(l,port,t,d.depth)));
+  const bailout=d.bestTankFor(d.depth)>=0?(IS_TOUCH?'换气':K('swap'))+' 转开放式':'无合适应急瓶';
+  return canFeed?'背包接'+(port==='offDil'?'稀释气':'纯氧')+' · '+bailout:bailout;
+}
+function loopReading(d) {
+  if (!d.ccrOn) return '开放式 · '+(CCR.failure(d.loop) || (d.loop.leak?'回路漏气':'回路待用'));
+  const g=d.gasDef;
+  return d.loopAlarm || 'PO₂ '+g.po2.toFixed(2)+' · 含氧 '+Math.round(g.fO2*100)+'%';
+}
+function loopPanel(d) {
+  const l=d.loop;
+  const source=(port,label)=>{
+    const options=d.tanks.map((t,i)=>{
+      if (i && !CCR.compatible(port,t)) return '';
+      const selected=i ? l[port]===t : !l[port];
+      const name=i?t.name:'机内'+(port==='offDil'?CCR.presets[l.gas].label:'');
+      const reason=CCR.feedBlock(l,port,i?t:null,d.depth);
+      return `<button data-feed="${port}" value="${i}" aria-pressed="${selected}" ${reason?'disabled':''}>${name}${reason?' · '+reason:''}</button>`;
+    }).join('');
+    return `<div role="group" aria-label="${label}">${label}${options}</div>`;
+  };
+  return `<div class="loopSetup loopFeeds">
+    <b>CCR</b>${source('offO2','供氧')}${source('offDil','稀释')}
+    ${wristMode()?`<div id="loopControl" role="group" aria-label="目标氧分压">SP${CCR.setpoints.map(v=>
+      `<button data-sp="${v}" aria-pressed="${l.sp===v}" ${!d.ccrOn || CCR.failure(l)?'disabled':''}>${v||CCR.defaultSP}</button>`).join('')}</div>`:''}
+    ${wristMode()?'':`<small>${casualDive()?'上方接回路，下方点瓶转开放式。':''}外接会消耗撤离用气</small>`}
+  </div>`;
+}
 function toggleCCR() {
   const d = game.diver;
   if (!d.hasCCR) return;
@@ -3865,7 +3907,9 @@ function renderDivePack(soft = false) {
   const view = nearLine && ropeWindow(nearLine, np);
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
     d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + (d.dpvLightOn ? 1 : 0) + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
-  if (soft && sig === lastPackSig && lastRope === view?.line) {
+  const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
+    +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop) : '';
+  if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
     // 只原地刷新数字和进度条，避免打断点击或拖动
     QuickBar.update(ov.querySelector('.quickBar'), d);
     const update = (key, value) => {
@@ -3884,7 +3928,7 @@ function renderDivePack(soft = false) {
       el.style.width = clamp(pct,0,100) + '%';
       el.className = rigLevel(pct);
     };
-    if (d.loop) update('controller',d.loopAlarm || (d.ccrOn?'循环中':'开放式'));
+    if (d.loop) update('controller',loopReading(d));
     if (d.loop) update('dil','稀释 '+Math.round(d.loop.dilBar)+' bar');
     meter('back', d.tanks[0].bar / (d.loop?CCR.pressure:START_BAR) * 100);
     update('pri-bat', Math.round(L.bat[0]) + '%');
@@ -3911,7 +3955,7 @@ function renderDivePack(soft = false) {
     }
     return;
   }
-  lastPackSig = sig;
+  lastPackSig = sig+feedSig;
   lastRope = view?.line;
   const hooks = view ? ropeHooks(view) : [];
 
@@ -3919,16 +3963,12 @@ function renderDivePack(soft = false) {
   const scrollTop = ov.querySelector('.packBody')?.scrollTop || 0;
   ov.innerHTML = `<div class="packModal"><div class="kitTray">
     <div class="packTop">
-      <div class="packTitle">潜水装备</div>
+      <div class="packTitle">潜水装备${d.loop?`<small data-live="controller">${loopReading(d)}</small>`:''}</div>
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
     <div class="packBody">
-      ${d.loop && wristMode()?`<div class="loopSetup">
-        <b>CCR</b> <label>目标 PO₂ <select id="loopControl" ${!d.ccrOn || CCR.failure(d.loop)?'disabled':''}>
-          ${[0,1,1.2,1.3].map(v=>`<option value="${v}" ${d.loop.sp===v?'selected':''}>${v||'自动'}</option>`).join('')}
-        </select></label><span data-live="controller"></span>
-      </div>`:''}
+      ${d.loop?loopPanel(d):''}
       <div class="packLayout">
       ${view ? ropeHTML(hooks) : ''}
       ${rigHTML(d)}
@@ -3940,10 +3980,15 @@ function renderDivePack(soft = false) {
     </div>
   </div>${QuickBar.editorHTML()}</div></div>`;
 
-  const controller=ov.querySelector('#loopControl');
-  if (controller) controller.onchange=()=>{
-    d.loop.sp=Number(controller.value); d.planTimer=0; audio.click(.1);
-  };
+  ov.querySelectorAll('[data-sp]').forEach(node=>node.onclick=()=>{
+    d.loop.sp=Number(node.dataset.sp); d.po2=d.gasDef.po2; d.planTimer=0; audio.click(.1);
+    renderDivePack();
+  });
+  ov.querySelectorAll('[data-feed]').forEach(node=>node.onclick=()=>{
+    if (d.connectLoop(node.dataset.feed,Number(node.value))) audio.clank(.35);
+    else UI.toast('气瓶不可用','warn');
+    renderDivePack();
+  });
   bindRope(ov, hooks);
   bindPackTips(ov, true);
   QuickBar.bind(ov, d);

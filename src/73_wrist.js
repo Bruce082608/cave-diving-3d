@@ -26,7 +26,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
   bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
   text('深度  m', 112, 76, 23, blue, mid);
-  text(p.loop?'氧气  bar':'瓶压  bar', 320, 76, 23, gasColor, mid);
+  text(p.loop?(p.loop.offO2?'外接氧气  bar':'氧气  bar'):'瓶压  bar', 320, 76, 23, gasColor, mid);
   text('已潜时长', 522, 76, 23, blue, mid);
   text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
   if (d.narc > .95 && blink) {
@@ -37,7 +37,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
   text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
   text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
-  text(p.loop?'稀释 '+Math.round(p.loop.dilBar)+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
+  text(p.loop?(p.loop.offDil?'外接稀释 ':'稀释 ')+Math.round(CCR.diluentBar(p.loop))+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
   text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
   // 瓶压色带与返程刻度
   const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);

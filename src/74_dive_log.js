@@ -27,7 +27,8 @@ const DiveLog = (() => {
     const gauge = wristMode() ? '抬腕查看' : '查看';
     switch (cause) {
       case 'drown': {
-        if (tank.loop) return ['回路失去供气',d.loopAlarm || '未能接通有效气源','准备适合各深度段的应急瓶，报警后及时换气。'];
+        if (tank.loop) return ['回路失去供气',d.loopAlarm || '未能接通有效气源',d.loop.starved && !d.loop.flood?
+          '下降时需要稀释气。可在背包接入合适的空气或三混瓶，也可以切换开放式。':'准备适合各深度段的应急瓶，报警后及时换气。'];
         const spare = d.tanks[d.bestTankFor(d.depth, d.active)];
         return ['断气溺亡', spare
           ? `${tank.name}已经吸空。${spare.name} 还剩 ${Math.round(spare.bar)} bar，但你没能及时换气。`
@@ -49,7 +50,8 @@ const DiveLog = (() => {
         return ['氧中毒', `中枢神经氧暴露（CNS）达到 ${Math.floor(d.cns)}%，抽搐让你失去了呼吸能力。`,
           '留意 PO₂ 和 CNS 两项读数。按深度选择游戏内的气体，缩短高氧分压下的停留时间。'];
       case 'hypoxia':
-        if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。','检查氧气余量，出现低氧警报时及时切换应急瓶。'];
+        if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。',d.loop.injectionFault?
+          '自动供氧故障，外接纯氧也无法恢复。请及时切换开放式。':'检查氧气余量，在背包供氧栏接入纯氧瓶，或切换合适的开放式气瓶。'];
         return ['缺氧昏迷', `你在浅水区仍在使用 ${gas.mix}。水深已低于这种气体的适用范围（${gas.range}），供氧不足。`,
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':

@@ -133,6 +133,27 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 .packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
 .packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
+.packModal .loopFeeds{padding:0 0 6px;border-bottom:1px solid #294147;gap:5px 14px}
+.loopFeeds [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.loopFeeds button{font:inherit;letter-spacing:0;min-height:30px;padding:4px 8px;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:5px}
+.loopFeeds button[aria-pressed=true]{background:#17463f;color:#a0ffdf;border-color:#68c8ac}
+.loopFeeds button:is(.panelHover,:hover):enabled{border-color:#ffe29e;color:#ffe29e}
+.loopFeeds button:disabled{opacity:.55}
+.packTitle [data-live=controller]{font-variant-numeric:tabular-nums;color:#a5ddf1}
+.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 108px + var(--rail)))}
+@media(max-height:520px){
+  .packModal .loopFeeds{gap:4px 8px;margin-bottom:3px;padding-bottom:4px}
+  .loopFeeds button{padding:3px 5px;min-height:27px}
+  .loopFeeds small{display:none}
+  .packModal:has(.loopFeeds) .piBadge{white-space:nowrap;left:1px;top:1px;font-size:8px;background:#263938}
+  .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"] .piLabel{font-size:9px;letter-spacing:0}
+  .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"]{padding-inline:1px}
+  .packModal:has(.loopFeeds) .rigBack .rigName span{display:none}
+  .packModal:has(.loopFeeds) .diverRig [data-side] strong{font-size:9px}
+  .packModal .loopFeeds + .packLayout{max-width:max(380px,calc(198cqh - 122px + var(--rail)))}
+  .packModal:has(.loopFeeds) .quickSlot{height:36px}
+  .packModal:has(.loopFeeds) .quickModel{height:18px}
+}
 .packModal .packLayout{
   width:100%;max-width:max(510px,calc(199cqh - 12px + var(--rail)));
   min-height:100%;margin:auto

@@ -159,7 +159,8 @@ const Coop = (() => {
       ccr:d.hasCCR, loopOn:d.ccrOn, leak:d.ccrOn && d.loop.leak,
       ...RemoteDivers.motion(d,cine),
       atStop:dive && !!teamStop(d),
-      seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
+      seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.supply.netKey,
+      diluting:d.ccrOn?d.loop.offDil?.netKey:undefined,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:dive?teamStop(d):0,est:dive && teamStop(d)?Math.max(1,d.plan.firstTime):0,
       n:++sent,at:now()};

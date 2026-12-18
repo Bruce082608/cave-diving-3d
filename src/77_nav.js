@@ -280,7 +280,7 @@ const Nav = {
     const fin=11*(1-.06*d.stages), motor=26*(1-.04*d.stages);
     let ride=d.dpvHeld ? d.dpvBat*.01*TS/(1/DPV_MOTOR_MIN+(d.dpvLightOn?1/PRIMARY_MIN:0)) : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
-    const loop=d.ccrOn ? {...d.loop} : null;
+    const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
     let time=0, margin=Infinity;
     const legs=[];
@@ -301,8 +301,8 @@ const Nav = {
       }
     }
     if(loop){
-      const ratio=(start,end)=>start>0 ? start/Math.max(.001,start-end) : 0;
-      margin=Math.min(ratio(d.loop.bar,loop.bar),ratio(d.loop.dilBar,loop.dilBar),ratio(d.loop.scrub,loop.scrub));
+      const ratio=(start,end)=>start===end ? Infinity : start/Math.max(.001,start-end);
+      margin=Math.min(ratio(d.bar,CCR.oxygenBar(loop)),ratio(CCR.diluentBar(d.loop),CCR.diluentBar(loop)),ratio(d.loop.scrub,loop.scrub));
       if(CCR.failure(loop)) margin=0;
     } else {
       // 单独检查每段的储备。浅水空气再多，也无法抵消深段缺少的三混气。

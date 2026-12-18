@@ -107,7 +107,7 @@ const DivePlanner = (() => {
     const vAuto = measured ? (dpv ? clamp(measured,12,40) : clamp(measured,5,20))
       : (dpv ? 26 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
     const p = {
-      dpv, bottom: S.bottom,
+      dpv, bottom: S.bottom, sp:game.loadout.setpoint,
       sac: adv && S.sac > 0 ? S.sac : sacAuto,
       sacRest: adv && S.sacRest > 0 ? S.sacRest : restAuto,
       vh: adv && S.vh > 0 ? S.vh : vAuto,
@@ -565,7 +565,7 @@ const DivePlanner = (() => {
     }).join('');
     const {loop,resources:u,exits}=ev.sim;
     const worst=exits?.reduce((a,b)=>!a || b.t>a.t?b:a,null);
-    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释</h3>
+    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释 · 目标 PO₂ ${loop.sp || CCR.defaultSP}</h3>
       <p>氧气 ${L(u.oxygen)} / 600 L　·　稀释气 ${L(u.diluent)} / 600 L　·　吸收剂 ${mm(u.scrub)} / 180′</p>
       ${worst?`<p>模拟 ${exits.length} 个故障点，最长撤离从沿程 ${Math.round(worst.start)} m、深 ${Math.round(worst.fromDepth)} m 处开始，需 ${mm(worst.t)}，含减压 ${mm(worst.decoMin)}。各气种按最大随身需求备瓶。</p>`:''}`:'';
     return `${info}<h3>${loop?'开放式应急撤离':'气量核算'} <small>预留 ${ev.p.reserve > .4 ? '1/2' : '1/3'}</small></h3>
@@ -749,10 +749,10 @@ const DivePlanner = (() => {
       ${gasTable(ev)}
       <section class="plKit"><div><h3>${r.support ? '完成备气后携带' : '建议装备'}</h3>
         <p>${loadoutLine(ev.carry, ev.p, ev.bats)}</p>
-        ${ev.p.ccr?'<p>应急瓶仅在离开回路后消耗</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
+        ${ev.p.ccr?'<p>规划预留侧挂瓶供撤离。外接回路会减少撤离余量。</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
         <button class="sm primary" data-pl-act="final" ${r.support || v.cls === 'bad' ? 'disabled' : ''}>按计划配装</button></section>
       <details><summary>估算说明</summary><p>按游戏中的用气和减压模型估算。迷路、泥沙和紧张都会增加耗气，请留足余量。</p>
-      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按自动氧分压估算，勾选的减压瓶用于应急撤离。</p></details>`;
+      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
   }
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>
@@ -875,7 +875,7 @@ const DivePlanner = (() => {
     while (packUsed(lo) > PACK_CAP && lo.reel > 1) lo.reel--;
     if (packUsed(lo) > PACK_CAP) return false;
     const items = PackGrid.fromLoadout(lo, null);
-    game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:0}; game.loadoutGrid = PackGrid.toLayout(items);
+    game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:ev.sim.loop?.sp ?? game.loadout.setpoint}; game.loadoutGrid = PackGrid.toLayout(items);
     game.lastCenote = r.cenId;
     active = { cen: r.cenId, label: step ? '备气潜水' : '计划', prof: DiveRecords.thin(ev.sim.prof, 160).map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
     if (game.state === 'shore') $('pcTitle').textContent = game.world.cenotes[r.cenId].name + '　/　已配装';

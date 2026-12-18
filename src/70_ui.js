@@ -344,9 +344,10 @@ const UI = {
         g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
       };
       g.textAlign='center'; g.textBaseline='middle';
-      line('CCR  ·  '+(l.sp?'SP '+l.sp:'AUTO'),37,12,mint);
-      line(d.alarm || CCR.presets[l.gas].label,57,14,d.alarm?red:mint);
-      for (const [i,name,value,max] of [[0,'O₂',l.bar,200],[1,'稀释',l.dilBar,200],[2,'吸收剂',l.scrub,180]]) {
+      line('CCR  ·  SP '+(l.sp || CCR.defaultSP),37,12,mint);
+      line(d.alarm || CCR.diluent(l).label,57,14,d.alarm?red:mint);
+      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'O₂',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
+        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure],[2,'吸收剂',l.scrub,CCR.lifetime]]) {
         const y=79+i*24, f=value/max;
         line(name+'   '+Math.round(value)+(i===2?' min':' bar'),y,13);
         g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);

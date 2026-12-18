@@ -1963,6 +1963,27 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 .packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
 .packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
+.packModal .loopFeeds{padding:0 0 6px;border-bottom:1px solid #294147;gap:5px 14px}
+.loopFeeds [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.loopFeeds button{font:inherit;letter-spacing:0;min-height:30px;padding:4px 8px;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:5px}
+.loopFeeds button[aria-pressed=true]{background:#17463f;color:#a0ffdf;border-color:#68c8ac}
+.loopFeeds button:is(.panelHover,:hover):enabled{border-color:#ffe29e;color:#ffe29e}
+.loopFeeds button:disabled{opacity:.55}
+.packTitle [data-live=controller]{font-variant-numeric:tabular-nums;color:#a5ddf1}
+.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 108px + var(--rail)))}
+@media(max-height:520px){
+  .packModal .loopFeeds{gap:4px 8px;margin-bottom:3px;padding-bottom:4px}
+  .loopFeeds button{padding:3px 5px;min-height:27px}
+  .loopFeeds small{display:none}
+  .packModal:has(.loopFeeds) .piBadge{white-space:nowrap;left:1px;top:1px;font-size:8px;background:#263938}
+  .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"] .piLabel{font-size:9px;letter-spacing:0}
+  .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"]{padding-inline:1px}
+  .packModal:has(.loopFeeds) .rigBack .rigName span{display:none}
+  .packModal:has(.loopFeeds) .diverRig [data-side] strong{font-size:9px}
+  .packModal .loopFeeds + .packLayout{max-width:max(380px,calc(198cqh - 122px + var(--rail)))}
+  .packModal:has(.loopFeeds) .quickSlot{height:36px}
+  .packModal:has(.loopFeeds) .quickModel{height:18px}
+}
 .packModal .packLayout{
   width:100%;max-width:max(510px,calc(199cqh - 12px + var(--rail)));
   min-height:100%;margin:auto
@@ -13995,7 +14016,7 @@ const gasUse = (sac, pressure, dt) => sac / 60 * pressure * TS * dt;
 
 // 游戏预设，超深稀释气仅用于虚构的深渊。瓶容以水面升计，时间均为潜水分钟。
 const CCR = {
-  volume:3, pressure:200, lifetime:180,
+  volume:3, pressure:200, lifetime:180, bagL:6.5, defaultSP:1.28, setpoints:[1,1.2,0,1.3],
   presets:{
     air:{label:'空气',oxygen:.21,helium:0,max:30},
     tx:{label:'标准三混',oxygen:.10,helium:.60,max:100},
@@ -14006,34 +14027,67 @@ const CCR = {
     const dil=Object.hasOwn(this.presets,key)?key:'air';
     return {name:'CCR 氧气',short:'氧',back:true,loop:true,gas:dil,L:this.volume,bar:this.pressure,
       dilBar:this.pressure,scrub:this.lifetime,depth:0,minutes:0,leak:false,flood:false,
-      sp:[1,1.2,1.3].includes(sp)?sp:0,starved:false,lowTime:0,sensor:false,injectionFault:false};
+      sp:!casualDive() && this.setpoints.includes(sp)?sp:0,starved:false,missing:0,lowTime:0,sensor:false,injectionFault:false,
+      offO2:null,offDil:null,vent:0,external:0};
+  },
+  // 外接瓶直接引用背包里的同一个瓶。模拟返程时必须连同供气瓶一起复制。
+  copy(l) {
+    return {...l,offO2:l.offO2 && {...l.offO2},offDil:l.offDil && {...l.offDil}};
+  },
+  oxygenBar(l) { return l.offO2?.bar ?? l.bar; },
+  diluentBar(l) { return l.offDil?.bar ?? l.dilBar; },
+  diluent(l,t=l.offDil) {
+    if (!t) return this.presets[l.gas];
+    // 侧挂三混与机内预设的组分不同。换源后按新稀释气平衡回路。
+    const g=GASES[t.gas];
+    return {label:g.mix,oxygen:g.fO2,helium:g.fHe,max:Math.min(g.max,(1.6/g.fO2-1.013)*10)};
+  },
+  compatible(port,t) {
+    return !t.back && (port==='offO2' ? t.gas==='o2' : port==='offDil' && Object.hasOwn(this.presets,t.gas));
+  },
+  feedBlock(l,port,t,depth) {
+    if (t ? t.bar<=3 : !(port==='offDil'?l.dilBar:l.bar)) return '余气不足';
+    if (port==='offDil' && depth>this.diluent(l,t).max) return '超深';
+    return '';
+  },
+  draw(l,port,liters) {
+    const t=l[port] || l, key=port==='offDil' && t===l ? 'dilBar':'bar';
+    const available=t[key]*t.L, used=Math.min(available,liters);
+    if (t!==l) l.external+=used;
+    if (used>0) t[key]=(available-used)/t.L;
+    return used;
   },
   mix(loop,depth) {
-    const p=ambP(depth), g=this.presets[loop.gas];
-    const target=loop.sp || lerp(.7,1.28,smooth(3,12,depth));
+    const p=ambP(depth), g=this.diluent(loop);
+    const target=loop.sp || this.defaultSP;
     // 不能凭空去掉稀释气自带的氧，浅处不超过环境压。断氧后回路氧逐渐耗尽。
-    const po2=clamp(target,g.oxygen*p,p*.98)*Math.exp(-loop.lowTime/9);
-    const fO2=po2/p, fHe=(1-fO2)*g.helium/(1-g.oxygen), fN2=Math.max(0,1-fO2-fHe);
-    return {loop,id:loop.gas,mix:g.label,short:g.label,range:'≤'+g.max+' m',min:0,max:g.max,
+    const po2=clamp(target,g.oxygen*p,p-.0627)*Math.exp(-loop.lowTime/9);
+    const heShare=g.helium/(1-g.oxygen);
+    const fO2=po2/p, fHe=(1-fO2)*heShare, fN2=Math.max(0,1-fO2-fHe);
+    return {loop,id:loop.offDil?.gas || loop.gas,mix:g.label,short:g.label,range:'≤'+Math.floor(g.max)+' m',min:0,max:g.max,heShare,
       fO2,fN2,fHe,po2,target,color:'#82e1bc',narcF:(fN2+.23*fHe)/.79,densF:(32*fO2+28*fN2+4*fHe)/28.96};
   },
   consume(loop,depth,min,work) {
-    const delta=depth-loop.depth;
-    const oxygen=loop.injectionFault?0:(.15+work)*min+Math.max(0,-delta)*.18;
-    const diluent=Math.max(0,delta)*.65+(loop.leak?18*min:0);
-    loop.starved ||= diluent>loop.dilBar*this.volume;
-    loop.dilBar=Math.max(0,loop.dilBar-diluent/this.volume);
-    loop.bar=Math.max(0,loop.bar-oxygen/this.volume);
-    if (!loop.bar || loop.injectionFault) loop.lowTime+=min*60;
-    loop.scrub=Math.max(0,loop.scrub-work*min);
+    // 简化为已预充的呼吸袋。代谢决定耗氧和吸收剂用量，升降只改变补气或泄压量。
+    const metabolic=(.15+work)*min, oxygen=loop.injectionFault?0:metabolic;
+    const delta=(ambP(depth)-ambP(loop.depth))*this.bagL;
+    const diluent=Math.max(0,delta)+(loop.leak?18*min:0);
+    loop.vent+=Math.max(0,-delta);
+    const need=loop.missing+diluent;
+    loop.missing=need-this.draw(loop,'offDil',need);
+    loop.starved=loop.missing>1e-8;
+    const supplied=this.draw(loop,'offO2',oxygen);
+    if (metabolic>0 && supplied<metabolic) loop.lowTime+=min*60*(1-supplied/metabolic);
+    else if (this.oxygenBar(loop)>0 && !loop.injectionFault) loop.lowTime=0;
+    loop.scrub=Math.max(0,loop.scrub-metabolic);
     loop.minutes+=min; loop.depth=depth;
-    return {oxygen,diluent,scrub:work*min};
+    return {oxygen,diluent,scrub:metabolic};
   },
   cells(l,po2) {
     return [po2,Math.max(0,po2-.01),po2+(l.sensor ? .32 : .01)];
   },
   failure(l) {
-    return l.flood?'回路进水':l.injectionFault?'自动供氧故障':l.starved?'回路无法补气':!l.bar?'供氧中断':!l.scrub?'吸收剂耗尽':'';
+    return l.flood?'回路进水':l.injectionFault?'自动供氧故障':!l.scrub?'吸收剂耗尽':l.starved?'回路无法补气':!this.oxygenBar(l)?'供氧中断':'';
   }
 };
 // ---------- 高压神经综合征（HPNS）----------
@@ -14074,9 +14128,9 @@ const PACK_ITEMS = {
   stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
   stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
   stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
-  stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · ${GASES.o2.range} · 浅水减压用，超出范围有严重氧中毒风险` },
+  stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
   ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
-    desc:'替换双背瓶。独立氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。请另带开放式应急瓶。'},
+    desc:'替换双背瓶。氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。可在背包外接侧挂瓶，留足开放式撤离用气。'},
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `占 2×2 四格，双手持握。按住 <kbd>${K('boost')}</kbd> 启动推进（不按则常规游速，推进不增加耗气，但尾流会更快更广地搅起淤泥）；自带手电（<kbd>${K('light')}</kbd> 开关），与主灯共用通用电池（<kbd>${K('battery')}</kbd> 更换）；<kbd>${K('dpv')}</kbd> 或背包内收放（极窄洞内暂停）`; } },
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 分钟，推进器单独全速约 ${DPV_MOTOR_MIN} 分钟，车灯另计；拖到主灯/推进器槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
@@ -14180,12 +14234,19 @@ const Deco = {
     if (Array.isArray(saved) && [16, 32].includes(saved.length) && saved.every(p => Number.isFinite(p) && p >= 0)) T.set(saved);
     return T;
   },
-  step(T, depth, dtMin, mix = GASES.air) {
-    if (mix.loop) mix=CCR.mix(mix.loop,depth);
+  // CCR 每一段用当时的干气压扣除回路 PO₂，再按稀释气的氮氦比拆分。
+  inspired(depth,mix) {
     const dry = ambP(depth) - 0.0627;
+    if (!mix.loop) return {pn:dry*mix.fN2,ph:dry*mix.fHe};
+    const {po2,heShare}=CCR.mix(mix.loop,depth);
+    const inert=Math.max(0,dry-po2);
+    return {pn:inert*(1-heShare),ph:inert*heShare};
+  },
+  step(T, depth, dtMin, mix = GASES.air) {
+    const {pn,ph}=this.inspired(depth,mix);
     for (let i = 0; i < 16; i++) {
-      T[i] += (dry * mix.fN2 - T[i]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C[i][0]));
-      T[i + 16] += (dry * mix.fHe - T[i + 16]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C_HE[i][0]));
+      T[i] += (pn - T[i]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C[i][0]));
+      T[i + 16] += (ph - T[i + 16]) * (1 - Math.exp(-LN2 * dtMin / ZHL16C_HE[i][0]));
     }
   },
   // 按组织中实际分压加权，换气后仍计入上一个气源的负荷。
@@ -14211,7 +14272,7 @@ const Deco = {
     return { c, anchor };
   },
   ndl(T, depth, mix = GASES.air) {
-    const dry = ambP(depth) - 0.0627, pn = dry * mix.fN2, ph = dry * mix.fHe;
+    const {pn,ph}=this.inspired(depth,mix);
     let best = 999;
     for (let i = 0; i < 16; i++) {
       const n = T[i], he = T[i + 16], [h, a, b] = ZHL16C[i];
@@ -14325,6 +14386,7 @@ class Diver {
     this.onLine = false; this.lineInfo = null;
     this.swimmingForward = false;
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
+    if (this.ccrOn) this.po2=this.gasDef.po2;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
     this.hpns = 0; this.hpnsAcute = 0; this.hpnsDepth = 0; this.hpnsHold = 0;   // 高压神经综合征：总程度 / 下降过快积下的急性部分 / 身体已适应的深度 / 重度持续时间
     this.tremor = 0; this.jerk = 0; this.jerkX = 0; this.jerkY = 0; this.sleepT = 0; this.sleep = 0; this.fumble = 0;
@@ -14339,17 +14401,34 @@ class Diver {
   }
   get depth() { return Math.max(0, -this.pos.y); }
   // gas / bar 指当前正在吸的那个气瓶
-  get gas() { const t = this.tanks[this.active]; return t.L * t.bar; }
-  set gas(v) { const t = this.tanks[this.active]; t.bar = v / t.L; }
-  get bar() { return Math.max(0, this.tanks[this.active].bar); }
+  get supply() { return (this.ccrOn && this.loop.offO2) || this.tanks[this.active]; }
+  feeding(t) { return t===this.supply || (this.ccrOn && t===this.loop.offDil); }
+  get gas() { return this.supply.L * this.supply.bar; }
+  set gas(v) { this.supply.bar = v / this.supply.L; }
+  get bar() { return Math.max(0, this.supply.bar); }
   get bestBar() { return this.ccrOn?this.bar:Math.max(0,...this.tanks.map(t => t.loop?0:t.bar)); }
   get stages() { return this.tanks.length - 1; }
   get gasDef() { return this.ccrOn ? CCR.mix(this.loop,this.depth) : GASES[this.tanks[this.active].gas] || GASES.air; }
   get loopAlarm() {
     if (!this.ccrOn) return '';
     const l=this.loop;
-    return CCR.failure(l) || (l.leak?'回路漏气':l.sensor?'氧传感器偏差':this.depth>CCR.presets[l.gas].max?'稀释气超深':
-      l.scrub<9?'吸收剂临界':l.dilBar<15?'稀释气不足':l.bar<15?'氧气不足':'');
+    return CCR.failure(l) || (l.leak?'回路漏气':this.depth>CCR.diluent(l).max?'稀释气超深':
+      l.scrub<9?'吸收剂临界':CCR.diluentBar(l)<15?'稀释气不足':this.bar<15?'氧气不足':l.sensor?'氧传感器偏差':'');
+  }
+  // 只接管供气口，不切换咬嘴。开放式期间保留接法，但不消耗回路气体。
+  connectLoop(port,idx) {
+    const l=this.loop, t=this.tanks[idx];
+    if (!l || !['offO2','offDil'].includes(port) || !t) return false;
+    if (idx && !CCR.compatible(port,t)) return false;
+    if (CCR.feedBlock(l,port,idx?t:null,this.depth)) return false;
+    l[port]=idx?t:null;
+    if (this.ccrOn && !l.flood) {
+      CCR.consume(l,this.depth,0,0);
+      this.po2=this.gasDef.po2;
+      if (!l.starved) { this.outOfGas=false; this.hold=0; }
+    }
+    this.planTimer=0;
+    return true;
   }
   get ccrCo2Rate() {
     if (!this.ccrOn || this.outOfGas) return 0;
@@ -14418,14 +14497,17 @@ class Diver {
     return null;
   }
   switchToTank(idx) {
-    if (idx < 0 || idx >= this.tanks.length || this.tanks[idx].bar <= 3) return null;
+    if (!this.tanks[idx]) return null;
     const on=this.hasCCR && idx===0;
-    if (on && (CCR.failure(this.loop) || this.loop.leak || !this.loop.dilBar)) return null;
+    if (!on && this.tanks[idx].bar<=3) return null;
     if (on && !this.ccrOn) {
+      const l=this.loop;
+      if (l.flood || l.leak || l.injectionFault || !l.scrub || !CCR.oxygenBar(l)) return null;
       // 重新接回时仍须补偿离开回路后增加的水压。
-      CCR.consume(this.loop,this.depth,0,0);
-      if (this.loop.starved) return null;
+      CCR.consume(l,this.depth,0,0);
+      if (l.starved) return null;
     }
+    if (on && CCR.failure(this.loop)) return null;
     this.ccrOn=on;
     this.active = idx;
     this.po2=this.gasDef.fO2*ambP(this.depth);
@@ -14435,6 +14517,11 @@ class Diver {
   }
   // 挂瓶和丢弃共用摘瓶逻辑。保留当前供气瓶，摘下在用瓶时自动选用剩余气源。
   detachTank(idx) {
+    if (idx<=0 || !this.tanks[idx]) return false;
+    // 交接或系瓶时，即使机内已空也必须断开外接，不能再从离身的瓶里取气。
+    for (const port of ['offO2','offDil']) {
+      if (this.loop?.[port]===this.tanks[idx]) this.loop[port]=null;
+    }
     const [tank] = this.tanks.splice(idx, 1);
     for (const list of [this.inv, this.overflowStages]) {
       const i = list.findIndex(it => it.tankRef === tank);
@@ -14574,7 +14661,13 @@ class Diver {
     // ---- 浮力（随水压变化） ----
     let lift = 0;
     if (buoyReal()) {
-      if (inp.inflate) { const add = 1.6 * dt; this.bcd += add * P; this.gas -= add * P; }
+      if (inp.inflate) {
+        const add=1.6*dt*P;
+        if (this.ccrOn) this.bcd+=CCR.draw(this.loop,'offDil',add);
+        else if (!this.outOfGas && !this.tanks[this.active].loop) {
+          this.bcd+=Math.min(this.gas,add); this.gas=Math.max(0,this.gas-add);
+        }
+      }
       if (inp.deflate) this.bcd = Math.max(0, this.bcd - 2.2 * dt * P);
       lift = (this.bcd + 4.2) / P - 4.6;
       this.vel.y += clamp(lift, -9, 9) * 0.05 * dt;
@@ -14837,7 +14930,7 @@ class Diver {
     // ---- 死亡判定 ----
     if (this.hold > 32 && !this.dead) this.dead = 'drown';
     // 气源耗尽仍按原时间判定。休闲免除生理致死，不豁免 CCR 的耗材耗尽。
-    const lossOfOxygen = this.ccrOn && !this.loop.bar;
+    const lossOfOxygen = this.ccrOn && !this.bar;
     const spentScrubber = this.ccrOn && !this.loop.scrub;
     if (!casual && this.dcs > 100 && !this.dead) this.dead = 'dcs';
     if (!casual && this.cns >= 100 && !this.dead) this.dead = 'cns';
@@ -15506,9 +15599,10 @@ const UI = {
         g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
       };
       g.textAlign='center'; g.textBaseline='middle';
-      line('CCR  ·  '+(l.sp?'SP '+l.sp:'AUTO'),37,12,mint);
-      line(d.alarm || CCR.presets[l.gas].label,57,14,d.alarm?red:mint);
-      for (const [i,name,value,max] of [[0,'O₂',l.bar,200],[1,'稀释',l.dilBar,200],[2,'吸收剂',l.scrub,180]]) {
+      line('CCR  ·  SP '+(l.sp || CCR.defaultSP),37,12,mint);
+      line(d.alarm || CCR.diluent(l).label,57,14,d.alarm?red:mint);
+      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'O₂',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
+        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure],[2,'吸收剂',l.scrub,CCR.lifetime]]) {
         const y=79+i*24, f=value/max;
         line(name+'   '+Math.round(value)+(i===2?' min':' bar'),y,13);
         g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);
@@ -16573,11 +16667,13 @@ const Help = (() => {
     <div class="hSplit">
       ${gasLadder()}
       <ul class="hPoints">
-        <li>五种气体中，EAN50（0–21 m）和纯氧（0–6 m）专供减压。手动选瓶会直接切换，超深使用会加速氧暴露</li>
+        <li>开放式减压可用 EAN50（0–21 m）和纯氧（0–6 m）。手动点瓶会直接切换，超深使用会加速氧暴露</li>
         <li><b>比适用深度深</b>：氮醉、碳醉加重得更快</li>
         <li><b>比适用深度浅</b>：三混气含氧太少，会慢慢缺氧，<b>没有任何气饿感</b></li>
         <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('swap')} 换气</li>
-        <li>CCR 主机替换双背瓶。定深耗氧随运动变化，下降消耗稀释气。吸收剂寿命随负荷缩短，耗尽后稳呼吸也无法清除回路 CO₂</li>
+        <li>CCR 按目标氧分压补氧。越深，回路含氧比例通常越低，电脑会逐段重算氮、氦负荷。浅水受环境压力限制，深水还要留意稀释气本身的含氧量</li>
+        <li>氧气和吸收剂随体力消耗。下降补稀释气，上浮自动泄压。手动给浮力背心充气、回路漏气也会消耗稀释气</li>
+        <li>打开背包，在 <b>CCR 供氧</b> 选纯氧瓶，在 <b>稀释</b> 选空气或三混瓶。外接与开放式共用瓶内余气。卸下外瓶会接回机内对应气瓶。外接无法修复进水、供氧故障或失效的吸收剂</li>
         <li>绿灯正常，黄灯检查余量，红灯检查回路。撞击可能造成漏气或进水。完全拟真模式可在背包调目标氧分压，腕表显示三枚探头读数和累计使用时间</li>
         <li>另带适合沿途深度的应急瓶。按 ${kb('swap')} 转开放式，点击主机可恢复正常回路。回路损坏后无法复用</li>
       </ul>
@@ -16668,6 +16764,7 @@ const Help = (() => {
       ['滚转', '保持水平', '可开启自动回正', '不自动回正'],
       ['主灯续航', '45 分钟', '15 分钟', '15 分钟'],
       ['减压快进', '无需减压', '到站轻按', '到站轻按，查看腕表'],
+      ['CCR 目标氧分压', '自动维持默认值', '岸上设定', '岸上和水下均可调'],
       ['提示与建议', '✓', '✓', '✗'],
       ['浮力', '简化', '写实（可改）', '写实（锁定）'],
     ];
@@ -17420,7 +17517,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
   bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
   text('深度  m', 112, 76, 23, blue, mid);
-  text(p.loop?'氧气  bar':'瓶压  bar', 320, 76, 23, gasColor, mid);
+  text(p.loop?(p.loop.offO2?'外接氧气  bar':'氧气  bar'):'瓶压  bar', 320, 76, 23, gasColor, mid);
   text('已潜时长', 522, 76, 23, blue, mid);
   text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
   if (d.narc > .95 && blink) {
@@ -17431,7 +17528,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
   text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
   text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
-  text(p.loop?'稀释 '+Math.round(p.loop.dilBar)+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
+  text(p.loop?(p.loop.offDil?'外接稀释 ':'稀释 ')+Math.round(CCR.diluentBar(p.loop))+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
   text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
   // 瓶压色带与返程刻度
   const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
@@ -17693,7 +17790,8 @@ const DiveLog = (() => {
     const gauge = wristMode() ? '抬腕查看' : '查看';
     switch (cause) {
       case 'drown': {
-        if (tank.loop) return ['回路失去供气',d.loopAlarm || '未能接通有效气源','准备适合各深度段的应急瓶，报警后及时换气。'];
+        if (tank.loop) return ['回路失去供气',d.loopAlarm || '未能接通有效气源',d.loop.starved && !d.loop.flood?
+          '下降时需要稀释气。可在背包接入合适的空气或三混瓶，也可以切换开放式。':'准备适合各深度段的应急瓶，报警后及时换气。'];
         const spare = d.tanks[d.bestTankFor(d.depth, d.active)];
         return ['断气溺亡', spare
           ? `${tank.name}已经吸空。${spare.name} 还剩 ${Math.round(spare.bar)} bar，但你没能及时换气。`
@@ -17715,7 +17813,8 @@ const DiveLog = (() => {
         return ['氧中毒', `中枢神经氧暴露（CNS）达到 ${Math.floor(d.cns)}%，抽搐让你失去了呼吸能力。`,
           '留意 PO₂ 和 CNS 两项读数。按深度选择游戏内的气体，缩短高氧分压下的停留时间。'];
       case 'hypoxia':
-        if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。','检查氧气余量，出现低氧警报时及时切换应急瓶。'];
+        if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。',d.loop.injectionFault?
+          '自动供氧故障，外接纯氧也无法恢复。请及时切换开放式。':'检查氧气余量，在背包供氧栏接入纯氧瓶，或切换合适的开放式气瓶。'];
         return ['缺氧昏迷', `你在浅水区仍在使用 ${gas.mix}。水深已低于这种气体的适用范围（${gas.range}），供氧不足。`,
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':
@@ -17812,7 +17911,7 @@ const DiveRecords = (() => {
     for (const t of d.tanks) {
       const r = tankRec.get(t) || track(t, 'cave', time, depth);
       const pb = barRaw.get(t);       // 用没取整的压力算每帧耗气，取整会反复多算
-      if (!t.loop && pb != null) dL += Math.max(0, pb - t.bar) * r.L;
+      if (!d.ccrOn && !t.loop && pb != null) dL += Math.max(0, pb - t.bar) * r.L;
       barRaw.set(t, t.bar);
       r.e = +t.bar.toFixed(1); r.name = t.name; seen.add(t);
       if (r.from === 'cave' && !r.evd) { r.evd = 1; cur.ev.push([Math.round(time), 'pick', +depth.toFixed(1), r.name, r.gas, Math.round(t.bar)]); }
@@ -17822,7 +17921,8 @@ const DiveRecords = (() => {
       cur.ev.push([Math.round(time), 'drop', +depth.toFixed(1), r.name, r.gas, Math.round(r.e)]);
     }
     if (d.loop) {
-      cur.loop={gas:d.loop.gas,bar:+d.loop.dilBar.toFixed(1),scrub:Math.floor(d.loop.scrub),minutes:Math.round(d.loop.minutes)};
+      cur.loop={gas:d.loop.gas,bar:+d.loop.dilBar.toFixed(1),scrub:Math.floor(d.loop.scrub),minutes:Math.round(d.loop.minutes),
+        external:Math.round(d.loop.external)};
     }
     const act = d.tanks[d.active], breath=d.ccrOn?'ccr':act?.gas;
     if (act && (act !== lastActive || breath !== lastGas)) {
@@ -18080,7 +18180,7 @@ const DiveRecords = (() => {
         ${cell('新发现', r.disc + ' 处')}
       </dl>
       ${gasLine ? `<p class="lgGas">${gasLine}</p>` : ''}
-      ${r.loop?`<p>CCR · ${CCR.presets[r.loop.gas]?.label}稀释 · 循环 ${r.loop.minutes}′ · 吸收剂余 ${r.loop.scrub}′</p>`:''}
+      ${r.loop?`<p>CCR · 机内${CCR.presets[r.loop.gas]?.label}稀释 · 循环 ${r.loop.minutes}′ · 吸收剂余 ${r.loop.scrub}′${r.loop.external?' · 外接用气 '+r.loop.external+' L':''}</p>`:''}
       <h3>气瓶</h3>${tanksHTML(r)}
       ${notes.length ? `<ul class="lgNotes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}
     </div>`;
@@ -18768,11 +18868,11 @@ const DiveGuide = {
     if (face==='pressure' && game.diver.ccrOn && !wristMode()) {
       $('guideTitle').textContent='CCR · 回路与应急气源';
       rows=[
-        ['O₂ 与稀释气','氧气随运动负荷消耗，下降时还需补充稀释气。',[20,37,60,21]],
+        ['O₂ 与稀释气','显示当前供气瓶。下降补稀释气，上浮自动泄压。',[20,37,60,21]],
         ['吸收剂','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[20,60,60,13]],
         ['应急瓶','仅表示当前深度有可切换的侧挂瓶，撤离所需气量另算。',[29,76,42,11]]
       ];
-      note='按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。回路完好时可在背包切回。';
+      note='背包顶部可接纯氧瓶供氧，接空气或三混瓶作稀释气。按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。';
     }
     if (wristMode()) {
       const sample = [
@@ -19169,7 +19269,7 @@ const Nav = {
     const fin=11*(1-.06*d.stages), motor=26*(1-.04*d.stages);
     let ride=d.dpvHeld ? d.dpvBat*.01*TS/(1/DPV_MOTOR_MIN+(d.dpvLightOn?1/PRIMARY_MIN:0)) : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
-    const loop=d.ccrOn ? {...d.loop} : null;
+    const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
     let time=0, margin=Infinity;
     const legs=[];
@@ -19190,8 +19290,8 @@ const Nav = {
       }
     }
     if(loop){
-      const ratio=(start,end)=>start>0 ? start/Math.max(.001,start-end) : 0;
-      margin=Math.min(ratio(d.loop.bar,loop.bar),ratio(d.loop.dilBar,loop.dilBar),ratio(d.loop.scrub,loop.scrub));
+      const ratio=(start,end)=>start===end ? Infinity : start/Math.max(.001,start-end);
+      margin=Math.min(ratio(d.bar,CCR.oxygenBar(loop)),ratio(CCR.diluentBar(d.loop),CCR.diluentBar(loop)),ratio(d.loop.scrub,loop.scrub));
       if(CCR.failure(loop)) margin=0;
     } else {
       // 单独检查每段的储备。浅水空气再多，也无法抵消深段缺少的三混气。
@@ -20108,7 +20208,7 @@ const DivePlanner = (() => {
     const vAuto = measured ? (dpv ? clamp(measured,12,40) : clamp(measured,5,20))
       : (dpv ? 26 : 11) * (1 - (dpv ? .04 : .06) * carryStages);
     const p = {
-      dpv, bottom: S.bottom,
+      dpv, bottom: S.bottom, sp:game.loadout.setpoint,
       sac: adv && S.sac > 0 ? S.sac : sacAuto,
       sacRest: adv && S.sacRest > 0 ? S.sacRest : restAuto,
       vh: adv && S.vh > 0 ? S.vh : vAuto,
@@ -20566,7 +20666,7 @@ const DivePlanner = (() => {
     }).join('');
     const {loop,resources:u,exits}=ev.sim;
     const worst=exits?.reduce((a,b)=>!a || b.t>a.t?b:a,null);
-    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释</h3>
+    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释 · 目标 PO₂ ${loop.sp || CCR.defaultSP}</h3>
       <p>氧气 ${L(u.oxygen)} / 600 L　·　稀释气 ${L(u.diluent)} / 600 L　·　吸收剂 ${mm(u.scrub)} / 180′</p>
       ${worst?`<p>模拟 ${exits.length} 个故障点，最长撤离从沿程 ${Math.round(worst.start)} m、深 ${Math.round(worst.fromDepth)} m 处开始，需 ${mm(worst.t)}，含减压 ${mm(worst.decoMin)}。各气种按最大随身需求备瓶。</p>`:''}`:'';
     return `${info}<h3>${loop?'开放式应急撤离':'气量核算'} <small>预留 ${ev.p.reserve > .4 ? '1/2' : '1/3'}</small></h3>
@@ -20750,10 +20850,10 @@ const DivePlanner = (() => {
       ${gasTable(ev)}
       <section class="plKit"><div><h3>${r.support ? '完成备气后携带' : '建议装备'}</h3>
         <p>${loadoutLine(ev.carry, ev.p, ev.bats)}</p>
-        ${ev.p.ccr?'<p>应急瓶仅在离开回路后消耗</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
+        ${ev.p.ccr?'<p>规划预留侧挂瓶供撤离。外接回路会减少撤离余量。</p>':`<p>主背瓶 ${START_BAR} bar　·　${ev.sim.through ? `单程至${game.world.cenotes[r.g.V[r.tv].surface].name}出水` : `返程压力 <b>${turn} bar</b>`}</p>`}</div>
         <button class="sm primary" data-pl-act="final" ${r.support || v.cls === 'bad' ? 'disabled' : ''}>按计划配装</button></section>
       <details><summary>估算说明</summary><p>按游戏中的用气和减压模型估算。迷路、泥沙和紧张都会增加耗气，请留足余量。</p>
-      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按自动氧分压估算，勾选的减压瓶用于应急撤离。</p></details>`;
+      <p>主灯每块电池可用约 ${torchMinutes()} 分钟。${ev.p.dpv ? `推进器预计运行 ${Math.round(dpvMin(ev.sim, ev.p))} 分钟，每块电池约 ${DPV_MOTOR_MIN} 分钟。` : ''}CCR 按装备台目标氧分压和推荐稀释气估算，不含手动充气和漏气。勾选的减压瓶用于应急撤离。</p></details>`;
   }
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>
@@ -20876,7 +20976,7 @@ const DivePlanner = (() => {
     while (packUsed(lo) > PACK_CAP && lo.reel > 1) lo.reel--;
     if (packUsed(lo) > PACK_CAP) return false;
     const items = PackGrid.fromLoadout(lo, null);
-    game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:0}; game.loadoutGrid = PackGrid.toLayout(items);
+    game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:ev.sim.loop?.sp ?? game.loadout.setpoint}; game.loadoutGrid = PackGrid.toLayout(items);
     game.lastCenote = r.cenId;
     active = { cen: r.cenId, label: step ? '备气潜水' : '计划', prof: DiveRecords.thin(ev.sim.prof, 160).map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
     if (game.state === 'shore') $('pcTitle').textContent = game.world.cenotes[r.cenId].name + '　/　已配装';
@@ -21633,7 +21733,8 @@ const Coop = (() => {
       ccr:d.hasCCR, loopOn:d.ccrOn, leak:d.ccrOn && d.loop.leak,
       ...RemoteDivers.motion(d,cine),
       atStop:dive && !!teamStop(d),
-      seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.tanks[d.active]?.netKey,
+      seen:book.rev,space:dive?CoopTrade.capacity(d):undefined,breathing:d.supply.netKey,
+      diluting:d.ccrOn?d.loop.offDil?.netKey:undefined,
       busy:!!(game.packOpen || game.corpseOpen || game.stagePickerOpen || game.paused || decoFF.on || pending),
       vote:held && eligible && dive && !game.paused && !document.hidden,stop:dive?teamStop(d):0,est:dive && teamStop(d)?Math.max(1,d.plan.firstTime):0,
       n:++sent,at:now()};
@@ -22030,10 +22131,10 @@ const CoopTrade=(()=>{
     $('tradeNotice').textContent=Coop.pending?'正在确认交接…':performance.now()<noticeUntil?message:'保持面对面 · 交接时游戏不会暂停';
     const own=[...d.inv,...d.overflowStages].filter(it=>it.type!=='ccr').map(it=>{
       const key=keyOf(it), t=it.tankRef;
-      if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:t===d.tanks[d.active]};
+      if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:d.feeding(t)};
       return offer(d,key) || {type:it.type,key,amount:d.reelMeters(it),blocked:true};
     });
-    const kit=peer.kit.map(t=>({...t,type:'tank',active:t.key===peer.breathing}));
+    const kit=peer.kit.map(t=>({...t,type:'tank',active:t.key===peer.breathing || t.key===peer.diluting}));
     const sig=JSON.stringify([!!Coop.pending,...own.concat(kit).map(i=>[i.key,i.type,i.gas,i.blocked]),own.length]);
     const label=item=>describe(item)+(item.active?' · 供气中':'');
     function list(el,items,kind) {
@@ -23199,7 +23300,7 @@ function bindPackTips(root, dive) {
       if (def) {
         const action = dive ? (type==='ccr'?'双击切换呼吸系统，主机仅可在岸上卸下':def.gas ? '拖到气源换气，拖到绳上存放，拖出窗口丢弃' : '双击使用，拖出窗口丢弃') :
           (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖入装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
-        const desc = dive && def.gas ? GASES[def.gas].mix + ' · 适用 ' + GASES[def.gas].range : def.desc;
+        const desc = dive && def.gas ? GASES[def.gas].mix + ' · 开放式适用 ' + GASES[def.gas].range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;
       }
       const art = el.querySelector('.gearArt')?.outerHTML || (el.hasAttribute('data-bkp') ? packItemSVG('backup') : '');
@@ -23336,7 +23437,7 @@ function rigHTML(d, scope = 'dive') {
     </button>
     <button class="rigSlot rigBack" aria-pressed="${!d.active}"
       ${d.hasCCR ? control('btnSwitchBack','查看循环状态 · 点击恢复可用回路','独立供氧和稀释气各 3 L × 200 bar') : control('btnSwitchBack', `主背瓶 · 空气 · ${GASES.air.range}<br>${d.active ? '点击切回主背瓶' : '当前供气中'}`, `主背瓶 · 空气 · ${GASES.air.range}<br>每次下潜自动配备，容量 ${TANK_L} L`)}>
-      <span class="rigName">${d.hasCCR?'CCR 氧气':'主背瓶'}<span>${preview ? '默认携带' : d.active ? '切回' : '供气中'}</span></span>
+      <span class="rigName">${d.hasCCR?'机内氧气':'主背瓶'}<span>${preview ? '默认携带' : d.active ? '切回' : d.loop?.offO2 ? '备用' : '供气中'}</span></span>
       <span class="mainGas">
         <span class="mainCylinders">${packItemSVG(d.hasCCR?'ccr':'back')}</span>
         <span><strong data-live="back">${bar(d.tanks[0])} bar</strong><small>${d.hasCCR ? '<span data-live="dil">稀释 '+bar({bar:d.loop.dilBar})+' bar</span>' : preview ? '不占背包格' : '空气 · ' + TANK_L + ' L'}</small></span>
@@ -23344,7 +23445,7 @@ function rigHTML(d, scope = 'dive') {
       ${meter('back',d.tanks[0].bar/(d.hasCCR?CCR.pressure:START_BAR)*100)}
     </button>
     <div class="rigSlot rigSide dropZone" data-drop="breathe" data-accepts="${tankTypes}">
-      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">${d.hasCCR?'应急瓶':'侧挂瓶'} <b>${d.stages}/${STAGE_MAX}</b></span>
+      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂瓶 <b>${d.stages}/${STAGE_MAX}</b></span>
       ${side || '<span class="rigVacant">未携带</span>'}
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >
@@ -23944,7 +24045,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -26957,6 +27058,11 @@ function updateDiving(dt) {
     d.leakTimer=.85; bubbles.spawn(p.clone().addScaledVector(Attitude.right(d,tmpV2),.24),5,.06);
     audio.exhale(.45,.45);
   }
+  if (d.ccrOn && d.loop.vent>=.55) {
+    // 上浮时过量的回路气体从肩旁排出，按泄压量间歇冒泡。
+    d.loop.vent%=.55;
+    bubbles.spawn(p.clone().addScaledVector(Attitude.right(d,tmpV2),-.23),4,.05);
+  }
   if (ev.exhale && !d.ccrOn) {
     const f = d.forward(tmpV);
     const r=Attitude.right(d,tmpV2), up=Attitude.up(d,new THREE.Vector3());
@@ -27133,7 +27239,8 @@ function updateDiving(dt) {
   const alarm=d.loopAlarm || (d.ccrOn && d.loop.scrub<=27?'吸收剂余量低':d.ccrOn && d.loop.scrub<=54?'检查吸收剂余量':'');
   if (alarm && alarm!==d.loopWarning) {
     audio.beep(d.loopAlarm?2900:1650,d.loopAlarm?3:2);
-    advise('CCR · '+alarm+(d.loopAlarm?' · 检查应急气源':' · 评估返程'),d.loopAlarm?'bad':'warn',5500);
+    // 回路故障由实时警告条显示，换源恢复后立即消失。耗材预警单独短显。
+    if (!d.loopAlarm) advise('CCR · '+alarm+' · 评估返程','warn',5500);
   }
   d.loopWarning=alarm;
   if (!W.co2 && d.co2 > (ccrCo2Risk ? 0.30 : 0.45)) {
@@ -27258,7 +27365,7 @@ function updateDiving(dt) {
 
   const led=$('loopLed');
   led.hidden=!d.ccrOn;
-  if (d.ccrOn) led.style.color=d.loopAlarm?'#ff5148':d.loop.scrub<54 || d.loop.bar<50 || d.loop.dilBar<50?'#ffbd44':'#67ecc0';
+  if (d.ccrOn) led.style.color=d.loopAlarm?'#ff5148':d.loop.scrub<54 || d.bar<50 || CCR.diluentBar(d.loop)<50?'#ffbd44':'#67ecc0';
   updateDecoCard(d, atStop, dt);
   if (!wristMode() || IS_TOUCH) {
     const stN = nearStaged(p, 1.8), cpN = !stN ? nearCorpse(p, 2.5) : null;
@@ -27322,7 +27429,7 @@ function updateDiving(dt) {
   // 警告文字
   let warn = '';
   if (DIFF().advice) {
-    if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+(d.bestTankFor(d.depth)>=0?' · '+K('swap')+' 应急换气':' · 无合适应急瓶');
+    if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+' · '+loopAdvice(d);
     else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
     else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + d.gasDef.min + ' m 以下吸 —— ' + gasMismatchAdvice(d);
     else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
@@ -27375,7 +27482,7 @@ function updateDiving(dt) {
 
 function readDiveInstruments(d) {
   const tank = d.tanks[d.active];
-  const startBar = tank.loop?CCR.pressure:tank.back ? START_BAR : STAGE_BAR;
+  const startBar = tank.loop?(d.loop.offO2?STAGE_BAR:CCR.pressure):tank.back ? START_BAR : STAGE_BAR;
   const gasPerMinute = gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
   return {
     computer: {
@@ -27401,7 +27508,7 @@ function drawDiveStatus(d) {
     : ak === 'backup' ? st('light', '备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
     : d.dpvHeld ? st('light', '推进器手电', '关', '', spare)
     : st('light', '灯', '关', '', spare);
-  const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
+  const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map(t => `<em${d.feeding(t) ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
   const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
   const lift = (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L';
   const buoy = buoyReal() ? st('buoy', '浮力', lift) : st('buoyAuto', '浮力', '自动');
@@ -27521,10 +27628,11 @@ function packItemInnerHTML(it, mode) {
     const pct = clamp(t.bar / STAGE_BAR * 100, 0, 100);
     const col = bar < 50 ? '#ff5544' : bar < STAGE_BAR * 2 / 3 ? '#ffa43a' : '#86e3a6';
     const fit = gasSuits(t.gas, d.depth);
-    return `${active ? '<span class="piBadge">正在吸</span>' : ''}${packItemSVG(it.type)}` +
+    const badge=active?'正在吸':d.feeding(t)?(t===d.loop.offO2?'供氧':'稀释'):'';
+    return `${badge ? '<span class="piBadge">'+badge+'</span>' : ''}${packItemSVG(it.type)}` +
       `<span class="piLabel">${g.short}瓶</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
       `<span class="piMeter"><i data-live-bar="tank-${it.id}" style="width:${pct}%;background:${col}"></i></span>` +
-      `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${g.range}</span>`;
+      `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${d.hasCCR?'OC ':''}${g.range}</span>`;
   }
   if (it.type === 'bat') {
     return `${packItemSVG('bat')}<span class="piLabel">电池</span><span class="piSub">${torchMinutes()}'</span>`;
@@ -27829,7 +27937,7 @@ function renderPack(el) {
     ${game.loadoutTrimmed ? `<p class="note">原配置超出 ${PACK_CAP} 格，已重新摆放装备。可从下方补给列表调整。</p>` : ''}
     ${preview.loop ? `<div class="loopSetup">
       <b>CCR</b><label>稀释气 <select data-loop="diluent">${Object.entries(CCR.presets).map(([k,v])=>`<option value="${k}" ${preview.loop.gas===k?'selected':''}>${v.label} · ≤${v.max} m</option>`).join('')}</select></label>
-      ${DIFF().id==='real'?`<label>PO₂ <select data-loop="setpoint">${[0,1,1.2,1.3].map(v=>`<option value="${v}" ${v===preview.loop.sp?'selected':''}>${v||'自动'}</option>`).join('')}</select></label>`:''}
+      ${casualDive()?'目标 PO₂ '+CCR.defaultSP:`<label>目标 PO₂ <select data-loop="setpoint">${setpointOptions(preview.loop)}</select></label>`}
       <span>吸收剂 180′</span>
       <button class="sm" data-bail>配齐应急气</button>
       <small>${!nTanks?'⚠ 未带开放式气瓶':'按路线核对撤离余量'}</small>
@@ -27968,6 +28076,41 @@ function usePackItem(item) {
   else if (item.type === 'glow') dropGlow(item);
 }
 
+function setpointOptions(l) {
+  return CCR.setpoints.map(v=>`<option value="${v}" ${v===l.sp?'selected':''}>${v || CCR.defaultSP+' 默认'}</option>`).join('');
+}
+function loopAdvice(d) {
+  const l=d.loop, port=l.starved || (d.bar>0 && CCR.diluentBar(l)<15)?'offDil':'offO2';
+  const canFeed=!l.leak && !l.flood && !l.injectionFault && l.scrub>0 &&
+    (port==='offDil' || d.bar<15) && ((l[port] && !CCR.feedBlock(l,port,null,d.depth)) ||
+      d.tanks.some(t=>t!==l[port] && CCR.compatible(port,t) && !CCR.feedBlock(l,port,t,d.depth)));
+  const bailout=d.bestTankFor(d.depth)>=0?(IS_TOUCH?'换气':K('swap'))+' 转开放式':'无合适应急瓶';
+  return canFeed?'背包接'+(port==='offDil'?'稀释气':'纯氧')+' · '+bailout:bailout;
+}
+function loopReading(d) {
+  if (!d.ccrOn) return '开放式 · '+(CCR.failure(d.loop) || (d.loop.leak?'回路漏气':'回路待用'));
+  const g=d.gasDef;
+  return d.loopAlarm || 'PO₂ '+g.po2.toFixed(2)+' · 含氧 '+Math.round(g.fO2*100)+'%';
+}
+function loopPanel(d) {
+  const l=d.loop;
+  const source=(port,label)=>{
+    const options=d.tanks.map((t,i)=>{
+      if (i && !CCR.compatible(port,t)) return '';
+      const selected=i ? l[port]===t : !l[port];
+      const name=i?t.name:'机内'+(port==='offDil'?CCR.presets[l.gas].label:'');
+      const reason=CCR.feedBlock(l,port,i?t:null,d.depth);
+      return `<button data-feed="${port}" value="${i}" aria-pressed="${selected}" ${reason?'disabled':''}>${name}${reason?' · '+reason:''}</button>`;
+    }).join('');
+    return `<div role="group" aria-label="${label}">${label}${options}</div>`;
+  };
+  return `<div class="loopSetup loopFeeds">
+    <b>CCR</b>${source('offO2','供氧')}${source('offDil','稀释')}
+    ${wristMode()?`<div id="loopControl" role="group" aria-label="目标氧分压">SP${CCR.setpoints.map(v=>
+      `<button data-sp="${v}" aria-pressed="${l.sp===v}" ${!d.ccrOn || CCR.failure(l)?'disabled':''}>${v||CCR.defaultSP}</button>`).join('')}</div>`:''}
+    ${wristMode()?'':`<small>${casualDive()?'上方接回路，下方点瓶转开放式。':''}外接会消耗撤离用气</small>`}
+  </div>`;
+}
 function toggleCCR() {
   const d = game.diver;
   if (!d.hasCCR) return;
@@ -28007,7 +28150,9 @@ function renderDivePack(soft = false) {
   const view = nearLine && ropeWindow(nearLine, np);
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
     d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + (d.dpvLightOn ? 1 : 0) + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
-  if (soft && sig === lastPackSig && lastRope === view?.line) {
+  const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
+    +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop) : '';
+  if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
     // 只原地刷新数字和进度条，避免打断点击或拖动
     QuickBar.update(ov.querySelector('.quickBar'), d);
     const update = (key, value) => {
@@ -28026,7 +28171,7 @@ function renderDivePack(soft = false) {
       el.style.width = clamp(pct,0,100) + '%';
       el.className = rigLevel(pct);
     };
-    if (d.loop) update('controller',d.loopAlarm || (d.ccrOn?'循环中':'开放式'));
+    if (d.loop) update('controller',loopReading(d));
     if (d.loop) update('dil','稀释 '+Math.round(d.loop.dilBar)+' bar');
     meter('back', d.tanks[0].bar / (d.loop?CCR.pressure:START_BAR) * 100);
     update('pri-bat', Math.round(L.bat[0]) + '%');
@@ -28053,7 +28198,7 @@ function renderDivePack(soft = false) {
     }
     return;
   }
-  lastPackSig = sig;
+  lastPackSig = sig+feedSig;
   lastRope = view?.line;
   const hooks = view ? ropeHooks(view) : [];
 
@@ -28061,16 +28206,12 @@ function renderDivePack(soft = false) {
   const scrollTop = ov.querySelector('.packBody')?.scrollTop || 0;
   ov.innerHTML = `<div class="packModal"><div class="kitTray">
     <div class="packTop">
-      <div class="packTitle">潜水装备</div>
+      <div class="packTitle">潜水装备${d.loop?`<small data-live="controller">${loopReading(d)}</small>`:''}</div>
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
     <div class="packBody">
-      ${d.loop && wristMode()?`<div class="loopSetup">
-        <b>CCR</b> <label>目标 PO₂ <select id="loopControl" ${!d.ccrOn || CCR.failure(d.loop)?'disabled':''}>
-          ${[0,1,1.2,1.3].map(v=>`<option value="${v}" ${d.loop.sp===v?'selected':''}>${v||'自动'}</option>`).join('')}
-        </select></label><span data-live="controller"></span>
-      </div>`:''}
+      ${d.loop?loopPanel(d):''}
       <div class="packLayout">
       ${view ? ropeHTML(hooks) : ''}
       ${rigHTML(d)}
@@ -28082,10 +28223,15 @@ function renderDivePack(soft = false) {
     </div>
   </div>${QuickBar.editorHTML()}</div></div>`;
 
-  const controller=ov.querySelector('#loopControl');
-  if (controller) controller.onchange=()=>{
-    d.loop.sp=Number(controller.value); d.planTimer=0; audio.click(.1);
-  };
+  ov.querySelectorAll('[data-sp]').forEach(node=>node.onclick=()=>{
+    d.loop.sp=Number(node.dataset.sp); d.po2=d.gasDef.po2; d.planTimer=0; audio.click(.1);
+    renderDivePack();
+  });
+  ov.querySelectorAll('[data-feed]').forEach(node=>node.onclick=()=>{
+    if (d.connectLoop(node.dataset.feed,Number(node.value))) audio.clank(.35);
+    else UI.toast('气瓶不可用','warn');
+    renderDivePack();
+  });
   bindRope(ov, hooks);
   bindPackTips(ov, true);
   QuickBar.bind(ov, d);

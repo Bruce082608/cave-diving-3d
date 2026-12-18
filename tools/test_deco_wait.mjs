@@ -8,11 +8,12 @@ const THREE = await import('data:text/javascript;base64,'+lib.toString('base64')
 const boot=src('10_boot'), game={state:'diving',keys:{},history:[],dives:1};
 const controls={rescueDialog:{showModal(){this.open=true;},close(){this.open=false;}}};
 const RestClock={open(opts){this.confirm=opts.onConfirm;}};
-const {Diver,Deco,CCR,Attitude,records,block,ff,toggle,update,restoreClock,settleInterval}=vm.runInNewContext([
+const {Diver,Deco,CCR,Nav,Attitude,records,block,ff,toggle,update,restoreClock,settleInterval}=vm.runInNewContext([
   boot.match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   boot.match(/const DIFFICULTIES = [\s\S]+?(?=const buoyReal)/)[0],
   src('60_player'),src('61_attitude'),src('62_deco_wait'),src('74_dive_records'),src('78_expedition'),
-  '({Diver,Deco,CCR,Attitude,records:DiveRecords,block:ffBlock,ff:decoFF,toggle:toggleDecoSkip,update:updateDecoSkip,restoreClock,settleInterval})'
+  src('77_nav'),
+  '({Diver,Deco,CCR,Nav,Attitude,records:DiveRecords,block:ffBlock,ff:decoFF,toggle:toggleDecoSkip,update:updateDecoSkip,restoreClock,settleInterval})'
 ].join('\n'),{game,THREE,SETTINGS:{autoLevel:true},RestClock,
   $:id=>controls[id]??={},writeSave(){},audio:{beep(){},click(){}},UI:{toast(){}}});
 const env={squeeze:0,silt:0};
@@ -208,3 +209,50 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
   }
 }
 console.log('PASS: difficulty, manual switching, CCR exhaustion, lamp and DPV endurance');
+
+for (const mode of ['casual','normal','real']) {
+  game.difficulty=mode;
+  const l=CCR.create('tx',1.2);
+  const down=CCR.consume(l,40,3,1), hold=CCR.consume(l,40,3,1), up=CCR.consume(l,10,3,1);
+  assert.equal(down.oxygen,hold.oxygen); assert.equal(up.oxygen,hold.oxygen);
+  assert.equal(hold.scrub,up.scrub); assert.equal(down.scrub,down.oxygen);
+  assert.ok(down.diluent>0 && !hold.diluent && !up.diluent && l.vent>0);
+  assert.ok(CCR.consume(l,10,3,2).scrub>up.scrub);
+  const d=game.diver=new Diver({...kit,setpoint:1.2,stageO2:1,stageEAN:1});
+  const id=gas=>d.tanks.findIndex(t=>!t.back && t.gas===gas);
+  const oxy=d.tanks[id('o2')], dil=d.tanks[id('tx')];
+  d.pos.y=-40; d.loop.bar=d.loop.dilBar=0;
+  records.begin(); breathe(d,3); records.tick(d);
+  assert.ok(d.outOfGas && d.loop.starved && d.loop.lowTime>0);
+  assert(!d.connectLoop('offO2',id('ean')) && !d.connectLoop('offDil',id('o2')));
+  assert(!d.connectLoop('offDil',id('air')) && !d.connectLoop('offO2',id('tx')));
+  assert(d.connectLoop('offO2',id('o2')) && d.outOfGas);
+  assert(d.connectLoop('offDil',id('tx')));
+  assert(d.ccrOn && !d.outOfGas && !d.loopAlarm && dil.bar<207);
+  assert.equal(d.gasDef.po2,mode==='casual'?CCR.defaultSP:1.2);
+  assert.ok(Math.abs(d.gasDef.heShare-.60/.88)<1e-9);
+  const filled=dil.bar;
+  breathe(d,4); records.tick(d);
+  assert.equal(dil.bar,filled); assert(oxy.bar<207 && d.bar===oxy.bar);
+  const log=records.save().open;
+  assert(log.loop.external>=26 && !log.lMove && !log.lRest);
+  const start=JSON.stringify(d.tanks);
+  assert(Nav.returnEstimate(d,[d.pos,new THREE.Vector3(2,-45,2)]).margin>1);
+  assert.equal(JSON.stringify(d.tanks),start);
+  const left=oxy.bar;
+  assert(d.switchTank()===dil && !d.ccrOn);
+  breathe(d,1); assert(oxy.bar===left && dil.bar<filled);
+  assert(d.switchToTank(0) && d.ccrOn);
+  d.detachTank(id('tx')); assert(!d.loop.offDil && d.loop.offO2===oxy);
+  d.detachTank(id('o2')); assert(!d.loop.offO2 && d.loopAlarm);
+  const gone=oxy.bar;
+  breathe(d,1); assert.equal(oxy.bar,gone);
+  const oc=new Diver({...kit,stageO2:1});
+  oc.loop.bar=0; oc.pos.y=-10; assert(oc.switchTank());
+  assert(!oc.switchToTank(0));
+  assert(oc.connectLoop('offO2',oc.tanks.findIndex(t=>t.gas==='o2')));
+  assert(!oc.ccrOn && oc.switchToTank(0));
+  oc.loop.injectionFault=true; breathe(oc,2);
+  assert(oc.loop.lowTime>0 && oc.loopAlarm && oc.switchTank() && !oc.switchToTank(0));
+}
+console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, predictions, log and faults');

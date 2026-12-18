@@ -44,7 +44,7 @@ const DiveRecords = (() => {
     for (const t of d.tanks) {
       const r = tankRec.get(t) || track(t, 'cave', time, depth);
       const pb = barRaw.get(t);       // 用没取整的压力算每帧耗气，取整会反复多算
-      if (!t.loop && pb != null) dL += Math.max(0, pb - t.bar) * r.L;
+      if (!d.ccrOn && !t.loop && pb != null) dL += Math.max(0, pb - t.bar) * r.L;
       barRaw.set(t, t.bar);
       r.e = +t.bar.toFixed(1); r.name = t.name; seen.add(t);
       if (r.from === 'cave' && !r.evd) { r.evd = 1; cur.ev.push([Math.round(time), 'pick', +depth.toFixed(1), r.name, r.gas, Math.round(t.bar)]); }
@@ -54,7 +54,8 @@ const DiveRecords = (() => {
       cur.ev.push([Math.round(time), 'drop', +depth.toFixed(1), r.name, r.gas, Math.round(r.e)]);
     }
     if (d.loop) {
-      cur.loop={gas:d.loop.gas,bar:+d.loop.dilBar.toFixed(1),scrub:Math.floor(d.loop.scrub),minutes:Math.round(d.loop.minutes)};
+      cur.loop={gas:d.loop.gas,bar:+d.loop.dilBar.toFixed(1),scrub:Math.floor(d.loop.scrub),minutes:Math.round(d.loop.minutes),
+        external:Math.round(d.loop.external)};
     }
     const act = d.tanks[d.active], breath=d.ccrOn?'ccr':act?.gas;
     if (act && (act !== lastActive || breath !== lastGas)) {
@@ -312,7 +313,7 @@ const DiveRecords = (() => {
         ${cell('新发现', r.disc + ' 处')}
       </dl>
       ${gasLine ? `<p class="lgGas">${gasLine}</p>` : ''}
-      ${r.loop?`<p>CCR · ${CCR.presets[r.loop.gas]?.label}稀释 · 循环 ${r.loop.minutes}′ · 吸收剂余 ${r.loop.scrub}′</p>`:''}
+      ${r.loop?`<p>CCR · 机内${CCR.presets[r.loop.gas]?.label}稀释 · 循环 ${r.loop.minutes}′ · 吸收剂余 ${r.loop.scrub}′${r.loop.external?' · 外接用气 '+r.loop.external+' L':''}</p>`:''}
       <h3>气瓶</h3>${tanksHTML(r)}
       ${notes.length ? `<ul class="lgNotes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}
     </div>`;

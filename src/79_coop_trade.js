@@ -146,10 +146,10 @@ const CoopTrade=(()=>{
     $('tradeNotice').textContent=Coop.pending?'正在确认交接…':performance.now()<noticeUntil?message:'保持面对面 · 交接时游戏不会暂停';
     const own=[...d.inv,...d.overflowStages].filter(it=>it.type!=='ccr').map(it=>{
       const key=keyOf(it), t=it.tankRef;
-      if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:t===d.tanks[d.active]};
+      if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:d.feeding(t)};
       return offer(d,key) || {type:it.type,key,amount:d.reelMeters(it),blocked:true};
     });
-    const kit=peer.kit.map(t=>({...t,type:'tank',active:t.key===peer.breathing}));
+    const kit=peer.kit.map(t=>({...t,type:'tank',active:t.key===peer.breathing || t.key===peer.diluting}));
     const sig=JSON.stringify([!!Coop.pending,...own.concat(kit).map(i=>[i.key,i.type,i.gas,i.blocked]),own.length]);
     const label=item=>describe(item)+(item.active?' · 供气中':'');
     function list(el,items,kind) {

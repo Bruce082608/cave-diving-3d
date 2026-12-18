@@ -562,6 +562,12 @@ async function testContactAndTrade(host,guest,capture) {
   assert(await guest.evaluate(()=>__G.diver.stages===1 && Math.abs(__G.diver.tanks[1].bar-110)<3))
   await move(guest,'#tradeOwn [data-type=stage]')
   assert(await host.evaluate(()=>__G.diver.stages===1 && __G.diver.tanks[1].netKey===__G.coop.book.moves[0].item.key))
+  // 闭式外接的稀释瓶也应向同伴标明供气中。交接后不能继续从它取气。
+  assert(await host.evaluate(()=>__G.diver.ccrOn && __G.diver.connectLoop('offDil',1)))
+  await guest.waitForFunction(()=>document.querySelector('#tradeKit button')?.textContent.includes('供气中'),{timeout:4000})
+  await move(guest,'#tradeKit button')
+  assert(await host.evaluate(()=>__G.diver.ccrOn && !__G.diver.loop.offDil && !__G.diver.stages))
+  await move(guest,'#tradeOwn [data-type=stage]')
   await guest.keyboard.press('Escape')
   await host.keyboard.press('f')
   await host.waitForSelector('#teamTrade[open] #tradeOwn button',{visible:true,timeout:5000})
