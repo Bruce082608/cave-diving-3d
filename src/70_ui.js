@@ -1089,7 +1089,7 @@ function renderShortcuts() {
     casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],
     [k('inflate') + ' / ' + k('deflate'), '充气 / 放气'],
     casualDive() ? [k('calm') + ' / ' + k('homeNav'), '稳呼吸 / 返航'] : [k('calm') + ' / ' + k('deco'), '稳呼吸 / 加快减压'],
-    ['Esc', '暂停'],
+    game.coop ? ['Esc / ' + CoopChat.keyLabel, '菜单 / 聊天'] : ['Esc', '暂停'],
   ];
   el.innerHTML = rows.map(([key, t, c]) => `<div${c ? ` class="${c}"` : ''}><kbd>${key}</kbd><span>${t}</span></div>`).join('');
 }

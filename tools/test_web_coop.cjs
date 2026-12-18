@@ -40,15 +40,33 @@ async function run(browser, url) {
   const [host, guest] = pages
   try {
     if(four) await host.evaluate(()=>__dbg.setDifficulty('casual',true))
+    await host.type('#coopNick','房主阿澄')
+    await host.type('#coopRoomName','测试远征')
+    await host.click('#coopPublic')
     await host.click('#coopLan')
     await host.waitForSelector('#coopId', {visible:true,timeout:12000})
     const code = await host.$eval('#coopId', e => e.value)
     assert.match(code, /^[A-Z2-9]{8}$/)
+    const said = (p,text) => p.waitForFunction(text=>[...document.querySelectorAll('#chatLog li')].some(li=>li.textContent.includes(text)),{timeout:5000},text)
     for(const member of pages.slice(1)){
-      await member.type('#coopCode',code.toLowerCase())
-      await member.click('#coopJoin')
+      if(member===guest){
+        // 公开房间会出现在持续刷新的大厅列表里，点一下就能加入
+        const row=`#lobbyList button[data-code="${code}"]`
+        await member.waitForSelector(row,{timeout:6000})
+        assert.match(await member.$eval(row,b=>b.textContent),/测试远征.*房主 房主阿澄/)
+        await member.click(row)
+      } else {
+        await member.type('#coopCode',code.toLowerCase())
+        await member.click('#coopJoin')
+      }
       await member.waitForSelector('#coopReady',{visible:true})
     }
+    assert.equal(await guest.$eval('#coopTitle',e=>e.textContent),'测试远征')
+    await host.type('#chatInput','先在平台集合')
+    await host.keyboard.press('Enter')
+    await said(guest,'先在平台集合')
+    assert.equal(await guest.$eval('#chatLog li:last-child b',b=>b.textContent),'房主阿澄')
+    console.log('Lobby join and room chat verified')
     assert(await host.$eval('#coopGo', b => b.disabled))
     await Promise.all(pages.map(p => p.click('#coopReady')))
     await host.waitForSelector('#coopGo:enabled')
@@ -61,6 +79,17 @@ async function run(browser, url) {
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
     }))
     console.log('At shore, poses received',pages.length)
+    // 出发刷新后保留房间里的聊天；回车打字时移动键不生效，发送后收起
+    await said(guest,'先在平台集合')
+    const spot=await host.evaluate(()=>__G.diver.pos.toArray())
+    await host.keyboard.press('Enter')
+    assert.equal(await host.evaluate(()=>document.activeElement.id),'chatInput')
+    await host.keyboard.type('wwww 跟着黄绳走')
+    await host.keyboard.press('Enter')
+    await said(guest,'wwww 跟着黄绳走')
+    assert(await host.evaluate(spot=>__G.diver.pos.distanceTo(new __dbg.THREE.Vector3(...spot))<.01 &&
+      document.activeElement.id!=='chatInput' && !document.querySelector('#coopChat.typing'),spot))
+    console.log('In-game chat verified')
     if(four){
       await testFour(pages)
       assert.deepEqual(errors,[])
@@ -246,7 +275,7 @@ async function run(browser, url) {
       }
     })
     assert(hall)
-    await host.keyboard.press('y')
+    await lamp(host)
     await host.evaluate(([x,y,z])=>__dbg.tp(x,y,z+6),hall)
     for(const [name,yaw] of [['follow',0],['side',-Math.PI/2],['face',Math.PI]]){
       await guest.evaluate(({hall:[x,y,z],yaw})=>__dbg.tp(x,y,z-2,yaw),{hall,yaw})
@@ -257,10 +286,10 @@ async function run(browser, url) {
       },{timeout:12000},yaw)
       await capture(host,'beam_'+name)
     }
-    await guest.keyboard.press('y')
+    await lamp(guest)
     await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
     await capture(host,'beam_dark')
-    await Promise.all(pages.map(p=>p.keyboard.press('y')))
+    await Promise.all(pages.map(lamp))
     console.log('Dark adaptation and remote light directions verified',hall)
     // 从同伴侧面查看一次完整踢蹼，避免正对镜头时双腿被背瓶挡住。
     await Promise.all(pages.map((p,i)=>p.evaluate(observer=>{
@@ -276,14 +305,14 @@ async function run(browser, url) {
       const a=wake.geometry.attributes.center
       return wake.visible && wake.geometry.instanceCount>=4 && peer.f.reduce((sum,f,i)=>sum+f*(a.array[i]-peer.p[i]),0)<-1
     })
-    // 持灯时只看左臂划水，关灯后检查双臂。骨骼相对面镜的位移不受游速和转向影响。
+    // 第 16 期起主灯握在左手：持灯时只看右臂划水，关灯后检查双臂。骨骼相对面镜的位移不受游速和转向影响。
     async function checkStroke(torch) {
       await guest.waitForFunction(on=>{
         const arm=s=>__dbg.camera.getObjectByName('Swim'+s).visible
-        return __dbg.handLight.visible===on && arm('Left') && arm('Right')===!on
+        return __dbg.handLight.visible===on && arm('Right') && arm('Left')===!on
       },{},torch)
       await host.waitForFunction(on=>[...__G.coop.peers.values()].some(p=>p.id && p.torch===on &&
-        p.strokeL>.95 && (on ? p.strokeR===0 : p.strokeR>.95)),{},torch)
+        p.strokeR>.95 && (on ? p.strokeL===0 : p.strokeL>.95)),{},torch)
       assert.equal(await host.evaluate(()=>__dbg.scene.getObjectByName('HandLamp').scale.x>.5),torch)
     }
     await checkStroke(true)
@@ -304,8 +333,9 @@ async function run(browser, url) {
     })
     const single=await ranges()
     console.log('Holding lamp, wrist travel (m) and kick (rad)',single)
-    assert(single[0]<.05 && single[1]>.20 && single.slice(2).every(r=>r>.08))
-    await guest.keyboard.press('y')
+    // 左手握灯，右手划水
+    assert(single[1]<.05 && single[0]>.20 && single.slice(2).every(r=>r>.08))
+    await lamp(guest)
     await checkStroke(false)
     await capture(host,'swimBoth')
     const both=await ranges()
@@ -317,7 +347,7 @@ async function run(browser, url) {
     await checkStroke(false)
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.watch===0))
     await guest.keyboard.up('w')
-    await guest.keyboard.press('y')
+    await lamp(guest)
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.torch && !p.strokeL && !p.strokeR))
     // 在实际洞道里找一段离底约 1 m 的水路，后方队员观察，前方队员贴底踢蹼。
     const path=await guest.evaluate(()=>{
@@ -429,6 +459,11 @@ async function run(browser, url) {
       [window.__G?.state,document.querySelector('#coopTitle')?.textContent,document.querySelector('#coopError')?.textContent]))
     throw e
   }
+}
+// 主灯默认是鼠标中键（第 16 期起），调试模式下无需锁定指针
+async function lamp(p) {
+  const [x,y]=await p.evaluate(()=>[innerWidth/2,innerHeight/2])
+  await p.mouse.click(x,y,{button:'middle'})
 }
 async function testPersonalMenu(p,state) {
   const esc=()=>p.keyboard.press('Escape')
@@ -651,7 +686,7 @@ async function testFour(pages){
   assert(await host.evaluate(()=>__G.diver.active===0))
   await host.evaluate(()=>{for(const t of __G.diver.tanks)t.bar=200})
   if(process.env.DIVE_PREVIEW) await host.screenshot({path:process.env.DIVE_PREVIEW+'four.png'})
-  await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#quickHud [data-quick-key="primary"]'):p.keyboard.press('y')))
+  await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#quickHud [data-quick-key="primary"]'):lamp(p)))
   await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
   console.log('PASS: four players, three simultaneous lights, manual/low-gas navigation, no mandatory stops')
 }

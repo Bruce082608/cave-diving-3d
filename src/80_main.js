@@ -1073,7 +1073,7 @@ function lockPointer() {
 }
 function canDesktopLook() {
   return !IS_TOUCH && !document.hidden && (game.state === 'diving' || Dock.walking()) && !game.paused &&
-    !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen && !CoopTrade.active;
+    !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen && !CoopTrade.active && !CoopChat.typing;
 }
 function updateClickHint() {
   syncDiveUI();

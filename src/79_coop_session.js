@@ -20,10 +20,27 @@ const Coop = (() => {
   const broadcast=m=>ids().forEach(id=>send(id,m));
   const toast=text=>UI.toast(text,'warn',3200);
   function changed() { if (online) CoopUI.refresh(); }
+  const nameOf=(r,id)=>r?.members.find(m=>m.id===id)?.name || '队友';
+  // 成员进出和房主变更写进聊天记录
+  function announce(prior,next) {
+    if (!prior) return CoopChat.system(`已进入房间「${next.name||next.id}」`);
+    const before=new Set(prior.members.map(m=>m.id)), after=new Set(next.members.map(m=>m.id));
+    for (const m of next.members) if (!before.has(m.id)) {
+      CoopChat.system(`${m.name} 加入了房间`);
+      // 局域网没有服务器存聊天记录，由房主补发给新队员
+      if (!net.web && next.host===next.me && m.id!==next.me) {
+        const list=CoopChat.recent(20).map(l=>({id:l.id,from:l.from,name:l.name,text:l.text}));
+        if (list.length) send(m.id,{type:'chatlog',list});
+      }
+    }
+    for (const m of prior.members) if (!after.has(m.id)) CoopChat.system(`${m.name} 离开了${trip?'远征':'房间'}`);
+    if (prior.host!==next.host && after.has(prior.host)===false) CoopChat.system(`${nameOf(next,next.host)} 接任房主`);
+  }
   function setRoom(next) {
     if (!next || leaving || detached) return;
     const prior=room;
     room=next;
+    if (!prior || prior.id!==next.id || prior.host!==next.host || prior.members.map(m=>m.id).join()!==next.members.map(m=>m.id).join()) announce(prior,next);
     if (net.web) {
       ready.clear();
       for (const id of room.ready) ready.add(id);
@@ -59,7 +76,7 @@ const Coop = (() => {
   async function connect(code) {
     if (!roomsReady() || room || leaving) return;
     ready.clear();
-    const r=code===undefined ? await roomCall('create') : await roomCall('join',code.trim());
+    const r=code===undefined ? await roomCall('create',CoopUI.roomMeta()) : await roomCall('join',code.trim(),CoopUI.nick());
     if (!roomsReady()) return;
     setRoom(r); CoopUI.open();
   }
@@ -72,6 +89,7 @@ const Coop = (() => {
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
     if (net.web) return net.launch(game.world.seed,game.difficulty);
+    net.meta?.({run:true})?.catch?.(()=>{});
     const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id};
     broadcast({type:'launch',config}); depart(config);
   }
@@ -79,7 +97,7 @@ const Coop = (() => {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     flushSave(); reloadingForSlots=true;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid}));
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump()}));
     location.reload();
   }
   async function prepare() {
@@ -93,6 +111,7 @@ const Coop = (() => {
       if (cfg && status.room) {
         delete cfg.ticket;
         if (cfg.me===status.room.me && cfg.room===status.room.id) {
+          CoopChat.load(cfg.chat); delete cfg.chat;
           trip=cfg; room=status.room; game.coop=api;
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
@@ -107,6 +126,7 @@ const Coop = (() => {
     if (!net) return;
     CoopUI.mount(api,status);
     if (!roomsReady()) return;
+    CoopChat.mount(api);
     online=true;
     if (status.error) CoopUI.error(status.error);
     if (trip) {
@@ -129,7 +149,9 @@ const Coop = (() => {
     if (started || !online || !trip) return;
     hostAt=now();
     started=true; CoopUI.close(); Dock.enter(0,false);
+    CoopChat.sync();
     toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
+    CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」和队友打字交流' : `远征开始。按 ${CoopChat.keyLabel} 打字，Esc 收起`);
   }
   async function leave() {
     if (leaving || !room) return;
@@ -139,7 +161,7 @@ const Coop = (() => {
       if (!roomsReady()) { leaving=false; return; }
     }
     if (trip) { reloadingForSlots=true; location.reload(); return; }
-    room=null; ready.clear(); leaving=false; CoopUI.close();
+    room=null; ready.clear(); leaving=false; CoopChat.clear(); CoopUI.refresh();
   }
   function disconnect(reason) {
     if (leaving || detached) return;
@@ -147,8 +169,9 @@ const Coop = (() => {
       detached=true; release(); grant=null; peers.clear(); pending=null;
       room={...room,host:room.me,members:room.members.filter(m=>m.id===room.me)};
       toast('连接中断 · 可在本地继续返程');
+      CoopChat.system('连接中断，聊天已离线');
     } else if (trip) { leave(); }
-    else { room=null; ready.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
+    else { room=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
   }
   function sample() {
     const d=game.diver, dive=game.state==='diving';
@@ -261,13 +284,21 @@ const Coop = (() => {
   }
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
+    if (e.type==='lobby') return CoopUI.lobby(e);
     if (e.type==='closed') return disconnect(e.reason);
     if (e.type==='error') return CoopUI.error(e.message);
     if (e.type==='room') return setRoom(e.room);
+    if (e.type==='chat') return webLine(e.msg);
+    if (e.type==='chatlog') return Array.isArray(e.list) && e.list.slice(-40).forEach(webLine);
     if (net.web && e.type==='launch') return depart(e.config,e.ticket);
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
+    if (m.type==='chat' && typeof m.text==='string') return CoopChat.hear(from,nameOf(room,from),m);
+    if (m.type==='chatlog' && owner && !net.web && Array.isArray(m.list)) {
+      for (const l of m.list.slice(-20)) if (l && typeof l.id==='string' && room.members.some(x=>x.id===l.from)) CoopChat.add({...l,sys:false,at:Date.now()});
+      return;
+    }
     if (!trip) {
       if (owner && m.type==='launch') depart(m.config);
       if (owner && m.type==='busy') { leave().then(()=>CoopUI.error('远征已开始，请等待下一局')); }
@@ -398,7 +429,30 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
-  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,exchange,render,lineUpdate,updateVote,budget,release,
+  function webLine(msg) {
+    if (!msg || !Number.isSafeInteger(msg.id) || typeof msg.from!=='string') return;
+    CoopChat.add({id:'r'+msg.id,from:msg.from,name:msg.name,text:msg.text,at:msg.at});
+  }
+  // 网页走服务器转发并保存最近记录；局域网本地先显示，再发给每位队员。
+  // 局域网消息号从当前毫秒起算，出发刷新后不会和带过来的旧消息撞号。
+  let chatSerial=Date.now();
+  function chat(text) {
+    if (!roomsReady() || !room || leaving || detached) return false;
+    if (net.web) { net.chat(text); return true; }
+    const id=++chatSerial;
+    CoopChat.add({id:room.me+':'+id,from:room.me,name:nameOf(room,room.me),text,at:Date.now()});
+    for (const m of room.members) send(m.id,{type:'chat',id,text});
+    return true;
+  }
+  let browsing=false;
+  function browse(on) {
+    on=!!on && roomsReady() && typeof net.browse==='function';
+    if (on===browsing) return;
+    browsing=on;
+    try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
+  }
+  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,exchange,render,lineUpdate,updateVote,budget,release,chat,browse,
+    get browsing(){return browsing;},
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },
     stopped:()=>{held=false; grant=null;},

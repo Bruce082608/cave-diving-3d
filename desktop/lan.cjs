@@ -2,6 +2,7 @@
 
 const net = require('node:net')
 const os = require('node:os')
+const dgram = require('node:dgram')
 const { randomBytes } = require('node:crypto')
 const { once } = require('node:events')
 
@@ -9,10 +10,30 @@ const local = ip => net.isIPv4(ip) && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[
 const portOK = port => Number.isInteger(port) && port > 1023 && port <= 65535
 const idOK = id => typeof id === 'string' && /^[a-f0-9]{12}$/.test(id)
 const token = () => randomBytes(6).toString('hex')
+// Hosts of public rooms shout a beacon once a second. Browsers listen on one port.
+const LOBBY_PORT = Number(process.env.CAVE_LOBBY_PORT) || 18742
+const GROUP = '239.255.77.12'
+const difficulties = new Set(['casual', 'normal', 'real'])
+function clean(text, max) {
+  if (typeof text !== 'string') return ''
+  return [...text.normalize('NFC').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim()]
+    .slice(0, max).join('').trim()
+}
+const ipv4 = () => Object.values(os.networkInterfaces()).flat().filter(a => a.family === 'IPv4' && !a.internal && local(a.address))
+// Directed broadcast addresses reach Wi-Fi peers whose access point drops multicast.
+function broadcasts() {
+  const out = new Set(['255.255.255.255'])
+  for (const a of ipv4()) {
+    const ip = a.address.split('.').map(Number), mask = a.netmask.split('.').map(Number)
+    out.add(ip.map((b, i) => (b & mask[i]) | (~mask[i] & 255)).join('.'))
+  }
+  return [...out]
+}
 function address() {
   const addresses = Object.values(os.networkInterfaces()).flat().filter(a => !a.internal && local(a.address))
   return addresses.find(a => a.address === process.env.CAVE_LAN_IP)?.address || addresses[0]?.address || '127.0.0.1'
 }
+const nameOf = (name, id) => clean(name, 12) || '潜水员 ' + id.slice(-4)
 function parse(code) {
   const match = /^([\d.]+):(\d{4,5})-([a-f0-9]{12})$/i.exec(code)
   if (!match || !local(match[1]) || !portOK(+match[2])) throw Error('局域网加入码无效')
@@ -37,9 +58,12 @@ class LanRoom {
     this.server.maxConnections = 12
   }
 
-  async open(code) {
+  async open(code, meta = {}) {
     const target = code && parse(code)
     this.key = target ? target.key : token()
+    this.name = nameOf(meta?.name, this.me)
+    this.meta = { name: clean(meta?.room, 16) || this.name + '的远征', public: meta?.public === true,
+      diff: difficulties.has(meta?.difficulty) ? meta.difficulty : 'normal', run: false }
     this.server.listen(0, '0.0.0.0')
     await once(this.server, 'listening')
     this.server.on('error', () => this.close('局域网监听中断'))
@@ -51,7 +75,7 @@ class LanRoom {
       }
     }, 2000)
     if (target) return this.connect(target)
-    this.roster = [{ id: this.me, ip: address(), port: this.port }]
+    this.roster = [{ id: this.me, ip: address(), port: this.port, name: this.name }]
     return this.publish()
   }
 
@@ -89,7 +113,7 @@ class LanRoom {
         id = msg.id
         socket.ready = true
         this.guests.set(id, socket)
-        if (!existing) this.roster.push({ id, ip: socket.remoteAddress, port: msg.port })
+        if (!existing) this.roster.push({ id, ip: socket.remoteAddress, port: msg.port, name: nameOf(msg.name, id) })
         this.publish()
       } else this.route(id, msg.to, msg.data)
     })
@@ -105,7 +129,7 @@ class LanRoom {
     return new Promise((resolve, reject) => {
       const socket = this.upstream = net.createConnection(target.port, target.ip)
       const timer = setTimeout(() => socket.destroy(), 5000)
-      socket.on('connect', () => write(socket, { key: this.key, id: this.me, port: this.port }))
+      socket.on('connect', () => write(socket, { key: this.key, id: this.me, port: this.port, name: this.name }))
       this.watch(socket, msg => {
         if (msg.full) {
           reject(Error('房间已满'))
@@ -118,7 +142,10 @@ class LanRoom {
               new Set(list.map(p => p.id)).size !== list.length) return socket.destroy()
           clearTimeout(timer)
           socket.ready = true
-          this.roster = list
+          this.roster = list.map(p => ({ id: p.id, ip: p.ip, port: p.port, name: nameOf(p.name, p.id) }))
+          const meta = msg.meta || {}
+          this.meta = { name: clean(meta.name, 16) || this.roster[0].name + '的远征', public: meta.public === true,
+            diff: difficulties.has(meta.diff) ? meta.diff : 'normal', run: meta.run === true }
           resolve(this.publish())
         } else if (socket.ready) this.route(msg.from, this.me, msg.data)
       })
@@ -133,11 +160,51 @@ class LanRoom {
   publish() {
     const first = this.roster[0]
     const id = `${first.ip}:${first.port}-${this.key}`
-    const members = this.roster.map(p => ({ id: p.id, name: `潜水员 ${p.id.slice(-4)}` }))
-    this.room = { id, me: this.me, host: first.id, members }
-    for (const socket of this.guests.values()) write(socket, { roster: this.roster })
+    const members = this.roster.map(p => ({ id: p.id, name: p.name }))
+    const { name, diff } = this.meta
+    this.room = { id, me: this.me, host: first.id, members, name, public: this.meta.public, diff }
+    for (const socket of this.guests.values()) write(socket, { roster: this.roster, meta: this.meta })
+    if (first.id === this.me && this.meta.public) this.beacon()
+    else this.quiet()
     this.emit({ type: 'room', room: this.room })
     return this.room
+  }
+
+  // The page marks the room as departed. Guests keep the flag for a later host migration.
+  setMeta(meta) {
+    if (!this.room || meta?.run !== true || this.meta.run) return
+    this.meta.run = true
+    this.publish()
+  }
+
+  beacon() {
+    if (this.udp) return this.shout()
+    const udp = this.udp = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+    udp.on('error', () => this.quiet())
+    udp.bind(0, () => {
+      try { udp.setBroadcast(true); udp.setMulticastTTL(1); udp.setMulticastLoopback(true) } catch { /* best effort */ }
+      this.shout()
+    })
+    this.beat = setInterval(() => this.shout(), 1000)
+  }
+
+  shout() {
+    const room = this.room, udp = this.udp
+    if (!room || !udp || room.host !== this.me) return
+    const count = room.members.length
+    const state = this.meta.run ? 'run' : count >= 4 ? 'full' : 'open'
+    const data = Buffer.from(JSON.stringify({ cave: 'lobby-v1', id: room.id, name: this.meta.name,
+      host: room.members[0].name, count, diff: this.meta.diff, state }))
+    for (const target of [GROUP, ...broadcasts()]) {
+      try { udp.send(data, LOBBY_PORT, target, () => {}) } catch { /* socket closed */ }
+    }
+  }
+
+  quiet() {
+    clearInterval(this.beat)
+    this.beat = null
+    try { this.udp?.close() } catch { /* already closed */ }
+    this.udp = null
   }
 
   async migrate() {
@@ -175,6 +242,7 @@ class LanRoom {
     this.stopped = true
     clearInterval(this.heartbeat)
     clearTimeout(this.grace)
+    this.quiet()
     for (const socket of this.sockets) socket.destroy()
     this.server.close()
     this.room = null
@@ -182,4 +250,55 @@ class LanRoom {
   }
 }
 
-module.exports = { LanRoom, parse }
+// Listens for beacons and reports the public rooms heard in the last 3.5 seconds.
+class LanLobby {
+  constructor(emit) {
+    this.emit = emit
+    this.rooms = new Map()
+  }
+
+  start() {
+    if (this.socket) return this.flush()
+    const socket = this.socket = dgram.createSocket({ type: 'udp4', reuseAddr: true })
+    socket.on('error', () => {
+      this.stop()
+      this.emit({ type: 'lobby', rooms: [], total: 0, error: '无法搜索局域网房间，请检查防火墙后重试' })
+    })
+    socket.on('message', (buf, info) => this.hear(buf, info))
+    socket.bind(LOBBY_PORT, () => {
+      try { socket.addMembership(GROUP) } catch { /* no default route */ }
+      for (const a of ipv4()) { try { socket.addMembership(GROUP, a.address) } catch { /* joined already */ } }
+    })
+    this.timer = setInterval(() => this.flush(), 1000)
+    this.flush()
+  }
+
+  hear(buf, info) {
+    if (buf.length > 2048 || !local(info.address)) return
+    let m
+    try { m = JSON.parse(buf) } catch { return }
+    if (m?.cave !== 'lobby-v1' || typeof m.id !== 'string') return
+    try { parse(m.id) } catch { return }
+    const fresh = !this.rooms.has(m.id)
+    this.rooms.set(m.id, { id: m.id, name: clean(m.name, 16) || '局域网房间', host: clean(m.host, 12) || '潜水员',
+      count: Math.min(4, Math.max(1, Math.trunc(m.count) || 1)), diff: difficulties.has(m.diff) ? m.diff : 'normal',
+      state: ['open', 'full', 'run'].includes(m.state) ? m.state : 'open', at: Date.now() })
+    if (fresh) this.flush()
+  }
+
+  flush() {
+    const now = Date.now(), order = { open: 0, full: 1, run: 2 }
+    for (const [id, r] of this.rooms) if (now - r.at > 3500) this.rooms.delete(id)
+    const rooms = [...this.rooms.values()].sort((a, b) => order[a.state] - order[b.state] || b.count - a.count)
+    this.emit({ type: 'lobby', rooms, total: rooms.length })
+  }
+
+  stop() {
+    clearInterval(this.timer)
+    try { this.socket?.close() } catch { /* already closed */ }
+    this.socket = null
+    this.rooms.clear()
+  }
+}
+
+module.exports = { LanRoom, LanLobby, parse, clean }

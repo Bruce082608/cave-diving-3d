@@ -1,6 +1,9 @@
 // 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
+// 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
-  let api, status, modal, busy=false;
+  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true;
+  const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
+  const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
   const roomsReady=()=>status?.roomsReady===true;
   const launchHint='当前窗口不支持联机。请关闭当前窗口，解压完整 Windows 版，再从 win-x64 文件夹内启动 CaveDive.exe。';
   function mount(session,info) {
@@ -22,18 +25,70 @@ const CoopUI = (() => {
       #menu:has(#btnCoop) .mbtns::after{width:19px}
     }
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
-      width:min(820px,98vw);height:min(660px,96vh);height:min(660px,96dvh);max-width:none;max-height:none;padding:0;
+      width:min(900px,98vw);height:min(700px,96vh);height:min(700px,96dvh);max-width:none;max-height:none;padding:0;
       box-sizing:border-box;background:var(--prop-console) center/100% 100% no-repeat;
       filter:drop-shadow(0 20px 28px #000a);user-select:text;overflow-wrap:anywhere}
     #coopDialog::backdrop{background:linear-gradient(#04141955,#02090ecc),var(--prop-desk) center/cover}
     #coopFace{position:absolute;inset:9% 10.1%;padding:2.7% 4%;overflow:auto;scrollbar-width:thin;scrollbar-color:#74ad9d66 transparent;
+      display:flex;flex-direction:column;box-sizing:border-box;
       background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px)}
     #coopDialog .bookHead{display:flex;align-items:center;justify-content:space-between;gap:12px;
       padding-bottom:12px;border-bottom:1px solid var(--rule)}
-    #coopHome{margin:5% 0}
-    #coopHome .deck{margin:20px 0}
-    #coopHome button{min-height:48px}
-    #coopNotes{border-top:1px solid var(--rule);margin-top:12px}
+    #coopDialog .bookHead>div{display:flex;align-items:baseline;gap:12px;min-width:0}
+    #coopDialog #coopSub{color:var(--silt);font:13px var(--f-sans);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    /* 面板只能缩到最小内容高度，再矮就让整块面板滚动，不让底部按钮压住内容 */
+    #coopHome{display:flex;flex-direction:column;gap:12px;margin-top:12px;flex:1 1 auto}
+    #coopDialog .lobbyMe{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--silt);letter-spacing:.06em}
+    #coopDialog .lobbyMe input{flex:0 1 220px;padding:7px 10px}
+    #coopLobby{display:flex;flex-direction:column;flex:1 1 auto;min-height:170px;border:1px solid var(--rule);border-radius:4px;background:#00100f70}
+    #coopDialog .lobbyHead{display:flex;align-items:center;gap:12px;padding:8px 10px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+    #coopDialog h3{margin:0;font:600 15px/1.4 var(--f-serif);letter-spacing:.1em;color:var(--line)}
+    #lobbyScan{display:flex;align-items:center;gap:8px;font-size:12px;color:#a3cec5;white-space:nowrap;letter-spacing:.05em}
+    #lobbyScan i{position:relative;width:7px;height:7px;border-radius:50%;background:#46e0cd;flex:none}
+    #lobbyScan i::after{content:'';position:absolute;inset:-1px;border-radius:50%;border:1px solid #46e0cd;animation:coopSonar 1.8s ease-out infinite}
+    #lobbyScan.off{color:#ffbb90}#lobbyScan.off i{background:#ffbb90}#lobbyScan.off i::after{animation:none;opacity:0}
+    @keyframes coopSonar{from{transform:scale(1);opacity:.9}to{transform:scale(3.4);opacity:0}}
+    #coopDialog #lobbyFilter{margin-left:auto;flex:0 1 210px;padding:6px 10px;font:13px var(--f-sans)}
+    #lobbyList{list-style:none;margin:0;padding:2px 6px;overflow:auto;flex:1 1 auto;min-height:0;contain:size;scrollbar-width:thin;scrollbar-color:#74ad9d66 transparent}
+    #lobbyList li+li{border-top:1px solid var(--rule)}
+    #coopDialog #lobbyList button{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:'name seats act' 'meta seats act';
+      align-items:center;column-gap:16px;width:100%;text-align:left;background:transparent;border:0;border-radius:0;padding:8px 6px;min-height:0;color:var(--line)}
+    #coopDialog #lobbyList button:hover:enabled,#coopDialog #lobbyList button:focus-visible{background:#46e0cd14}
+    #coopDialog #lobbyList button:disabled{opacity:.62}
+    #lobbyList .rName{grid-area:name;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #lobbyList .rMeta{grid-area:meta;font-size:12px;color:var(--silt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #lobbyList .rSeats{grid-area:seats;display:flex;gap:4px}
+    #lobbyList .rSeats i{width:9px;height:9px;border-radius:2px;border:1px solid #659d93aa}
+    #lobbyList .rSeats i.on:nth-child(1){background:#ffb83e;border-color:#ffb83e}#lobbyList .rSeats i.on:nth-child(2){background:#46e0cd;border-color:#46e0cd}
+    #lobbyList .rSeats i.on:nth-child(3){background:#ff7150;border-color:#ff7150}#lobbyList .rSeats i.on:nth-child(4){background:#89aaff;border-color:#89aaff}
+    #lobbyList .rAct{grid-area:act;min-width:4.2em;text-align:center;font-weight:400;font-size:13px;color:var(--beam);padding:3px 10px;border:1px solid currentColor;border-radius:3px}
+    #lobbyList button:disabled .rAct{color:var(--silt);border-color:transparent}
+    #lobbyList li.note{padding:10px 6px;font-size:13px;color:var(--silt);letter-spacing:.04em}
+    #coopDialog .lobbyCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
+    #coopDialog .lobbyCard{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;display:flex;flex-direction:column;gap:8px}
+    #coopDialog .lobbyCard p{margin:0;font-size:12px;line-height:1.55}
+    #coopDialog .lobbyCard .deck{margin:0}
+    #coopDialog .seg{display:flex;flex:none;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
+    #coopDialog .seg button{flex:none;border:0;border-radius:0;min-height:0;padding:6px 14px;background:transparent;color:var(--silt)}
+    #coopDialog .seg button[aria-pressed="true"]{background:#46e0cd2e;color:var(--line)}
+    #coopRoom{display:flex;flex-direction:column;gap:10px;margin-top:12px;flex:1 1 auto}
+    #coopDialog .roomBar{display:flex;align-items:center;gap:10px}
+    #coopDialog .roomBar .deck{margin:0;flex:1 1 auto}
+    #coopDialog .roomBar #coopCopy{flex:0 0 auto;padding-inline:20px}
+    #coopDialog .roomCols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;flex:1 1 auto;min-height:0}
+    #coopChatSlot{display:flex;flex-direction:column;min-height:190px}
+    #coopDialog .roomSide{display:flex;flex-direction:column;min-height:0;overflow:auto}
+    #coopNotes{border-top:1px solid var(--rule);margin-top:6px;padding-top:4px}
+    #coopNotes summary{cursor:pointer;font-size:13px;color:var(--silt);letter-spacing:.06em;padding:4px 0}
+    #coopNotes summary:hover{color:var(--beam)}
+    #coopNotes p{margin:6px 0}
+    @media(max-width:700px){#coopDialog .lobbyCols,#coopDialog .roomCols{grid-template-columns:1fr}#coopChatSlot{min-height:220px}}
+    /* 双栏时座位栏自己滚动，不把聊天输入框挤出面板 */
+    @media(min-width:701px){#coopDialog .roomSide{contain:size}}
+    @media(max-height:520px){#coopDialog .lobbyCard p{display:none}#coopLobby{min-height:130px}#coopChatSlot{min-height:150px}
+      #coopSeats>div{padding:3px 0;font-size:13px}#coopDialog #coopInfo{font-size:12px;margin:4px 0}
+      #coopDialog .roomBar input{padding:6px 10px}#coopDialog .roomBar button,#coopDialog .roomSide button{min-height:34px;padding-block:5px}
+      #coopDialog .roomSide>.deck{order:-1;margin:0 0 6px}}
     #coopDialog .bookHead small{color:var(--beam);letter-spacing:.15em}
     #coopDialog h2{font:600 25px/1.3 var(--f-serif);letter-spacing:.08em;margin:0}
     #coopDialog p{font-size:13px;color:var(--silt);line-height:1.75;margin:12px 0}
@@ -47,7 +102,7 @@ const CoopUI = (() => {
     #coopSeats b{white-space:nowrap;font-weight:400;color:#a3cec5} #coopSeats span{min-width:0;overflow-wrap:anywhere}
     #coopDialog #coopError{color:#ffbb90;overflow-wrap:anywhere}
     #coopHud{position:fixed;left:50%;transform:translateX(-50%);top:6vh;z-index:38;pointer-events:none;font-size:14px;letter-spacing:.04em;color:#aff2ce;background:#041b23de;border:1px solid #659d93;border-radius:5px;padding:7px 15px}
-    #coopDialog #coopBack{background:none;border:0;padding:6px 0;color:var(--line)}
+    #coopDialog #coopBack{flex:none;align-self:center;background:none;border:0;padding:6px 0;color:var(--line)}
     #coopDialog #coopBack::before{content:'←';margin-right:6px}
     #coopDialog #coopBack:hover{color:var(--beam)}
     #coopDialog #coopError:empty{display:none}
@@ -77,7 +132,7 @@ const CoopUI = (() => {
       #pause #teamRoster{margin-top:0}
     }
     @media(max-height:720px){
-      #coopHome{margin:0}
+      #coopHome,#coopRoom{margin-top:8px}
       #coopDialog .deck{margin:8px 0}
       #coopDialog p{margin:6px 0;line-height:1.5}
       #coopSeats>div{padding:6px 0}
@@ -103,18 +158,37 @@ const CoopUI = (() => {
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
       好友远征<small>2–4 人</small></button>`);
     document.body.insertAdjacentHTML('beforeend',`<div id="coopHud"></div><dialog id="coopDialog" aria-labelledby="coopTitle"><div id="coopFace">
-      <header class="bookHead"><h2 id="coopTitle">好友远征</h2><small>2–4 人</small></header>
-      <div id="coopHome"><div class="deck"><button id="coopLan" class="primary">创建局域网房</button></div>
-      <p id="coopHint">请连接同一局域网。房主建房后复制加入码，队友在下方粘贴即可加入。</p>
-      <form class="deck" id="coopJoinForm"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></form></div>
-      <div id="coopRoom"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div>
-      <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div></div>
-      <div id="coopNotes"><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p></div>
+      <header class="bookHead"><div><h2 id="coopTitle">好友远征</h2><span id="coopSub"></span></div><small id="coopCount">2–4 人</small></header>
+      <div id="coopHome">
+        <label class="lobbyMe">我的名字<input id="coopNick" maxlength="12" autocomplete="off" spellcheck="false" placeholder="潜水员"></label>
+        <section id="coopLobby" aria-labelledby="lobbyTitle"><div class="lobbyHead"><h3 id="lobbyTitle">公开房间</h3>
+          <span id="lobbyScan" role="status"><i></i><span id="lobbyStatus">正在搜索…</span></span>
+          <input id="lobbyFilter" type="search" aria-label="搜索房间" autocomplete="off" placeholder="搜索房间名或房主"></div>
+          <ol id="lobbyList"></ol></section>
+        <div class="lobbyCols">
+          <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
+            <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
+              <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
+            <div class="deck"><button id="coopLan" class="primary">创建房间</button></div>
+            <p id="coopHint"></p></form>
+          <form id="coopJoinForm" class="lobbyCard"><h3>凭加入码加入</h3>
+            <div class="deck"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></div>
+            <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
+        </div></div>
+      <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div></div>
+        <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
+          <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
+          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+        </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
+    $('coopLan').textContent='创建局域网房';
+    $('lobbyTitle').textContent='局域网公开房间';
+    $('coopJoinHint').textContent='私密房间不在大厅显示，粘贴房主复制的完整加入码。';
     if (info.web) {
-      $('coopLan').textContent='创建在线房间';
-      $('coopHint').textContent='把 8 位加入码发给好友。队友打开同一试玩网址，输入加入码即可组队。';
+      $('coopLan').textContent='创建房间';
+      $('lobbyTitle').textContent='公开房间';
+      $('coopJoinHint').textContent='私密房间不在大厅里显示，向房主要 8 位加入码。';
       $('coopCode').placeholder='输入 8 位加入码';
       $('coopCode').setAttribute('aria-label','网页房间加入码');
       $('coopCode').autocapitalize='characters';
@@ -122,8 +196,23 @@ const CoopUI = (() => {
     }
     modal.addEventListener('keydown', e => e.stopPropagation());
     $('btnCoop').onclick=open;
-    $('coopLan').onclick=()=>run(()=>api.connect());
+    $('coopNick').value=store.get(NICK_KEY)||'';
+    $('coopNick').onchange=()=>{ $('coopNick').value=CoopChat.clean($('coopNick').value,12); store.set(NICK_KEY,$('coopNick').value); };
+    isPublic=store.get(PUBLIC_KEY)!=='0';
+    const visibility=on=>{
+      isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
+      $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
+      $('coopHint').textContent=on?(info.web?'公开房间会出现在大厅里，任何人都能直接加入。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+    };
+    visibility(isPublic);
+    $('coopPublic').onclick=()=>visibility(true); $('coopPrivate').onclick=()=>visibility(false);
+    $('coopCreateForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect()); };
     $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
+    $('lobbyFilter').oninput=()=>{ lobbySig=''; renderLobby(); };
+    $('lobbyList').onclick=e=>{
+      const b=e.target.closest('button[data-code]');
+      if (b && !b.disabled) run(()=>api.connect(b.dataset.code));
+    };
     $('coopCopy').onclick=async()=>{
       $('coopId').focus(); $('coopId').select();
       try {
@@ -134,6 +223,7 @@ const CoopUI = (() => {
     };
     $('coopReady').onclick=api.toggleReady; $('coopGo').onclick=api.launch;
     $('coopBack').onclick=()=>api.room?api.leave():close();
+    modal.addEventListener('close',()=>{ api.browse(false); CoopChat.sync(); });
     modal.oncancel=e=>{ if (api.room || busy) e.preventDefault(); };
     if (api.trip) {
       $('dockExit').setAttribute('aria-label','个人菜单');
@@ -193,9 +283,9 @@ const CoopUI = (() => {
   function refresh() {
     if (!modal || !modal.open) return;
     if (!roomsReady()) {
-      $('coopHome').hidden=$('coopRoom').hidden=$('coopNotes').hidden=true;
+      $('coopHome').hidden=$('coopRoom').hidden=true;
       for (const id of ['coopLan','coopCode','coopJoin','coopReady','coopGo']) $(id).disabled=true;
-      $('coopTitle').textContent='好友远征';
+      $('coopTitle').textContent='好友远征'; $('coopSub').textContent='';
       $('coopError').textContent=launchHint;
       $('coopBack').textContent='返回主菜单'; $('coopBack').disabled=false;
       return;
@@ -203,14 +293,26 @@ const CoopUI = (() => {
     const r=api.room;
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopJoin','coopCode','coopBack']) $(id).disabled=busy;
-    if (!r) return;
+    for (const id of ['coopLan','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    api.browse(!r);
+    CoopChat.sync();
+    if (!r) {
+      $('coopTitle').textContent='好友远征'; $('coopSub').textContent='联机大厅'; $('coopCount').textContent='2–4 人';
+      renderLobby();
+      return;
+    }
     const waiting=api.waiting, owner=r.me===r.host, members=r.members;
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
-    $('coopTitle').textContent=waiting?'集结中 · 等待载入':`好友远征 · ${members.length}/4`;
+    $('coopId').closest('.roomBar').hidden=waiting;
+    $('coopTitle').textContent=waiting?'集结中 · 等待载入':r.name||'好友远征';
+    $('coopSub').textContent=waiting?(r.name||''):(r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'');
+    $('coopCount').textContent=`${members.length}/4 人`;
+    const colors=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
     $('coopSeats').replaceChildren(...Array.from({length:4},(_,i)=>{
       const m=members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
       name.textContent=`0${i+1}　`+(m?m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
+      // 座位色与潜水服色带一致
+      if (m) name.style.borderLeft=`3px solid ${colors[i]}`, name.style.paddingLeft='8px';
       label.textContent=!m?'—':waiting?(api.loaded.has(m.id)?'已载入':'生成洞穴…'):(api.ready.has(m.id)?'已准备':'未准备');
       row.append(name,label); return row;
     }));
@@ -219,11 +321,45 @@ const CoopUI = (() => {
     $('coopGo').disabled=members.length<2 || !members.every(m=>api.ready.has(m.id));
     $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?`洞穴 #${game.world.seed} · ${DIFF().name} · 至少两人且全员准备后出发`:'准备完成后，等待房主出发。';
   }
+  // 大厅列表：可加入的排在前面，已出发的只显示数量。列表没变时不重建节点，免得打断点击。
+  function lobby(e) {
+    lobbyRooms=Array.isArray(e.rooms)?e.rooms.filter(r=>r && typeof r.id==='string'):[];
+    lobbyError=typeof e.error==='string'?e.error:'';
+    renderLobby();
+  }
+  function renderLobby() {
+    if (!modal?.open || api.room || !roomsReady()) return;
+    const q=$('lobbyFilter').value.trim().toLowerCase();
+    const match=lobbyRooms.filter(r=>!q || `${r.name} ${r.host}`.toLowerCase().includes(q));
+    const shown=match.filter(r=>r.state!=='run'), away=match.length-shown.length, joinable=shown.filter(r=>r.state==='open').length;
+    $('lobbyScan').classList.toggle('off',!!lobbyError);
+    $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
+    const sig=JSON.stringify([busy,q,shown.map(r=>[r.id,r.name,r.host,r.count,r.diff,r.state]),away]);
+    if (sig===lobbySig) return;
+    lobbySig=sig;
+    const rows=shown.map(r=>{
+      const li=document.createElement('li'), b=document.createElement('button');
+      b.type='button'; b.dataset.code=r.id; b.disabled=busy || r.state!=='open';
+      b.innerHTML='<span class="rName"></span><span class="rMeta"></span><span class="rSeats" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b class="rAct"></b>';
+      b.querySelector('.rName').textContent=r.name;
+      b.querySelector('.rMeta').textContent=`房主 ${r.host} · ${DIFFICULTIES[r.diff]?.name||'正常'}`;
+      [...b.querySelectorAll('.rSeats i')].forEach((i,n)=>i.classList.toggle('on',n<r.count));
+      b.querySelector('.rAct').textContent=r.state==='full'?'满员':'加入';
+      b.setAttribute('aria-label',`${r.name}，房主 ${r.host}，${r.count}/4 人${r.state==='full'?'，已满':''}`);
+      li.append(b); return li;
+    });
+    const note=text=>{ const li=document.createElement('li'); li.className='note'; li.textContent=text; return li; };
+    if (!shown.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
+    if (away) rows.push(note(`另有 ${away} 支队伍正在水下远征。`));
+    $('lobbyList').replaceChildren(...rows);
+  }
   function open() {
-    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制加入码'; }
+    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制加入码'; lobbySig=''; }
     refresh();
   }
   function close() { modal.close(); }
+  const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
+  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic,difficulty:game.difficulty});
   function error(text) {
     open();
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
@@ -234,5 +370,5 @@ const CoopUI = (() => {
       (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 可异层陪等 · 按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud,confirmLeave,roster};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,nick,roomMeta};
 })();

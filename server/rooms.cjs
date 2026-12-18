@@ -1,5 +1,6 @@
 'use strict'
 // One in-memory relay behind the game's same-origin WebSocket endpoint.
+// It also keeps the public lobby list and each room's recent chat.
 const { randomBytes, randomInt } = require('node:crypto')
 const { createServer } = require('node:http')
 const { createReadStream } = require('node:fs')
@@ -10,9 +11,17 @@ const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = () => Array.from({length: 8}, () => alphabet[randomInt(alphabet.length)]).join('')
 const token = () => randomBytes(16).toString('hex')
 const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'glow', 'permit'])
+const difficulties = new Set(['casual', 'normal', 'real'])
+// Strip control and bidi characters, fold whitespace and cut by code points.
+function clean(text, max) {
+  if (typeof text !== 'string') return ''
+  return [...text.normalize('NFC').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim()]
+    .slice(0, max).join('').trim()
+}
 
 function start({ port = 18741, origin, grace = 90000 } = {}) {
-  const rooms = new Map()
+  const rooms = new Map(), watchers = new Set()
+  let lobbyTimer = null
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url.split('?')[0] !== '/') return res.writeHead(404).end()
     res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -29,17 +38,37 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
     if (socket.bufferedAmount > 1024 * 1024) return socket.terminate()
     socket.send(JSON.stringify(data))
   }
+  // Public rooms only. A joinable room comes first, then full and departed ones.
+  function lobby() {
+    const order = {open: 0, full: 1, run: 2}
+    const list = [...rooms.values()].filter(r => r.public && r.players.length).map(r => ({
+      id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
+      state: r.run ? 'run' : r.players.length >= 4 ? 'full' : 'open', at: r.at
+    })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
+    return {type: 'lobby', rooms: list.slice(0, 60), total: list.length}
+  }
+  function lobbyChanged(room) {
+    if (room && !room.public) return
+    if (lobbyTimer || !watchers.size) return
+    lobbyTimer = setTimeout(() => {
+      lobbyTimer = null
+      const data = lobby()
+      for (const socket of watchers) send(socket, data)
+    }, 250)
+  }
   function publish(room) {
-    const members = room.players.map(({id}) => ({id, name: '潜水员 ' + id.slice(-4)}))
+    const members = room.players.map(({id, name}) => ({id, name}))
     const ready = room.players.filter(p => p.ready).map(p => p.id)
     for (const p of room.players) {
-      send(p.socket, {type:'room', room:{id:room.id, me:p.id, host:members[0].id, members, ready}})
+      send(p.socket, {type:'room', room:{id:room.id, me:p.id, host:members[0].id, members, ready,
+        name:room.name, public:room.public, diff:room.diff}})
     }
+    lobbyChanged(room)
   }
   function remove(room, p) {
     clearTimeout(p.timer)
     room.players = room.players.filter(other => other !== p)
-    if (!room.players.length) rooms.delete(room.id)
+    if (!room.players.length) { rooms.delete(room.id); lobbyChanged(room) }
     else publish(room)
   }
   ws.on('connection', socket => {
@@ -53,10 +82,12 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       socket.close(1008)
     }
     function enter(m) {
+      const nick = clean(m.name, 12)
       if (m.type === 'create') {
         let id = code()
         while (rooms.has(id)) id = code()
-        room = {id, players:[]}
+        room = {id, players:[], chat:[], seq:0, at:Date.now(), public:m.public === true,
+          diff: difficulties.has(m.difficulty) ? m.difficulty : 'normal'}
         rooms.set(id, room)
       } else {
         room = rooms.get(m.code)
@@ -72,19 +103,35 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
         if (m.type !== 'create' && m.type !== 'join') return fail('请求无效')
         if (room.run) return fail('远征已出发，请等待下一局')
         if (room.players.length >= 4) return fail('房间已满')
-        player = {id:token().slice(0,12), ready:false}
+        const id = token().slice(0,12)
+        player = {id, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
         room.players.push(player)
+        if (m.type === 'create') room.name = clean(m.room, 16) || player.name + '的远征'
       }
       clearTimeout(deadline)
       player.socket = socket
       publish(room)
+      if (room.chat.length) send(socket, {type:'chatlog', list:room.chat})
+    }
+    // At most one line every 0.4 s and five lines in any five seconds.
+    function chat(m) {
+      const text = clean(m.text, 120), now = Date.now()
+      player.said = player.said.filter(t => now - t < 5000)
+      if (!text || player.said.length >= 5 || now - (player.said.at(-1) || 0) < 400) return
+      player.said.push(now)
+      const line = {id:++room.seq, from:player.id, name:player.name, text, at:now}
+      room.chat.push(line)
+      if (room.chat.length > 40) room.chat.shift()
+      for (const p of room.players) if (!p.ticket) send(p.socket, {type:'chat', msg:line})
     }
     function launch(m) {
       if (room.players[0] !== player || room.players.length < 2 || !room.players.every(p => p.ready) ||
-          !Number.isSafeInteger(m.seed) || !['casual','normal','real'].includes(m.difficulty)) {
+          !Number.isSafeInteger(m.seed) || !difficulties.has(m.difficulty)) {
         return send(socket, {type:'error', message:'请等待所有队员准备好后再出发'})
       }
       room.run = token()
+      room.diff = m.difficulty
+      lobbyChanged(room)
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
       // Only the departure reload can reclaim a seat. Never include tickets in the roster.
       for (const p of room.players) {
@@ -103,9 +150,19 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       let m
       try { m = JSON.parse(buf) } catch { return fail('请求无效') }
       if (!m || typeof m.type !== 'string') return fail('请求无效')
-      if (!player) return enter(m)
+      if (!player) {
+        if (m.type === 'browse') {
+          // A lobby watcher holds no seat. It may still create or join later.
+          clearTimeout(deadline)
+          watchers.add(socket)
+          return send(socket, lobby())
+        }
+        watchers.delete(socket)
+        return enter(m)
+      }
       if (player.socket !== socket || player.ticket) return
       if (m.type === 'leave') return socket.close()
+      if (m.type === 'chat') return chat(m)
       if (!room.run) {
         if (m.type === 'ready' && typeof m.yes === 'boolean' && player.ready !== m.yes) {
           player.ready = m.yes
@@ -124,6 +181,7 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
     })
     socket.on('close', () => {
       clearTimeout(deadline)
+      watchers.delete(socket)
       if (!player || player.socket !== socket) return
       player.socket = null
       if (!player.ticket) remove(room, player)
@@ -135,8 +193,8 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       else { socket.alive = false; socket.ping() }
     }
   }, 15000)
-  server.on('close', () => clearInterval(pulse))
+  server.on('close', () => { clearInterval(pulse); clearTimeout(lobbyTimer) })
   return server.listen(port, '127.0.0.1')
 }
-module.exports = { start }
+module.exports = { start, clean }
 if (require.main === module) start({origin:process.env.CAVE_ORIGIN, port:Number(process.env.PORT || 18741)})

@@ -3,7 +3,8 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { setTimeout: wait } = require('node:timers/promises')
-const { LanRoom, parse } = require('./lan.cjs')
+process.env.CAVE_LOBBY_PORT ||= String(28000 + process.pid % 2000)
+const { LanRoom, LanLobby, parse } = require('./lan.cjs')
 
 async function until(predicate) {
   for (let i = 0; i < 200; i++) {
@@ -44,4 +45,37 @@ test('LAN: capacity, targeted delivery, lost host, new code and continued play',
   assert.equal((await replacement.open(b.room.id)).members.length, 4)
   b.close()
   await until(() => replacement.room.members.length === 3)
+})
+
+test('LAN lobby: public beacons reach every listener, names and departure sync', async t => {
+  const heard = [[], []]
+  const lobbies = heard.map(list => {
+    const lobby = new LanLobby(event => { if (event.type === 'lobby') list.push(event) })
+    lobby.start()
+    t.after(() => lobby.stop())
+    return lobby
+  })
+  const host = new LanRoom(() => {}), shy = new LanRoom(() => {}), guest = new LanRoom(() => {})
+  t.after(() => { host.close(); shy.close(); guest.close() })
+  const room = await host.open(undefined, { public: true, name: '阿澄', room: '周末\u202e深潜', difficulty: 'casual' })
+  assert.equal(room.name, '周末 深潜')
+  await shy.open(undefined, { public: false, name: '暗' })
+  const latest = i => heard[i].at(-1)?.rooms || []
+  await until(() => [0, 1].every(i => latest(i).some(r => r.id === room.id)))
+  for (const i of [0, 1]) {
+    const seen = latest(i)
+    assert.deepEqual(seen.filter(r => r.id === room.id).map(r => [r.name, r.host, r.count, r.diff, r.state]),
+      [['周末 深潜', '阿澄', 1, 'casual', 'open']])
+    assert(!seen.some(r => r.id === shy.room.id))
+  }
+  const joined = await guest.open(room.id, { name: '' })
+  assert.deepEqual(joined.members.map(m => m.name), ['阿澄', '潜水员 ' + guest.me.slice(-4)])
+  assert.equal(joined.name, '周末 深潜')
+  await until(() => latest(0).find(r => r.id === room.id)?.count === 2)
+  host.setMeta({ run: true })
+  await until(() => latest(1).find(r => r.id === room.id)?.state === 'run')
+  host.close()
+  await until(() => guest.room.host === guest.me)
+  assert.equal(guest.meta.run, true)
+  await until(() => latest(0).some(r => r.id === guest.room.id && r.state === 'run'))
 })

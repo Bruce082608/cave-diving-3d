@@ -89,3 +89,36 @@ test('unclaimed seat expires and an empty room closes', {timeout:5000}, async t 
   c.close()
   assert.match((await (await enter('join',{code})).read('error')).message,/不存在/)
 })
+
+test('public lobby lists named rooms live, hides private ones and relays chat with history', {timeout:5000}, async t => {
+  const enter = await setup(t)
+  const watcher = await enter('browse')
+  assert.deepEqual((await watcher.read('lobby')).rooms, [])
+  const host = await enter('create',{public:true, name:' 阿\u202e澄\n ', room:'深渊夜潜 · 新手友好的长长长长房间名', difficulty:'real'})
+  const room = (await host.read('room')).room
+  assert.equal(room.name,'深渊夜潜 · 新手友好的长长长长')
+  assert.deepEqual(room.members.map(m=>m.name),['阿 澄'])
+  const hidden = await enter('create',{public:false, name:'暗'})
+  const secret = (await hidden.read('room')).room
+  let list
+  while (!(list = (await watcher.read('lobby')).rooms).length) {}
+  assert.deepEqual(list.map(r=>[r.id,r.host,r.count,r.diff,r.state]),[[room.id,'阿 澄',1,'real','open']])
+  assert(!list.some(r=>r.id===secret.id))
+  host.send('chat',{text:'  先在\u0007平台集合  '})
+  assert.deepEqual((await host.read('chat')).msg.text,'先在 平台集合')
+  host.send('chat',{text:'太快了'})
+  const guest = await enter('join',{code:room.id, name:''})
+  const seated = (await guest.read('room')).room
+  const log = await guest.read('chatlog')
+  assert.deepEqual(log.list.map(m=>[m.name,m.text]),[['阿 澄','先在 平台集合']])
+  assert.match(seated.members[1].name,/^潜水员 [a-f0-9]{4}$/)
+  while ((await watcher.read('lobby')).rooms[0]?.count!==2) {}
+  await new Promise(r=>setTimeout(r,420))
+  guest.send('chat',{text:'收到'})
+  assert.equal((await host.read('chat')).msg.from,seated.me)
+  host.send('ready',{yes:true}); guest.send('ready',{yes:true})
+  while ((await host.read('room')).room.ready.length<2) {}
+  host.send('launch',{seed:7,difficulty:'normal'})
+  await host.read('launch')
+  while ((await watcher.read('lobby')).rooms[0]?.state!=='run') {}
+})

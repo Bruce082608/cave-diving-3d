@@ -3,7 +3,7 @@
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { app, BrowserWindow, ipcMain } = require('electron')
-const { LanRoom, parse } = require('./lan.cjs')
+const { LanRoom, LanLobby, parse } = require('./lan.cjs')
 
 // A launcher may close its output pipes while the game is still running.
 // Only handle broken log streams, never unrelated process or network errors.
@@ -18,7 +18,7 @@ const profile = app.commandLine.getSwitchValue('user-data-dir')
 if (profile) app.setPath('userData', path.resolve(profile))
 const game = pathToFileURL(path.join(__dirname, '..', '洞穴潜水.html'))
 if (debug) game.search = '?debug'
-let win, transport
+let win, transport, lobby
 
 function notify(event) {
   if (event.type === 'closed') transport = null
@@ -30,14 +30,27 @@ function leave() {
   transport = null
 }
 
-async function enter(code) {
+function browse(on) {
+  if (!on) { lobby?.stop(); lobby = null; return }
+  lobby ||= new LanLobby(notify)
+  lobby.start()
+}
+
+// Only plain strings and booleans cross into the LAN layer.
+function meta(arg) {
+  const pick = (k, type) => typeof arg?.[k] === type ? arg[k] : undefined
+  return { name: pick('name', 'string'), room: pick('room', 'string'), public: pick('public', 'boolean'),
+    difficulty: pick('difficulty', 'string') }
+}
+
+async function enter(code, info) {
   if (code !== undefined) parse(code)
   if (transport && !transport.room) throw Error('正在进入房间')
   if (code && transport?.room?.id === code) return transport.room
   leave()
   const next = new LanRoom(notify)
   transport = next
-  try { return await next.open(code) } catch (error) {
+  try { return await next.open(code, meta(info)) } catch (error) {
     if (transport === next) leave()
     throw error
   }
@@ -64,12 +77,15 @@ function start() {
     if (win?.isMinimized()) win.restore()
     win?.focus()
   })
-  handle('create', () => enter())
+  handle('create', info => enter(undefined, info))
   handle('join', value => {
-    if (typeof value !== 'string' || !value.trim()) throw Error('请输入加入码')
-    return enter(value.trim())
+    const code = typeof value === 'string' ? value : value?.code
+    if (typeof code !== 'string' || !code.trim()) throw Error('请输入加入码')
+    return enter(code.trim(), typeof value === 'object' ? value : undefined)
   })
   handle('leave', leave)
+  handle('browse', on => browse(on === true))
+  handle('meta', value => transport?.setMeta({ run: value?.run === true }))
   ipcMain.on('cave:send', (event, to, json) => {
     if (!trusted(event) || !transport?.room || typeof to !== 'string' || typeof json !== 'string' || Buffer.byteLength(json) > 900000) return
     let data
@@ -82,7 +98,7 @@ function start() {
     if (typeof value === 'boolean') win.setFullScreen(value)
     return { fullscreen: win.isFullScreen() }
   })
-  app.on('before-quit', leave)
+  app.on('before-quit', () => { leave(); browse(false) })
   app.on('window-all-closed', () => app.quit())
   app.whenReady().then(() => {
     win = new BrowserWindow({
