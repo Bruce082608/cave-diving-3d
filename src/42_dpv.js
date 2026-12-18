@@ -454,21 +454,21 @@ const dpvRig = new THREE.Group();
     dpvRig.userData.lightSwitchBaseZ = 0.012;
   }
 
-  // ==================== 6. 双手对称握把支架、人体工学握把与扳机 ====================
-  const triggers = [], hands = [];
+  // ==================== 6. 右侧扳机与左手持灯握把 ====================
+  const hands = [];
   for (const side of [-1, 1]) {
     if (side>0) {
-    // 导流罩侧耳连接座
-    addM(hullGroup, new THREE.BoxGeometry(0.020, 0.026, 0.034), mAnodGun, m => {
-      m.position.set(side * 0.112, -0.014, -0.045);
-    });
-    // 弯曲 CNC 铝合金握把臂
-    const yokeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 0.114, -0.014, -0.045),
-      new THREE.Vector3(side * 0.146, -0.016, -0.018),
-      new THREE.Vector3(side * 0.164, -0.014, 0.028),
-    ]);
-    addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
+      // 导流罩侧耳连接座
+      addM(hullGroup, new THREE.BoxGeometry(0.020, 0.026, 0.034), mAnodGun, m => {
+        m.position.set(side * 0.112, -0.014, -0.045);
+      });
+      // 弯曲 CNC 铝合金握把臂
+      const yokeCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.114, -0.014, -0.045),
+        new THREE.Vector3(side * 0.146, -0.016, -0.018),
+        new THREE.Vector3(side * 0.164, -0.014, 0.028),
+      ]);
+      addM(hullGroup, new THREE.TubeGeometry(yokeCurve, 14, 0.011, 10, false), mAnodGun);
     }
 
     // 握把局部坐标系：自然八字微倾握持角
@@ -486,11 +486,11 @@ const dpvRig = new THREE.Group();
     addM(grip, new THREE.CylinderGeometry(0.012, 0.012, 0.008, 12), mSteel, m => { m.position.y = 0.064; });
 
     if (side>0) {
-    const trigPivot = new THREE.Group();
-    trigPivot.position.set(0, 0.038, -0.018);
-    addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
-    gripFrame.add(trigPivot);
-    triggers.push(trigPivot);
+      const trigPivot = new THREE.Group();
+      trigPivot.position.set(0, 0.038, -0.018);
+      addM(trigPivot, new THREE.BoxGeometry(0.010, 0.038, 0.014), mOrange, m => { m.position.set(0, -0.016, -0.006); m.rotation.x = -0.18; });
+      gripFrame.add(trigPivot);
+      dpvRig.userData.rightTrigger = trigPivot;
     }
 
     // ==================== 7. 高精度左右潜水手套、干衣前臂与腕部仪表 ====================
@@ -505,7 +505,6 @@ const dpvRig = new THREE.Group();
       dpvRig.userData.leftCompass = handRig.compass;
     }
   }
-  dpvRig.userData.rightTrigger = triggers[0];
   dpvRig.userData.hands = hands;
 
   // 默认挂载位置与状态初始化（紧凑比例与偏下前移位置，留出开阔洞穴前方视野）
@@ -576,7 +575,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
     hand.setTriggerPull(hand.side>0 ? dpvTrigVis : 0);
     if (hand.side < 0) hand.setSwitchPulse(dpvSwitchPulse);
   }
-  dpvRig.userData.speedDial.rotation.z = lerp(0.55, -0.75, dpvTrigVis*d.dpvThrust);
+  dpvRig.userData.speedDial.rotation.z = lerp(.55,-.75,d.dpvFault || !d.dpvBat ? 0 : d.driveGear.power);
   dpvRig.userData.lightSwitch.position.z = dpvRig.userData.lightSwitchBaseZ - dpvSwitchPulse * 0.0045;
 
   // 朝向追随光束方向（带水中阻力迟滞与转向倾角）
@@ -614,8 +613,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
     b.y * view + Math.sin(dpvSway) * 0.0045 * kick + vibY - stowDrop * view - climbDrop * 0.22 + dpvTuck * 0.065,
     b.z - 0.025 * dpvTrigVis + stowDrop * 0.25 + dpvTuck * 0.12
   );
-
-  // 自带手电发光体 & 漏光环 & 腕表背光
+  // 左手灯头、漏光环和腕表背光
   const lensK = beamPower > 0 ? 1.25 * beamPower : 0.04;
   dpvRig.userData.headLens.material.color.setRGB(lensK * 0.95, lensK, lensK);
   if (beamPower > 0) dpvRig.userData.headSpill.material.color.setRGB(0.28, 0.34, 0.38).multiplyScalar(beamPower);
@@ -653,7 +651,8 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
     }
   }
   const mMat = dpvRig.userData.modeLed.material;
-  if (pct <= 0) mMat.color.setRGB(blink ? 0.95 : 0.15, 0.08, 0.08);
+  if (pct <= 0 || d.dpvFault) mMat.color.setRGB(blink ? 0.95 : 0.15, 0.08, 0.08);
+  else if (d.dpvSnag>.4 || d.dpvStrikes) mMat.color.setRGB(blink ? 1 : .18, blink ? .54 : .1, .04);
   else if (propelling) mMat.color.setRGB(0.25, 1.0, 0.72);
   else mMat.color.setRGB(0.14, 0.52, 0.65);
 

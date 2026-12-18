@@ -80,6 +80,22 @@ assert.equal(far.rest,720*far.support.steps.length);
 assert.equal(sim.total.ean+sim.total.o2,0);
 const both={ean:true,o2:true}, fast={...both,dpv:true};
 line.pts=[point(0),point(40,-46),point(350,-46),point(300)];
+for(const [difficulty,dual,n] of [['casual',true,3],['normal',false,3],['normal',true,4],['real',false,4]]) {
+  game.difficulty=difficulty;
+  const plan=calc('exit:1',{dpv:true,ccr:true,dual});
+  assert.equal(plan.scenarios.length,n);
+  assert.match(planner.gasHTML(plan),/动力失效/);
+  const [base,oc,fins,both]=plan.scenarios;
+  assert(base.loop && !oc.loop && fins.loop && fins.speed<base.speed);
+  assert(plan.scenarios.slice(1).every(x=>x.samples>=3 && x.start>0 && x.time>0 &&
+    Number.isFinite(x.light+x.motor+x.cns+x.litres) && x.elapsed>0));
+  if (difficulty==='casual') assert(plan.scenarios.every(x=>x.deco===0));
+  if (both) {
+    assert(!both.loop && both.litres>oc.litres && both.short>0);
+    assert(planner.apply('final'),'advisory must not block loadout');
+  }
+}
+game.difficulty='normal';
 const ccrRun=calc('exit:1',{dpv:true,ccr:true});
 const cycle=ccrRun.ev.sim;
 assert.equal(cycle.loop.gas,'tx');

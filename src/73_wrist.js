@@ -53,7 +53,10 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
     text('免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
     text(p.loop?'稀释 '+CCR.diluent(p.loop).label:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
-    text(game.diver?.dpvHeld ? 'DPV '+game.diver.driveStatus : 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right, 175);
+    const motor=game.diver?.dpvHeld ? game.diver : null;
+    const status=motor?.dpvSnag>.4 && !motor.dpvFault?'贴绳减速':motor?.driveStatus;
+    text(motor ? 'DPV '+status : 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24,
+      motor?.dpvFault?red:motor && (motor.dpvSnag>.4 || motor.dpvStrikes || motor.dpvBat<=25)?gold:dim,right,175);
   }
   bar(14, 278, 596, 2, line);
   text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
@@ -189,7 +192,7 @@ const Wrist = (() => {
       : '按住 <kbd>鼠标左键</kbd> 抬腕看潜水电脑，松开放下');
     el.classList.toggle('hidden', !on);
   }
-  // 放下时整条左臂归还给推进器，连同握把一起进出画面。
+  // 左手灯与手套跟随抬腕。
   function setRaisedRig(on) {
     if (root.visible === on) return;
     root.visible = display.sleeve.visible = on;
@@ -242,7 +245,7 @@ const Wrist = (() => {
     if (!root.visible) { mask.z = 0; return; }
 
     const aspect = camera.aspect, f = Math.tan(camera.fov * Math.PI / 360);
-    // 手电模式从画面下方抬臂。双持时先向左脱离握把，再向内转腕。
+    // 使用推进器时从左手持灯位置转腕。
     const dock = smooth(.5, .94, getDpvBlend());
     const grip = dock * (1 - t);
     const reach = lerp(t, 1, dock);

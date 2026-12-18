@@ -154,6 +154,7 @@ const Coop = (() => {
     const d=game.diver, dive=game.state==='diving';
     const kit=d.tanks.slice(1).map(t=>({key:t.netKey ||= room.me+':'+(++serial),gas:t.gas||'air',bar:t.bar,L:t.L}));
     return {state:game.state,p:d.pos.toArray(),f:d.forward(new THREE.Vector3()).toArray(),roll:d.roll||0,speed:d.speed||0,
+      towTo:dive?d.tow?.id:null,towLead:!!d.tow?.lead,towActive:!!d.tow?.active,
       lampKind:dive?d.activeLightKind:'off',
       light:dive && d.activeLightKind!=='off'?clamp(flashlight.intensity/(d.activeLightKind==='dpv'?DPV_I:PRIMARY_I),0,1):0,dpv:dive && !!d.dpvHeld,stages:d.stages,kit,
       ccr:d.hasCCR, loopOn:d.ccrOn, leak:d.ccrOn && d.loop.leak,
@@ -171,6 +172,8 @@ const Coop = (() => {
   function acceptPose(from,p) {
     if (!p || !R.vector(p.p) || !R.vector(p.f) || !Array.isArray(p.kit) || p.kit.length>STAGE_MAX || !p.kit.every(validKit) ||
       ![p.n,p.roll,p.speed,p.light,p.stop,p.est].every(Number.isFinite) || p.n<=(peers.get(from)?.n||0)) return;
+    if (p.towTo===room.me && p.towLead && peers.get(from)?.towTo!==room.me && !game.diver.tow)
+      UI.showToast('队友邀请拖带，面对面打开交接即可接受','',5000);
     peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:now()});
     if (p.state==='diving' && Array.isArray(p.mud)) DiverWash.receive(p);
   }

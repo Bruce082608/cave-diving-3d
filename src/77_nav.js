@@ -275,10 +275,10 @@ const Nav = {
   },
   // 只对已知可达的水路估时。按携带气瓶的适用深度分段记账，
   // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
-  returnEstimate(d,pts) {
+  returnEstimate(d,pts,finsOnly=false) {
     const speed=clamp(d.dist/Math.max(1,d.realTime),.85,1.7);
     const fin=11*(1-.06*d.stages), motor=(d.driveGear?.speed || 24)*(1-.04*d.stages);
-    let ride=d.dpvHeld ? d.motorMinutes || 0 : 0;
+    let ride=d.dpvHeld && !finsOnly ? d.motorMinutes || 0 : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
     const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
@@ -335,7 +335,8 @@ const Nav = {
     const best=this.nearestExit();
     const est=best && this.returnEstimate(d,best.pts);
     this.eta=est?.eta || '';
-    const level=!est ? 0 : est.margin<1.2 ? 2 : est.margin<1.55 ? 1 : 0;
+    const fins=est && d.dpvHeld && d.dpvBat>0 ? this.returnEstimate(d,best.pts,true) : null;
+    const level=!est ? 0 : est.margin<1.2 ? 2 : est.margin<1.55 || fins?.margin<1.2 ? 1 : 0;
     if(level===0) this.autoShown=false;
     if(level===2 && !this.autoShown && best.cost>5){
       this.autoShown=true;
@@ -343,8 +344,8 @@ const Nav = {
       UI.toast('返程余气可能不足 · 请核对沿途气瓶并手动换气','warn',5000);
     }
     el.dataset.level=String(level);
-    const label=!best?'暂无已知出口路线':level===2?'余气紧张':level===1?'建议返程':'返回出口';
-    el.textContent=IS_TOUCH ? (est ? (level===2?'余气紧张':'返航')+'\n'+est.eta : '返航')
+    const label=!best?'暂无已知出口路线':level===2?'余气紧张':fins?.margin<1.2?'踢蹼余气紧张':level===1?'建议返程':'返回出口';
+    el.textContent=IS_TOUCH ? (est ? (level===2?'余气紧张':level===1?'建议返程':'返航')+'\n'+est.eta : '返航')
       : K('homeNav')+'  '+label+(est?' · 约 '+est.eta:'');
   },
   *waterways() {

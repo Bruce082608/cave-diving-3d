@@ -379,6 +379,9 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .plInput input::placeholder{color:#99b4b3}
 .plTools{display:grid;gap:6px;margin:3px 0}
 .plForm .plToggle{grid-template-columns:26px 1fr auto;align-items:center;gap:10px;color:#e0eae4;cursor:pointer;min-height:32px}
+.plForm:not(:has([data-pl=dpv]:checked):has([data-pl=ccr]:checked)) .plToggle:has([data-pl=dual]){display:none}
+.plForm .plToggle:has([data-pl=dual]){grid-template-columns:1fr auto}
+.motorAlert{padding:6px;color:#ffd080;background:#41351f;font-size:13px}
 .plToggle svg{width:27px;height:27px}
 .planner .plForm .plToggle input:checked{background:#72cabc}
 .planner .plForm .plToggle input:checked::before{background:#09232b}

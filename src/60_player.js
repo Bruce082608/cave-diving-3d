@@ -429,6 +429,8 @@ class Diver {
     this.dpvBat = 100;
     this.dpvGear = 1;
     this.dpvFault = '';
+    this.dpvStrikes = this.dpvHitAt = this.dpvSnag = 0;
+    this.tow = null;
     this.dpvBatWarned = false;
     this.active = 0;
     this.spareBat = lo.bat;
@@ -525,7 +527,33 @@ class Diver {
     return DPV_GEARS[Math.min(this.dpvGear,this.dpvBat<=12?0:this.dpvBat<=25?1:2)];
   }
   get motorMinutes() {
-    return this.dpvFault ? 0 : this.dpvBat * .01 * TS * DPV_MOTOR_MIN / this.driveGear.power;
+    return this.dpvFault ? 0 : this.dpvBat * .01 * TS * DPV_MOTOR_MIN / (this.driveGear.power * this.towLoad);
+  }
+  get towLoad() { return this.tow?.active && this.tow.lead ? 1.4 : 1; }
+  untangle() {
+    if (this.dpvFault!=='缠线' || this.speed>.25 || this.dpvThrust) return false;
+    this.dpvSnag=0; this.dpvFault=''; this.dpvGear=0;
+    return true;
+  }
+  checkMotor(dt,env,impact,driving) {
+    if (casualDive() || !this.hasDpv || this.dpvFault) return;
+    const real=DIFF().id==='real';
+    if (driving && impact>(real?2.1:2.45) && this.realTime>=this.dpvHitAt) {
+      this.dpvHitAt=this.realTime+3;
+      if (++this.dpvStrikes>=2) {
+        this.dpvFault='撞损';
+        return '推进器撞损，收起踢蹼或请求队友拖带';
+      }
+      return '推进器受到重击，再次重撞会失去动力';
+    }
+    const risk=real && driving && this.driveGear.speed===36 && (env.lineDistance<.65 || this.reel.laying);
+    const prev=this.dpvSnag;
+    this.dpvSnag=risk?prev+dt:Math.max(0,prev-2*dt);
+    if (this.dpvSnag>=2.5) {
+      this.dpvFault='缠线';
+      return '推进器缠线，停稳后打开背包解缠';
+    }
+    if (prev<.45 && this.dpvSnag>=.45) return '高速贴绳有缠线风险，松开推进或降挡';
   }
   get driveStatus() {
     return this.dpvFault || (this.dpvBat<=0 ? '没电' : this.driveGear.name+' '+Math.floor(this.motorMinutes)+'′');
@@ -696,7 +724,7 @@ class Diver {
     } else {
       this.dpvAutoStowed = false;
     }
-    const dpvHeld = this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
+    const dpvHeld = !(this.tow?.active && !this.tow.lead) && this.hasDpv && this.dpvOn && !this.onLine && !this.dpvAutoStowed;
     this.dpvHeld = dpvHeld;
     if (casualDive() && dpvHeld) {
       // 迟滞区避免在洞径边界反复换挡。
@@ -708,6 +736,7 @@ class Diver {
     const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
     let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    if (dpvPropelling && this.towLoad>1) acc*=.7;
     if (this.hasDpv && !casualDive() && (this.dpvFault || this.dpvBat<=0)) acc *= .8;
     acc *= (1 - (dpvPropelling ? 0.04 : 0.06) * this.stages) * (1 - 0.45 * sqAmt);   // 侧挂瓶增加阻力；窄洞里只能一点点往前挪
     acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
@@ -832,6 +861,8 @@ class Diver {
     this.maxDepth = Math.max(this.maxDepth, nd);
 
     const events = this.tickBody(dt,inp,env,P,gas,overK,sp,sqAmt,impact,dpvHeld,dpvPropelling,boost);
+    events.motor=this.checkMotor(dt,env,impact,dpvPropelling);
+    if(this.dpvFault) this.dpvThrust=0;
     events.dpvAutoStow=dpvJustAutoStowed;
     if (this.reel.laying) {
       const line=this.reel.line, hand=this.reelPos(new THREE.Vector3());
@@ -991,7 +1022,7 @@ class Diver {
     const L = this.light;
     if (dpvHeld && inp.boost && this.dpvBat <= 0 && !this.outOfGas) events.dpvNeedBat = true;
     if (dpvPropelling && this.dpvBat > 0) {
-      this.dpvBat = Math.max(0, this.dpvBat - dt * this.driveGear.power * 100 / (DPV_MOTOR_MIN * 60));
+      this.dpvBat = Math.max(0, this.dpvBat - dt * this.driveGear.power * this.towLoad * 100 / (DPV_MOTOR_MIN * 60));
       if (this.dpvBat <= 25 && !this.dpvBatWarned) { this.dpvBatWarned = true; events.dpvBatLow = true; }
       if (this.dpvBat <= 0) events.dpvBatDead = true;
     }

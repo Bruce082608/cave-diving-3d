@@ -190,6 +190,22 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
     assert(d.outOfGas && d.active===0 && d.tanks[1].bar>0);
     breathe(d,32); assert.equal(d.dead,'drown');
   }
+  for(const mode of ['normal','real','casual']) {
+    game.difficulty=mode;
+    const d=new Diver({dpv:1}), env={lineDistance:.3};
+    d.dpvGear=2;
+    for(let i=0;i<30;i++) d.checkMotor(.1,env,0,true);
+    assert.equal(d.dpvFault,mode==='real'?'缠线':'');
+    if(mode==='real') {
+      d.speed=1; assert(!d.untangle());
+      d.speed=0; assert(d.untangle() && !d.dpvFault && d.dpvGear===0);
+    }
+    d.checkMotor(.1,{},3,true);d.checkMotor(.1,{},3,true);
+    assert(!d.dpvFault);
+    d.realTime+=4;d.checkMotor(.1,{},3,true);
+    assert.equal(d.dpvFault,mode==='casual'?'':'撞损');
+    if (d.dpvFault) assert.equal(d.motorMinutes,0);
+  }
   assert.deepEqual(draws[0],draws[1]); assert.deepEqual(draws[1],draws[2]);
 }
 {

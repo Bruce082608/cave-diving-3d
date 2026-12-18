@@ -75,10 +75,13 @@ const RemoteDivers = (() => {
     }));
     contact.rotation.x=-Math.PI/2;
     contact.position.set(0,-1.594,0);
-    root.add(model.mesh,contact);
+    const cord=new THREE.Mesh(new THREE.CylinderGeometry(.007,.007,1,6),
+      new THREE.MeshBasicMaterial({color:0xc49937}));
+    cord.visible=false; cord.name='TeamTow';
+    root.add(model.mesh,contact,cord);
     const spot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
     scene.add(root, spot, spot.target);
-    return {root,...model,material,lens,spot,contact,id:null,slot:-1};
+    return {cord,root,...model,material,lens,spot,contact,id:null,slot:-1};
   }
 
   const half=Math.PI/2;
@@ -228,6 +231,16 @@ const RemoteDivers = (() => {
     d.spin=lerp(reset?0:d.spin,p.dpv && p.jet && !p.still?58:0,1-Math.exp(-dt*9));
     d.rotor.rotation.z=(d.rotor.rotation.z-d.spin*dt)%(2*Math.PI);
     DiverWash.emit(d,p,forward,dt,reset,dist);
+    const tow=game.diver.tow;
+    d.cord.visible=!!tow?.active && tow.id===p.id;
+    if (d.cord.visible) {
+      const end=root.worldToLocal(origin.set(0,-.32,.38).applyMatrix4(camera.matrixWorld));
+      const belt=offset.set(0,-.18,.48);
+      d.cord.position.lerpVectors(belt,end,.5);
+      end.sub(belt);
+      d.cord.scale.y=end.length();
+      d.cord.quaternion.setFromUnitVectors(d.cord.up,end.normalize());
+    }
     if (!root.visible) return;
     d.material.opacity = lens.material.opacity = fade;
     const dpv=p.lampKind==='dpv' || (!p.lampKind && p.dpv), backup=p.lampKind==='backup';
@@ -298,6 +311,7 @@ const RemoteDivers = (() => {
       scene.remove(d.root, d.spot, d.spot.target);
       d.mesh.skeleton.dispose();
       d.mesh.geometry.dispose();
+      d.cord.geometry.dispose(); d.cord.material.dispose();
       d.contact.geometry.dispose();
       d.contact.material.dispose();
       for (const mat of [d.material, d.lens.material]) {
