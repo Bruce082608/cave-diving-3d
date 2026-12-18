@@ -107,16 +107,19 @@ function buildWristDisplay(arm) {
   body.quaternion.setFromRotationMatrix(basis);
   body.position.copy(forearm.pointAtDist(.105));
   forearm.group.add(body);
-  const add = (geo, mat, x, y, z) => {
+  const add = (geo, mat, x, y, z, parent = body) => {
     const m = new T.Mesh(geo, mat);
-    m.position.set(x, y, z); m.layers.set(1); body.add(m);
+    m.position.set(x, y, z); m.layers.set(1); parent.add(m);
     return m;
   };
   const box = (w, h, d, m, x, y, z) => add(new T.BoxGeometry(w, h, d), m, x, y, z);
-  for (const sign of [-1, 1]) {
-    const strap = add(new T.CylinderGeometry(.044, .044, .018, 36, 1, true), mats.cuffStrap, sign * .039, 0, 0);
-    strap.rotation.z = Math.PI / 2;
-    for (const edge of [-.008, .008]) add(new T.TorusGeometry(.044, .0015, 6, 36), mats.bungee, sign * .039 + edge, 0, 0).rotation.y = Math.PI / 2;
+  function addStraps(watch, arm) {
+    // 表壳的 +X 指向腕口，两条表带分别贴合所在位置的袖径。
+    for (const x of [-.039, .039]) {
+      const r = arm ? arm.sleeveRadiusAt((.105 - x) / arm.totalLen) + .003 : .044;
+      add(new T.CylinderGeometry(r, r, .018, 36), mats.cuffStrap, x, 0, 0, watch).rotation.z = Math.PI / 2;
+      for (const edge of [-.008, .008]) add(new T.TorusGeometry(r, .0015, 6, 36), mats.bungee, x + edge, 0, 0, watch).rotation.y = Math.PI / 2;
+    }
   }
   // 铣角外壳、内沿、侧键和四颗内六角固定螺钉
   const shell = (w, h, depth, z, mat) => {
@@ -140,6 +143,7 @@ function buildWristDisplay(arm) {
   body.layers.set(1);
   // 划水袖筒与徒手左手前臂上的表与抬腕共用网格、材质和实时屏幕。
   const swimWatch=body.clone();
+  addStraps(swimWatch);
   swimWatch.position.set(0,0,.105);
   swimWatch.rotation.set(-Math.PI/2,0,Math.PI/2);
   SwimStroke.watchMount.add(swimWatch);
@@ -150,11 +154,13 @@ function buildWristDisplay(arm) {
     const hZ=new V(-.42,.90,.06).projectOnPlane(hDir).normalize();
     const hY=new V().crossVectors(hZ,hDir).normalize();
     handWatch=body.clone();
+    addStraps(handWatch, hArm);
     handWatch.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(hDir,hY,hZ));
     handWatch.position.copy(hArm.pointAtDist(.105));
     handWatch.traverse(o=>{ o.layers.set(1); });
     hArm.group.add(handWatch);
   }
+  addStraps(body, forearm);
   body.updateMatrix(); screen.updateMatrix();
   const anchor = body.matrix.clone().multiply(screen.matrix);
   const pivot = forearm.pointAtDist(0);
@@ -165,7 +171,7 @@ function buildWristDisplay(arm) {
   sleeve.quaternion.setFromUnitVectors(new V(0,1,0), tangent);
   sleeve.layers.set(1);
   forearm.group.add(sleeve);
-  // 看表时手背朝向镜头，四指松握。旋转中心固定在袖口。
+  // 看表时手背朝向镜头，旋转中心固定在袖口。
   const wrist = pivot.clone().applyMatrix4(arm.gripFrame.matrix.clone().invert());
   let free;
   if (arm.goodman) {

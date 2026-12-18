@@ -352,6 +352,8 @@ const DiverHands = (() => {
   // 手套的控制点以握把为原点，单位 mm。沿指骨扫掠截面，保留指节、指腹和指尖的不同厚度。
   // 静止和用力两种姿态共用拓扑，交给 GPU 插值，避免每帧重建手指和法线。
   const LIGHT_GRIP_RADIUS = .0183, SWITCH_ANGLE = .53, SWITCH_TRAVEL_MM = 1.6;
+  const goodmanWrist = { wristRx: .040, wristRy: .032, cuffOverlap: .010 };
+  const goodmanRoll = 1.14;
   function makeGlove(parent, mats, side, cuff = null, open = false) {
     const lamp = !!cuff;
     const T = _THREE, V = T.Vector3;
@@ -366,9 +368,13 @@ const DiverHands = (() => {
 
     const palm = [], colors = [];
     if (open) {
-      // 划水时以腕骨为原点，手背朝上，指尖朝 -Z。掌根嵌在袖口里，掌弓向小指侧收窄。
-      for (const [z,rx,ry] of [[-99,33,9],[-93,43,15],[-77,46,19],[-57,44,22],
-        [-38,39,24],[-19,33,23],[0,31,22],[12,29,19]]) {
+      // 手架内的掌背贴近桥板，掌根加厚并延伸进袖口。划水手掌保持伸展。
+      const sections = open === 'goodman'
+        ? [[-101,32,10],[-95,42,17],[-81,46,22],[-61,45,23],
+          [-41,43,26],[-22,39,29],[0,37,29],[16,34,26]]
+        : [[-99,33,9],[-93,43,15],[-77,46,19],[-57,44,22],
+          [-38,39,24],[-19,33,23],[0,31,22],[12,29,19]];
+      for (const [z,rx,ry] of sections) {
         const ring=[], shades=[];
         for (let j=0;j<32;j++) {
           const a=j*Math.PI/16, x=signedPow(Math.cos(a)), y=signedPow(Math.sin(a));
@@ -496,17 +502,26 @@ const DiverHands = (() => {
       const fingers = [];
       for (let i = 0; i < 4; i++) {
         const x = [-32, -10, 12, 32][i], z = [-87, -89, -86, -79][i], length = [86, 94, 88, 70][i];
-        const path = [0, .32, .56, .8, 1].map(t => goodman
-          ? [x * (1 + .07 * t), 2 - 5 * (x / 32) ** 2 - 9 * t - 26 * t * t, z - length * (t - .13 * t * t)]
-          : [x * (1 + .19 * t), 3 - 5 * (x / 32) ** 2 - 12 * t * t, z - length * t]);
-        fingers.push(digit(path, [0, 1, 0], [11.4, 11.8, 11, 10][i], false,
-          f => goodman ? new V(-x * .10 * f, -16 * f * f, 12 * f * f) : new V(-x * .16 * f, -16 * f * f, 6 * f * f)));
+        if (goodman) {
+          // 横杆中心 (y=-30, z=-64)。近节下弯，中节绕过杆底，指腹回扣向掌心。
+          const reach = [0, 3, 1, -5][i];
+          const path = [[x, 4, z+6], [x, -3, -99-reach], [x, -25, -102-reach],
+            [x, -44, -94-reach], [x*.99, -53-reach*.4, -76], [x*.97, -52-reach*.4, -59+reach],
+            [x*.94, -44, -46+reach], [x*.92, -31, -42+reach]];
+          fingers.push(digit(path, [0, 1, 0], [12, 12.4, 11.8, 10.6][i], false,
+            f => new V(-x*.025, 3, -2).multiplyScalar(smoothStep(.32, 1, f))));
+        } else {
+          const path = [0, .32, .56, .8, 1].map(t =>
+            [x * (1 + .19 * t), 3 - 5 * (x / 32) ** 2 - 12 * t * t, z - length * t]);
+          fingers.push(digit(path, [0, 1, 0], [11.4, 11.8, 11, 10][i], false,
+            f => new V(-x * .16 * f, -16 * f * f, 6 * f * f)));
+        }
       }
       const thumbPath = goodman
-        ? [[-18, -10, -25], [-38, -13, -40], [-58, -15, -56], [-68, -12, -76], [-61, -4, -98]]
+        ? [[-14, -8, -11], [-32, -17, -20], [-44, -32, -37], [-46, -50, -52], [-34, -63, -63], [-17, -66, -71]]
         : [[-17, -8, -27], [-36, -9, -48], [-54, -12, -70], [-64, -17, -95], [-66, -23, -117]];
       const thumb = digit(thumbPath, [0, 1, 0], 14, true,
-        f => goodman ? new V(10 * f, 5 * f, -2 * f) : new V(11 * f, -6 * f, 0));
+        f => goodman ? new V(4 * f, 2 * f, -2 * f) : new V(11 * f, -6 * f, 0));
       if (!goodman) fingers.push(thumb);
       return {
         setGrip(t) { const v = clampVal(t, 0, 1); for (const m of fingers) m.morphTargetInfluences[0] = v; },
@@ -961,7 +976,7 @@ const DiverHands = (() => {
     const head = new T.Group();
     group.add(bracket, head);
 
-    // 1. 掌底横板与滚花防滑横杆（手掌横向平穿于上下板之间，四指保持半张放松）
+    // 1. 掌底横板与滚花防滑横杆
     addM(bracket, new T.BoxGeometry(0.104, 0.0055, 0.028), mats.lightAnod, m => {
       m.position.set(-0.0005, -0.029, -0.064);
     });
@@ -1093,17 +1108,17 @@ const DiverHands = (() => {
     const switchLug = addM(switchRing, new T.CylinderGeometry(0.0048, 0.0056, 0.0032, 20), mats.orangePip, m => { m.position.y = 0.0068; });
     head.add(switchRing);
 
-    // 尾部黄铜防水格兰头与通往腰部电池罐的线缆（紧贴左腕外下侧向下绕出，抬腕看表时不挡表壳）
+    // 尾线从小指侧绕回腕带下方，转腕时不露出线头。
     addM(head, new T.CylinderGeometry(0.0085, 0.0105, 0.018, 12), mats.brass, m => {
       m.rotation.x = Math.PI / 2;
       m.position.z = 0.066;
     });
     const cordCurve = new T.CatmullRomCurve3([
       new T.Vector3(0, 0.067, 0.002),
-      new T.Vector3(-0.024, 0.052, 0.024),
-      new T.Vector3(-0.056, 0.008, 0.038),
-      new T.Vector3(-0.072, -0.038, 0.056),
-      new T.Vector3(-0.076, -0.086, 0.098),
+      new T.Vector3(-0.016, 0.060, 0.026),
+      new T.Vector3(-0.041, 0.033, 0.037),
+      new T.Vector3(-0.044, 0.007, 0.048),
+      new T.Vector3(-0.018, 0.002, 0.059),
     ]);
     addM(bracket, new T.TubeGeometry(cordCurve, 16, 0.0044, 8, false), mats.cord);
 
@@ -1130,9 +1145,8 @@ const DiverHands = (() => {
     const { mats } = buildSharedAssets();
     const handLight = new T.Group();
     const handGroup = new T.Group();
-    // DIR 左手古德曼手架姿态：拇指侧微抬，手背朝上略向外，四指在灯头下方自然半张。
-    const roll = 0.22;
-    handGroup.rotation.set(0, 0, roll, 'ZXY');
+    // 拇指朝上，手套和手架一起转动，露出横杆下方的指节。
+    handGroup.rotation.set(.12, -.14, goodmanRoll);
     handLight.add(handGroup);
 
     const goodman = buildGoodmanLamp(mats);
@@ -1147,10 +1161,8 @@ const DiverHands = (() => {
       side: -1,
       wPos: W,
       ePos: E,
-      wristRx: 0.033,
-      wristRy: 0.025,
-      cuffOverlap: 0.010,
-      wristUpHint: new T.Vector3(-0.22, 0.96, 0.14).normalize(),
+      ...goodmanWrist,
+      wristUpHint: new T.Vector3(0, 1, 0).applyQuaternion(handGroup.quaternion),
       mats,
     });
 
@@ -1214,7 +1226,7 @@ const DiverHands = (() => {
     const wPosInDpv = wristLocal.clone().applyMatrix4(gripFrame.matrix);
     const ePosInDpv = new T.Vector3(side * 0.355, -0.16, 0.45);
     const wristUpHint = goodman
-      ? new T.Vector3(-0.22, 0.96, 0.14).normalize()
+      ? new T.Vector3(0, 1, 0).applyQuaternion(gripFrame.quaternion)
       : new T.Vector3(side * -0.35, 0.90, 0.22).normalize();
 
     const forearm = buildForearmAssembly({
@@ -1222,8 +1234,7 @@ const DiverHands = (() => {
       side,
       wPos: wPosInDpv,
       ePos: ePosInDpv,
-      wristRx: 0.032,
-      wristRy: 0.025,
+      ...(goodman ? goodmanWrist : { wristRx: .032, wristRy: .025 }),
       wristUpHint,
       mats,
     });
@@ -1263,6 +1274,7 @@ const DiverHands = (() => {
 
   return {
     init,
+    goodmanRoll,
     buildGoodmanLamp,
     buildPrimaryHandLightRig,
     buildSwimArm,

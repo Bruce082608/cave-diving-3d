@@ -434,7 +434,7 @@ const dpvRig = new THREE.Group();
       gripFrame.rotation.set(0.24, -0.18, 0.14);
     } else {
       gripFrame.position.set(-.295, -.002, -.008);
-      gripFrame.rotation.set(0.05, -0.135, 0.22);
+      gripFrame.rotation.set(.16, -.24, DiverHands.goodmanRoll);
     }
     dpvRig.add(gripFrame);
 
