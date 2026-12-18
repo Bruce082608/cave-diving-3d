@@ -256,3 +256,16 @@ for (const mode of ['casual','normal','real']) {
   assert(oc.loop.lowTime>0 && oc.loopAlarm && oc.switchTank() && !oc.switchToTank(0));
 }
 console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, predictions, log and faults');
+{
+  game.difficulty='normal';
+  const d=new Diver(kit); d.pos.y=-30; breathe(d,1);
+  const l=d.loop, initial=d.po2, b=l.dilBar, before=l.bar;
+  assert(CCR.flush(l,d.depth) && !CCR.flush(l,d.depth));
+  assert(d.gasDef.po2<initial && Math.abs((b-l.dilBar)*3-CCR.flushCost(30))<1e-6);
+  const snapshot=JSON.stringify(l);
+  Deco.plan(d.T,d.depth,0,d.gasDef);
+  assert.equal(JSON.stringify(l),snapshot);
+  breathe(d,3); assert(!l.flushLeft && l.bar<before && d.po2===initial);
+  l.dilBar=.01; assert(!CCR.flush(l,d.depth));
+  console.log('PASS: flush volume, transient PO2, recharge and non-mutating prediction');
+}

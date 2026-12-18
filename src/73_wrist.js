@@ -52,7 +52,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   } else {
     text('免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
-    text(p.loop?'吸收罐 '+Math.floor(wristMode()?p.loop.minutes:p.loop.scrub)+'′':'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
+    text(p.loop?'稀释 '+CCR.diluent(p.loop).label:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
     text('GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24, dim, right);
   }
   bar(14, 278, 596, 2, line);
@@ -62,12 +62,14 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   const ff = d.ffStatus && wristMode();
   if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
   const cells=p.loop && wristMode() ? CCR.cells(p.loop,d.po2).map(v=>v.toFixed(2)).join('  ') : '';
-  text(cells || d.gas.range,610,315,cells?20:24,p.loop?.sensor || d.gasBad?red:dim,right,ff?125:280);
+  const rho=densityAt(d.gas,d.depth);
+  if (!ff) text(densityLabel(d.gas,d.depth),393,315,20,rho>6.2?red:rho>5.2?gold:dim,mid,136);
+  text(cells || d.gas.range,610,315,cells?20:24,p.loop?.sensor || d.gasBad?red:dim,right,145);
   bar(0, 332, 624, 52, '#0c242d');
   if (p.loop) {
     const l=p.loop, real=wristMode();
-    text(p.alarm || (p.bailout?'应急瓶就绪':'无合适应急瓶'),14,368,24,p.alarm?red:p.bailout?mint:gold,'left',174);
-    text((real?'累计 ':'吸收剂 ')+Math.floor(real?l.minutes:l.scrub)+'′',310,368,25,l.scrub<27?red:l.scrub<54?gold:white,mid,180);
+    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:p.bailout?mint:gold,'left',174);
+    text('吸收罐 '+CCR.scrubText(l),310,368,23,l.scrub<27?red:l.scrub<54?gold:white,mid,203);
     text('SP '+CCR.mix(l,d.depth).target.toFixed(2),610,368,25,blue,right);
   } else if (tanks?.length > 1) {
     const w = 610 / tanks.length;

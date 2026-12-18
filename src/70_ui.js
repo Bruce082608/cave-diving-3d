@@ -246,8 +246,9 @@ const UI = {
       if (stop) g.fillText('建议安全停留 5 m', W - 16, 161, 130);
       else if (d.gas) g.fillText('适用深度  ' + d.gas.range, W - 16, 161, 130);
       g.fillStyle = DIM;
-      const gf = 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100);
-      g.fillText(gf + (stop && d.gas ? '   ' + d.gas.range : ''), W - 16, 181, 130);
+      const rho=densityAt(d.gas,d.depth);
+      g.fillStyle=rho>6.2?BAD:rho>5.2?WARN:DIM;
+      g.fillText(densityLabel(d.gas,d.depth)+'   GF 40/85', W - 16, 181, 130);
     }
     g.textAlign = 'left';
   },
@@ -345,15 +346,15 @@ const UI = {
       };
       g.textAlign='center'; g.textBaseline='middle';
       line('CCR  ·  SP '+(l.sp || CCR.defaultSP),37,12,mint);
-      line(d.alarm || CCR.diluent(l).label,57,14,d.alarm?red:mint);
+      line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':CCR.diluent(l).label),57,14,d.alarm?red:mint);
       for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'O₂',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
         [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure],[2,'吸收剂',l.scrub,CCR.lifetime]]) {
         const y=79+i*24, f=value/max;
-        line(name+'   '+Math.round(value)+(i===2?' min':' bar'),y,13);
+        line(name+'   '+(i===2?CCR.scrubText(l):Math.round(value)+' bar'),y,13);
         g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);
         g.fillStyle=f<.15?red:f<.3?gold:mint; g.fillRect(40,y+9,110*f,3);
       }
-      line(d.bailout?'应急瓶可切换':'无合适应急瓶',154,11,d.bailout?mint:gold);
+      line(d.bailout?'应急 OC · '+Math.floor(d.bailoutL)+' L':'无合适应急瓶',154,11,d.bailout?mint:gold);
       return;
     }
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, MAX = 300;

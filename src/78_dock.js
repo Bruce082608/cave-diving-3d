@@ -190,7 +190,7 @@ const Dock = (() => {
       input.querySelector('small:last-child').textContent='休闲模式无需减压。只估算定深停留，不计往返。水下需手动换瓶。';
       const liters=gas.loop ? CCR.consume({...gas.loop,depth},depth,minutes,.7).oxygen : 13*ambP(depth)*minutes;
       $('estimate').textContent=(gas.loop?'预计耗氧 ':'预计耗气 ')+Math.ceil(liters)+' L';
-      $('mixNote').textContent=depth>gas.max || depth<gas.min ? '超出所选气体的适用范围' : '';
+      $('mixNote').textContent=densityLabel(gas,depth)+(depth>gas.max || depth<gas.min ? ' · 超出所选气体的适用范围' : '');
       return;
     }
     const T = game.diver.T.slice();
@@ -202,7 +202,7 @@ const Dock = (() => {
       metric('首个减压站', plan.firstStop ? `${plan.firstStop} m · ${plan.firstTime} min` : '无需停留') +
       metric('预计上升时间', (plan.truncated ? '≥ ' : '') + Math.ceil(plan.tts) + ' min');
     const packed = gas.loop ? game.loadout.ccr : (!game.loadout.ccr && gas.id==='air') || Object.keys(TANK_ITEM_GAS).some(k => TANK_ITEM_GAS[k] === gas.id && game.loadout[k]);
-    $('mixNote').textContent = [gas.loop && 'CCR · '+gas.mix+'稀释', !packed && '装备中未携带该气体', depth>gas.max && '超出游戏内气体适用范围', depth<gas.min && '超出游戏内气体适用范围'].filter(Boolean).join(' · ');
+    $('mixNote').textContent = [gas.loop && 'CCR · '+gas.mix+'稀释', densityLabel(gas,depth),densityAt(gas,depth)>5.2 && '注意呼吸负荷', !packed && '装备中未携带该气体', (depth>gas.max || depth<gas.min) && '超出游戏内气体适用范围'].filter(Boolean).join(' · ');
   }
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   $('planMix').add(new Option('CCR · 动态回路','ccr'));

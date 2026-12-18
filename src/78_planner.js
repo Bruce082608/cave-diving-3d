@@ -135,7 +135,7 @@ const DivePlanner = (() => {
     let anchor = initial.anchor, cns = cns0, cnsMax = cns0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
     let ticks = 0, violation = Math.max(0,ceil-depth);
     const hs = { hpns: 0, hpnsAcute: 0, hpnsDepth: 0 };
-    let hpnsMax = 0;
+    let hpnsMax = 0, peakDensity=0;
     const use = {}, inPos = {};
     for (const g of GAS_ORDER) { use[g] = { in: 0, bottom: 0, out: 0, deco: 0 }; inPos[g] = []; }
     const prof = [[0, depth, ceil, gas]], wps = [{ t: 0, depth, text: '入水', gas }];
@@ -171,6 +171,7 @@ const DivePlanner = (() => {
       const mid = (depth + nd) / 2, P = ambP(mid), g = gas, gd = loop ? CCR.mix(loop,mid) : GASES[g];
       // 与实际下潜共用氮、氦双组分组织模型，不能再传旧版的等效惰性气体比例。
       Deco.step(T, mid, dt, gd);
+      peakDensity=Math.max(peakDensity,densityAt(gd,mid));
       const po2 = gd.fO2 * P, lim = cnsLimit(po2);
       cns = isFinite(lim) ? cns + 100 / lim * dt : Math.max(0, cns - dt * 100 / 720);
       cnsMax = Math.max(cnsMax, cns);
@@ -256,7 +257,7 @@ const DivePlanner = (() => {
         total[g]=oc.total[g]; use[g]=oc.use[g]; inPos[g]=oc.inPos[g];
       }
     }
-    return { loop, resources, exits, through, t, T, cns, cns0, low, violation, cnsMax, hpnsMax, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
+    return { loop, resources, exits, through, t, T, cns, cns0, low, violation, cnsMax, hpnsMax, peakDensity, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
   }
 
   // ---------- 气量核算与备气计划 ----------
@@ -510,6 +511,7 @@ const DivePlanner = (() => {
         if (sim.exits.some(x=>x.cnsMax>=100 || x.violation>.4)) (casualDive()?caution:issues).push(casualDive()?'应急撤离时氧暴露偏高':'应急撤离时氧暴露或减压违规');
       }
       if (sim.violation > .4) issues.push('超出游戏减压天花板');
+      if (sim.peakDensity>5.2) caution.push('气体密度峰值 '+sim.peakDensity.toFixed(2)+' g/L，注意呼吸负荷');
       if (sim.low > .01) caution.push(`入水时仍有 GF 低值负荷 ${sim.low.toFixed(2)} m`);
       if (sim.cnsMax >= 75) (!casualDive() && sim.cnsMax >= 100 ? issues : caution).push(`CNS 峰值 ${Math.round(sim.cnsMax)}%`);
       if (sim.hpnsMax >= .45) (!casualDive() && sim.hpnsMax >= .95 ? issues : caution).push(`高压神经综合征峰值 ${Math.round(sim.hpnsMax*100)}%`);

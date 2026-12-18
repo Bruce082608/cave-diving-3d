@@ -139,6 +139,9 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 .loopFeeds button[aria-pressed=true]{background:#17463f;color:#a0ffdf;border-color:#68c8ac}
 .loopFeeds button:is(.panelHover,:hover):enabled{border-color:#ffe29e;color:#ffe29e}
 .loopFeeds button:disabled{opacity:.55}
+.loopFeeds .loopReadings{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;width:100%;color:#c2dcd7;font-variant-numeric:tabular-nums}
+.loopFeeds .loopReadings b{letter-spacing:.02em;color:#efcc8c}
+.loopFeeds #loopFlush{border-color:#856944;color:#ffd898}
 .packTitle [data-live=controller]{font-variant-numeric:tabular-nums;color:#a5ddf1}
 .packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 108px + var(--rail)))}
 @media(max-height:520px){

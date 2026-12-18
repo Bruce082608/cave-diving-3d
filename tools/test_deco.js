@@ -1,12 +1,14 @@
 // node tools/test_deco.js — 直接使用游戏源码，无浏览器依赖。
 const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/60_player.js'), 'utf8');
-const { Deco, GASES, GF_HI, CCR } = require('node:vm').runInNewContext(source + '\n;({ Deco, GASES, GF_HI, CCR })', {
+const { Deco, GASES, GF_HI, CCR, densityAt } = require('node:vm').runInNewContext(source + '\n;({ Deco, GASES, GF_HI, CCR, densityAt })', {
   clamp: (x, a, b) => Math.max(a, Math.min(b, x)),
 });
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const T = Deco.tissues(), base = (1.013 - .0627) * .79;
 near(T[0], base);
+near(densityAt(GASES.tx,0),.62886);
+assert.ok(densityAt(GASES.tx,60)>4 && densityAt(GASES.tx,60)<4.5);
 assert.ok(T.slice(16).every(x => x === 0));
 const old = Array(16).fill(1.2);
 assert.deepEqual([...Deco.tissues(old)], old.concat(Array(16).fill(0)));

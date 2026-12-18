@@ -20,7 +20,7 @@ function ffBlock(d,stop=d.plan.firstStop) {
   const seconds=game.coop ? 1/DECO_NORMAL_RATE : Math.max(0,decoFF.on ? decoFF.est-decoFF.el : Math.max(1,d.plan.firstTime))/DECO_NORMAL_RATE;
   if (d.ccrOn) {
     const minutes=seconds*DECO_NORMAL_RATE;
-    if (d.loopAlarm || d.loop.scrub<minutes+2 || d.gas<15+minutes*2) return '检查 CCR';
+    if (d.loopAlarm || d.loop.flushLeft || d.loop.scrub<minutes+2 || d.gas<15+minutes*2) return '检查 CCR';
   } else if (d.gas-5*d.tanks[d.active].L<gasUse(d.sac||12,ambP(d.depth),seconds)) return '检查余气';
   if (light!=='off') {
     const bat=light==='dpv' ? d.dpvBat : L.bat[light==='backup' ? L.backupIdx : 0];

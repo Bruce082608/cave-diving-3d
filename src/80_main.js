@@ -3249,7 +3249,7 @@ function readDiveInstruments(d) {
       narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
     },
     tanks: d.tanks,
-    pressure: { loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.gas / Math.max(1, gasPerMinute), name: tank.name },
+    pressure: { loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:d.bailoutL, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
   };
 }
 
@@ -3847,7 +3847,18 @@ function loopAdvice(d) {
 function loopReading(d) {
   if (!d.ccrOn) return '开放式 · '+(CCR.failure(d.loop) || (d.loop.leak?'回路漏气':'回路待用'));
   const g=d.gasDef;
-  return d.loopAlarm || 'PO₂ '+g.po2.toFixed(2)+' · 含氧 '+Math.round(g.fO2*100)+'%';
+  return d.loopAlarm || 'PO₂ '+g.po2.toFixed(2)+' · 含氧 '+Math.round(g.fO2*100)+'% · '+densityLabel(g,d.depth);
+}
+function loopSupplies(d) {
+  const l=d.loop, gas=CCR.mix(l,d.depth);
+  const cells=wristMode() || l.sensor ? ' · 探头 '+CCR.cells(l,gas.po2).map(v=>v.toFixed(2)).join(' / '):'';
+  return '吸收罐 '+CCR.scrubText(l)+cells;
+}
+function bailoutReading(d) {
+  return '应急 OC · 当前深度 '+Math.floor(d.bailoutL)+' L';
+}
+function flushLabel(d) {
+  return d.loop.flushLeft?'回路补氧中':'冲洗 −'+Math.ceil(CCR.flushCost(d.depth))+' L';
 }
 function loopPanel(d) {
   const l=d.loop;
@@ -3865,7 +3876,9 @@ function loopPanel(d) {
     <b>CCR</b>${source('offO2','供氧')}${source('offDil','稀释')}
     ${wristMode()?`<div id="loopControl" role="group" aria-label="目标氧分压">SP${CCR.setpoints.map(v=>
       `<button data-sp="${v}" aria-pressed="${l.sp===v}" ${!d.ccrOn || CCR.failure(l)?'disabled':''}>${v||CCR.defaultSP}</button>`).join('')}</div>`:''}
-    ${wristMode()?'':`<small>${casualDive()?'上方接回路，下方点瓶转开放式。':''}外接会消耗撤离用气</small>`}
+    ${casualDive()?'<small>接入稀释瓶时自动辅助冲洗</small>':`<button id="loopFlush" data-live="flush">${flushLabel(d)}</button>`}
+    <div class="loopReadings"><span data-live="supplies">${loopSupplies(d)}</span>
+    <b data-live="bailout" data-tip="只计当前深度可直接呼吸的侧挂余气，外接共用。撤离全程需求请在岸站核算">${bailoutReading(d)}</b></div>
   </div>`;
 }
 function toggleCCR() {
@@ -3928,7 +3941,10 @@ function renderDivePack(soft = false) {
       el.style.width = clamp(pct,0,100) + '%';
       el.className = rigLevel(pct);
     };
-    if (d.loop) update('controller',loopReading(d));
+    if (d.loop) {
+      update('controller',loopReading(d)); update('supplies',loopSupplies(d));
+      update('bailout',bailoutReading(d)); update('flush',flushLabel(d));
+    }
     if (d.loop) update('dil','稀释 '+Math.round(d.loop.dilBar)+' bar');
     meter('back', d.tanks[0].bar / (d.loop?CCR.pressure:START_BAR) * 100);
     update('pri-bat', Math.round(L.bat[0]) + '%');
@@ -3980,6 +3996,15 @@ function renderDivePack(soft = false) {
     </div>
   </div>${QuickBar.editorHTML()}</div></div>`;
 
+  const flush=ov.querySelector('#loopFlush');
+  if (flush) {
+    flush.disabled=!d.ccrOn || !!CCR.failure(d.loop) || d.loop.leak;
+    flush.onclick=()=>{
+      if (d.loop.flushLeft) return;
+      if (!CCR.flush(d.loop,d.depth)) return UI.toast('无法冲洗 · 检查稀释气余量或回路故障','warn');
+      d.po2=d.gasDef.po2; d.planTimer=0; audio.exhale(.65,.65); renderDivePack();
+    };
+  }
   ov.querySelectorAll('[data-sp]').forEach(node=>node.onclick=()=>{
     d.loop.sp=Number(node.dataset.sp); d.po2=d.gasDef.po2; d.planTimer=0; audio.click(.1);
     renderDivePack();
