@@ -580,7 +580,7 @@ const Nav = {
       x = W / 2 + Math.sin(a) * W * 0.3; y = H * 0.44 - Math.cos(a) * H * 0.2; rot = a * 180 / Math.PI;
     }
     const notices = this.noticeBounds;
-    let top = IS_TOUCH ? 116 : 58;
+    let top = IS_TOUCH ? 46 : 58;   // 触屏顶部只有罗盘一行，按钮都在两侧和底部
     if (notices?.height && x > notices.left - 65 && x < notices.right + 65)
       top = Math.max(top, notices.bottom);
     if (y < top + (onScreen ? 39 : 20)) {

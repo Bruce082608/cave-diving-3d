@@ -128,15 +128,18 @@ const DiveGuide = {
     switch (this.step) {
       case 0: return ['向前游 1 米', key('W', '左摇杆 ↑') + (IS_TOUCH ? ' 向前推，右侧滑动看方向' : ' 按住前进，移动鼠标转向'), true];
       case 1:
-        if (this.inReach) return ['抓住引导绳', '现在按 ' + interact + ' 抓绳', true];
-        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
+        if (this.inReach) return ['抓住引导绳', IS_TOUCH ? '点右下角发亮的 ' + interact : '现在按 ' + interact + ' 抓绳', true];
+        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', IS_TOUCH ? '按住右下角 <kbd>上浮</kbd> / <kbd>下潜</kbd> 调整深度'
+          : key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
       case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
           ? ['左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
           : ['抬起左腕', '按住 ' + key('鼠标左键', '看表') + ' 查看潜水电脑', true];
         return [IS_TOUCH ? '看左上角的深度' : '看左下角的深度', '大数字是水深，单位是米。', false, 'computer'];
-      case 4: if (casualDive()) return ['手动换气，记住回程',key(K('swap'),'换气')+' 换气。'+key(K('homeNav'),'返回出口')+' 沿已知水路返航，无需减压。',false,'pressure'];
+      case 4: if (casualDive()) return ['手动换气，记住回程', IS_TOUCH
+          ? '点 <kbd>换气</kbd> 切换气瓶，点 <kbd>返航</kbd> 沿已知水路返回，无需减压。'
+          : key(K('swap'),'换气')+' 换气。'+key(K('homeNav'),'返回出口')+' 沿已知水路返航，无需减压。',false,'pressure'];
         return wristMode()
         ? ['记住返程刻度', '瓶压降到黄色刻度时，沿引导绳返回。']
         : [IS_TOUCH ? '看右上角的压力表' : '看右下角的压力表', '指针到橙色区时，沿引导绳返回。', false, 'pressure'];
@@ -272,9 +275,10 @@ const DiveGuide = {
     const py = (0.5 + y / 2) * innerHeight;
     const panel = this.panelBounds;
     const abovePanel = panel.top - 28, belowPanel = panel.bottom + 28;
-    let markerY = IS_TOUCH ? Math.max(Math.min(128, abovePanel), py) : py;
+    // 触屏的引导卡在罗盘下方：标记不进罗盘一行，被卡片挡住时挪到卡片下方
+    let markerY = IS_TOUCH ? Math.max(44, py) : py;
     if (px > panel.left - 44 && px < panel.right + 44 && markerY > abovePanel && markerY < belowPanel) {
-      markerY = IS_TOUCH ? abovePanel : belowPanel;
+      markerY = belowPanel;
     }
     outside = outside || markerY !== py;
     marker.classList.toggle('offscreen', outside);

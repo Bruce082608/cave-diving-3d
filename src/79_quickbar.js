@@ -14,7 +14,8 @@ const QuickBar = (() => {
   const slots = Array.isArray(saved) && saved.length === 6 && new Set(saved).size === 6 &&
     saved.every(k => typeof k === 'string' && Object.hasOwn(names,k)) ? saved.slice() : defaults;
   const hud = $('quickHud');
-  if (IS_TOUCH) $('touchUI').appendChild(hud);
+  // 触屏：放进底部工具托盘，夹在「草图」和「背包」之间
+  if (IS_TOUCH) $('tDock').insertBefore(hud, $('tPack'));
 
   function icon(key) {
     return packItemSVG(tankTypes[key] || key);
@@ -39,6 +40,13 @@ const QuickBar = (() => {
       }
     }
   }
+  // 消耗品的剩余数量（触屏托盘上替代原来的状态条读数）
+  function count(key, d) {
+    if (key === 'glow') return String(d.glows);
+    if (key === 'bat') return String(d.spareBat);
+    if (key === 'reel') return Math.round(d.reel.left) + 'm';
+    return '';
+  }
   function update(bar, d) {
     slots.forEach((key, i) => {
       const b = bar.children[i];
@@ -47,9 +55,11 @@ const QuickBar = (() => {
         b.dataset.quickKey = key;
         const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
         const gas = GASES[TANK_ITEM_GAS[tankTypes[key]]];
-        b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span>`;
+        b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span><b class="quickCount" aria-hidden="true"></b>`;
         b.setAttribute('aria-label', `${i+1} ${gas ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
       }
+      const n = count(key, d), badge = b.querySelector('.quickCount');
+      if (badge && badge.textContent !== n) badge.textContent = n;
       if (remaining != null) {
         // 完全拟真的快捷格只标识气种，余压从左腕读取。
         const hidePressure = bar === hud && wristMode() && (key === 'back' || tankTypes[key]);

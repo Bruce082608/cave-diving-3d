@@ -953,7 +953,7 @@ function rollTipWanted() {
   const id = DIFF().id;
   return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && game.state === 'diving' && !cine
     && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
-    && $('wristHint').classList.contains('hidden');
+    && $('wristHint').classList.contains('hidden') && !document.body.classList.contains('reading-wrist');
 }
 function syncRollTip() {
   const on = rollTipWanted();
@@ -1574,6 +1574,16 @@ function resetMapView(preset = null) {
   }
   if (game.explore) UI.drawMap(game);
 }
+// 草图画布里的字号、线宽按画布像素写死，桌面上 1100 像素的画布约显示成 760 像素宽。
+// 手机上画布只有三四百像素宽，按同样的比例缩小画布分辨率，地名和比例尺才看得清。
+function fitMapCanvas() {
+  if (!IS_TOUCH) return;
+  const cv = $('mapCanvas'), w = cv.getBoundingClientRect().width;
+  if (!w) return;
+  const s = clamp(Math.round(w * 1.45), 480, 1100);
+  if (Math.abs(cv.width - s) > 8) { cv.width = cv.height = s; if (game.mapOpen && game.explore) UI.drawMap(game); }
+}
+addEventListener('resize', () => { if (game.mapOpen) fitMapCanvas(); });
 function toggleMap(force) {
   const open = force != null ? force : !game.mapOpen;
   if (open && !game.observer && !DIFF().map) return;
@@ -1591,6 +1601,7 @@ function toggleMap(force) {
     game.keys = {};
     if (IS_TOUCH) $('tLook').style.pointerEvents = 'none';
     updateMapHint();
+    fitMapCanvas();
     if (game.explore) UI.drawMap(game);
   } else {
     mapDrag.active = false; mapDrag.id = null;
@@ -1598,7 +1609,7 @@ function toggleMap(force) {
     if (IS_TOUCH) $('tLook').style.pointerEvents = 'auto';
     if (game.state === 'diving' && !game.paused && !game.packOpen) lockPointer();
   }
-  if (IS_TOUCH) { $('mapZoom').classList.toggle('hidden', !open || Nav.enabled()); $('tMap').classList.toggle('lit', open); }
+  if (IS_TOUCH) $('tMap').classList.toggle('lit', open);
   PanelCursor.sync();
   updateClickHint();
 }
@@ -3239,18 +3250,20 @@ function readDiveInstruments(d) {
 function drawDiveStatus(d) {
   const p = d.pos;
   // 底部装备条：每格上面是名称，下面是读数
-  const st = (label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}"><i>${label}</i><b>${val}${extra}</b></span>`;
+  // data-k 标出每格是什么：触屏只留快捷栏里看不到的气瓶与浮力，其余读数已在托盘的快捷格上
+  const st = (k, label, val, cls = '', extra = '') => `<span class="st${cls ? ' ' + cls : ''}" data-k="${k}"><i>${label}</i><b>${val}${extra}</b></span>`;
   const L = d.light, ak = d.activeLightKind;
   const spare = d.spareBat ? `<small>+${d.spareBat} 电池</small>` : '';
-  const lt = ak === 'dpv' ? st('推进器手电', Math.round(d.dpvBat) + '%', '', spare)
-    : ak === 'primary' ? st('主灯', Math.round(L.bat[0]) + '%', '', spare)
-    : ak === 'backup' ? st('备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
-    : d.dpvHeld ? st('推进器手电', '关', '', spare)
-    : st('灯', '关', '', spare);
-  const gasTxt = d.tanks.length > 1 ? st('气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
-  const dpvTxt = d.hasDpv ? st('推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
-  const buoy = buoyReal() ? st('浮力', (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L') : st('浮力', '自动');
-  UI.setText('status', lt + gasTxt + dpvTxt + st('线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('荧光棒', d.glows) + buoy);
+  const lt = ak === 'dpv' ? st('light', '推进器手电', Math.round(d.dpvBat) + '%', '', spare)
+    : ak === 'primary' ? st('light', '主灯', Math.round(L.bat[0]) + '%', '', spare)
+    : ak === 'backup' ? st('light', '备用灯 ' + L.backupIdx, Math.round(L.bat[L.backupIdx]) + '%', '', spare)
+    : d.dpvHeld ? st('light', '推进器手电', '关', '', spare)
+    : st('light', '灯', '关', '', spare);
+  const gasTxt = d.tanks.length > 1 ? st('gas', '气瓶', d.tanks.map((t, i) => `<em${i === d.active ? ' class="on"' : ''}>${t.short} ${Math.round(Math.max(0, t.bar))}</em>`).join('')) : '';
+  const dpvTxt = d.hasDpv ? st('dpv', '推进器', (d.dpvThrust > 0 ? '推进 ' : d.dpvHeld ? '待机 ' : '收起 ') + Math.round(d.dpvBat) + '%', d.dpvThrust > 0 ? 'live' : '') : '';
+  const lift = (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L';
+  const buoy = buoyReal() ? st('buoy', '浮力', lift) : st('buoyAuto', '浮力', '自动');
+  UI.setText('status', lt + gasTxt + dpvTxt + st('reel', '线轴', Math.round(d.reel.left) + ' m', d.reel.laying ? 'live' : '', d.reel.laying ? '<small>布线中</small>' : '') + st('glow', '荧光棒', d.glows) + buoy);
   const named = game.world.nodes.filter(n => n.name).length;
   const found = [...game.discovered].filter(i => game.world.nodes[i] && game.world.nodes[i].name).length;
   let where = '';
@@ -4569,7 +4582,17 @@ function toggleDpv() {
 const touch = { f: 0, s: 0, stickId: null, lookId: null, sx: 0, sy: 0, lx: 0, ly: 0 };
 game.touch = touch;
 const STICK_R = 54;
-function stickIdlePos() { return [Math.max(150, innerWidth * 0.2), innerHeight - Math.max(90, innerHeight * 0.25)]; }
+// 摇杆固定在左下，避开左侧的浮力键和底部的工具托盘；只有按在圆盘上或紧挨着它才算推摇杆，左屏其余地方照常转视角
+const STICK_HIT = 1.7;
+function stickIdlePos() { return [Math.max(140, innerWidth * 0.2), innerHeight - Math.max(104, innerHeight * 0.29)]; }
+function moveStick(x, y) {
+  let dx = x - touch.sx, dy = y - touch.sy;
+  const L = Math.hypot(dx, dy);
+  if (L > STICK_R) { dx *= STICK_R / L; dy *= STICK_R / L; }
+  const dz = (v) => Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88;
+  touch.s = dz(dx / STICK_R); touch.f = dz(-dy / STICK_R);
+  placeStick(touch.sx, touch.sy, dx, dy, true);
+}
 function placeStick(x, y, kx, ky, active) {
   const st = $('tStick'); st.style.left = x + 'px'; st.style.top = y + 'px';
   $('tKnob').style.transform = `translate(${kx}px, ${ky}px)`;
@@ -4601,7 +4624,7 @@ function syncDiveUI() {
   if(!diving || !game.hud || !casualDive() || game.paused || observing) $('returnGuide').classList.add('hidden');
   QuickBar.sync(diving && game.hud && !observing && !game.paused && !game.mapOpen && !game.packOpen && !game.stagePickerOpen && !game.corpseOpen, game.diver);
   if (!IS_TOUCH) return;
-  UI.setText('tMap', observing ? '地图' : '草图');
+  $('tMap').querySelector('.tl').textContent = observing ? '地图' : '草图';
   $('tMap').classList.toggle('hidden', !observing && !DIFF().map);   // 完全拟真：水下没有草图
   const touchUI = $('touchUI');
   const wasVisible = !touchUI.classList.contains('hidden');
@@ -4630,46 +4653,54 @@ document.addEventListener('webkitfullscreenchange', updateFullscreenUI);
 updateFullscreenUI();
 // 手机上开始/继续潜水时自动尝试全屏
 function goFullscreen() { if (IS_TOUCH) enterFullscreen(); }
+function lockLandscape() {
+  try { const q = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) {}
+}
 function enterFullscreen() {
   const el = document.documentElement;
   const rf = el.requestFullscreen || el.webkitRequestFullscreen;
-  if (!rf || isFullscreen()) return;
-  const lock = () => { try { const q = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (q && q.catch) q.catch(() => {}); } catch (e) {} };
-  try { const p = rf.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lock).catch(() => {}); else lock(); } catch (e) {}
+  if (!rf) return;
+  if (isFullscreen()) { lockLandscape(); return; }
+  try { const p = rf.call(el, { navigationUI: 'hide' }); if (p && p.then) p.then(lockLandscape).catch(() => {}); else lockLandscape(); } catch (e) {}
 }
+// 竖屏提示上的「全屏并横屏」：安卓浏览器全屏后可以直接锁定横屏；iPhone 不支持网页全屏，按钮不显示
+if (FS_OK) { $('rotateGo').hidden = false; $('rotateGo').onclick = (e) => { e.stopPropagation(); enterFullscreen(); }; }
 const _tb = {};
+// 触屏按钮的文字与状态：只改 .tl 文字和 lit / dim / act，不动按钮自己的形状类
 function tbSet(id, text, cls) {
   const el = $(id); if (!el) return;
   const key = text + '|' + cls; if (_tb[id] === key) return; _tb[id] = key;
-  el.textContent = text;
-  el.className = 'tb ' + (cls || '') + (el.classList.contains('on') ? ' on' : '');
+  (el.querySelector('.tl') || el).textContent = text;
+  const has = ' ' + (cls || '') + ' ';
+  for (const c of ['lit', 'dim', 'act']) el.classList.toggle(c, has.includes(' ' + c + ' '));
 }
+function tbShow(id, on) { const el = $(id); if (el && el.classList.contains('hidden') === on) el.classList.toggle('hidden', !on); }
 function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   const grab = !!(nearLine && nearLine.dist < 1.6);
   if (game.coop && CoopTrade.target()) tbSet('tAct','交接','lit');
   else if (wristMode()) tbSet('tAct', '交互', '');
   else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : '交互', atCen || stN || cpN || grab || d.onLine ? 'lit' : 'dim');
   $('tAct').classList.toggle('guideKey', DiveGuide.needsGrip || DiveGuide.needsRelease);
-  tbSet('tTank', '换气', d.tanks.some((t, i) => !t.loop && i !== d.active && t.bar > 3) ? (d.outOfGas && !wristMode() ? 'lit' : '') : 'dim');
-  tbSet('tStage', '系瓶', d.stages && nearLine && nearLine.dist < 2.2 ? '' : 'dim');
-  const curBat = d.dpvHeld ? d.dpvBat : d.light.bat[0];
-  const canSwapOther = d.hasDpv && (d.dpvHeld ? d.light.bat[0] > curBat + 10 : d.dpvBat > curBat + 10);
-  tbSet('tBat', '电池 ' + d.spareBat, (d.spareBat) || canSwapOther ? (curBat < 12 && !wristMode() ? 'lit' : '') : 'dim');
-  if ($('tDpv')) { $('tDpv').classList.toggle('hidden', !d.hasDpv); tbSet('tDpv', d.dpvOn ? '推进器 ' + Math.round(d.dpvBat) + '%' : '推进器 收起', d.dpvHeld ? 'act' : ''); }
-  if ($('tBoost')) tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
-  tbSet('tReel', d.reel.laying ? '收线' : '线轴', d.reel.laying ? 'act' : '');
-  const L = d.light, ak = d.activeLightKind;
-  tbSet('tLight', d.dpvHeld ? (ak === 'dpv' ? '车灯 开' : '车灯 关') : (L.mode === 'primary' ? '主灯 开' : '主灯'), (ak === 'primary' || ak === 'dpv') ? 'act' : '');
-  tbSet('tBackup', L.mode === 'backup' ? '备用灯' + L.backupIdx : '备用灯', L.mode === 'backup' ? 'act' : '');
-  tbSet('tGlow', '荧光棒 ' + d.glows, d.glows ? '' : 'dim');
+  // 情境键：身上有别的可用气瓶才出现换气；靠近引导绳且带着侧挂瓶才出现系瓶
+  const otherTank = d.tanks.some((t, i) => !t.loop && i !== d.active && t.bar > 3);
+  const gasWrong = d.outOfGas || d.gasUnder > 2 || d.gasOver > 2 || !!d.loopAlarm;
+  tbShow('tTank', otherTank || d.ccrOn);
+  tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
+  tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));
+  tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
   const real = buoyReal();
-  $('tInf').classList.toggle('hidden', !real); $('tDef').classList.toggle('hidden', !real);
+  tbShow('tInf', real); tbShow('tDef', real);
 }
 function setupTouch() {
   document.body.classList.add('touch');
-  $('mapHint').textContent = '潜水板草图 · 拖动平移 · ＋/－ 缩放 · 再点「草图」关闭';
-  $('returnGuide').classList.add('tb');
-  $('tGear').appendChild($('returnGuide'));
+  $('mapHint').textContent = '潜水板草图 · 拖动平移 · ＋/－ 缩放';
+  $('returnGuide').classList.add('tb', 'chip');
+  $('tCtx').appendChild($('returnGuide'));
+  // 托盘上方的提示叠：减压卡（可点）→ 操作提示 → 气瓶与浮力。放在一列里，空的自动收起，不会互相压住
+  const stack = document.createElement('div');
+  stack.id = 'tStack';
+  stack.append($('decoCard'), $('prompt'), $('status'));
+  $('touchUI').insertBefore(stack, $('tDock'));
   for (const b of document.querySelectorAll('#touchUI [data-hold], #touchUI [data-tap]')) {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
@@ -4683,25 +4714,22 @@ function setupTouch() {
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   // 减压卡单人点按切换，联机按住投票，松开或触摸中断即撤票。
-  // 挪进触屏层（在 HUD 之上、排在视角拖动层之后），否则点到的是拖动层
+  // 已挪进触屏层的提示叠（在 HUD 之上、排在视角拖动层之后），否则点到的是拖动层
   const dc = $('decoCard');
-  $('touchUI').appendChild(dc);
   dc.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     try { dc.setPointerCapture(e.pointerId); } catch (err) {}
     if (game.coop) Coop.hold(); else toggleDecoSkip(game.diver);
   });
   dc.addEventListener('lostpointercapture', () => { if (game.coop) Coop.release(); });
-  for (const b of document.querySelectorAll('#mapZoom [data-zoom]')) {
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); zoomMapAt(parseFloat(b.dataset.zoom)); });
-  }
   const look = $('tLook');
   look.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    const inStick = e.clientX < innerWidth * 0.42 && e.clientY > innerHeight * 0.32;
+    const [cx, cy] = stickIdlePos();
+    const inStick = Math.hypot(e.clientX - cx, e.clientY - cy) < STICK_R * STICK_HIT;
     if (inStick && touch.stickId == null) {
-      touch.stickId = e.pointerId; touch.sx = e.clientX; touch.sy = e.clientY; touch.f = touch.s = 0;
-      placeStick(touch.sx, touch.sy, 0, 0, true);
+      touch.stickId = e.pointerId; touch.sx = cx; touch.sy = cy;
+      moveStick(e.clientX, e.clientY);
     } else if (!inStick && touch.lookId == null) {
       touch.lookId = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY;
     } else if (!inStick && !touch.twist && Attitude.active(game.diver)) {
@@ -4721,12 +4749,7 @@ function setupTouch() {
       return;
     }
     if (e.pointerId === touch.stickId) {
-      let dx = e.clientX - touch.sx, dy = e.clientY - touch.sy;
-      const L = Math.hypot(dx, dy);
-      if (L > STICK_R) { const k = 1 - STICK_R / L; touch.sx += dx * k; touch.sy += dy * k; dx *= STICK_R / L; dy *= STICK_R / L; }
-      const dz = (v) => Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88;
-      touch.s = dz(dx / STICK_R); touch.f = dz(-dy / STICK_R);
-      placeStick(touch.sx, touch.sy, dx, dy, true);
+      moveStick(e.clientX, e.clientY);
     } else if (e.pointerId === touch.lookId) {
       const dx = e.clientX - touch.lx, dy = e.clientY - touch.ly;
       touch.lx = e.clientX; touch.ly = e.clientY;

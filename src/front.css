@@ -100,7 +100,7 @@
 @media(max-height:650px) and (min-width:1161px) and (min-height:541px){
   #menu .holoBar{bottom:36px}
 }
-@media(max-height:540px) and (min-width:701px){
+@media(max-height:540px) and (orientation:landscape){
   #menu{--step:clamp(25px,7dvh,37px);--reach:30px;--rope:8px;padding-block:6px;padding-left:max(4vw,calc(env(safe-area-inset-left) + 16px))}
   #menu h1{width:min(39vw,78dvh)}
   #menu .sub{font-size:10px;margin:.2em 0 .4em}
@@ -114,7 +114,7 @@
   #menu .holoBar{bottom:6px}
   #surveyId{display:none}
 }
-@media(max-width:700px){
+@media(max-width:700px) and (orientation:portrait){
   #menu{--reach:29px;--rope:11px;--step:43px;padding:24px 16px 10px 26px;align-content:start}
   #menu .mcol{width:100%;max-width:500px}
   #menu h1{width:100%}
@@ -130,6 +130,16 @@
 @media(max-width:370px){
   #menu .mbtns button{font-size:14px}
   #menu .mbtns #btnContinue{font-size:17px}
+}
+.mutil{display:contents}
+/* 手机横屏：设置 / 说明 / 署名 / 全屏并成一行挂在绳尾，整列菜单一屏放得下 */
+@media(max-height:540px) and (orientation:landscape){
+  #menu .mutil{display:flex;flex-wrap:wrap;align-items:center;column-gap:18px}
+  #menu .mutil button{font-size:12.5px;letter-spacing:.06em;gap:.5em;padding-right:.2em}
+  #menu .mutil button:not(:first-child)::before{display:none}
+  #menu .mutil button::after{inset:-5% -1.4em -7% -.9em}
+  #menu .mutil #btnFull span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #menu .mcol{max-width:min(50vw,908px)}
 }
 #btnUpdates{background:none;border:0;border-bottom:1px solid #ffca7380;padding:.35em .1em;color:#ffd891;font:inherit;letter-spacing:.08em;white-space:nowrap;cursor:pointer}
 #btnUpdates:hover,#btnUpdates:focus-visible{color:#fff;border-color:currentColor}

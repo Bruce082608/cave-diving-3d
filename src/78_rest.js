@@ -273,7 +273,7 @@ const RestClock = (() => {
       <div class="rc-face">
         <div class="rc-dial" role="slider" tabindex="0" autofocus aria-label="休息时长" aria-describedby="rc-hint"
           aria-valuemin="0" aria-valuemax="1440" aria-valuenow="720">${face()}</div>
-        <p id="rc-hint" class="rc-hint">拖动指针选择时长，方向键微调分钟</p>
+        <p id="rc-hint" class="rc-hint">${IS_TOUCH ? '拖动指针选择休息时长' : '拖动指针选择时长，方向键微调分钟'}</p>
       </div>
       <div class="rc-detail">
         <h2 id="rc-title">岸上休息<small>0–24 小时</small></h2>

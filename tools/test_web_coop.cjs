@@ -605,10 +605,10 @@ async function testFour(pages){
   },i)))
   await host.waitForFunction(()=>__dbg.U.uPeerCount.value===3 && !__dbg.flashlight.intensity && __dbg.Nav.eta)
   const touch=pages[3]
-  await touch.waitForSelector('#tGear #returnGuide:not(.hidden)',{visible:true,timeout:6000})
+  await touch.waitForSelector('#tCtx #returnGuide:not(.hidden)',{visible:true,timeout:6000})
   await touch.tap('#returnGuide')
   await touch.waitForFunction(()=>__dbg.Nav.dest?.exit && __dbg.Nav.shown)
-  await touch.waitForFunction(()=>document.querySelector('#navMark svg').getBoundingClientRect().top >= document.querySelector('#tGear').getBoundingClientRect().bottom)
+  await touch.waitForFunction(()=>document.querySelector('#navMark svg').getBoundingClientRect().top >= document.querySelector('#compass').getBoundingClientRect().bottom)
   if(process.env.DIVE_PREVIEW) await touch.screenshot({path:process.env.DIVE_PREVIEW+'touch.png'})
   await host.keyboard.press('j')
   await host.waitForFunction(()=>__dbg.Nav.dest?.exit && __dbg.Nav.shown)
@@ -623,7 +623,7 @@ async function testFour(pages){
   assert(await host.evaluate(()=>__G.diver.active===0))
   await host.evaluate(()=>{for(const t of __G.diver.tanks)t.bar=200})
   if(process.env.DIVE_PREVIEW) await host.screenshot({path:process.env.DIVE_PREVIEW+'four.png'})
-  await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#tLight'):p.keyboard.press('y')))
+  await Promise.all(pages.slice(1).map(p=>p===touch?p.tap('#quickHud [data-quick-key="primary"]'):p.keyboard.press('y')))
   await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
   console.log('PASS: four players, three simultaneous lights, manual/low-gas navigation, no mandatory stops')
 }
