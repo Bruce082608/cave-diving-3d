@@ -7,9 +7,10 @@ const SwimStroke = (() => {
     [.145,-.151,-.32], [.193,-.136,-.33], [.296,-.143,-.302], [.437,-.177,-.229],
     [.51,-.295,-.046], [.37,-.38,.029], [.207,-.335,-.112], [.145,-.226,-.246]
   ]);
+  // 前送时拇指略低，分水后掌心转向身后，回收时以掌缘切水。
   const turn=loop([
-    [.095,.17,-.16], [.07,.035,-.1], [-.12,-.19,-.36], [-.48,-.2,-.62],
-    [-.76,.16,-.32], [-.36,.77,.45], [.14,.52,.81], [.21,.27,.39]
+    [.32,.36,.43], [.30,.31,.54], [.065,.10,.70], [-.41,-.16,.48],
+    [-.76,.16,.12], [-.36,.77,.45], [.14,.52,.81], [.21,.32,.69]
   ]);
   const wrist=new V(), angles=new V(), reach=new V(), bend=new V(), back=new V(0,0,1);
   const arms=[DiverHands.buildSwimArm(-1),DiverHands.buildSwimArm(1)];
@@ -61,7 +62,7 @@ const SwimStroke = (() => {
       hand.rotation.set(angles.x,angles.y,angles.z,'YXZ');
       backDir.y=Math.min(backDir.y,-.115);
       sleeve.quaternion.setFromUnitVectors(back,backDir.normalize());
-      setGrip(smooth(.05,.45,wrist.x*side));
+      setGrip(smooth(.14,.40,wrist.x*side));
     }
   }
   function motion() {

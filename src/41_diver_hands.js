@@ -354,19 +354,26 @@ const DiverHands = (() => {
 
     const palm = [], colors = [];
     if (open) {
-      // 手架内的掌背贴近桥板，掌根加厚并延伸进袖口。划水手掌保持伸展。
-      const sections = open === 'goodman'
+      // 手架内的掌背贴近桥板。划水手掌沿掌骨展开，拇指根部和小指侧向掌心合拢。
+      const swim = open === true;
+      const sections = !swim
         ? [[-101,32,10],[-95,42,17],[-81,46,22],[-61,45,23],
           [-41,43,26],[-22,39,29],[0,37,29],[16,34,26]]
-        : [[-99,33,9],[-93,43,15],[-77,46,19],[-57,44,22],
-          [-38,39,24],[-19,33,23],[0,31,22],[12,29,19]];
+        : [[-95,32,10],[-90,41,15],[-84,45,19],[-78,46,21],
+          [-70,46,22],[-62,45,22],[-48,43,24],[-32,40,26],[-16,36,26],[0,32,24],[14,29,20]];
       for (const [z,rx,ry] of sections) {
         const ring=[], shades=[];
         for (let j=0;j<32;j++) {
           const a=j*Math.PI/16, x=signedPow(Math.cos(a)), y=signedPow(Math.sin(a));
-          const ridge=1.4*Math.cos(x*12.5)*bell(z+83,22)*Math.max(0,y);
-          ring.push(new V(rx*x,ry*y+ridge-5*x*x,z+9*Math.max(x,0)**2).multiplyScalar(.001));
-          shades.push(j===2||j===14 ? thread : shell.clone().lerp(suede,smoothStep(0,-.6,y)));
+          const knuckle=swim ? -Math.cos(x*12.5)*bell(z+79,21) : Math.cos(x*12.5)*bell(z+83,22);
+          const ridge=(swim ? 3 : 1.4)*knuckle*Math.max(0,y);
+          const arch=swim ? bell(z+69,47) : 0;
+          const thenar=swim ? bell(x+.68,.37)*bell(z+43,25)*Math.max(0,-y) : 0;
+          ring.push(new V(rx*x-9*thenar,ry*y+ridge-5*x*x+arch*(4-10*x*x)-10*thenar,
+            z+9*Math.max(x,0)**2).multiplyScalar(.001));
+          const shade = shell.clone().lerp(suede,smoothStep(0,-.6,y));
+          if (swim && y > 0) shade.multiplyScalar(1 + .22*knuckle*y);
+          shades.push(j===2||j===14 ? thread : shade);
         }
         palm.push(ring); colors.push(shades);
       }
@@ -444,7 +451,8 @@ const DiverHands = (() => {
         const pad = Math.sqrt(Math.max(.0001, 1 - Math.pow(Math.max(0, (f - .88) / .12), 2)));
         const joint = bell(f - .46, .075) + (thumb ? 0 : .75 * bell(f - .72, .056));
         const flex = bell(f - .40, .019) + bell(f - .50, .018) + (thumb ? 0 : bell(f - .68, .016));
-        const root = thumb ? .32 + .68 * smoothStep(0, .16, f) : 1;
+        // 伸掌时让指根的封口藏在掌内，侧看食指和小指时也不露出平切面。
+        const root = thumb || open === true ? .32 + .68 * smoothStep(0, .16, f) : 1;
         const r = radius * root * pad * (1.06 - .24 * f + .07 * joint + .06 * bell(f - .83, .1)
           + (thumb ? .51 : .14) * bell(f, .26));
         const ring = [], shades = [];
@@ -486,7 +494,7 @@ const DiverHands = (() => {
       const goodman = open === 'goodman';
       const fingers = [];
       for (let i = 0; i < 4; i++) {
-        const x = [-32, -10, 12, 32][i], z = [-87, -89, -86, -79][i], length = [86, 94, 88, 70][i];
+        const x = [-32, -10, 12, 32][i], z = [-87, -89, -86, -79][i];
         if (goodman) {
           // 横杆中心 (y=-30, z=-64)。近节下弯，中节绕过杆底，指腹回扣向掌心。
           const reach = [0, 3, 1, -5][i];
@@ -496,17 +504,23 @@ const DiverHands = (() => {
           fingers.push(digit(path, [0, 1, 0], [12, 12.4, 11.8, 10.6][i], false,
             f => new V(-x*.025, 3, -2).multiplyScalar(smoothStep(.32, 1, f))));
         } else {
-          const path = [0, .32, .56, .8, 1].map(t =>
-            [x * (1 + .19 * t), 3 - 5 * (x / 32) ** 2 - 12 * t * t, z - length * t]);
-          fingers.push(digit(path, [0, 1, 0], [11.4, 11.8, 11, 10][i], false,
-            f => new V(-x * .16 * f, -16 * f * f, 6 * f * f)));
+          // 食指领水，小指收得更深。弯曲集中在两道指关节，指根埋入掌背。
+          const length = [95, 102, 96, 81][i], drop = [10, 14, 19, 24][i];
+          const y = [4, 9, 7, 0][i], spread = [-7, -2, 3, 7][i];
+          const path = [0, .18, .45, .72, 1].map(t => {
+            const curl = .18*t + .88*Math.max(0,t-.38) + .98*Math.max(0,t-.72);
+            const baseX = x * (.88 + .12*smoothStep(0, .18, t));
+            return [baseX + spread*t, y + 2*Math.sin(t*Math.PI) - drop*curl, z + 6 - length*t + drop*.22*curl];
+          });
+          fingers.push(digit(path, [0, 1, 0], [11.8, 12, 11.4, 10.3][i], false,
+            f => new V(-x*.18*f, -(14+i)*f*f, (6+i)*f*f)));
         }
       }
       const thumbPath = goodman
         ? [[-14, -8, -11], [-32, -17, -20], [-44, -32, -37], [-46, -50, -52], [-34, -63, -63], [-17, -66, -71]]
-        : [[-17, -8, -27], [-36, -9, -48], [-54, -12, -70], [-64, -17, -95], [-66, -23, -117]];
+        : [[-18, -8, -19], [-35, -14, -37], [-49, -21, -56], [-57, -28, -76], [-60, -33, -96], [-58, -35, -113]];
       const thumb = digit(thumbPath, [0, 1, 0], 14, true,
-        f => goodman ? new V(4 * f, 2 * f, -2 * f) : new V(11 * f, -6 * f, 0));
+        f => goodman ? new V(4 * f, 2 * f, -2 * f) : new V(13*f*f, -8*f, 5*f*f));
       if (!goodman) fingers.push(thumb);
       return {
         setGrip(t) { const v = clampVal(t, 0, 1); for (const m of fingers) m.morphTargetInfluences[0] = v; },
@@ -946,7 +960,7 @@ const DiverHands = (() => {
     root.add(hand);
     const {setGrip}=makeGlove(hand,mats,side,null,true);
     const forearm=buildForearmAssembly({parent:root,side,wPos:new V(),ePos:new V(0,0,.43),
-      sag:new V(),wristRx:.034,wristRy:.026,mats});
+      sag:new V(),wristRx:.036,wristRy:.029,cuffOverlap:.014,mats});
     root.traverse(o=>{ o.layers.set(1); o.frustumCulled=false; });
     root.visible=false;
     camera.add(root);
