@@ -101,6 +101,27 @@ async function main(){
       await host.waitForFunction(()=>__dbg.Coop.room.members.length===2)
     }
     await reconnect()
+    assert(await guest.$eval('#coopChoose',b=>b.hidden))
+    await guest.click('#coopReady')
+    await host.waitForFunction(()=>__dbg.Coop.ready.size===1)
+    await host.click('#coopChoose')
+    await host.select('#routeSlot','1')
+    await host.select('#routeDifficulty','real')
+    assert(await host.$eval('#routeBuoy',b=>b.disabled && !b.checked))
+    await host.select('#routeDifficulty','normal')
+    await host.click('#routeBuoy')
+    await host.click('#routeLevel')
+    await shot(host,'plan')
+    await host.click('#routeApply')
+    await guest.waitForFunction(()=>__dbg.Coop.ready.size===0 && document.querySelector('#coopMapLabel').textContent.includes('简化浮力'))
+    const seed=await host.evaluate(()=>__dbg.loadAllSlots()[1].seed)
+    assert.notEqual(seed,2617)
+    await host.click('#coopChoose')
+    await host.select('#routeSlot','0')
+    await host.select('#routeSlot','1')
+    assert(await host.$eval('#routeDifficulty',d=>d.disabled && d.value==='normal'))
+    await host.click('#routeApply')
+    await host.waitForFunction(()=>__dbg.Coop.room.plan?.seed===__dbg.Coop.choice().seed)
     for(const p of [host,guest]) await p.click('#coopReady')
     await host.waitForSelector('#coopGo:enabled')
     const nav=p=>p.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000})
@@ -110,6 +131,11 @@ async function main(){
     }
     await Promise.all([nav(host),nav(guest),host.click('#coopGo')])
     await Promise.all([shore(host),shore(guest)])
+    for(const p of [host,guest]) assert.deepEqual(await p.evaluate(()=>[__G.world.seed,__G.diveSetup.buoyancy,__G.diveSetup.autoLevel]),[seed,'easy',true])
+    assert.equal(await host.evaluate(()=>__G.coop.owner.slot),1)
+    assert.equal(await guest.evaluate(()=>__G.coop.owner),null)
+    assert(await host.evaluate(()=>__G.coop.saveMap() && __dbg.loadAllSlots()[0].seed===2617 && Array.isArray(__dbg.loadAllSlots()[1].cells)))
+    console.log('PASS host new save, reselect, ready reset, shared initial settings and isolated map writeback')
     await guest.evaluate(()=>{
       const {shore:s,Dock}=__dbg
       __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
@@ -120,6 +146,20 @@ async function main(){
       __dbg.beginDiving()
       __dbg.tp(s.drop.x,-8,s.drop.z)
     })
+    await guest.evaluate(()=>{
+      __G.diver.glows=8
+      for(let i=0;i<8;i++) __dbg.dropGlow()
+    })
+    await host.waitForFunction(()=>__G.glowsticks.length===8 && __dbg.U.uGlowCount.value===8)
+    await Promise.all([guest,host].map(p=>p.evaluate(()=>{
+      __G.glowsticks[0].litAt-=600000
+      __G.glowsticks[1].litAt-=300000
+    })))
+    await host.waitForFunction(()=>__G.glowsticks.length===7 && __dbg.U.uGlowCount.value===7)
+    assert(await host.evaluate(()=>{
+      const data=__dbg.U.uGlow.value.image.data
+      return __G.glowsticks[0].mesh.material.color.g<2 && data[27]>.78 && data[27]<.83 && data[3]>1.6
+    }))
     await host.evaluate(()=>{window.quiet=true})
     await sleep(17000)
     assert(await guest.evaluate(()=>!__G.coop.detached && __G.state==='diving'))
@@ -147,10 +187,14 @@ async function main(){
     const next=await mobile.evaluate(()=>__G.coop.room.me)
     await host.waitForFunction(id=>__G.coop.trip.ids[1]===id && __G.coop.peers.has(id),{},next)
     assert.notEqual(next,id)
-    assert.equal(await mobile.evaluate(()=>__G.world.seed),2617)
+    assert.equal(await mobile.evaluate(()=>__G.world.seed),seed)
     await mobile.waitForFunction(k=>__G.explore.cells.has(k) && __G.lines.some(l=>!l.permanent && l.pts.length===5),{timeout:8000},survey)
     assert.deepEqual(errors,[])
-    console.log('PASS: mobile replacement joined same expedition at shore, with survey and rope')
+    assert(await mobile.evaluate(()=>__G.diveSetup.buoyancy==='easy' && __G.diveSetup.autoLevel))
+    console.log('Replayed lights',await mobile.evaluate(()=>__G.glowsticks.map(g=>g.strength)))
+    await mobile.waitForFunction(()=>__G.glowsticks.length===7,{timeout:8000})
+    assert(await mobile.evaluate(()=>__G.glowsticks.filter(g=>g.strength<.55).length===1))
+    console.log('PASS: 8 independent lights, half-life and expiry, replacement received survey, rope and aged lights')
   } finally {
     for(const b of bots) b.terminate()
     await browser?.close()

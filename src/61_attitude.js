@@ -87,7 +87,7 @@ const Attitude = (() => {
     const tight = env.squeeze || 0;
     a.delay = turning ? 1.3 : Math.max(0, a.delay - dt);
     // 真实模式不自动回正。正常模式在窄洞和刚松键时暂停辅助，避免与侧身动作对抗。
-    const level = !turning && DIFF().id === 'normal' && (inp.level || (SETTINGS.autoLevel && !a.delay && tight < 0.15));
+    const level = !turning && DIFF().id === 'normal' && (inp.level || ((game.diveSetup||SETTINGS).autoLevel && !a.delay && tight < 0.15));
     let target = manual * (1.65 - 0.24 * impaired);
     if (level) {
       const rate = inp.level ? 4.2 : 1.6;

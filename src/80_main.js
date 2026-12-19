@@ -108,9 +108,9 @@ function writeSave() {
     history: game.history,
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
-    glowsticks: game.glowsticks.map(g => g.pos.toArray()),
+    glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
     achievements: [...game.achievements], atlas: [...game.atlas.found.values()],
-    difficulty: game.difficulty,
+    difficulty: game.difficulty, setup: game.diveSetup,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
   };
@@ -338,6 +338,7 @@ async function boot() {
     if (Array.isArray(save.history)) game.history = save.history.filter(r => r && Number.isInteger(r.num)).slice(0, 50);
     game.diver.cns = save.cns || 0;
     if (DIFFICULTIES[save.difficulty]) game.difficulty = save.difficulty;
+    if (save.setup) game.diveSetup=diveSetup(game.difficulty,save.setup);
     restoreClock(save);
     if (save.loadout) game.loadout = Object.assign({}, DEFAULT_LOADOUT, save.loadout);
     if (Array.isArray(save.loadoutGrid)) game.loadoutGrid = save.loadoutGrid;
@@ -350,8 +351,12 @@ async function boot() {
   }
   if (!save?.supplyInstalled) stockSupplyLine(supplyLine);
   if (Array.isArray(save?.glowsticks)) {
-    for (const pos of save.glowsticks.slice(-GLOW_LIMIT)) {
-      if (Array.isArray(pos) && pos.length === 3 && pos.every(Number.isFinite)) spawnGlow(new THREE.Vector3(...pos));
+    const now = Date.now();
+    for (const pos of save.glowsticks) {
+      if (!Array.isArray(pos) || ![3,4].includes(pos.length) || !pos.every(Number.isFinite)) continue;
+      // 旧存档只存位置，按最后保存时间估算。
+      const litAt = Math.min(now, pos[3] ?? (Number.isFinite(save.updatedAt) ? save.updatedAt : now));
+      if (now-litAt < GLOW_LIFETIME) spawnGlow(new THREE.Vector3().fromArray(pos), null, litAt);
     }
   }
   const packed = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
@@ -1559,7 +1564,7 @@ function doAction(code, directTank = false) {
   }
   switch (code) {
     case 'homeNav': if (casualDive() && !game.mapOpen) Nav.toNearestExit(); break;
-    case 'deco': if (casualDive()) break; if (game.coop) Coop.hold(); else toggleDecoSkip(d); break;
+    case 'deco': if (casualDive()) break; toggleDecoSkip(d); break;
     case 'light': toggleLight('primary'); break;
     case 'backup': toggleLight('backup'); break;
     case 'interact': interact(); break;
@@ -1659,9 +1664,7 @@ function toggleMap(force) {
   updateClickHint();
 }
 addEventListener('keyup', (e) => {
-  const wasDeco = game.keys.deco;
   Keys.release(e);
-  if (game.coop && wasDeco && !game.keys.deco) Coop.release();
 });
 addEventListener('blur', () => { if (game.coop) { game.keys = {}; Coop.release(); } });
 addEventListener('blur', () => { game.keys = {}; Keys.clear(); resetDesktopLook(45); });
@@ -1922,20 +1925,19 @@ function dropGlow(specificItem = null) {
   }
   d.glows--;
   const pos = d.handPos(new THREE.Vector3()), dir = d.forward(new THREE.Vector3());
-  game.coop?.glow(pos,dir);
-  spawnGlow(pos,dir);
+  spawnGlow(pos,dir,Date.now(),game.coop?.glow(pos,dir));
   audio.click(0.08);
   UI.toast('已放下荧光棒，剩 ' + d.glows + ' 支');
   if (game.packOpen) renderDivePack();
 }
 const glowGeometry = new THREE.CylinderGeometry(.017, .017, .21, 10);
-const glowMaterial = new THREE.MeshBasicMaterial({color:new THREE.Color(.65, 3.8, .58)});
-function spawnGlow(pos, dir = null) {
-  if (game.glowsticks.length >= GLOW_LIMIT) worldGroup.remove(game.glowsticks.shift().mesh);
-  const mesh = new THREE.Mesh(glowGeometry, glowMaterial);
+const GLOW_LIFETIME = 10 * 60 * 1000;
+const glowColor = new THREE.Color(.65, 3.8, .58);
+function spawnGlow(pos, dir = null, litAt = Date.now(), id = null) {
+  const mesh = new THREE.Mesh(glowGeometry, new THREE.MeshBasicMaterial({color:glowColor}));
   mesh.position.copy(pos); mesh.rotation.set(Math.random() * 3, 0, Math.random() * 3);
   worldGroup.add(mesh);
-  game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, born:game.t - (dir ? 0 : 1)});
+  game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, litAt, id, strength:1});
 }
 function interact() {
   const d = game.diver;
@@ -2573,18 +2575,37 @@ function readWarningSign(d) {
 }
 const _signLook = new THREE.Vector3();
 function updateGlowsticks(dt) {
-  game.glowsticks.forEach((g, i) => {
+  const sticks=game.glowsticks, now=Date.now();
+  if (!sticks.length) return;
+  if (sticks.length > U.uGlow.value.image.data.length/4) {
+    U.uGlow.value.dispose();
+    U.uGlow.value=glowTexture(Math.ceil(sticks.length/256));
+  }
+  const data=U.uGlow.value.image.data;
+  let n=0;
+  for (let i=sticks.length-1;i>=0;i--) {
+    const g=sticks[i];
+    // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
+    g.strength=clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
+    if (!g.strength) {
+      worldGroup.remove(g.mesh); g.mesh.material.dispose(); sticks.splice(i,1);
+      continue;
+    }
+    g.mesh.material.color.copy(glowColor).multiplyScalar(g.strength);
     if (!g.settled) {
       g.vel.multiplyScalar(Math.exp(-dt * 1.5)); g.vel.y -= 0.12 * dt;
       g.pos.addScaledVector(g.vel, dt);
       if (WF.field(g.pos.x, g.pos.y, g.pos.z) < 0.05) { WF.grad(g.pos.x, g.pos.y, g.pos.z, _g3); g.pos.x += _g3[0] * 0.05; g.pos.y += _g3[1] * 0.05; g.pos.z += _g3[2] * 0.05; g.settled = true; }
     }
-    const age = game.t - g.born;
-    const k = Math.min(1, age * 3) * 1.65;
-    glowLights[i].position.copy(g.pos); glowLights[i].intensity = 2.1 * k;
-    U.uGlow.value[i].set(g.pos.x, g.pos.y, g.pos.z, k);
-  });
-  for (let i = game.glowsticks.length; i < GLOW_LIMIT; i++) { glowLights[i].intensity = 0; U.uGlow.value[i].w = 0; }
+    // 超出水下可见范围的棒仍独立计时，靠近时恢复局部照明。
+    const dist2=g.pos.distanceToSquared(camera.position);
+    if (dist2>=80*80) continue;
+    g.pos.toArray(data,n*4);
+    data[n*4+3]=1.65*g.strength*(1-smooth(60*60,80*80,dist2));
+    n++;
+  }
+  U.uGlowCount.value=n;
+  if (n) U.uGlow.value.needsUpdate=true;
 }
 
 // ---------- 潜水员带动的水流（给泥团平流用） ----------
@@ -2789,43 +2810,39 @@ function updateDecoCard(d, atStop, dt) {
   const c = decoCard;
   if (!c.el) c.el = $('decoCard');
   const stop = d.plan.firstStop, off = d.depth - stop;
-  const buddy = game.coop && !teamStop(d) && (game.coop.partnerStop || decoFF.on);
-  const show = !game.observer && d.violation<=0 && (buddy || (stop>0 && off<9 && (game.coop || off> -1.6)));
+  const show = !game.observer && d.violation<=0 && stop>0 && off<9 && off> -1.6;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
   const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
   // 刚到达一个新的减压站：提示音 + 卡片闪一下
-  if (atStop && !buddy && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
+  if (atStop && c.stop !== stop) { c.stop = stop; c.flashT = 2.4; audio.beep(1250, 2, 0.035); }
   if (wristMode()) {
     c.el.className = IS_TOUCH && atStop ? 'wristWarp' : 'hidden';
     if (IS_TOUCH) c.el.textContent = decoFF.on ? '停止' : '快进';
     return;
   }
   let state, line;
-  if (buddy) {
-    state=decoFF.on?'ff':atStop?'ready':'settle';
-    line=decoFF.on?'陪等中 · 松开停止':atStop?'按住 '+(IS_TOUCH?'此处':K('deco'))+' 陪队友减压':d.ffStatus;
-  } else if (decoFF.on) {
+  if (decoFF.on) {
     state = 'ff';
-    line = game.coop ? `减压快进中 · 松开 ${K('deco')} 停止` : `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
+    line = `⏩ 本站快进中 ×${Math.max(2, Math.round(decoFF.rate / DECO_NORMAL_RATE))} · ${press}取消`;
   } else if (atStop) {
-    state = 'ready'; line = game.coop ? `水下队员按住 ${K('deco')} 快进这一站` : press + '快进这一站';
-  } else if (game.coop ? teamStop(d) : Math.abs(off) < 1.6) {
+    state = 'ready'; line = press + '快进这一站';
+  } else if (Math.abs(off) < 1.6) {
     state = 'settle'; line = d.ffStatus || '暂不可快进';
   } else {
     state = 'rise'; line = '上升到 ' + stop + ' m 停留';
   }
   const remain = decoFF.on ? Math.max(0, decoFF.est - decoFF.el) : mins;
-  const key = state + '|' + buddy + '|' + stop + '|' + (decoFF.on ? Math.ceil(remain * 2) : mins) + '|' + line + '|' + (c.flashT > 0);
+  const key = state + '|' + stop + '|' + (decoFF.on ? Math.ceil(remain * 2) : mins) + '|' + line + '|' + (c.flashT > 0);
   if (key !== c.key) {
     c.key = key;
     c.el.className = 'ds-' + state + (c.flashT > 0 ? ' flash' : '');
-    c.el.innerHTML = buddy ? `<div class="dsTop"><span class="dsTag">同步陪等</span><b>${stop?'下站 '+stop+' m':'已完成'}</b></div><div class="dsBar"><i></i></div><div class="dsLine">${line}</div>` : `<div class="dsTop"><span class="dsTag">减压站</span><b>${stop} m</b><span class="dsTime">${decoFF.on ? '还剩 ' + Math.max(0, remain).toFixed(1) + '′' : '停 ' + mins + '′'}</span></div>`
+    c.el.innerHTML = `<div class="dsTop"><span class="dsTag">减压站</span><b>${stop} m</b><span class="dsTime">${decoFF.on ? '还剩 ' + Math.max(0, remain).toFixed(1) + '′' : '停 ' + mins + '′'}</span></div>`
       + `<div class="dsBar"><i></i></div><div class="dsLine">${line}</div>`;
     c.bar = -1;
   }
   c.flashT = Math.max(0, c.flashT - dt);
-  const prog = decoFF.on && !buddy ? clamp(decoFF.el / decoFF.est, 0, 0.98) : 0;
+  const prog = decoFF.on ? clamp(decoFF.el / decoFF.est, 0, 0.98) : 0;
   if (Math.abs(prog - c.bar) > 0.004) { c.bar = prog; c.el.querySelector('.dsBar i').style.transform = 'scaleX(' + prog.toFixed(3) + ')'; }
 }
 
@@ -2860,7 +2877,6 @@ function updateDiving(dt) {
   const ev = d.update(dt, inp, env);
   if (ev.motor && wristMode()) audio.beep(d.dpvFault?900:1500,2);
   if (ev.motor) UI.toast(ev.motor,d.dpvFault?'bad':'warn',4500);
-  game.coop?.updateVote(d, env);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
@@ -4999,15 +5015,14 @@ function setupTouch() {
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
     b.addEventListener('contextmenu', (e) => e.preventDefault());
   }
-  // 减压卡单人点按切换，联机按住投票，松开或触摸中断即撤票。
+  // 键盘和触屏均为单次切换。
   // 已挪进触屏层的提示叠（在 HUD 之上、排在视角拖动层之后），否则点到的是拖动层
   const dc = $('decoCard');
   dc.addEventListener('pointerdown', (e) => {
     e.preventDefault(); e.stopPropagation();
     try { dc.setPointerCapture(e.pointerId); } catch (err) {}
-    if (game.coop) Coop.hold(); else toggleDecoSkip(game.diver);
+    toggleDecoSkip(game.diver);
   });
-  dc.addEventListener('lostpointercapture', () => { if (game.coop) Coop.release(); });
   const look = $('tLook');
   look.addEventListener('pointerdown', (e) => {
     e.preventDefault();

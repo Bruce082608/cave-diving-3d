@@ -85,7 +85,7 @@ function start() {
   })
   handle('leave', leave)
   handle('browse', on => browse(on === true))
-  handle('meta', value => transport?.setMeta({ run: value?.run === true }))
+  handle('meta', value => transport?.setMeta(value))
   ipcMain.on('cave:send', (event, to, json) => {
     if (!trusted(event) || !transport?.room || typeof to !== 'string' || typeof json !== 'string' || Buffer.byteLength(json) > 900000) return
     let data
@@ -119,7 +119,11 @@ function start() {
     const contents = win.webContents
     contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-navigate', (event, url) => { if (url !== game.href) event.preventDefault() })
-    contents.session.setPermissionRequestHandler((_wc, permission, callback) => callback(permission === 'fullscreen' || permission === 'pointerLock'))
+    contents.session.setPermissionRequestHandler((wc, permission, callback, details) => {
+      const microphone = permission === 'media' && wc === contents && wc.getURL() === game.href &&
+        details.isMainFrame && details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio'
+      callback(permission === 'fullscreen' || permission === 'pointerLock' || !!microphone)
+    })
     contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isAutoRepeat) return
       if (input.key === 'F11') win.setFullScreen(!win.isFullScreen())

@@ -39,16 +39,25 @@ const CoopMap = (() => {
   const flat = l => l.pts.map(p => [p.x, p.y, p.z]);
 
   // 房主出发时打包当前存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则不带地图。
-  function pack() {
+  function pack(slot) {
     if (!game.explore || !game.world) return null;
-    const map = {
+    const points = a => {
+      const pts=[];
+      for(let i=0;i+2<a.length;i+=3) pts.push([a[i],a[i+1],a[i+2]]);
+      return pts;
+    };
+    const trails=slot?(slot.trails||[]).slice(-60).map(points):game.trails;
+    const map = slot ? {
+      v:1,cells:packInts(slot.cells||[]),disc:slot.discovered||[],sq:slot.discSq||[],
+      laid:(slot.laid||[]).filter(a=>a.length>=6).map(a=>packPts(points(a),100)),trails:[],
+    } : {
       v: 1, cells: packInts(game.explore.cells.keys()), disc: [...game.discovered], sq: [...game.discSq],
       laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
     };
     let size = JSON.stringify(map).length;
     if (size > BUDGET) return null;
-    for (let i = game.trails.length - 1; i >= Math.max(0, game.trails.length - 60); i--) {
-      const t = game.trails[i];
+    for (let i = trails.length - 1; i >= Math.max(0, trails.length - 60); i--) {
+      const t = trails[i];
       if (t.length < 2) continue;
       const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
       if (size + add > BUDGET) break;
@@ -58,7 +67,7 @@ const CoopMap = (() => {
   }
   // 载入时把出发配置里的地图换成存档恢复代码认识的格式
   function boot(trip) {
-    const save = { seed: trip.seed, difficulty: trip.difficulty };
+    const save = { seed: trip.seed, difficulty: trip.difficulty, setup: trip.setup };
     const m = trip.gen && trip.map;
     if (!m || m.v !== 1) return save;
     const disc = ints(m.disc, 4096) ? m.disc.filter(i => i >= 0) : [];

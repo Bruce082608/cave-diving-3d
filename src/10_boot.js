@@ -89,7 +89,13 @@ const DIFFICULTIES = {
     desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。到减压站后可快进，状态见腕表。', buoy: 'real' },
 };
 const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
-const buoyReal = () => DIFF().lockBuoy || SETTINGS.buoyancy === 'real';
+// 远征的初始辅助只作用于本局，改音量等个人设置时不会把房主偏好存到本机。
+function diveSetup(diff,source={}) {
+  const d=DIFFICULTIES[diff]||DIFFICULTIES.normal;
+  return {buoyancy:d.lockBuoy?'real':['easy','real'].includes(source.buoyancy)?source.buoyancy:d.buoy,
+    autoLevel:d.id==='casual' || (d.id==='normal' && source.autoLevel===true)};
+}
+const buoyReal = () => DIFF().lockBuoy || (game.diveSetup||SETTINGS).buoyancy === 'real';
 
 // ---------- 触屏检测（?touch=1 / ?touch=0 可强制） ----------
 const TOUCH_DEVICE = matchMedia('(pointer: coarse)').matches

@@ -142,13 +142,17 @@ function breathe(d,seconds,impact=0) {
 }
 {
   const d=game.diver=new Diver(kit);
-  d.pos.y=-5; game.coop={partnerStop:9,budget:()=>.3,stopped(){}};
-  assert.equal(block(d),''); toggle(d,true); assert(ff.on);
-  update(d,.1,{},env,{}); assert(ff.on && d.diveTime>17 && d.loop.scrub<180);
-  d.ceil=6; update(d,.1,{},env,{});assert(!ff.on);
+  d.pos.y=-5; game.coop={};
+  toggle(d); assert(!ff.on);
+  d.pos.y=-6; Deco.step(d.T,24,38);
+  const c=Deco.ceiling(d.T,0); d.anchor=c.anchor; d.ceil=c.c;
+  d.plan=Deco.plan(d.T,d.depth,d.anchor,d.gasDef);
+  toggle(d); assert(ff.on);
+  update(d,.2,{},env,{}); assert(ff.on && d.diveTime>0 && d.loop.scrub<180);
+  d.ceil=7; update(d,.1,{},env,{});assert(!ff.on);
   game.coop=null;
 }
-console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, acceleration, buddy and ceiling');
+console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, acceleration, independent coop and ceiling');
 
 {
   game.difficulty='real';

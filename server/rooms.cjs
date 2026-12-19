@@ -36,18 +36,22 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   })
   const ws = new WebSocketServer({
     // 出发消息带着房主的存档地图，上限放宽到 384 KB；每秒总量仍受下方 512 KB 限制
-    server, path: '/coop', maxPayload: 384 * 1024, perMessageDeflate: false,
+    // 只压缩重复度高的下行姿态。名单、凭证、语音不进入压缩上下文。
+    server, path: '/coop', maxPayload: 384 * 1024,
+    perMessageDeflate: {serverMaxWindowBits:11, clientNoContextTakeover:true,
+      concurrencyLimit:4, zlibDeflateOptions:{level:1,memLevel:4}},
     // 在线的网页都挂着一条常驻连接，上限放宽到 1024
     verifyClient: ({origin: from, req}) => ws.clients.size < 1024 &&
       from === (origin || 'http://' + req.headers.host)
   })
   function send(socket, data) {
     if (socket?.readyState !== WebSocket.OPEN) return
-    // 慢连接优先保留名单、装备与布线。下一帧会带来最新姿态和累计减压进度。
-    if (socket.bufferedAmount > 64 * 1024 && data.type === 'packet' &&
-        (data.data.type === 'permit' || (data.data.type === 'pose' && !data.data.p?.bye))) return
+    // 慢连接优先保留名单、装备与布线。下一帧会带来最新姿态。
     if (socket.bufferedAmount > 1024 * 1024) return socket.terminate()
-    socket.send(JSON.stringify(data))
+    const kind = data.type === 'packet' && data.data.type
+    if (socket.bufferedAmount > 32 * 1024 &&
+        (kind === 'voice' || kind === 'permit' || (kind === 'pose' && !data.data.p?.bye))) return
+    socket.send(JSON.stringify(data),{compress:kind === 'pose'})
   }
   // 远征只补出发时空出的席位，保留原来每个人的出生点和潜水服颜色。
   const vacancy = room => room.config.ids.findIndex(id => !room.players.some(p => p.id === id))
@@ -75,7 +79,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     const ready = room.players.filter(p => p.ready).map(p => p.id)
     for (const p of room.players) {
       send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, host:members[0].id, members, ready, slots:room.config?.ids,
-        name:room.name, public:room.public, diff:room.diff}})
+        name:room.name, public:room.public, diff:room.diff, plan:room.plan, realtime:true}})
     }
     lobbyChanged(room)
   }
@@ -87,6 +91,10 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   function remove(room, p, lost = false) {
     clearTimeout(p.timer)
     p.socket = null
+    if (!room.run && room.players[0]===p && room.plan) {
+      delete room.plan
+      for (const member of room.players) member.ready=false
+    }
     room.players = room.players.filter(other => other !== p)
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。
     if (lost && p.key) {
@@ -108,7 +116,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }, grace).unref()
   }
   ws.on('connection', socket => {
-    let room, player, bytes = 0, frames = 0, epoch = Date.now()
+    let room, player, bytes = 0, frames = 0, voices = 0, signals = 0, epoch = Date.now()
     socket.lastSeen = Date.now()
     socket.on('pong', () => { socket.lastSeen = Date.now() })
     socket.on('error', () => socket.terminate())
@@ -205,10 +213,15 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
           !Number.isSafeInteger(m.seed) || !difficulties.has(m.difficulty)) {
         return send(socket, {type:'error', message:'请等待所有队员准备好后再出发'})
       }
+      if (room.plan && (m.seed!==room.plan.seed || m.difficulty!==room.diff))
+        return send(socket,{type:'error',message:'地图已变更，请房主重新选择'})
       room.run = token()
       room.diff = m.difficulty
       lobbyChanged(room)
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
+      if (room.plan) config.setup=room.plan.setup
+      else if (['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean')
+        config.setup={buoyancy:m.setup.buoyancy,autoLevel:m.setup.autoLevel}
       // 地图只有和生成记录一起才有意义；内容由各客户端自行校验
       if (validGen(m.gen)) {
         config.gen = m.gen
@@ -220,13 +233,13 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }
     socket.on('message', (buf, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
-      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = 0 }
+      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = voices = signals = 0 }
       if (binary || ++frames > 240 || (bytes += buf.length) > 512 * 1024) return socket.terminate()
       let m
       try { m = JSON.parse(buf) } catch { return fail('请求无效') }
       if (!m || typeof m.type !== 'string') return fail('请求无效')
       socket.lastSeen = Date.now()
-      if (m.type === 'ping') return send(socket,{type:'pong'})
+      if (m.type === 'ping') return send(socket,{type:'pong',at:Number.isFinite(m.at)?m.at:undefined})
       if (!player) {
         if (m.type === 'hello') {
           clearTimeout(deadline)
@@ -249,7 +262,30 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       if (player.socket !== socket || player.ticket) return
       if (m.type === 'leave') { remove(room,player); return socket.close() }
       if (m.type === 'chat') return chat(m)
+      // 只在同一房间、同一次远征中实时转发，不进入聊天历史。直连协商仅发给指定队员。
+      if (m.type === 'packet' && m.data?.run === (room.run || '') && ['voice','rtc'].includes(m.data?.type)) {
+        const d = m.data
+        if (d.type === 'voice') {
+          if (++voices > 45 || buf.length > 640 || !Number.isSafeInteger(d.n) ||
+              typeof d.audio !== 'string' || !/^[A-Za-z0-9+/]{324}$/.test(d.audio)) return
+        } else if (++signals > 48 || buf.length > 16384 || typeof m.to !== 'string' || m.to === '*') return
+        for (const target of room.players) {
+          if (target === player || target.ticket || (m.to !== '*' && target.id !== m.to)) continue
+          try { send(target.socket,{type:'packet',from:player.id,data:d}) } catch { socket.terminate() }
+        }
+        return
+      }
       if (!room.run) {
+        if (m.type==='plan' && player===room.players[0] && Number.isSafeInteger(m.seed) &&
+            difficulties.has(m.difficulty) && ['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean') {
+          room.diff=m.difficulty
+          room.plan={seed:m.seed,setup:{
+            buoyancy:room.diff==='real'?'real':m.setup.buoyancy,
+            autoLevel:room.diff==='casual' || (room.diff==='normal' && m.setup.autoLevel)
+          }}
+          for (const member of room.players) member.ready=false
+          return publish(room)
+        }
         if (m.type === 'ready' && typeof m.yes === 'boolean' && player.ready !== m.yes) {
           player.ready = m.yes
           publish(room)

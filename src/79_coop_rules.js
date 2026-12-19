@@ -3,18 +3,6 @@ const CoopRules = (() => {
   const vector = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 20000);
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
   const fresh = (p,now) => !!p && now - p.at < 650 && p.state === 'diving';
-  function vote(ids,states,now) {
-    // 只排除明确不在水下的队员。入水过场、缺包和过期姿态一律阻止快进。
-    const voters = ids.map(id => states.get(id)).filter(p =>
-      !(p && now-p.at<650 && ['shore','surface','dead'].includes(p.state)));
-    // 同步的是时间。stop=0 表示安全陪等，由至少一名正在减压的队员提供节奏。
-    const yes = voters.filter(p => fresh(p,now) && p.vote && Number.isFinite(p.stop) && p.stop>=0 &&
-      Number.isFinite(p.est) && (p.stop>0 ? p.est>0 : p.est===0));
-    const working = yes.filter(p=>p.stop>0);
-    const all = working.length>0 && ids.length<=4 && yes.length===voters.length;
-    return {size:voters.length,count:yes.length,all,stop:all ? Math.max(...working.map(p=>p.stop)) : 0,
-      est:all ? Math.max(...working.map(p=>p.est)) : 0};
-  }
   const empty = () => ({rev:0,tanks:[],receipts:[],moves:[]});
   // 两人的面镜都必须朝向对方。由房主在相同坐标系内再检查一次洞壁。
   function facing(a,b,now,clear) {
@@ -70,5 +58,5 @@ const CoopRules = (() => {
     const tanks = next ? [...book.tanks.filter(b=>b.key!==op.key), {...next,version:op.version+1}] : book.tanks;
     return {rev:book.rev+1,tanks,moves,receipts:[...book.receipts.filter(r=>r.id!==id),{id,seq:op.seq,rev:book.rev+1,error}]};
   }
-  return {vector, fresh, facing, vote, empty, receipt, lastMove, decide};
+  return {vector, fresh, facing, empty, receipt, lastMove, decide};
 })();

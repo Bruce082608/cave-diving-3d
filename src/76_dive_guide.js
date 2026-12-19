@@ -31,8 +31,7 @@ const GUIDE_INSTRUMENTS = [
     ],
     get note() {
       const key = IS_TOUCH ? '减压卡' : '<kbd>' + K('deco') + '</kbd>';
-      const action = game.coop ? '可异层或陪等，水下全员按住' : '到站后轻按';
-      return action + key + '快进本站。回到天坑水面按 <kbd>' + (IS_TOUCH ? '出水' : K('interact')) + '</kbd> 出水补给。';
+      return '到站后轻按' + key + '快进本站。回到天坑水面按 <kbd>' + (IS_TOUCH ? '出水' : K('interact')) + '</kbd> 出水补给。';
     },
   },
 ];

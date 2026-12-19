@@ -2,15 +2,20 @@
 // 进房间另开一条连接。
 function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
-  let retry, heartbeat, connected=false, multicast=false;
+  let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
+  // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
+  let relayVersion='26';
   const address=()=>{
     const url=new URL('/coop', location.href);
+    if (relayVersion) url.searchParams.set('client',relayVersion);
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
     return url;
   };
   function write(message) {
+    if (socket?.bufferedAmount>24576 && ['pose','voice'].includes(message.data?.type) && !message.data.p?.bye) return;
     if (connected && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }
+  function ping() { pingAt=performance.now(); write({type:'ping',at:pingAt}); }
   function connect(request,key,run) {
     return new Promise((resolve,reject)=>{
       let until=0, delay=500;
@@ -44,18 +49,24 @@ function browserRooms() {
           if (socket!==ws) return;
           last=Date.now(); missed=0;
           const e=JSON.parse(data);
-          if (e.type==='pong') return;
+          if (e.type==='pong') {
+            if (e.at===pingAt) latency=Math.round(performance.now()-pingAt);
+            return;
+          }
           if (e.type==='error' && !connected) return fail(e.message,true);
           if (e.type==='room') {
             if (!connected) {
               clearTimeout(timer);
               connected=true; key=e.reconnect; multicast=!!key; until=0; delay=500;
               // 切换网络时浏览器可能一直不报 close。连续探测失败才重连，避免切后台暂停计时器造成误判。
-              if (key) heartbeat=setInterval(()=>{
-                if (Date.now()-last<4000) return;
-                if (missed++>=3) fail('房间连接超时');
-                else write({type:'ping'});
-              },5000);
+              latency=0;
+              if (key) {
+                ping();
+                heartbeat=setInterval(()=>{
+                  if (Date.now()-last>=4000 && missed++>=3) fail('房间连接超时');
+                  else ping();
+                },5000);
+              }
               const first=!room;
               room=e.room;
               if (first) resolve(room);
@@ -101,8 +112,11 @@ function browserRooms() {
   }
   return {
     web:true,
+    get relayVersion(){return relayVersion;},
     get multicast(){return multicast;},
+    get latency(){return latency;},
     async status(cfg) {
+      if (cfg?.ticket) relayVersion=cfg.relayVersion||'';
       if (cfg?.ticket) await connect({type:'resume',code:cfg.room,ticket:cfg.ticket},cfg.reconnect,cfg.run);
       return {web:true,roomsReady:true,room};
     },
@@ -118,6 +132,7 @@ function browserRooms() {
     browse,presence,
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
+    meta:plan=>write({type:'plan',...plan}),
     ready:yes=>write({type:'ready',yes}),
     started:()=>write({type:'started'}),
     // extra：房主单机洞穴的生成记录和存档地图

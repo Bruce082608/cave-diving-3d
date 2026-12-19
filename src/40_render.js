@@ -3,7 +3,18 @@
 // =====================================================================
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: MOBILE_RENDER ? 'low-power' : 'high-performance', stencil: false });
-const GLOW_LIMIT = 5;
+// 每根棒占一个浮点像素，数量变化无需重新编译场景材质。
+function glowTexture(rows=1) {
+  const t=new THREE.DataTexture(new Float32Array(256*rows*4),256,rows,THREE.RGBAFormat,THREE.FloatType);
+  t.needsUpdate=true;
+  return t;
+}
+const GLOW_GLSL = `
+uniform highp sampler2D uGlow;
+uniform int uGlowCount;
+uniform vec3 uGlowCol;
+vec4 cdGlow(int i) { return texelFetch(uGlow, ivec2(i % 256, i / 256), 0); }
+`;
 renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -112,7 +123,8 @@ const U = {
   uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
   uPeerAxis: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 方向、外锥斜率
   uPeerRGB: {value:Array.from({length:3},()=>new THREE.Vector3())},
-  uGlow: { value: Array.from({ length: GLOW_LIMIT }, () => new THREE.Vector4(0, 0, 0, 0)) },
+  uGlow: { value: glowTexture() },
+  uGlowCount: { value: 0 },
   uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
   uHall: { value: 0 },
@@ -200,7 +212,7 @@ const float CD_ABYSS_HORIZON = 36.0;
 uniform int uPeerCount;
 uniform vec4 uPeerLamp[3], uPeerAxis[3];
 uniform vec3 uPeerRGB[3];
-uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol; uniform float uHalo;
+${GLOW_GLSL} uniform float uHalo;
 uniform float uFlood;
 uniform float uHall;
 uniform vec4 uSolar;
@@ -438,8 +450,8 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   for(int i=0;i<uPeerCount;i++){
     acc+=cdPeerBeam(ro,rd,tMax,uPeerLamp[i],uPeerAxis[i],uPeerRGB[i]);
   }
-  for (int i = 0; i < uGlow.length(); i++) {
-    vec4 g = uGlow[i]; if (g.w <= 0.0) continue;
+  for (int i = 0; i < uGlowCount; i++) {
+    vec4 g = cdGlow(i); if (g.w <= 0.0) continue;
     vec3 lp = g.xyz - ro; float b = dot(lp, rd); float h = sqrt(max(dot(lp, lp) - b * b, 0.04));
     float I = (atan((tMax - b) / h) + atan(b / h)) / h;
     acc += uGlowCol * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
@@ -595,8 +607,8 @@ function patchMaterial(mat, opts = {}) {
           float specAmt = smoothF * smoothF * (0.004 + 0.028 * metalnessFactor) + metalnessFactor * 0.008;
           float fresAmt = smoothF * smoothF * (0.004 + 0.010 * metalnessFactor);
           reflectedLight.indirectSpecular += specTint * uLCol * (pow(ndh, specPow) * specAmt + fres * fresAmt) * siltBoost;
-          for (int i = 0; i < uGlow.length(); i++) {
-            vec4 gg = uGlow[i];
+          for (int i = 0; i < uGlowCount; i++) {
+            vec4 gg = cdGlow(i);
             if (gg.w > 0.0) {
               vec3 gv = gg.xyz - vCdW;
               float gd2 = dot(gv, gv) + 0.35;
@@ -605,6 +617,18 @@ function patchMaterial(mat, opts = {}) {
             }
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(wnH, vCdW) * 0.6;
+        }
+        #else
+        // 和手部、水体共用同一组光源，按 13 m 半径衰减并照亮洞壁。
+        for (int i=0; i<uGlowCount; i++) {
+          vec4 g = cdGlow(i);
+          vec3 v = g.xyz - vCdW;
+          float dd = dot(v,v);
+          if (dd >= 169.) continue;
+          float falloff = 1. - pow(dd / 169., 2.);
+          float ndl = max(dot(normal, mat3(viewMatrix) * v) * inversesqrt(max(dd, .0001)), 0.);
+          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.133,1.,.091) * g.w
+            * (.66845 * ndl * falloff * falloff / max(dd,.01));
         }
         #endif
         #ifdef CD_NEAR
@@ -728,8 +752,6 @@ scene.add(bounce);
 // 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕）
 const corona = new THREE.SpotLight(0xfff0e0, 0, 45, 0.75, 0.9, 1.7);
 scene.add(corona); scene.add(corona.target);
-const glowLights = [];
-for (let i = 0; i < GLOW_LIMIT; i++) { const l = new THREE.PointLight(0x66ff55, 0, 13, 2); scene.add(l); glowLights.push(l); }
 
 // 主角左手与古德曼主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 

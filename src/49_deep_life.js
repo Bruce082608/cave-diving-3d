@@ -110,10 +110,10 @@ function deepMaterial(fish,cat=false) {
             *(.41+.59*smoothstep(-1.,.6,vP.y));
         `}
         vec3 lit=base*cdFloodL(n,vW)+(base*(.15+.64*max(0.,dot(n,l)))+.07*spec)*light;
-        for(int i=0;i<uGlow.length();i++) {
-          if(uGlow[i].w<=0.) continue;
-          vec3 delta=uGlow[i].xyz-vW;
-          lit+=base*uGlowCol*uGlow[i].w*.3/(dot(delta,delta)+.5);
+        for(int i=0;i<uGlowCount;i++) {
+          vec4 g=cdGlow(i);
+          vec3 delta=g.xyz-vW;
+          lit+=base*uGlowCol*g.w*.3/(dot(delta,delta)+.5);
         }
         glow*=exp(-range*.045)*(1.-smoothstep(19.,33.,range))*(1.-.65*uFlood);
         gl_FragColor=vec4(cdWater(lit+glow,vW,0.),1.);

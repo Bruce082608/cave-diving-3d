@@ -145,7 +145,7 @@ class LanRoom {
           this.roster = list.map(p => ({ id: p.id, ip: p.ip, port: p.port, name: nameOf(p.name, p.id) }))
           const meta = msg.meta || {}
           this.meta = { name: clean(meta.name, 16) || this.roster[0].name + '的远征', public: meta.public === true,
-            diff: difficulties.has(meta.diff) ? meta.diff : 'normal', run: meta.run === true }
+            diff: difficulties.has(meta.diff) ? meta.diff : 'normal', run: meta.run === true, plan: meta.plan }
           resolve(this.publish())
         } else if (socket.ready) this.route(msg.from, this.me, msg.data)
       })
@@ -162,7 +162,7 @@ class LanRoom {
     const id = `${first.ip}:${first.port}-${this.key}`
     const members = this.roster.map(p => ({ id: p.id, name: p.name }))
     const { name, diff } = this.meta
-    this.room = { id, me: this.me, host: first.id, members, name, public: this.meta.public, diff }
+    this.room = { id, me: this.me, host: first.id, members, name, public: this.meta.public, diff, plan:this.meta.plan }
     for (const socket of this.guests.values()) write(socket, { roster: this.roster, meta: this.meta })
     if (first.id === this.me && this.meta.public) this.beacon()
     else this.quiet()
@@ -172,8 +172,13 @@ class LanRoom {
 
   // The page marks the room as departed. Guests keep the flag for a later host migration.
   setMeta(meta) {
-    if (!this.room || meta?.run !== true || this.meta.run) return
-    this.meta.run = true
+    if (!this.room || this.room.host!==this.me || this.meta.run) return
+    if (meta?.run === true) this.meta.run = true
+    else if (Number.isSafeInteger(meta?.seed) && difficulties.has(meta.difficulty) &&
+        ['easy','real'].includes(meta.setup?.buoyancy) && typeof meta.setup.autoLevel==='boolean') {
+      this.meta.diff=meta.difficulty
+      this.meta.plan={seed:meta.seed,rev:Date.now(),setup:{buoyancy:meta.setup.buoyancy,autoLevel:meta.setup.autoLevel}}
+    } else return
     this.publish()
   }
 

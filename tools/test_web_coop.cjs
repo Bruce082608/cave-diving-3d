@@ -433,7 +433,7 @@ async function run(browser, url) {
     await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet) && !__dbg.scene.getObjectByName('DiverWake').visible,{timeout:12000})
     console.log('DPV idle, thrust, current and wake decay verified')
     await testContactAndTrade(host,guest,capture)
-    // 两个不同停留层，一人用 CCR：持续滚转也能投票，一人松键全员停止。
+    // 6 m 开放式与 3 m CCR 各自快进。滚转和其他人的进度不影响本人。
     await Promise.all(pages.map(async (p,i)=>{
       const stop=await p.evaluate(x=>{
         const d=__G.diver, {Deco}=__dbg
@@ -448,23 +448,28 @@ async function run(browser, url) {
       },i*3)
       assert.equal(stop,i?3:6)
       await p.keyboard.down('e')
-      await p.keyboard.down('t')
     }))
-    await Promise.all(pages.map(p=>p.waitForFunction(()=>__G.keys.rollR && __dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:8000})))
-    // 一人先完成，另一人仍在本站，保持按键继续同步。
-    await guest.waitForFunction(()=>__G.diver.plan.firstStop===0 && __dbg.decoFF.on,{timeout:9000})
-    const before=await guest.evaluate(()=>__G.diver.diveTime)
-    await guest.waitForFunction(t=>__G.diver.plan.firstStop===0 && __dbg.decoFF.on && __G.diver.diveTime>t+5,{timeout:5000},before)
+    const status=p=>p.evaluate(()=>({
+      on:__dbg.decoFF.on, t:__G.diver.diveTime, gas:__G.diver.gas, scrub:__G.diver.loop?.scrub,
+      stop:__G.diver.plan.firstStop, at:performance.now()
+    }))
+    const prior=await status(guest)
+    await host.keyboard.press('t')
+    await host.waitForFunction(()=>__G.keys.rollR && __dbg.decoFF.on && __dbg.decoFF.el>.4,{timeout:6000})
+    const normal=await status(guest)
+    assert(!normal.on && normal.stop===3 && normal.t-prior.t < (normal.at-prior.at)*.006+1)
+    assert(prior.scrub-normal.scrub<.4 && prior.gas-normal.gas<8)
+    await guest.keyboard.press('t')
+    await guest.waitForFunction(()=>__dbg.decoFF.on && __dbg.decoFF.el>0)
     assert(await host.evaluate(()=>__dbg.decoFF.on))
-    await guest.keyboard.up('t')
-    await Promise.all(pages.map(p=>p.waitForFunction(()=>!__dbg.decoFF.on,{timeout:4000})))
-    // 仍按住的房主不用再按一次。无减压义务的队员可重新参与。
-    await guest.keyboard.down('t')
-    await Promise.all(pages.map(p=>p.waitForFunction(()=>__dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:4500})))
-    await host.keyboard.up('t')
-    await guest.keyboard.up('t')
+    await host.keyboard.press('t')
+    const paused=await status(host)
+    assert(!paused.on && (await status(guest)).on)
+    await guest.waitForFunction(()=>__G.diver.plan.firstStop===0 && !__dbg.decoFF.on,{timeout:12000})
+    const end=await status(host)
+    assert(!end.on && end.t-paused.t < (end.at-paused.at)*.006+1)
     await Promise.all(pages.map(p=>p.keyboard.up('e')))
-    console.log('Mixed OC / CCR at 6 m and 3 m, continued waiting, rolling and release verified')
+    console.log('Independent OC and CCR at 6 and 3 m, time, gas, rolling, cancel and completion verified')
     await testPersonalMenu(guest,'diving')
     await testReturn(host,guest,capture)
     await host.close()
@@ -625,7 +630,7 @@ async function testReturn(host,guest,capture) {
     d.vel.set(0,0,0)
     d.bcd=4.6*1.6-4.2
   })
-  await host.keyboard.down('t')
+  await host.keyboard.press('t')
   await host.waitForFunction(()=>__dbg.decoFF.on && __dbg.decoFF.el>0,{timeout:4000})
   await guest.evaluate(()=>{
     const sh=__dbg.shore
@@ -633,8 +638,10 @@ async function testReturn(host,guest,capture) {
     __G.diver.pos.y=sh.stand.y
   })
   await guest.keyboard.press('f')
+  await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.state==='entering'),{timeout:4000})
+  assert(await host.evaluate(()=>__dbg.decoFF.on),'队友再次入水不应中止本人的快进')
+  await host.keyboard.press('t')
   await host.waitForFunction(()=>!__dbg.decoFF.on,{timeout:3000})
-  await host.keyboard.up('t')
   await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='diving'},{timeout:8000})
   for (const p of [host,guest]) assert(await p.evaluate(k=>!__G.staged.some(t=>t.netKey===k) && !__G.diver.tanks.some(t=>t.netKey===k),key))
   assert(await guest.evaluate(()=>__G.dives===2 && __G.coop.room.members.length===2))

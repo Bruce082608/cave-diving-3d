@@ -595,7 +595,7 @@ const UI = {
     }
     // 荧光棒
     g.fillStyle = '#3fbf3a';
-    for (const gl of game.glowsticks) { g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); }
+    for (const gl of game.glowsticks) { g.save(); g.globalAlpha *= gl.strength; g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); g.restore(); }
     // 玩家
     g.save(); g.translate(tx(p.x), tz(p.z)); g.rotate(-game.diver.yaw);
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(0, -12); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
@@ -927,8 +927,9 @@ const UI = {
       items.push({
         z: q.vz + 2.8,
         draw: () => {
+          g.save(); g.globalAlpha *= gl.strength;
           g.fillStyle = 'rgba(85,255,95,0.28)'; g.beginPath(); g.arc(q.x, q.y, 7, 0, 7); g.fill();
-          g.fillStyle = '#6dff78'; g.beginPath(); g.arc(q.x, q.y, 3, 0, 7); g.fill();
+          g.fillStyle = '#6dff78'; g.beginPath(); g.arc(q.x, q.y, 3, 0, 7); g.fill(); g.restore();
         },
       });
     }
@@ -1041,7 +1042,7 @@ function creditsHTML() {
 }
 
 function settingsHTML() {
-  const s = SETTINGS;
+  const s = {...SETTINGS,...game.diveSetup};
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
   return `<div class="controls"><header class="stationHead"><h2>设置</h2><span class="stationCode">SYSTEM　 /　 03</span><button class="sm" id="setClose">返回</button></header>
   <div class="controlGrid"><section><h3>显示</h3>
@@ -1200,7 +1201,16 @@ function openPanel(html, onClose, prop = '') {
       field.addEventListener('input', sync);
       sync();
     }
-    const bind = (id, key, conv = (v) => v, after) => { $(id).onchange = $(id).oninput = (e) => { SETTINGS[key] = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value); saveSettings(); if (after) after(); }; };
+    const bind = (id, key, conv = (v) => v, after) => {
+      $(id).onchange = $(id).oninput = (e) => {
+        const value = conv(e.target.type === 'checkbox' ? e.target.checked : e.target.value);
+        if (game.diveSetup && Object.hasOwn(game.diveSetup,key)) {
+          game.diveSetup[key]=value;
+          if (!game.coop) writeSave();
+        } else { SETTINGS[key]=value; saveSettings(); }
+        if (after) after();
+      };
+    };
     bind('setQ', 'quality', String, () => {
       resize();
       refreshQualityDefines();

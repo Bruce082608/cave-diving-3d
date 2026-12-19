@@ -390,8 +390,8 @@ void main(){
   }
   if (vW.y > -2.0) lit += baseCol * cdLampFill(vW, N) * 0.5;
   if (uFlood > 0.0) lit += baseCol * cdFloodL(N, vW) * 0.85;
-  for (int i = 0; i < uGlow.length(); i++) {
-    vec4 g = uGlow[i];
+  for (int i = 0; i < uGlowCount; i++) {
+    vec4 g = cdGlow(i);
     if (g.w > 0.0) {
       vec3 gv = g.xyz - vW; float gd = length(gv) + 1e-3;
       float gl = clamp(dot(N, gv / gd) * 0.6 + 0.4, 0.0, 1.0);
@@ -1249,7 +1249,7 @@ class Silt {
       // 面向相机的实例化公告板 + 逐像素打光：硬件按三角形裁剪，杜绝 GL_POINTS 出屏整团闪灭
       vertexShader: `
         attribute vec3 aCenter; attribute float aSize; attribute float aAlpha; attribute float aSeed; attribute vec2 aRB;
-        uniform vec4 uCen[6]; uniform vec3 uDayCol; uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol;
+        uniform vec4 uCen[6]; uniform vec3 uDayCol; ${GLOW_GLSL}
         varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
         ${DAYLIGHT_GLSL}
         void main(){
@@ -1269,7 +1269,7 @@ class Silt {
           float dv = cdDay(aCenter);
           vDay = dv;
           vec3 amb = uDayCol * dv * 0.55 + 0.003 * cdDayFade(aCenter.y);
-          for (int i = 0; i < uGlow.length(); i++) { vec4 g = uGlow[i]; if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 g = cdGlow(i); if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
           vAmb = amb;
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -1353,7 +1353,7 @@ class Silt {
         uniform sampler2D uGTex; uniform vec3 uGO; uniform float uPx; uniform vec3 uGDrift;
         uniform float uTime; uniform float uTurb; uniform vec3 uAbsorb;
         uniform vec3 uLPos; uniform vec3 uLDir; uniform vec2 uLCone; uniform vec3 uLCol; uniform vec4 uCen[6]; uniform vec3 uDayCol;
-        uniform vec4 uGlow[${GLOW_LIMIT}]; uniform vec3 uGlowCol;
+        ${GLOW_GLSL}
         varying vec3 vCol; varying float vA;
         const float GN = ${SILT_GN.toFixed(1)};
         const float GC = ${SILT_GC.toFixed(3)};
@@ -1392,7 +1392,7 @@ class Silt {
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
           vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
           vec3 lit = uDayCol * cdDay(p) * .05;
-          for (int i = 0; i < uGlow.length(); i++) { vec4 gl = uGlow[i]; if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 gl = cdGlow(i); if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
           vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
           vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);
           vec4 mv = viewMatrix * vec4(p, 1.0);

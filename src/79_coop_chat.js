@@ -239,7 +239,7 @@ const CoopChat = (() => {
       // 未打字时，14 秒前的消息淡出
       const now=Date.now();
       for (const li of log.children) if (!li.classList.contains('gone') && now-li.dataset.t>14000) li.classList.add('gone');
-      const text=IS_TOUCH?'':`<kbd>${keyLabel()}</kbd> 回复队友`;
+      const text=IS_TOUCH?'':`<kbd>${keyLabel()}</kbd> 聊天与语音`;
       if (hint.innerHTML!==text) hint.innerHTML=text;
     }
   }

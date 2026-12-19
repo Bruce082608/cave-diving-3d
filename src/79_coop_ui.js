@@ -197,12 +197,14 @@ const CoopUI = (() => {
             <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
         </div></div>
       <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button><button id="coopInvite" type="button" hidden>邀请在线玩家</button></div></div>
+        <div id="coopMapBar"><span id="coopMapLabel"></span><button id="coopChoose" type="button">选择地图与设置</button></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
+    CoopPlan.mount(api);
     $('coopLan').textContent='创建局域网房';
     $('lobbyTitle').textContent='局域网公开房间';
     $('coopJoinHint').textContent='私密房间不在大厅显示，粘贴房主复制的完整加入码。';
@@ -315,6 +317,7 @@ const CoopUI = (() => {
     }
     const r=api.room;
     if ($('coopHome').hidden!==!!r) $('coopFace').scrollTop=0;
+    CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
     for (const id of ['coopLan','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
@@ -345,7 +348,7 @@ const CoopUI = (() => {
     $('coopReady').textContent=api.ready.has(r.me)?'取消准备':'准备';
     $('coopReady').disabled=api.reconnecting;
     $('coopGo').disabled=api.reconnecting || members.length<2 || !members.every(m=>api.ready.has(m.id));
-    $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?`洞穴 #${game.world.seed} · ${DIFF().name} · 至少两人且全员准备后出发`:'准备完成后，等待房主出发。';
+    $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?'至少两人且全员准备后出发。':'准备完成后，等待房主出发。';
   }
   // 副标题和邀请按钮随在线人数、冷却变化，单独刷新，不重建座位和列表
   function liveBits() {
@@ -438,10 +441,9 @@ const CoopUI = (() => {
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
     $('coopError').scrollIntoView({block:'nearest'});
   }
-  function hud(p,size,votes,offline) {
+  function hud(offline) {
     refreshRoster();
-    const text=api.reconnecting?'网络中断 · 正在自动归队…':offline?'已离线 · 独自返程':p.state==='diving' && (p.vote || votes || decoFF.on)?
-      (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 可异层陪等 · 按住 ${K('deco')}`):'';
+    const text=api.reconnecting?'网络中断 · 正在自动归队…':offline?'已离线 · 独自返程':'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
   return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,invited,join,nick,roomMeta};

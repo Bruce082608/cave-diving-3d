@@ -34,6 +34,50 @@ async function setup(t, grace, recovery, heartbeat) {
 }
 const config = {seed:2617, difficulty:'normal'}
 
+test('only host sets the map, clears ready and carries assistance into departure', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const a=await enter('create')
+  const code=(await a.read('room')).room.id
+  const b=await enter('join',{code})
+  await b.read('room'); await a.read('room')
+  const plan={...config,setup:{buoyancy:'easy',autoLevel:true}}
+  b.send('plan',plan)
+  b.send('ready',{yes:true})
+  const before=(await a.read('room')).room
+  assert(!before.plan && before.ready.length===1)
+  await b.read('room')
+  a.send('plan',plan)
+  for (const p of [a,b]) {
+    const {room}=await p.read('room')
+    assert.deepEqual(room.plan,{seed:2617,setup:plan.setup})
+    assert.deepEqual(room.ready,[])
+    p.send('ready',{yes:true})
+  }
+  await a.read('room'); await a.read('room')
+  a.send('launch',{...config,setup:{buoyancy:'real',autoLevel:false}})
+  assert.deepEqual((await b.read('launch')).config.setup,plan.setup)
+})
+
+test('ping timing, room voice and targeted signalling exclude malformed or stale frames', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const a=await enter('create')
+  const {room}=await a.read('room')
+  assert(room.realtime)
+  const b=await enter('join',{code:room.id})
+  const id=(await b.read('room')).room.me
+  const c=await enter('join',{code:room.id})
+  await c.read('room')
+  const voice={v:1,type:'voice',run:'',audio:'A'.repeat(324),n:8}
+  const rtc={v:1,type:'rtc',run:'',kind:'hello'}
+  for (const data of [{...voice,audio:'bad'},{...voice,run:'old'},rtc]) a.send('packet',{to:'*',data})
+  a.send('packet',{to:id,data:rtc})
+  a.send('packet',{to:'*',data:voice})
+  assert.deepEqual((await b.read('packet')).data,rtc)
+  for(const p of [b,c]) assert.deepEqual(await p.read('packet'),{type:'packet',from:room.me,data:voice})
+  a.send('ping',{at:123.5})
+  assert.equal((await a.read('pong')).at,123.5)
+})
+
 test('a silent connection frees its seat without a close frame', {timeout:5000}, async t => {
   const enter=await setup(t,1000,2000,150)
   const host=await enter('create',{public:true,recover:true})
