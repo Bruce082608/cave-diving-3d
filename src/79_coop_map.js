@@ -79,6 +79,15 @@ const CoopMap = (() => {
     known = { cells: new Set(game.explore.cells.keys()), disc: new Set(game.discovered), sq: new Set(game.discSq) };
     for (const t of game.trails) { t.shared = true; t.fromHost = true; }
   }
+  // 补位和重连只补发已经交给全队的测绘，不泄露这次下潜的当前位置。
+  function* shared() {
+    if (!known) return;
+    const cells=[...known.cells];
+    for (let i=0;i<cells.length || i===0;i+=16000) {
+      yield {type:'survey',cells:packInts(cells.slice(i,i+16000)),
+        disc:i?[]:[...known.disc],sq:i?[]:[...known.sq]};
+    }
+  }
   // 本人还没交给全队的测绘，一次最多凑一包；剩下的下次再交
   function collect() {
     if (!known || !game.explore) return null;
@@ -149,5 +158,5 @@ const CoopMap = (() => {
       return false;
     }
   }
-  return { pack, boot, baseline, collect, merge, save, packPts, unpackPts };
+  return { pack, boot, baseline, shared, collect, merge, save, packPts, unpackPts };
 })();

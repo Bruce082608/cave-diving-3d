@@ -47,6 +47,22 @@ test('LAN: capacity, targeted delivery, lost host, new code and continued play',
   await until(() => replacement.room.members.length === 3)
 })
 
+test('LAN: a dropped guest rejoins the existing host with the same identity', async t => {
+  const events = []
+  const host = new LanRoom(() => {}), guest = new LanRoom(e => events.push(e))
+  t.after(() => { guest.close(); host.close() })
+  const {id} = await host.open(undefined,{public:true})
+  await guest.open(id)
+  guest.upstream.destroy()
+  await until(() => host.room.members.length === 1)
+  await until(() => events.some(e => e.type === 'reconnected'))
+  assert.equal(guest.room.id,id)
+  assert.equal(guest.room.host,host.me)
+  assert.deepEqual(host.room.members.map(p => p.id),[host.me,guest.me])
+  host.send(guest.me,{n:1})
+  await until(() => events.some(e => e.type === 'packet' && e.data.n === 1))
+})
+
 test('LAN lobby: public beacons reach every listener, names and departure sync', async t => {
   const heard = [[], []]
   const lobbies = heard.map(list => {

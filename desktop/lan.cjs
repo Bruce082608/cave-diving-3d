@@ -125,10 +125,10 @@ class LanRoom {
     })
   }
 
-  connect(target) {
+  connect(target, timeout = 5000) {
     return new Promise((resolve, reject) => {
       const socket = this.upstream = net.createConnection(target.port, target.ip)
-      const timer = setTimeout(() => socket.destroy(), 5000)
+      const timer = setTimeout(() => socket.destroy(), timeout)
       socket.on('connect', () => write(socket, { key: this.key, id: this.me, port: this.port, name: this.name }))
       this.watch(socket, msg => {
         if (msg.full) {
@@ -152,7 +152,7 @@ class LanRoom {
       socket.on('close', () => {
         clearTimeout(timer)
         if (!socket.ready) reject(Error('无法加入，请检查加入码、网络和防火墙'))
-        else if (!this.stopped) this.migrate()
+        else if (!this.stopped) this.recover()
       })
     })
   }
@@ -205,6 +205,24 @@ class LanRoom {
     this.beat = null
     try { this.udp?.close() } catch { /* already closed */ }
     this.udp = null
+  }
+
+  // 单个客机闪断时，先尝试原房主，避免队伍被拆成两个同名房间。
+  async recover() {
+    const host = this.roster[0]
+    this.emit({ type: 'reconnecting' })
+    for (let i = 0; i < 2 && !this.stopped; i++) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      if (this.stopped) return
+      try {
+        const room = await this.connect(host, 1000)
+        return this.emit({ type: 'reconnected', room })
+      } catch (error) {
+        if (error.message === '房间已满') return this.close('房间已满，空位已被补上')
+      }
+    }
+    if (!this.stopped) await this.migrate()
+    if (!this.stopped) this.emit({ type: 'reconnected', room: this.room })
   }
 
   async migrate() {
