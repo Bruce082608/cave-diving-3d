@@ -108,6 +108,24 @@ for (const seed of [2617, 2601, 123, 267, 54264, 726]) {
   assert(d.hasDpv && d.hasCCR && d.stages === 4);
   for (const sq of world.squeezes) {
     const pts = sq.pts; kinds.add(sq.kind); passages++;
+    if (sq.kind === 'hiddenAbyss' || sq.kind === 'needle') {
+      const at = depth => {
+        const i = pts.findIndex(p=>p.y <= -depth), a=pts[i-1], b=pts[i];
+        return vec().copy(a).lerp(b,(-depth-a.y)/(b.y-a.y));
+      };
+      const pit=sq.kind==='hiddenAbyss';
+      assert.equal(squeezeAt(at(pit?155:136)).sq,sq);
+      // 已进入洞厅的同一段中心线，偏离井轴和重装横身均不得再受窄洞限制。
+      for (const depth of pit?[166.5,168,170,172]:[139.25,139.5]) {
+        for (const dx of [0,.35,-.35]) {
+          d.pos.copy(at(depth)); d.pos.x+=dx;
+          assert(WF.field(d.pos.x,d.pos.y,d.pos.z)>.42);
+          const hit=squeezeAt(d.pos);
+          assert.equal(hit.k,0,`${seed} ${sq.name} ${depth}m dx=${dx}`);
+          assert.equal(A.squeeze(d,hit.sq,hit.k),null);
+        }
+      }
+    }
     for (let i = 1; i < pts.length; i++) for (const t of [0.1, 0.5, 0.9]) {
       d.pos.copy(pts[i - 1]).lerp(pts[i], t);
       const hit = squeezeAt(d.pos);

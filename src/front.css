@@ -57,6 +57,10 @@
 }
 .mbtns #btnContinue{font-size:clamp(19px,min(1.64vw,2.85dvh),31px);font-weight:700;color:#ffdb89;gap:.71em}
 .mbtns #btnContinue svg{width:1em;color:inherit}
+#diveTotals{display:grid;gap:1px;padding-left:1em;border-left:1px solid #edca8459;
+  color:#d3dcd5;font:400 clamp(11px,.84vw,15px)/1.32 var(--f-sans);letter-spacing:.05em}
+#diveTotals b{margin-left:.4em;color:#ffdb89;font:500 1.1em var(--f-num);font-variant-numeric:tabular-nums}
+@media(max-height:540px){#diveTotals{line-height:1.1;font-size:10px}}
 .mbtns:not(:has(button:enabled:is(:hover,:focus-visible,:active))) #btnContinue::before,
 .mbtns button:enabled:is(:hover,:focus-visible,:active)::before{
   background-image:var(--prop-marker);width:min(3.3 * var(--rope),1.27 * var(--step));aspect-ratio:2.8/2.24;transform:translate(-46%,-50%)

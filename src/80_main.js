@@ -88,6 +88,7 @@ function serializeCorpse(cp) {
   };
 }
 function writeSave() {
+  DiveProfile.save();
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
   if (game.observer || !game.world || !game.explore) return;
@@ -148,6 +149,7 @@ function flushSave() {
   if (game.state !== 'loading' && !reloadingForSlots) writeSave();
 }
 addEventListener('pagehide', flushSave);
+addEventListener('storage', DiveProfile.sync);
 document.addEventListener('visibilitychange', () => { if (document.hidden) flushSave(); });
 
 // ---------- 3D 探索记录 ----------
@@ -347,10 +349,10 @@ async function boot() {
     (save.discSq || []).forEach(i => game.discSq.add(i));
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
-    game.achievements = restoreAchievements(save, world);
     game.atlas = new DiveAtlas(save.atlas);
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
   }
+  DiveProfile.load(loadAllSlots());
   if (!save?.supplyInstalled) stockSupplyLine(supplyLine);
   if (Array.isArray(save?.glowsticks)) {
     const now = Date.now();
@@ -813,13 +815,9 @@ function showMenu() {
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
-  const observationUnlocked = hasAllAchievements(game.achievements);
-  $('btnObserve').disabled = !observationUnlocked;
-  $('observeLock').classList.toggle('hidden', observationUnlocked);
-  $('observeProgress').textContent = `${mainAchievementCount(game.achievements)}/${ACHIEVEMENT_IDS.length}`;
+  DiveProfile.render();
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
   $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
-  $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
 }
 function renderLogStats() {
   const w = game.world;
@@ -2187,14 +2185,15 @@ function loop(now) {
     nextFrameAt += interval;
     dynamicResolution.sample(lastFrameAt ? now - lastFrameAt : 0, fps || 60, silt?.vis > .25,
       game.state === 'diving' && !game.packOpen && !game.mapOpen);
-    const dt = lastFrameAt ? clamp((now - lastFrameAt) / 1000, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
+    const elapsed = lastFrameAt ? (now - lastFrameAt) / 1000 : 0;
+    const dt = lastFrameAt ? clamp(elapsed, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
     lastFrameAt = now;
-    frame(dt);
+    frame(dt, elapsed);
   }
   requestGameFrame();
 }
 
-function frame(dt) {
+function frame(dt, elapsed = dt) {
   game.t += dt;
   U.uTime.value = game.t;
   if (game.state==='shore' && Dock.walking() && !document.hidden) {
@@ -2228,7 +2227,7 @@ function frame(dt) {
   } else if (game.state === 'diving' && !game.paused) {
     applyDesktopLook(dt);
     if (game.observer) updateObservation(dt);
-    else updateDiving(dt);
+    else updateDiving(dt, elapsed);
   } else if (cine) {
     fadeV = cineUpdate(dt);
   } else if (game.state === 'dying') {
@@ -2857,7 +2856,7 @@ function updateDecoCard(d, atStop, dt) {
   if (Math.abs(prog - c.bar) > 0.004) { c.bar = prog; c.el.querySelector('.dsBar i').style.transform = 'scaleX(' + prog.toFixed(3) + ')'; }
 }
 
-function updateDiving(dt) {
+function updateDiving(dt, elapsed) {
   const d = game.diver, k = game.keys, inp = readSwimInput(k);
   updateRollTip(dt, inp);
   touch.turn = 0;
@@ -2889,6 +2888,7 @@ function updateDiving(dt) {
   if (ev.motor && wristMode()) audio.beep(d.dpvFault?900:1500,2);
   if (ev.motor) UI.toast(ev.motor,d.dpvFault?'bad':'warn',4500);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
+  DiveProfile.tick(d.diveTime - previousDiveTime, elapsed);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
     sqState.nextAdvice=game.t+2.5;
@@ -3043,7 +3043,9 @@ function updateDiving(dt) {
     const tr = game.curTrail, lastP = tr[tr.length - 1];
     if (Math.hypot(p.x - lastP[0], p.y - lastP[1], p.z - lastP[2]) > (casualDive()?1.6:3)) tr.push([p.x, p.y, p.z]);
     for (const n of game.world.nodes) {
-      if (game.discovered.has(n.id) || !n.name) continue;
+      // 队友先测绘了出口，本人游到时仍可解锁成就。
+      const known = game.discovered.has(n.id);
+      if (!n.name || (known && !(n.type==='cenote' && n.id!==0 && !game.achievements.has('newExit')))) continue;
       let inside;
       // 下层洞厅可能恰好在井口正下方，只有进入井底附近才算发现出口。
       if (n.type === 'cenote') inside = p.y >= n.cen.bottom - 2 && Math.hypot(p.x - n.x, p.z - n.z) < n.cen.R + 4;
@@ -3051,6 +3053,8 @@ function updateDiving(dt) {
       else if (n === abyss) inside = inHiddenAbyss(n, p) && WF.field(p.x, p.y, p.z) > 3;
       else inside = ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 0.8;
       if (inside) {
+        if (n.type === 'cenote' && n.id !== 0) saveProgress = earnAchievement('newExit') || saveProgress;
+        if (known) continue;
         game.discovered.add(n.id); game.diveDisc++;
         const depth = '深度 ' + (-n.y).toFixed(1) + ' m';
         const detail = n === abyss ? '' : n.earthHall ? '地心厅 · 深度约 143 m'
@@ -3062,7 +3066,6 @@ function updateDiving(dt) {
           advise('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
           saveProgress = true;
         } else {
-          if (n.type === 'cenote') saveProgress = earnAchievement('newExit') || saveProgress;
           if (n.type === 'cenote' || n.type === 'hall' || n.type === 'chamber' || n.earthHall) audio.hallDiscovery(n.type !== 'chamber');
           else if (DIFF().placeNames && !wristMode()) audio.beep(1500, 1, 0.03);
         }
@@ -3387,6 +3390,12 @@ function squeezeAt(p) {
     const b = sq.box;
     if (p.x < b[0] || p.x > b[3] || p.y < b[1] || p.y > b[4] || p.z < b[2] || p.z > b[5]) continue;
     const P = sq.pts;
+    let rim = 1;
+    if (sq.kind === 'hiddenAbyss' || sq.kind === 'needle') {
+      const limits = sq.limits || (sq.limits = shaftLimits(P));
+      rim = smooth(0, PLAYER_R, Math.min(limits.top - p.y, p.y - limits.bottom));
+      if (!rim) continue;
+    }
     for (let i = 0; i < P.length - 1; i++) {
       const a = P[i], c = P[i + 1];
       if (Math.min(a.r, c.r) >= SQ_NARROW) continue;
@@ -3394,7 +3403,7 @@ function squeezeAt(p) {
       const t = clamp(((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / (abx * abx + aby * aby + abz * abz), 0, 1);
       const r = lerp(a.r, c.r, t), hs = lerp(a.hs, c.hs, t);
       if (Math.hypot(p.x - a.x - abx * t, p.y - a.y - aby * t, p.z - a.z - abz * t) > r + 0.6) continue;
-      const k = 1 - smooth(0.62, 1.15, hs < 1 ? r * hs / (0.5 + 0.5 * hs) : r);
+      const k = rim * (1 - smooth(0.62, 1.15, hs < 1 ? r * hs / (0.5 + 0.5 * hs) : r));
       if (k > best) { best = k; bsq = sq; }
     }
   }
@@ -3405,6 +3414,8 @@ function updateSqueeze(dt, p, inp, keys) {
   const { k, sq } = squeezeAt(p);
   const prevK = sqState.k;
   sqState.k = damp(sqState.k, k, 6, dt);
+  // 离开岩缝后不能继续被上一处卡口锁住前进速度。
+  if (sq !== sqState.sq) sqState.stuck = sqState.back = sqState.calmT = 0;
   sqState.sq=sq;
   inp.squeeze = k;
   if (k > 0.25 && prevK <= 0.25) sqState.cd = Math.max(sqState.cd, 2.2);

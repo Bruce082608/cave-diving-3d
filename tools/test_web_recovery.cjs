@@ -198,6 +198,8 @@ async function main(){
       __G.explore.mark(n.x,n.y,n.z)
       return n.id
     })
+    assert(await guest.evaluate(()=>JSON.parse(localStorage.getItem('wuguang_cave_profile_v1')).achievements.includes('firstDive')))
+    assert(await host.evaluate(()=>!__G.achievements.has('firstDive')))
     await host.waitForFunction((before,id)=>document.querySelector('#holoStats').textContent!==before &&
       __G.discovered.has(id) && __dbg.loadAllSlots()[1].discovered?.includes(id),{timeout:10000},before,found)
     assert(await host.evaluate(()=>document.querySelector('#surveyId').textContent.endsWith((__G.explore.frac*100).toFixed(1)+'%')))
@@ -241,6 +243,12 @@ async function main(){
     await Promise.all([nav(mobile),mobile.tap(card)])
     await guest.evaluate(()=>{window.outage=false})
     await guest.waitForFunction(()=>__G.coop.detached && __G.state==='diving',{timeout:10000})
+    await Promise.all([nav(guest),guest.evaluate(()=>__G.coop.leave())])
+    await loaded(guest)
+    assert(await guest.evaluate(()=>__G.achievements.has('firstDive') && __G.dives===0 &&
+      document.getElementById('activeDiveTime').textContent!=='00:00:00' &&
+      document.getElementById('totalDiveTime').textContent!=='00:00:00'))
+    console.log('PASS guest retains personal achievements and time in solo menu')
     await guest.close()
     await shore(mobile)
     const next=await mobile.evaluate(()=>__G.coop.room.me)

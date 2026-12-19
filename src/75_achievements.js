@@ -1,5 +1,5 @@
 // =====================================================================
-//  成就：每个存档独立记录
+//  个人成就与潜水时间：单机各档和联机共用，不随地图上传。
 // =====================================================================
 const ACHIEVEMENTS = {
   firstDive: { name: '初次下潜', detail: '完成入水，开始第一次潜水。' },
@@ -29,7 +29,7 @@ function restoreAchievements(save, world) {
   const earned = new Set(known.filter(id => Object.hasOwn(ACHIEVEMENTS, id) || Object.hasOwn(HIDDEN_ACHIEVEMENTS, id)));
   // 旧存档可以从已留存的记录补发成就。
   if (save.dives > 0) earned.add('firstDive');
-  if ((save.discovered || []).some(id => world.nodes[id]?.type === 'cenote' && id !== 0)) earned.add('newExit');
+  if ((save.discovered || []).some(id => world?.nodes[id]?.type === 'cenote' && id !== 0)) earned.add('newExit');
   if (save.maxDepthEver >= 100) earned.add('hundredMeters');
   if ((save.staged || []).some(tank => !tank.supply && tank.bar > 3)) earned.add('stageTank');
   if ((save.laid || []).some(coords => {
@@ -42,9 +42,92 @@ function restoreAchievements(save, world) {
   return earned;
 }
 
+const DiveProfile = (() => {
+  const key = 'wuguang_cave_profile_v1';
+  let total = 0, active = 0, pending = 0, pendingActive = 0, dirty = false, ready = false;
+  const seconds = n => Number.isFinite(n) && n > 0 ? n : 0;
+  function read() {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  }
+  function merge(data) {
+    if (!data) return;
+    total = Math.max(total, seconds(data.seconds));
+    active = Math.max(active, seconds(data.active));
+    for (const id of restoreAchievements({achievements:data.achievements})) game.achievements.add(id);
+  }
+  function load(slots) {
+    const data = read();
+    merge(data);
+    for (const slot of slots) {
+      if (!slot) continue;
+      // 只迁移本机记录，不从房主发来的地图或队友新铺的绳推断个人成就。
+      let world = slot.seed===game.world.seed ? game.world : null;
+      if (!data && !world && !Array.isArray(slot.achievements) && slot.discovered?.length && slot.seed) {
+        world = generateWorld(slot.seed, WORLD_CODE(), slot.gen || false);
+      }
+      const known = !data && !Array.isArray(slot.achievements) ? restoreAchievements(slot, world)
+        : restoreAchievements({achievements:slot.achievements});
+      for (const id of known) if (!game.achievements.has(id)) {
+        game.achievements.add(id); dirty = true;
+      }
+      if (data) continue;
+      // 旧档的简表、完整日志和中途退出快照可能指向同一潜。潜次号只在本档唯一。
+      const dives = new Map();
+      const history = Array.isArray(slot.history) ? slot.history : [];
+      const log = Array.isArray(slot.divelog?.list) ? slot.divelog.list : [];
+      for (const r of history) if (r?.num > 0) dives.set(r.num, seconds(r.seconds));
+      for (const r of [...log, slot.divelog?.open]) {
+        if (r?.n > 0 && seconds(r.time)) dives.set(r.n, r.time);
+      }
+      for (const time of dives.values()) total += time;
+    }
+    ready = true;
+    if (!data) dirty = true;
+    save();
+  }
+  function tick(gameSeconds, realSeconds) {
+    pending += seconds(gameSeconds);
+    pendingActive += seconds(realSeconds);
+  }
+  function save() {
+    if (!ready || !(dirty || pending || pendingActive)) return;
+    // 多个标签页先合并已写入的进度，再追加本页尚未结算的时间。
+    merge(read());
+    try {
+      localStorage.setItem(key, JSON.stringify({achievements:[...game.achievements],
+        seconds:total + pending, active:active + pendingActive}));
+      total += pending; active += pendingActive;
+      pending = pendingActive = 0; dirty = false;
+    } catch {
+      if (!saveFailWarned) {
+        saveFailWarned = true;
+        UI.showToast('本机存储空间不足或不可用，成就和潜水时长暂未保存。','bad',8000);
+      }
+    }
+  }
+  const time = n => [Math.floor(n/3600), Math.floor(n/60)%60, Math.floor(n)%60]
+    .map(v=>String(v).padStart(2,'0')).join(':');
+  function render() {
+    $('totalDiveTime').textContent = time(total + pending);
+    $('activeDiveTime').textContent = time(active + pendingActive);
+    $('btnObserve').disabled = !hasAllAchievements(game.achievements);
+    $('observeLock').classList.toggle('hidden', !$('btnObserve').disabled);
+    const count = mainAchievementCount(game.achievements);
+    $('observeProgress').textContent = count + '/' + ACHIEVEMENT_IDS.length;
+    $('achievementLabel').textContent = count + ' / ' + ACHIEVEMENT_IDS.length;
+  }
+  function sync(e) {
+    if (!ready || e.key !== key || !e.newValue) return;
+    merge(read());
+    if (game.state === 'menu') render();
+  }
+  return {load, tick, save, render, sync, unlock() { dirty = true; save(); }};
+})();
+
 function earnAchievement(id) {
   if (game.observer || game.achievements.has(id)) return false;
   game.achievements.add(id);
+  DiveProfile.unlock();
   achievementNotice('成就解锁 · ' + (ACHIEVEMENTS[id] || HIDDEN_ACHIEVEMENTS[id]).name);
   if (ACHIEVEMENTS[id] && hasAllAchievements(game.achievements)) achievementNotice('主成就全部达成 · 主菜单已解锁自由观察模式');
   return true;

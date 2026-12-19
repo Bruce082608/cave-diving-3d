@@ -278,7 +278,7 @@ const Coop = (() => {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
       if (!roomsReady()) { leaving=false; return; }
     }
-    if (trip) { reloadingForSlots=true; location.reload(); return; }
+    if (trip) { DiveProfile.save(); reloadingForSlots=true; location.reload(); return; }
     room=null; selected=null; ready.clear(); leaving=false; reconnecting=false; CoopChat.clear(); CoopUI.refresh();
   }
   function disconnect(reason) {
@@ -349,7 +349,10 @@ const Coop = (() => {
       else if (receipt.error) toast(receipt.error);
       else if (pending.kind==='put') {
         const idx=d.tanks.findIndex(t=>t.netKey===pending.key);
-        if (idx>0 && d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
+        if (idx>0) {
+          if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
+          if (book.tanks.some(t=>t.key===pending.key && t.bar>3)) earnAchievement('stageTank');
+        }
         UI.toast('气瓶已系上引导绳'); audio.clank(.35);
       }
       pending=null;

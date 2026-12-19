@@ -995,6 +995,24 @@ function atHiddenAbyssFloor(room, p) {
 // 主线程上的场函数实例（碰撞、摆放装饰等用）
 const WF = WORLD_CODE();
 
+// 深井中心线会伸入上下洞厅以连通地形。沿井轴从两端向内找到第一对相对的岩壁，
+// 而不是按整条连线限制游动。仅计算一次，避免岩面噪声让窄洞状态在井内反复切换。
+function shaftLimits(pts) {
+  function rim(start, step) {
+    for (let i = start; pts[i + step]; i += step) {
+      const a = pts[i], b = pts[i + step];
+      const n = Math.ceil(Math.abs(b.y - a.y) / 0.1);
+      for (let j = 0; j < n; j++) {
+        const t = j / n, x = lerp(a.x, b.x, t), y = lerp(a.y, b.y, t), z = lerp(a.z, b.z, t);
+        if ((WF.field(x - SQ_NARROW, y, z) <= 0 && WF.field(x + SQ_NARROW, y, z) <= 0) ||
+            (WF.field(x, y, z - SQ_NARROW) <= 0 && WF.field(x, y, z + SQ_NARROW) <= 0)) return y;
+      }
+    }
+    return pts[start].y;
+  }
+  return { top: rim(0, 1), bottom: rim(pts.length - 1, -1) };
+}
+
 // ---------- 永久引导绳网络：连接所有天坑、大厅与重要深层垂直干道 ----------
 // 所有交汇节点先确定唯一锚点并锁定端点，保证分支严格相连（零断连）；
 // 每条边沿洞底或竖井单侧岩壁平滑布设，按通视与净空拆分为紧绷的系点跨段，并附带真实岩面锚点。
