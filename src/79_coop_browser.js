@@ -4,7 +4,7 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='28';
+  let relayVersion='30';
   const address=()=>{
     const url=new URL('/coop', location.href);
     if (relayVersion) url.searchParams.set('client',relayVersion);

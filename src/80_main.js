@@ -373,7 +373,8 @@ async function boot() {
   setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  if (game.coop) RemoteDivers.prepare(Coop.trip.ids.length - 1);
+  // 公开远征出发后仍能补到四人，预热时就要备齐三名队友的模型和灯光。
+  if (game.coop) RemoteDivers.prepare(Coop.web && Coop.room.public ? 3 : Coop.trip.ids.length - 1);
   try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
   warmDiveFrame();
   if (game.coop) RemoteDivers.update(0, []);

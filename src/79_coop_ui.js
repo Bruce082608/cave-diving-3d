@@ -44,7 +44,7 @@ const CoopUI = (() => {
     #coopHome{display:flex;flex-direction:column;gap:12px;margin-top:12px;flex:1 1 auto}
     #coopDialog .lobbyMe{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--silt);letter-spacing:.06em}
     #coopDialog .lobbyMe input{flex:0 1 220px;padding:7px 10px}
-    #coopLobby{display:flex;flex-direction:column;flex:1 1 auto;min-height:170px;border:1px solid var(--rule);border-radius:4px;background:#00100f70}
+    #coopLobby{display:flex;flex-direction:column;flex:1 1 auto;min-height:270px;border:1px solid var(--rule);border-radius:4px;background:#00100f70}
     #coopDialog .lobbyHead{display:flex;align-items:center;gap:12px;padding:8px 10px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
     #coopDialog h3{margin:0;font:600 15px/1.4 var(--f-serif);letter-spacing:.1em;color:var(--line)}
     #lobbyScan{display:flex;align-items:center;gap:8px;font-size:12px;color:#a3cec5;white-space:nowrap;letter-spacing:.05em}
@@ -104,7 +104,7 @@ const CoopUI = (() => {
     @media(max-width:700px){#coopDialog .lobbyCols,#coopDialog .roomCols{grid-template-columns:1fr}#coopChatSlot{min-height:220px}}
     /* 双栏时座位栏自己滚动，不把聊天输入框挤出面板 */
     @media(min-width:701px){#coopDialog .roomSide{contain:size}}
-    @media(max-height:520px){#coopDialog .lobbyCard p{display:none}#coopLobby{min-height:130px}#coopChatSlot{min-height:150px}
+    @media(max-height:520px){#coopDialog .lobbyCard p{display:none}#coopLobby{min-height:230px}#coopChatSlot{min-height:150px}
       #coopSeats>div{padding:3px 0;font-size:13px}#coopDialog #coopInfo{font-size:12px;margin:4px 0}
       #coopDialog .roomBar input{padding:6px 10px}#coopDialog .roomBar button,#coopDialog .roomSide button{min-height:34px;padding-block:5px}
       #coopDialog .roomSide>.deck{order:-1;margin:0 0 6px}}
@@ -184,6 +184,34 @@ const CoopUI = (() => {
       #coopDialog p{margin:6px 0;line-height:1.5}
       #coopSeats>div{padding:6px 0}
     }
+    /* 宽屏把建房和加入码放到列表右边，进房后仍用原来的组队面板。 */
+    @media(min-width:1000px) and (min-height:620px){
+      #coopDialog:has(#coopHome:not([hidden])){width:min(1460px,98vw);height:min(980px,96dvh)}
+      #coopFace:has(#coopHome:not([hidden])){padding:clamp(12px,2vh,24px) 2.5%}
+      #coopHome,body.touch #coopHome{display:grid;flex:1 0 auto;grid-template-columns:minmax(0,1fr) clamp(322px,25vw,360px);
+        grid-template-rows:auto 1fr;gap:12px 18px}
+      #coopLobby,body.touch #coopLobby{grid-area:1/1/3/2;min-width:0;min-height:360px}
+      body.touch #lobbyList{contain:size;max-height:none}
+      #coopDialog .lobbyMe input{flex:1}
+      #coopDialog #lobbyFilter{flex:1 1 132px;max-width:210px}
+      #coopDialog .lobbyCols{grid-template-columns:1fr;align-content:start}
+      #coopDialog .lobbyCard .deck{flex-wrap:nowrap}
+      #coopDialog .lobbyCard .deck input{flex:1 1 0}
+      #coopDialog .lobbyCard .deck button{flex:0 0 auto}
+      #coopDialog #coopLan,#coopDialog #coopCreateInvite{flex:1 1 auto;padding-inline:8px}
+      #lobbyList{grid-template-columns:repeat(auto-fill,minmax(min(255px,100%),1fr))}
+      #lobbyList .rMeta{color:#a5bdb5}
+      #coopDialog #lobbyList button:disabled{opacity:.76}
+    }
+    /* 横屏手机让昵称与标题共用一行，保留列表自身的滑动区域。 */
+    @media(min-width:780px) and (max-height:520px){
+      #coopFace:has(#coopHome:not([hidden])){padding:8px 3%}
+      #coopFace:has(#coopHome:not([hidden])) .bookHead{padding-bottom:6px;min-height:34px}
+      #coopDialog .lobbyMe{position:absolute;right:calc(3% + 68px);top:8px;width:min(28vw,250px)}
+      #coopDialog .lobbyMe input{flex:1}
+      #coopDialog .lobbyHead{padding-block:5px}
+      #coopDialog #lobbyList button{padding-block:5px}
+    }
     #teamTrade{box-sizing:border-box;margin:auto;width:min(780px,96vw);max-width:none;max-height:93dvh;padding:clamp(12px,2.5vw,26px);background:linear-gradient(135deg,#123537f7,#05181cf7);color:#ecf5ee;border:1px solid #83b4aa92;border-radius:9px;box-shadow:0 22px 80px #0009;overflow:hidden;font:15px/1.45 var(--f-sans)}
     #teamTrade[open]{display:flex;flex-direction:column;gap:12px}
     #teamTrade::backdrop{background:#010a1044}
@@ -253,7 +281,7 @@ const CoopUI = (() => {
     const visibility=on=>{
       isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
       $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
-      $('coopHint').textContent=on?(info.web?'任何人都能从大厅加入。出发后有人离队，其他玩家可以从岸站补位。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopHint').textContent=on?(info.web?'任何人都能从大厅加入。出发后仍可从岸站补到 4 人。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
       $('coopCreateInvite').hidden=!(info.web && on);
     };
     visibility(isPublic);

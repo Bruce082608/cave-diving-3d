@@ -8,6 +8,7 @@ const { createReadStream } = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer, WebSocket } = require('ws')
 
+const maxPlayers = 4
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = () => Array.from({length: 8}, () => alphabet[randomInt(alphabet.length)]).join('')
 const token = () => randomBytes(16).toString('hex')
@@ -123,15 +124,14 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         (kind === 'voice' || kind === 'permit' || (kind === 'pose' && !data.data.p?.bye))) return
     socket.send(JSON.stringify(data),{compress:kind === 'pose' || kind === 'survey'})
   }
-  // 远征只补出发时空出的席位，保留原来每个人的出生点和潜水服颜色。
-  const vacancy = room => room.config.ids.findIndex(id => !room.players.some(p => p.id === id))
-  const refill = room => room.public && room.started && room.players.length && vacancy(room) >= 0
+  // 等原队进入岸站再开放补位，加载期间不改变出发名单。
+  const refill = room => room.public && room.started && room.players.length > 0 && room.players.length < maxPlayers
   function lobby() {
     const order = {open: 0, refill: 1, full: 2, run: 3}
     const list = [...rooms.values()].filter(r => r.public && r.players.length).map(r => ({
       id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
-      state: r.run ? refill(r) ? 'refill' : 'run' : r.players.length >= 4 ? 'full' : 'open',
-      capacity: r.config?.ids.length || 4, at: r.at
+      state: r.players.length >= maxPlayers ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
+      capacity: maxPlayers, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
     return {type: 'lobby', rooms: list.slice(0, 60), total: list.length, online: presence.size}
   }
@@ -166,7 +166,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。
     if (lost && p.key) {
       room.returning.set(p.key,p)
-      if (room.returning.size > 4) discard(room,room.returning.values().next().value)
+      if (room.returning.size > maxPlayers) discard(room,room.returning.values().next().value)
       p.timer = setTimeout(() => discard(room,p), recovery).unref()
     } else discard(room,p)
     publish(room)
@@ -217,7 +217,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         player = room.players.find(p => p.key && p.key === m.key) || room.returning.get(m.key)
         if (!player) return fail('归队凭证已失效或空位已被补上，请重新加入')
         if (room.returning.has(m.key)) {
-          if (room.players.length >= 4) return fail('房间已满')
+          if (room.players.length >= maxPlayers) return fail('房间已满')
           room.players.push(player)
           discard(room,player)
         }
@@ -237,14 +237,19 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         if (m.type !== 'create' && m.type !== 'join') return fail('请求无效')
         if (room.run && !(refill(room) && m.recover)) return fail('远征已出发，暂无补位名额')
         if (!room.players.length && m.type !== 'create') return fail('房间已关闭')
-        if (room.players.length >= 4) return fail('房间已满')
+        if (room.players.length >= maxPlayers) return fail('房间已满')
         const id = token().slice(0,12)
         player = {id, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
         if (room.run) {
-          const slot = vacancy(room)
-          const previous = [...room.returning.values()].find(p => p.id === room.config.ids[slot])
-          if (previous) discard(room,previous)
-          room.config.ids[slot] = id
+          // 先复用离队者的座位，否则追加新座位。现有队员的颜色和岸站站位不变。
+          const ids = room.config.ids
+          const slot = ids.findIndex(old => !room.players.some(p => p.id === old))
+          if (slot < 0) ids.push(id)
+          else {
+            const previous = [...room.returning.values()].find(p => p.id === ids[slot])
+            if (previous) discard(room,previous)
+            ids[slot] = id
+          }
           player.refill = true
         }
         room.players.push(player)
@@ -277,7 +282,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     function invite() {
       const now = Date.now(), reply = fields => send(socket, {type:'invited', ...fields})
       if (!room.public) return reply({error:'私密房间不向全服发邀请，请把加入码发给好友'})
-      if (room.players.length >= 4) return reply({error:'房间已满'})
+      if (room.players.length >= maxPlayers) return reply({error:'房间已满'})
       const mine = room.invitedAt + inviteRoom - now, all = invitedAt + inviteGap - now
       if (mine > 0) return reply({error:`邀请已发出，${Math.ceil(mine / 1000)} 秒后可再次邀请`, wait:mine})
       if (all > 0) return reply({error:`刚有其他房间发出邀请，请 ${Math.ceil(all / 1000)} 秒后再试`, wait:all})

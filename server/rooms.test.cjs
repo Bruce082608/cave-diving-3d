@@ -253,6 +253,22 @@ for (const visible of [false,true]) test('expedition recovery, public refill onl
   assert.equal(launch.config.run,lb.config.run)
   assert.deepEqual(launch.config.ids,next.slots)
   assert.match((await (await enter('reconnect',{code,key})).read('error')).message,/失效/)
+  // 原来只有两人，已有队员不用离开也能继续加入第三、第四人。
+  const ids=[...next.slots]
+  for (const n of [2,3,4]) {
+    const browser=await enter('browse')
+    const [listed]=(await browser.read('lobby')).rooms
+    assert.deepEqual([listed.count,listed.capacity,listed.state],[n,4,n<4?'refill':'full'])
+    browser.close()
+    if (n===4) break
+    const late=await enter('join',{code,recover:true})
+    const joined=(await late.read('room')).room
+    ids.push(joined.me)
+    assert.deepEqual(joined.slots,ids)
+    const {config:trip}=await late.read('launch')
+    assert.deepEqual(trip.ids,ids)
+    assert(trip.refill && trip.run===launch.config.run && trip.seed===launch.config.seed)
+  }
   assert.match((await (await enter('join',{code,recover:true})).read('error')).message,/已出发/)
 })
 

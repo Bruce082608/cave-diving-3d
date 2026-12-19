@@ -20,7 +20,8 @@ async function run(browser, url) {
     await checkGPU(page)
     await page.waitForSelector('#loading.hidden', {timeout:90000})
   }
-  const four=process.env.CAVE_FOUR==='1'
+  const late=process.env.CAVE_LATE==='1'
+  const four=late || process.env.CAVE_FOUR==='1'
   const pages = await Promise.all((four ? [2617,3061,2617,3061] : [2617,3061]).map(async (seed,index) => {
     const page = await (await browser.createBrowserContext()).newPage()
     page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
@@ -41,6 +42,7 @@ async function run(browser, url) {
     return page
   }))
   const [host, guest] = pages
+  const initial=late?pages.slice(0,3):pages
   // 第三个网页在单人下潜，用来收全服组队邀请
   const solo = four ? null : await soloDiver(browser,url,loaded,errors)
   try {
@@ -67,7 +69,7 @@ async function run(browser, url) {
     assert.match(code, /^[A-Z2-9]{8}$/)
     const said = (p,text) => p.waitForFunction(text=>[...document.querySelectorAll('#chatLog li')].some(li=>li.textContent.includes(text)),{timeout:5000},text)
     if(solo) await testInvite(host,guest,solo,code,said,loaded)
-    for(const member of pages.slice(1)){
+    for(const member of initial.slice(1)){
       if(member===guest){
         // 公开房间会出现在持续刷新的大厅列表里，点一下就能加入
         const row=`#lobbyList button[data-code="${code}"]`
@@ -87,11 +89,11 @@ async function run(browser, url) {
     assert.equal(await guest.$eval('#chatLog li:last-child b',b=>b.textContent),'房主阿澄')
     console.log('Lobby join and room chat verified')
     assert(await host.$eval('#coopGo', b => b.disabled))
-    await Promise.all(pages.map(p => p.click('#coopReady')))
+    await Promise.all(initial.map(p => p.click('#coopReady')))
     await host.waitForSelector('#coopGo:enabled')
-    console.log('Room joined, ready',pages.length)
+    console.log('Room joined, ready',initial.length)
     // 把第三人的本机加载停在着色器编译前，其他人应留在同一张加载页。
-    if (four) await pages[2].evaluateOnNewDocument(()=>{
+    if (initial.length===4) await pages[2].evaluateOnNewDocument(()=>{
       const schedule=window.setTimeout
       window.setTimeout=function(fn,delay,...args) {
         if (delay===0 && document.getElementById('loadtxt')?.textContent==='编译着色器…') {
@@ -102,9 +104,15 @@ async function run(browser, url) {
         return schedule(fn,delay,...args)
       }
     })
-    await Promise.all([...pages.map(p => p.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000})),host.click('#coopGo')])
-    await Promise.all(pages.map(checkGPU))
-    if (four) {
+    await Promise.all([...initial.map(p => p.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000})),host.click('#coopGo')])
+    await Promise.all(initial.map(checkGPU))
+    if (late) {
+      const mobile=pages[3], card='#lobbyList button[data-code="'+code+'"]'
+      await mobile.waitForFunction(sel=>document.querySelector(sel+':enabled')?.textContent.includes('3/4 人补位加入'),{timeout:90000},card)
+      await Promise.all([mobile.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}),mobile.tap(card)])
+      await checkGPU(mobile)
+      console.log('PASS public 3/4, fourth player joined from lobby')
+    } else if (four) {
       await pages[2].waitForFunction(()=>window.resumeCave,{timeout:90000})
       await Promise.all([host,guest,pages[3]].map(async p=>{
         await p.waitForFunction(()=>document.querySelector('#waitCount')?.textContent.includes('3 / 4'),{timeout:90000})
@@ -132,6 +140,7 @@ async function run(browser, url) {
       assert(await p.$eval('#updateLog',d=>!d.open))
       await p.waitForFunction(size => __G.state==='shore' && __G.coop?.peers.size===size,{timeout:90000},pages.length)
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
+      if (late) assert.equal(await p.evaluate(()=>__dbg.scene.children.filter(o=>o.name==='RemoteDiver').length),3)
     }))
     console.log('At shore, poses received',pages.length)
     for (const p of pages) assert(await p.evaluate(m=>__G.explore.cells.has(m.key) && __G.discovered.has(m.node) &&

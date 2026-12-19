@@ -70,6 +70,13 @@ async function main(){
       ws.send(JSON.stringify({type:'create',public:true,name:'潜水员'+i,room:'夜潜小队 '+i}))
     }
     await mobile.waitForFunction(()=>document.querySelectorAll('#lobbyList button').length===9)
+    await host.waitForFunction(()=>document.querySelectorAll('#lobbyList button').length===9)
+    const visibleCards=p=>p.evaluate(()=>{
+      const bottom=Math.min(...['coopFace','lobbyList'].map(id=>document.getElementById(id).getBoundingClientRect().bottom))
+      return [...document.querySelectorAll('#lobbyList button')].filter(b=>b.getBoundingClientRect().bottom<=bottom).length
+    })
+    assert(await visibleCards(host)>=8,'桌面大厅应至少完整显示四排双列房间')
+    assert(await visibleCards(mobile)>=4,'844×390 横屏应看到两排房间')
     const shot=async (p,name)=>{ if(process.env.CAVE_SHOTS) await p.screenshot({path:process.env.CAVE_SHOTS+name+'.png'}) }
     await shot(mobile,'touch')
     await shot(host,'desktop')
@@ -220,7 +227,7 @@ async function main(){
     await host.waitForFunction(id=>__G.coop.peers.get(id)?.state==='diving',{},id)
     console.log('Lobby and underwater recovery after failed first retry, 17s host silence verified')
     await guest.evaluate(()=>{window.outage=true; window.roomSocket.close()})
-    await mobile.waitForFunction(sel=>document.querySelector(sel+':enabled')?.textContent.includes('补位加入'),{},card)
+    await mobile.waitForFunction(sel=>document.querySelector(sel+':enabled')?.textContent.includes('1/4 人补位加入'),{},card)
     const survey=await host.evaluate(()=>{
       const p=__G.world.tunnels.at(-1).pts.at(-1)
       __G.explore.mark(p.x,p.y,p.z)
