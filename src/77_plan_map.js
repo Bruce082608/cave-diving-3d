@@ -174,12 +174,13 @@ function createPlanMap(fig, result, select) {
     else select(hit.target);
   }
   function update(r) {
+    const changed=plan.result?.g!==r.g;
     plan.result = r;
     tip.textContent = r.g.runs.length ? '点选路线或地点 · 拖动旋转 · '+(IS_TOUCH ? '双指缩放 / 平移' : '滚轮缩放 · 右键平移') : '点选井内绳端试算 · 下潜后解锁更多路线';
     drop.hidden = !r.support;
-    holo.resize();
+    if (changed) holo.refresh(true); else holo.resize();
   }
   update(result);
   holo.show(game);
-  return {update, dispose:() => resize.disconnect()};
+  return {update, redraw:holo.resize, dispose:() => resize.disconnect()};
 }

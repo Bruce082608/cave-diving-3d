@@ -112,13 +112,15 @@ const CCR = {
   },
   scrubText(l) {
     if (typeof DIFF==='function' && DIFF().id==='real') return '累计 '+Math.floor(l.minutes)+'′';
-    return '余'+(casualDive()?'':'约')+Math.floor(l.scrub/l.load)+'′';
+    // 休闲显示标称余量。打开背包会停止游动，用瞬时负荷反推续航会让读数突然增加。
+    if (casualDive()) return '余'+Math.floor(l.scrub)+'′';
+    return '余约'+Math.floor(l.scrub/l.load)+'′';
   },
   consume(loop,depth,min,work) {
     // 简化为已预充的呼吸袋。代谢决定耗氧和吸收剂用量，升降只改变补气或泄压量。
     const metabolic=(.15+work)*min, oxygen=loop.injectionFault?0:metabolic;
     if (min>0) {
-      loop.load=casualDive()?.15+work:loop.load+(.15+work-loop.load)*(1-Math.exp(-min*3));
+      if (!casualDive()) loop.load+=(.15+work-loop.load)*(1-Math.exp(-min*3));
       this.recover(loop,depth,min*4);
     }
     const delta=(ambP(depth)-ambP(loop.depth))*this.bagL;

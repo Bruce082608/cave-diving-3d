@@ -73,6 +73,7 @@ const Dock = (() => {
     out.copy(sh.origin).addScaledVector(sh.u,u).addScaledVector(sh.v,v);
     out.y = sh.stand.y;
   }
+  let lastMarkers=0;
   function update(dt) {
     if (game.paused) return;
     const now = Math.floor(game.clockMinutes);
@@ -83,6 +84,9 @@ const Dock = (() => {
     }
     if (panel) {
       if (panel === 'computer' && !$('planPage').classList.contains('hidden')) HoloMap.tick(dt);
+      else if (panel==='computer' && game.coop?.trip.markers && performance.now()-lastMarkers>150) {
+        lastMarkers=performance.now(); DivePlanner.redraw();
+      }
       return;
     }
     applyDesktopLook(dt);

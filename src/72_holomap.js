@@ -480,6 +480,7 @@ function createHoloMap(fig, plan = null) {
     }
     g.shadowBlur = 0; g.shadowColor = 'transparent';
 
+    UI.drawTeammates(g,(x,y,z)=>P(x,y,z)?{x:qx,y:qy}:null,W,H);
     if (plan) return;
     // 10) 全息质感：扫描光带、扫描线、偶尔的信号撕裂
     if (!still) {
@@ -639,12 +640,17 @@ function createHoloMap(fig, plan = null) {
     // 主菜单与岸上电脑共用画布和交互，切换时按当前存档重建场景。
     show(game, host = fig.parentNode) {
       if (fig.parentNode !== host) host.insertBefore(fig, host.querySelector('#menuShout'));
-      st.S = build(game);
       st.w = 0;                       // 下次绘制时重新装框
       view.zoom = 1; view.panX = view.panY = view.panZ = 0;
       st.idle = 0; st.tween = null;
+      this.refresh(true);
+    },
+    refresh(force=false) {
+      if (!force && (!st.S || !fig.getClientRects().length)) return;
+      const S=st.S=build(game);
+      refit();
       if (plan) { draw(); return; }
-      const S = st.S;
+      $('surveyId').textContent='#'+game.world.seed+'　 /　 '+(game.explore.frac*100).toFixed(1)+'%';
       $('menuMapEmpty').classList.toggle('hidden', S.explored);
       $('holoStats').textContent = S.explored
         ? `已测绘洞道 ${S.km < 1 ? Math.round(S.km * 1000) + ' m' : S.km.toFixed(2) + ' km'} · 最深 ${(-S.deepest).toFixed(0)} m`
@@ -670,7 +676,7 @@ function createHoloMap(fig, plan = null) {
       }
       if (st.glitch > 0) st.glitch -= dt;
       else if (!still && (st.nextGlitch -= dt) <= 0) { st.glitch = 0.07 + Math.random() * 0.09; st.nextGlitch = 7 + Math.random() * 9; }
-      if ((still && !st.dirty) || performance.now() - st.lastDraw < 4) return;
+      if ((still && !st.dirty && !game.coop?.trip.markers) || performance.now() - st.lastDraw < 4) return;
       draw();
     },
     view,

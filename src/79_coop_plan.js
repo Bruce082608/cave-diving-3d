@@ -8,8 +8,10 @@ const CoopPlan=(()=>{
     api=session;
     const style=document.createElement('style');
     style.textContent=`
-    #coopMapBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#b9dbce;font-size:13px}
-    #coopMapBar span{flex:1;min-width:140px}
+    #coopDialog #coopMarkerLabel{display:flex;align-items:center;gap:8px;font:14px var(--f-sans);cursor:pointer}
+    #coopDialog #coopMarkers{flex:none;margin:0;width:18px;height:18px;accent-color:#6ce4b9}
+    #coopSource,#coopMapBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#b9dbce;font-size:13px}
+    #coopSource span,#coopMapBar span{flex:1;min-width:140px}
     #coopDialog #coopChoose{flex:0 0 auto;padding:6px 12px;min-height:34px;font-size:14px;color:#80e4c3}
     #routeDialog{width:min(490px,92vw);max-height:88dvh;box-sizing:border-box;border:1px solid #54857a;
       border-radius:12px;background:linear-gradient(145deg,#102e30,#05181b);color:#ecedda;padding:clamp(14px,3vw,24px);
@@ -52,7 +54,7 @@ const CoopPlan=(()=>{
     slots=loadAllSlots();
     slots[game.slot]={...slots[game.slot],seed:game.world.seed,difficulty:game.difficulty,setup:game.diveSetup||SETTINGS,exploreFrac:game.explore.frac};
     slots.forEach((s,i)=>{
-      const title=s?slotLabel(i)+(i===game.slot?' · 当前':'')+' · #'+s.seed+' · '+DIFFICULTIES[difficulty(s)].name+' · 已探索 '+Math.round((s.exploreFrac||0)*100)+'%'
+      const title=s?slotLabel(i)+(i===game.slot?' · 当前':'')+' · #'+s.seed+' · '+DIFFICULTIES[difficulty(s)].name+' · 已探索 '+((s.exploreFrac||0)*100).toFixed(1)+'%'
         :'＋ 新建随机地图 · '+slotLabel(i);
       select.add(new Option(title,i));
     });
@@ -71,15 +73,15 @@ const CoopPlan=(()=>{
     $('routeLevel').checked=setup.autoLevel; $('routeLevel').disabled=d.id!=='normal';
     $('routeApply').textContent=s?'选用地图':'新建并选用';
     $('routeNote').textContent=(s?'沿用存档难度。':'将在空位新建随机地图，建档后难度固定。')+
-      '全队使用这些初始设置，变更后需重新准备。测绘写回'+slotLabel(i)+'。'+
+      '建房后地图固定到房间解散。全队测绘写回'+slotLabel(i)+'。'+
       (slots.every(Boolean)?'存档位已满，可在主菜单管理存档。':'');
   }
   function apply() {
-    if (!api.room || api.room.host!==api.room.me || api.trip || api.reconnecting) return dialog.close();
+    if (api.room || api.trip || api.reconnecting) return dialog.close();
     const slot=current(), existing=slots[slot], all=loadAllSlots();
     const diff=existing?difficulty(existing):$('routeDifficulty').value;
     const setup=diveSetup(diff,{buoyancy:$('routeBuoy').checked?'easy':'real',autoLevel:$('routeLevel').checked});
-    if (slot!==game.slot && all[slot]?.seed!==existing?.seed) {
+    if (all[slot]?.seed!==existing?.seed) {
       $('routeNote').textContent='这个位置的存档已变化，请取消后重新选择。'; return;
     }
     const seed=existing?.seed ?? genUniqueSeed(slots);
@@ -92,17 +94,20 @@ const CoopPlan=(()=>{
     dialog.close();
   }
   function refresh() {
-    const r=api.room, owner=r && r.host===r.me, show=r && !api.trip;
-    if (dialog.open && (!owner || !show || api.reconnecting)) dialog.close();
-    $('coopChoose').hidden=!owner;
-    $('coopChoose').disabled=api.reconnecting;
-    const plan=owner?api.choice():r?.plan;
-    $('coopMapBar').hidden=!show || !plan;
-    if (!show || !plan) return;
-    const d=DIFFICULTIES[owner?plan.difficulty:r.diff]||DIFFICULTIES.normal;
+    const r=api.room, plan=r?.plan;
+    if (dialog.open && r) dialog.close();
+    $('coopChoose').hidden=!!r;
+    $('coopMapBar').hidden=!plan || !!api.trip;
+    if (!r) {
+      const s=api.choice();
+      $('coopSourceLabel').textContent=slotLabel(s.slot)+(s.slot===game.slot?'（当前）':'')+' · '+DIFFICULTIES[s.difficulty].name+' · #'+s.seed;
+      return;
+    }
+    if (!plan || api.trip) return;
+    const d=DIFFICULTIES[r.diff]||DIFFICULTIES.normal;
     const setup=diveSetup(d.id,plan.setup);
-    $('coopMapLabel').textContent=(owner?slotLabel(plan.slot)+' · ':'')+'#'+plan.seed+' · '+d.name+' · '+
-      (setup.buoyancy==='easy'?'简化浮力':'写实浮力')+' · '+(setup.autoLevel?'自动回正':'自由滚转');
+    $('coopMapLabel').textContent='地图已锁定 · #'+plan.seed+' · '+d.name+' · '+
+      (setup.buoyancy==='easy'?'简化浮力':'写实浮力')+' · '+(setup.autoLevel?'自动回正':'自由滚转')+' · 队友标记'+(plan.markers?'开启':'关闭');
   }
   return {mount,refresh};
 })();

@@ -44,7 +44,7 @@ contextBridge.exposeInMainWorld('caveNet', {
   join: (code, name) => roomRequest('cave:join', { code: String(code), name: typeof name === 'string' ? name : '' }),
   leave: () => roomRequest('cave:leave'),
   browse: on => roomRequest('cave:browse', !!on),
-  meta: value => roomRequest('cave:meta', {run:value?.run===true, seed:value?.seed, difficulty:value?.difficulty, setup:value?.setup}),
+  meta: value => roomRequest('cave:meta', {run:value?.run===true}),
   send(to, data) {
     if (typeof to !== 'string' || !data || typeof data !== 'object' || Array.isArray(data)) return
     try {

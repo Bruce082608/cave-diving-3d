@@ -4,7 +4,7 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='27';
+  let relayVersion='28';
   const address=()=>{
     const url=new URL('/coop', location.href);
     if (relayVersion) url.searchParams.set('client',relayVersion);
@@ -98,7 +98,7 @@ function browserRooms() {
       if (hub!==ws) return;
       let e;
       try { e=JSON.parse(data); } catch { return; }
-      if (e && (e.type==='lobby' || e.type==='invite')) callback?.(e);
+      if (e && (e.type==='lobby' || e.type==='invite' || e.type==='result')) callback?.(e);
     };
     ws.onclose=()=>{
       if (hub!==ws) return;
@@ -125,7 +125,7 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,difficulty:meta.difficulty});
+      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,world:meta.world});
     },
     join(code,name='') {
       code=code.toUpperCase().replace(/[\s-]/g,'');
@@ -135,11 +135,13 @@ function browserRooms() {
     browse,presence,
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
-    meta:plan=>write({type:'plan',...plan}),
+    result:(key,code,received=false)=>{
+      if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:received?'received':'result',key,code}));
+    },
+    catchup:()=>write({type:'catchup'}),
     ready:yes=>write({type:'ready',yes}),
     started:()=>write({type:'started'}),
-    // extra：房主单机洞穴的生成记录和存档地图
-    launch:(seed,difficulty,extra)=>write({type:'launch',seed,difficulty,...extra}),
+    launch:()=>write({type:'launch'}),
     send:(to,data)=>write({type:'packet',to,data}),
     leave() {
       write({type:'leave'});

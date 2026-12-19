@@ -482,6 +482,36 @@ const UI = {
     return `rgba(${r},${gg},${b},${alpha})`;
   },
 
+  drawTeammates(g,project,width,height) {
+    const team=game.coop;
+    if (!team?.trip.markers || !team.started || team.reconnecting || team.detached) return;
+    const labels=[];
+    g.save();
+    g.setLineDash([]); g.globalAlpha=1; g.globalCompositeOperation='source-over';
+    g.font='600 13px "Microsoft YaHei",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    for (const [id,p] of team.peers) {
+      if (id===team.room.me || p.bye || performance.now()-p.at>2000 || !RemoteDivers.visibleState(p.state)) continue;
+      const q=project(...p.p);
+      if (!q || q.x<0 || q.y<0 || q.x>width || q.y>height) continue;
+      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][p.slot]||'#fff';
+      const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
+      const x=clamp(q.x,w/2+2,width-w/2-2);
+      let y=q.y>28?q.y-19:q.y+19;
+      for (const dy of [-19,19,-41,41,-63,63]) {
+        const cy=q.y+dy;
+        if (cy>=10 && cy<=height-10 && !labels.some(l=>Math.abs(cy-l.y)<21 && Math.abs(x-l.x)<(w+l.w)/2+2)) { y=cy; break; }
+      }
+      labels.push({x,y,w});
+      g.strokeStyle=color; g.lineWidth=1.5;
+      g.beginPath(); g.moveTo(q.x,q.y); g.lineTo(x,y); g.stroke();
+      g.fillStyle='#061d27'; g.fillRect(x-w/2,y-10,w,20);
+      g.strokeRect(x-w/2,y-10,w,20);
+      g.fillStyle=color; g.fillText(name,x,y,w-8);
+      g.strokeStyle='#06202b'; g.lineWidth=2;
+      g.beginPath(); g.arc(q.x,q.y,5,0,Math.PI*2); g.fill(); g.stroke();
+    }
+    g.restore();
+  },
   drawMap(game) {
     if (this.mapMode === '3d') this.drawMap3D(game);
     else this.drawMap2D(game);
@@ -596,6 +626,7 @@ const UI = {
     // 荧光棒
     g.fillStyle = '#3fbf3a';
     for (const gl of game.glowsticks) { g.save(); g.globalAlpha *= gl.strength; g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); g.restore(); }
+    this.drawTeammates(g,this.mapProj,S,S);
     // 玩家
     g.save(); g.translate(tx(p.x), tz(p.z)); g.rotate(-game.diver.yaw);
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(0, -12); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
@@ -966,6 +997,7 @@ const UI = {
     items.sort((a, b) => a.z - b.z);
     for (let i = 0; i < items.length; i++) items[i].draw();
     Nav.drawMapRoute(g);
+    this.drawTeammates(g,proj,width,height);
     // 3) 3D 界面覆盖层：左侧深度色标 + 右上角 3D 坐标轴指南针 + 底部图例
     // 3a) 深度色标（0 ~ 145 m）
     const bx = 30, by = 82, bw = 14, bh = 270;

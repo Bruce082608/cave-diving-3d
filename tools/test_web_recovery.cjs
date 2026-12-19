@@ -84,6 +84,25 @@ async function main(){
     console.log('Touch swipe on cards and dialog verified')
     for (const b of bots) b.close()
     await host.type('#coopRoomName','接力潜水')
+    assert(await host.$eval('#coopSourceLabel',e=>e.textContent.includes('当前') && e.textContent.includes('#2617')))
+    assert(await host.$eval('#coopMarkers',b=>!b.checked))
+    await host.click('#coopMarkers')
+    await host.click('#coopChoose')
+    await host.select('#routeSlot','1')
+    await host.select('#routeDifficulty','real')
+    assert(await host.$eval('#routeBuoy',b=>b.disabled && !b.checked))
+    await host.select('#routeDifficulty','normal')
+    await host.click('#routeBuoy')
+    await host.click('#routeLevel')
+    await shot(host,'plan')
+    await host.click('#routeApply')
+    const seed=await host.evaluate(()=>__dbg.loadAllSlots()[1].seed)
+    assert.notEqual(seed,2617)
+    await host.click('#coopChoose')
+    await host.select('#routeSlot','0')
+    await host.select('#routeSlot','1')
+    assert(await host.$eval('#routeDifficulty',d=>d.disabled && d.value==='normal'))
+    await host.click('#routeApply')
     await host.click('#coopLan')
     await host.waitForSelector('#coopReady',{visible:true})
     const code=await host.$eval('#coopId',e=>e.value)
@@ -102,25 +121,8 @@ async function main(){
     }
     await reconnect()
     assert(await guest.$eval('#coopChoose',b=>b.hidden))
-    await guest.click('#coopReady')
-    await host.waitForFunction(()=>__dbg.Coop.ready.size===1)
-    await host.click('#coopChoose')
-    await host.select('#routeSlot','1')
-    await host.select('#routeDifficulty','real')
-    assert(await host.$eval('#routeBuoy',b=>b.disabled && !b.checked))
-    await host.select('#routeDifficulty','normal')
-    await host.click('#routeBuoy')
-    await host.click('#routeLevel')
-    await shot(host,'plan')
-    await host.click('#routeApply')
-    await guest.waitForFunction(()=>__dbg.Coop.ready.size===0 && document.querySelector('#coopMapLabel').textContent.includes('简化浮力'))
-    const seed=await host.evaluate(()=>__dbg.loadAllSlots()[1].seed)
-    assert.notEqual(seed,2617)
-    await host.click('#coopChoose')
-    await host.select('#routeSlot','0')
-    await host.select('#routeSlot','1')
-    assert(await host.$eval('#routeDifficulty',d=>d.disabled && d.value==='normal'))
-    await host.click('#routeApply')
+    assert(await host.$eval('#coopChoose',b=>b.hidden))
+    assert(await guest.$eval('#coopMapLabel',b=>b.textContent.includes('简化浮力') && b.textContent.includes('队友标记开启')))
     await host.waitForFunction(()=>__dbg.Coop.room.plan?.seed===__dbg.Coop.choice().seed)
     for(const p of [host,guest]) await p.click('#coopReady')
     await host.waitForSelector('#coopGo:enabled')
@@ -135,7 +137,38 @@ async function main(){
     assert.equal(await host.evaluate(()=>__G.coop.owner.slot),1)
     assert.equal(await guest.evaluate(()=>__G.coop.owner),null)
     assert(await host.evaluate(()=>__G.coop.saveMap() && __dbg.loadAllSlots()[0].seed===2617 && Array.isArray(__dbg.loadAllSlots()[1].cells)))
-    console.log('PASS host new save, reselect, ready reset, shared initial settings and isolated map writeback')
+    console.log('PASS host new save, reselect, locked map, shared initial settings and isolated map writeback')
+    // 岸站电脑保持打开，检查队友位置和水下增量是否真正画进地图。
+    await host.evaluate(()=>{
+      const {shore:s,Dock}=__dbg
+      __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.pcU)
+      __G.diver.pos.y=s.stand.y
+      Dock.update(0)
+      document.querySelector('#dockUse').click()
+      const ctx=document.querySelector('#menuMap canvas').getContext('2d'), fill=ctx.fillText
+      const peer=__G.coop.room.members.find(m=>m.id!==__G.coop.room.me)
+      ctx.fillText=function(text,...args){
+        if (text===peer.name) window.markerSeen=true
+        return fill.call(this,text,...args)
+      }
+      document.querySelector('#pcMap').click()
+    })
+    await host.waitForFunction(()=>window.markerSeen,{timeout:8000})
+    assert(await host.evaluate(()=>{
+      const {UI}=__dbg, team=__G.coop, peer=team.room.members.find(m=>m.id!==team.room.me)
+      const ctx=document.querySelector('#mapCanvas').getContext('2d'), fill=ctx.fillText
+      let seen=0
+      ctx.fillText=function(text,...args){
+        if (text===peer.name) seen++
+        return fill.call(this,text,...args)
+      }
+      UI.drawMap2D(__G)
+      const flat=seen
+      UI.drawMap3D(__G)
+      ctx.fillText=fill
+      return flat===1 && seen===2
+    }))
+    const before=await host.$eval('#holoStats',el=>el.textContent)
     await guest.evaluate(()=>{
       const {shore:s,Dock}=__dbg
       __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
@@ -146,6 +179,25 @@ async function main(){
       __dbg.beginDiving()
       __dbg.tp(s.drop.x,-8,s.drop.z)
     })
+    const found=await guest.evaluate(()=>{
+      // 模拟一个测绘包在网络切换时丢失，后续依靠确认重发。
+      const original=roomSocket.send.bind(roomSocket)
+      roomSocket.send=function(raw) {
+        if (JSON.parse(raw).data?.type==='survey') { roomSocket.send=original; window.skipped=true; return }
+        original(raw)
+      }
+      const n=__G.world.nodes.find(n=>n.name && n.type!=='cenote' && n.y<-25)
+      __G.discovered.add(n.id)
+      __G.explore.mark(n.x,n.y,n.z)
+      return n.id
+    })
+    await host.waitForFunction((before,id)=>document.querySelector('#holoStats').textContent!==before &&
+      __G.discovered.has(id) && __dbg.loadAllSlots()[1].discovered?.includes(id),{timeout:10000},before,found)
+    assert(await host.evaluate(()=>document.querySelector('#surveyId').textContent.endsWith((__G.explore.frac*100).toFixed(1)+'%')))
+    assert(await guest.evaluate(()=>window.skipped))
+    await shot(host,'live')
+    await host.click('#pcClose')
+    console.log('PASS open shore chart refreshed during teammate dive and marker drawn')
     await guest.evaluate(()=>{
       __G.diver.glows=8
       for(let i=0;i<8;i++) __dbg.dropGlow()
@@ -195,6 +247,29 @@ async function main(){
     await mobile.waitForFunction(()=>__G.glowsticks.length===7,{timeout:8000})
     assert(await mobile.evaluate(()=>__G.glowsticks.filter(g=>g.strength<.55).length===1))
     console.log('PASS: 8 independent lights, half-life and expiry, replacement received survey, rope and aged lights')
+    assert(await mobile.evaluate(id=>__G.discovered.has(id) && __G.coop.trip.markers,found))
+    await Promise.all([nav(host),host.evaluate(()=>__G.coop.leave())])
+    await mobile.waitForFunction(()=>__G.coop.room.host===__G.coop.room.me)
+    assert.equal(await mobile.evaluate(()=>__G.coop.owner),null)
+    const last=await mobile.evaluate(()=>{
+      const n=__G.world.nodes.find(n=>n.name && n.type!=='cenote' && !__G.discovered.has(n.id))
+      __G.explore.mark(n.x,n.y,n.z)
+      __G.discovered.add(n.id)
+      __G.trails.push([[6,-7,8],[9,-10,11]])
+      return {id:n.id,k:__G.explore.key(n.x,n.y,n.z)}
+    })
+    assert.equal(await mobile.evaluate(()=>__G.world.seed),seed)
+    await Promise.all([nav(mobile),mobile.evaluate(()=>__G.coop.leave())])
+    await loaded(host)
+    await host.waitForFunction(({id,k})=>{
+      const [original,s]=__dbg.loadAllSlots()
+      return original.seed===2617 && __G.slot===0 && s.discovered.includes(id) && s.cells.includes(k) &&
+        s.trails.some(t=>t.join()==='6,-7,8,9,-10,11') && s.laid.length===1
+    },{timeout:20000},last)
+    await loaded(mobile)
+    assert(await mobile.evaluate(()=>__dbg.loadAllSlots()[0].seed===2619 && !__dbg.loadAllSlots()[1]))
+    assert.deepEqual(errors,[])
+    console.log('PASS creator left, successor continued same map, final progress returned to creator only')
   } finally {
     for(const b of bots) b.terminate()
     await browser?.close()

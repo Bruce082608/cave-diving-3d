@@ -34,6 +34,76 @@ async function setup(t, grace, recovery, heartbeat) {
 }
 const config = {seed:2617, difficulty:'normal'}
 
+test('creation fixes world across leadership changes and only creator can collect the final map', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const world={...config,setup:{buoyancy:'easy',autoLevel:true},markers:true,
+    gen:[{p:[0,1],n:1}],map:{v:1,cells:[12,5],disc:[0],sq:[],laid:[],trails:[]}}
+  const creator=await enter('create',{world,public:true,recover:true})
+  const {key,code}=await creator.read('receipt')
+  const original=(await creator.read('room')).room
+  const a=await enter('join',{code,recover:true}), b=await enter('join',{code,recover:true})
+  await a.read('room'); await a.read('room'); await b.read('room')
+  creator.send('leave')
+  const next=(await a.read('room')).room
+  assert.equal(next.host,next.me)
+  assert.deepEqual(next.plan,original.plan)
+  assert(!JSON.stringify(next).includes(key))
+  await b.read('room')
+  a.send('plan',{...world,seed:7,markers:false})
+  for (const p of [a,b]) p.send('ready',{yes:true})
+  for (const p of [a,b]) {
+    await p.read('room')
+    const {room}=await p.read('room')
+    assert.deepEqual(room.plan,original.plan)
+    assert.equal(room.ready.length,2)
+  }
+  a.send('launch',{...world,seed:7,difficulty:'real',map:null,markers:false})
+  const [la,lb]=await Promise.all([a.read('launch'),b.read('launch')])
+  for (const m of [la,lb]) {
+    for (const [k,v] of Object.entries(world)) assert.deepEqual(m.config[k],v)
+  }
+  const [host,guest]=await Promise.all([la,lb].map(m=>enter('resume',{code,ticket:m.ticket})))
+  await host.read('room'); await guest.read('room')
+  const run=la.config.run
+  host.send('started')
+  const send=(p,data)=>p.send('packet',{to:'*',data:{v:1,run,...data}})
+  for (let i=0;i<2;i++) {
+    send(guest,{type:'survey',seq:1,cells:[-3,12],disc:[5],trails:[[0,0,0,1,1,1]]})
+    assert.equal((await guest.read('surveyAck')).seq,1)
+  }
+  send(guest,{type:'rope',id:1,index:0,pts:[[0,0,0],[1,2,3]]})
+  guest.send('leave')
+  await host.read('room')
+  const replacement=await enter('join',{code,recover:true})
+  const lr=await replacement.read('launch')
+  assert.deepEqual(lr.config.map,world.map)
+  assert.equal(lr.config.markers,true)
+  const diver=await enter('resume',{code,ticket:lr.ticket})
+  diver.send('catchup')
+  const {map}=await diver.read('catchup')
+  assert.deepEqual(map.cells,[-3,12])
+  assert.equal(map.trails.length,1)
+  assert.equal(map.ropes.length,1)
+  send(diver,{type:'survey',cells:[9,2],sq:[7]})
+  diver.send('leave')
+  await host.read('packet')
+  host.send('leave')
+  const probe=await enter('join',{code})
+  assert.match((await probe.read('error')).message,/已关闭/)
+  const menu=await enter('hello')
+  menu.send('result',{key:'wrong',code})
+  assert.equal((await menu.read('result')).map,undefined)
+  menu.send('result',{key,code})
+  const final=await menu.read('result')
+  assert.equal(final.seed,world.seed)
+  assert.deepEqual(final.map.cells,[-3,12,2])
+  assert.deepEqual(final.map.disc,[5])
+  assert.deepEqual(final.map.sq,[7])
+  menu.send('received',{key})
+  menu.send('result',{key,code})
+  assert.equal((await menu.read('result')).map,undefined)
+})
+
 test('compact snapshots require all peers, including reconnecting clients', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const host=await enter('create',{fastPose:1,recover:true})

@@ -1,6 +1,5 @@
-// 联机远征沿用房主存档里的地图：出发时房主把探索格、发现的地点和窄洞、走过的轨迹、铺好的绳打包进出发配置，
-// 全队按房主的单机洞穴生成同一张图。水下各自测绘，回到岸上（出水或遇难）才把这一潜的测绘交给全队，
-// 免得地图实时暴露队友的位置。房主把全队的测绘写回自己的存档，客机的个人存档不动。
+// 建房时冻结房主的单机洞穴，潜水期间增量同步探索格和发现，结束一潜时补齐游动轨迹。
+// 只有建房设备保存本地存档位。接任房主仅负责远征中的队伍管理。
 const CoopMap = (() => {
   const BUDGET = 300 * 1024, PACKET = 96 * 1024;
   const r2 = v => Math.round(v * 100) / 100;
@@ -34,11 +33,11 @@ const CoopMap = (() => {
   function unpackInts(a, max) {
     if (!ints(a, max)) return [];
     let v = 0;
-    return a.map(d => v += d).filter(k => Math.abs(k) < 2 ** 27);
+    return a.map(d => v += d).filter(k => k>=-16777216 && k<33554432);
   }
   const flat = l => l.pts.map(p => [p.x, p.y, p.z]);
 
-  // 房主出发时打包当前存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则不带地图。
+  // 建房时打包选定存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则取消建房。
   function pack(slot) {
     if (!game.explore || !game.world) return null;
     const points = a => {
@@ -55,7 +54,7 @@ const CoopMap = (() => {
       laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
     };
     let size = JSON.stringify(map).length;
-    if (size > BUDGET) return null;
+    if (size > BUDGET || map.laid.length>600 || map.laid.some(a=>a.length>60000) || map.cells.length>400000) return null;
     for (let i = trails.length - 1; i >= Math.max(0, trails.length - 60); i--) {
       const t = trails[i];
       if (t.length < 2) continue;
@@ -88,7 +87,7 @@ const CoopMap = (() => {
     known = { cells: new Set(game.explore.cells.keys()), disc: new Set(game.discovered), sq: new Set(game.discSq) };
     for (const t of game.trails) { t.shared = true; t.fromHost = true; }
   }
-  // 补位和重连只补发已经交给全队的测绘，不泄露这次下潜的当前位置。
+  // 局域网归队时补发全队测绘和已完成的轨迹。
   function* shared() {
     if (!known) return;
     const cells=[...known.cells];
@@ -96,9 +95,11 @@ const CoopMap = (() => {
       yield {type:'survey',cells:packInts(cells.slice(i,i+16000)),
         disc:i?[]:[...known.disc],sq:i?[]:[...known.sq]};
     }
+    for (const t of game.trails.slice(-60)) if (t.shared && !t.fromHost && t.length>1)
+      yield {type:'survey',trails:[packPts(t,10)]};
   }
-  // 本人还没交给全队的测绘，一次最多凑一包；剩下的下次再交
-  function collect() {
+  // 水下只发增量，避免把一条还在增长的轨迹过早标为已交。
+  function collect(finish=false) {
     if (!known || !game.explore) return null;
     const cells = [];
     for (const k of game.explore.cells.keys()) if (!known.cells.has(k) && cells.length < 16000) cells.push(k);
@@ -106,10 +107,10 @@ const CoopMap = (() => {
     const m = { cells: packInts(cells), disc, sq, trails: [] };
     let size = JSON.stringify(m).length;
     const sent = [];
-    for (const t of game.trails) {
+    if (finish) for (const t of game.trails) {
       if (t.shared || t.length < 2) continue;
       const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
-      if (size + add > PACKET && sent.length) break;
+      if (size + add > PACKET && (cells.length || sent.length)) break;
       m.trails.push(enc); sent.push(t); size += add;
     }
     if (!cells.length && !disc.length && !sq.length && !sent.length) return null;
@@ -117,27 +118,112 @@ const CoopMap = (() => {
     for (const i of disc) known.disc.add(i);
     for (const i of sq) known.sq.add(i);
     for (const t of sent) t.shared = true;
-    m.more = cells.length >= 16000 || game.trails.some(t => !t.shared && t.length > 1);
+    m.more = cells.length >= 16000 || finish && game.trails.some(t => !t.shared && t.length > 1);
     return m;
   }
-  // 合并队友交来的测绘，返回新增的格数和地点数
+  const asTrail = a => {
+    const t=[];
+    for (let i=0;i<a.length;i+=3) t.push(a.slice(i,i+3));
+    return t;
+  };
+  const validPlace=(w,id)=>Number.isInteger(id) && id>=0 && id<w.nodes.length;
+  const validSq=(w,id)=>w.squeezes.some(s=>s.id===id);
   function merge(m) {
     if (!known || !m || typeof m !== 'object') return null;
-    let cells = 0, places = 0;
-    for (const k of unpackInts(m.cells, 20000)) if (!known.cells.has(k)) { known.cells.add(k); game.explore.addCell(k); cells++; }
-    if (ints(m.disc, 512)) for (const i of m.disc) if (i >= 0 && i < game.world.nodes.length && !game.discovered.has(i)) {
-      game.discovered.add(i); known.disc.add(i); if (game.world.nodes[i].name) places++;
+    const w=game.world, ex=game.explore;
+    let cells=0, places=0, changed=false;
+    for (const k of unpackInts(m.cells,400000)) {
+      known.cells.add(k);
+      if (!ex.cells.has(k)) { ex.addCell(k); cells++; }
     }
-    if (ints(m.sq, 512)) for (const i of m.sq) if (game.world.squeezes.some(s => s.id === i) && !game.discSq.has(i)) { game.discSq.add(i); known.sq.add(i); places++; }
-    if (Array.isArray(m.trails)) for (const a of m.trails.slice(0, 60)) {
-      const f = unpackPts(a, 10);
-      if (!f) continue;
-      const t = [];
-      for (let i = 0; i < f.length; i += 3) t.push([f[i], f[i + 1], f[i + 2]]);
-      t.shared = true;
-      game.trails.unshift(t);
+    if (ints(m.disc,4096)) for (const i of m.disc) if (validPlace(w,i)) {
+      known.disc.add(i);
+      if (!game.discovered.has(i)) {
+        game.discovered.add(i); changed=true;
+        if (w.nodes[i].name) places++;
+      }
     }
-    return { cells, places };
+    if (ints(m.sq,4096)) for (const i of m.sq) if (validSq(w,i)) {
+      known.sq.add(i);
+      if (!game.discSq.has(i)) { game.discSq.add(i); places++; }
+    }
+    if (Array.isArray(m.trails) && m.trails.length) {
+      const seen=new Set(game.trails.map(t=>packPts(t,10).join()));
+      for (const a of m.trails.slice(-60)) {
+        const f=unpackPts(a,10);
+        if (!f || seen.has(a.join())) continue;
+        seen.add(a.join());
+        const t=asTrail(f);
+        t.shared=true;
+        game.trails.push(t); changed=true;
+      }
+    }
+    return changed || cells || places ? {cells,places} : null;
+  }
+  function stats(s,w,ex) {
+    s.exploreFrac=Math.max(s.exploreFrac||0,+ex.frac.toFixed(4));
+    s.namedTotal=w.nodes.filter(n=>n.name).length;
+    s.discoveredNamed=s.discovered.filter(i=>w.nodes[i]?.name).length;
+    s.updatedAt=Date.now();
+  }
+  // 领取房间解散时的增量。可能已在单机继续探索，合并时保留本地新增内容。
+  function settle(owner,m) {
+    const slots=loadAllSlots(), s=slots[owner.slot];
+    if (!s || s.seed!==owner.seed || game.coop) return false;
+    const live=owner.slot===game.slot && game.world.seed===s.seed;
+    const w=live?game.world:generateWorld(s.seed,WORLD_CODE(),s.gen||false);
+    const ex=live?game.explore:new Explore();
+    if (!live) ex.initSamples(w);
+    const cells=new Set(s.cells||[]), disc=new Set(s.discovered||[]), sq=new Set(s.discSq||[]);
+    const trails=s.trails||[], laid=s.laid||[];
+    let changed=false, lines=false;
+    for (const k of unpackInts(m.cells,400000)) if (!cells.has(k)) { cells.add(k); changed=true; }
+    for (const i of m.disc) if (validPlace(w,i) && !disc.has(i)) { disc.add(i); changed=true; }
+    for (const i of m.sq) if (validSq(w,i) && !sq.has(i)) { sq.add(i); changed=true; }
+    const seen=new Set(trails.map(a=>a.join()));
+    for (const a of m.trails) {
+      const f=unpackPts(a,10);
+      if (!f || seen.has(f.join())) continue;
+      seen.add(f.join()); trails.push(f); changed=true;
+      if (live) game.trails.push(asTrail(f));
+    }
+    // 早退时一根绳可能只保存了一截。沿相同起点和走向续接，避免叠两条绳。
+    const prefix=(a,b)=>a.length<=b.length && a.every((v,i)=>v===b[i]);
+    for (const [,pts] of m.ropes) {
+      if (pts.length<2 || !pts.every(CoopRules.vector)) continue;
+      const f=pts.flat();
+      if (laid.some(a=>prefix(f,a))) continue;
+      const index=laid.findIndex(a=>a.length>=6 && prefix(a,f));
+      if (index<0) laid.push(f); else laid[index]=f;
+      changed=lines=true;
+      if (live) {
+        let line=game.lines.find(l=>!l.permanent && l.pts.length>=2 && prefix(flat(l).flat().map(r2),f));
+        if (!line) { line={pts:[],exitAtStart:true,permanent:false}; game.lines.push(line); }
+        for (const p of pts.slice(line.pts.length)) {
+          line.pts.push(new THREE.Vector3(...p));
+          if (line.pts.length>1) LineIndex.addSeg(line,line.pts.length-2);
+        }
+      }
+    }
+    if (!changed) return false;
+    for (const k of cells) ex.addCell(k);
+    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid});
+    stats(s,w,ex);
+    if (live) {
+      for (const i of disc) game.discovered.add(i);
+      for (const i of sq) game.discSq.add(i);
+      if (lines) rebuildLaidLines();
+      game.hasSave=true;
+      if (game.state==='menu') $('startLabel').textContent='继续探索';
+      refreshMaps();
+    }
+    saveAllSlots(slots);
+    return true;
+  }
+  function refreshMaps() {
+    if (game.mapOpen) UI.drawMap(game);
+    HoloMap.refresh();
+    DivePlanner.refreshMap();
   }
 
   // 房主把全队地图写回出发时的存档位，只改地图相关字段；出发后存档换过就不写。
@@ -152,14 +238,11 @@ const CoopMap = (() => {
       s.cells = [...cells];
       s.discovered = [...new Set([...(s.discovered || []), ...game.discovered])];
       s.discSq = [...new Set([...(s.discSq || []), ...game.discSq])];
-      const w = game.world;
-      s.exploreFrac = Math.max(s.exploreFrac || 0, +game.explore.frac.toFixed(4));
-      s.namedTotal = w.nodes.filter(n => n.name).length;
-      s.discoveredNamed = s.discovered.filter(i => w.nodes[i]?.name).length;
+      stats(s,game.world,game.explore);
+      s.gen=game.coop.trip.gen;
       const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
       s.trails = [...base.trails, ...fresh].slice(-60);
       s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
-      s.updatedAt = Date.now();
       saveAllSlots(slots);
       return true;
     } catch (e) {
@@ -167,5 +250,5 @@ const CoopMap = (() => {
       return false;
     }
   }
-  return { pack, boot, baseline, shared, collect, merge, save, packPts, unpackPts };
+  return { pack, boot, baseline, shared, collect, merge, save, settle, refreshMaps, packPts, unpackPts };
 })();

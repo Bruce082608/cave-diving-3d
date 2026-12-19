@@ -36,11 +36,11 @@ function browse(on) {
   lobby.start()
 }
 
-// Only plain strings and booleans cross into the LAN layer.
+// The LAN host keeps the same map snapshot as the web relay.
 function meta(arg) {
   const pick = (k, type) => typeof arg?.[k] === type ? arg[k] : undefined
   return { name: pick('name', 'string'), room: pick('room', 'string'), public: pick('public', 'boolean'),
-    difficulty: pick('difficulty', 'string') }
+    difficulty: pick('difficulty', 'string'), world:pick('world','object') }
 }
 
 async function enter(code, info) {

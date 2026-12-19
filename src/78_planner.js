@@ -890,7 +890,7 @@ const DivePlanner = (() => {
       </div></div>`;
   }
   // 参数更新时保留表单节点，避免输入框失焦、下拉菜单跳动和折叠项关闭。
-  function rerender(root) {
+  function rerender(root, persist=true) {
     const r = calculate();
     root.querySelector('[data-pl=cen]').value = r.cenId;
     root.querySelector('[data-pl=target]').innerHTML = targets(r);
@@ -903,7 +903,15 @@ const DivePlanner = (() => {
     chart?.update(r);
     root.querySelector('.plResult').innerHTML = summaryHTML(r);
     for (const b of root.querySelectorAll('.plHeader [data-pl-page]')) b.disabled = b.dataset.plPage !== 'route' && !!r.err;
-    writeSave();
+    if (persist) writeSave();
+  }
+  function refreshMap() {
+    if (!chart) return;
+    const root=$('pcRoute'), cen=root.querySelector('[data-pl=cen]');
+    const options=discoveredCenotes();
+    if (cen.options.length!==options.length) cen.replaceChildren(...options.map(c=>new Option(cenoteOptionLabel(c),c.id)));
+    G=null;
+    rerender(root,false);
   }
   function showPage(root, page) {
     const route = page === 'route', r = last.r;
@@ -997,7 +1005,7 @@ const DivePlanner = (() => {
     const p = r.route?.at(-1);
     return p ? {x:p.x,y:p.y,z:p.z} : null;
   }
-  return { html, onChange, onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
+  return { html, onChange, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
 })();
 
 // 规划和日志只在岸站笔记本中使用，重绘内容后继续复用委托事件。

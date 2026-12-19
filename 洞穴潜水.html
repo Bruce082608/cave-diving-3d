@@ -15283,13 +15283,15 @@ const CCR = {
   },
   scrubText(l) {
     if (typeof DIFF==='function' && DIFF().id==='real') return '累计 '+Math.floor(l.minutes)+'′';
-    return '余'+(casualDive()?'':'约')+Math.floor(l.scrub/l.load)+'′';
+    // 休闲显示标称余量。打开背包会停止游动，用瞬时负荷反推续航会让读数突然增加。
+    if (casualDive()) return '余'+Math.floor(l.scrub)+'′';
+    return '余约'+Math.floor(l.scrub/l.load)+'′';
   },
   consume(loop,depth,min,work) {
     // 简化为已预充的呼吸袋。代谢决定耗氧和吸收剂用量，升降只改变补气或泄压量。
     const metabolic=(.15+work)*min, oxygen=loop.injectionFault?0:metabolic;
     if (min>0) {
-      loop.load=casualDive()?.15+work:loop.load+(.15+work-loop.load)*(1-Math.exp(-min*3));
+      if (!casualDive()) loop.load+=(.15+work-loop.load)*(1-Math.exp(-min*3));
       this.recover(loop,depth,min*4);
     }
     const delta=(ambP(depth)-ambP(loop.depth))*this.bagL;
@@ -17007,6 +17009,36 @@ const UI = {
     return `rgba(${r},${gg},${b},${alpha})`;
   },
 
+  drawTeammates(g,project,width,height) {
+    const team=game.coop;
+    if (!team?.trip.markers || !team.started || team.reconnecting || team.detached) return;
+    const labels=[];
+    g.save();
+    g.setLineDash([]); g.globalAlpha=1; g.globalCompositeOperation='source-over';
+    g.font='600 13px "Microsoft YaHei",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
+    for (const [id,p] of team.peers) {
+      if (id===team.room.me || p.bye || performance.now()-p.at>2000 || !RemoteDivers.visibleState(p.state)) continue;
+      const q=project(...p.p);
+      if (!q || q.x<0 || q.y<0 || q.x>width || q.y>height) continue;
+      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][p.slot]||'#fff';
+      const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
+      const x=clamp(q.x,w/2+2,width-w/2-2);
+      let y=q.y>28?q.y-19:q.y+19;
+      for (const dy of [-19,19,-41,41,-63,63]) {
+        const cy=q.y+dy;
+        if (cy>=10 && cy<=height-10 && !labels.some(l=>Math.abs(cy-l.y)<21 && Math.abs(x-l.x)<(w+l.w)/2+2)) { y=cy; break; }
+      }
+      labels.push({x,y,w});
+      g.strokeStyle=color; g.lineWidth=1.5;
+      g.beginPath(); g.moveTo(q.x,q.y); g.lineTo(x,y); g.stroke();
+      g.fillStyle='#061d27'; g.fillRect(x-w/2,y-10,w,20);
+      g.strokeRect(x-w/2,y-10,w,20);
+      g.fillStyle=color; g.fillText(name,x,y,w-8);
+      g.strokeStyle='#06202b'; g.lineWidth=2;
+      g.beginPath(); g.arc(q.x,q.y,5,0,Math.PI*2); g.fill(); g.stroke();
+    }
+    g.restore();
+  },
   drawMap(game) {
     if (this.mapMode === '3d') this.drawMap3D(game);
     else this.drawMap2D(game);
@@ -17121,6 +17153,7 @@ const UI = {
     // 荧光棒
     g.fillStyle = '#3fbf3a';
     for (const gl of game.glowsticks) { g.save(); g.globalAlpha *= gl.strength; g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); g.restore(); }
+    this.drawTeammates(g,this.mapProj,S,S);
     // 玩家
     g.save(); g.translate(tx(p.x), tz(p.z)); g.rotate(-game.diver.yaw);
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(0, -12); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
@@ -17491,6 +17524,7 @@ const UI = {
     items.sort((a, b) => a.z - b.z);
     for (let i = 0; i < items.length; i++) items[i].draw();
     Nav.drawMapRoute(g);
+    this.drawTeammates(g,proj,width,height);
     // 3) 3D 界面覆盖层：左侧深度色标 + 右上角 3D 坐标轴指南针 + 底部图例
     // 3a) 深度色标（0 ~ 145 m）
     const bx = 30, by = 82, bw = 14, bh = 270;
@@ -17975,7 +18009,7 @@ const Help = (() => {
         <li>CCR 按目标氧分压补氧。<b>PO₂</b> 是回路当前氧分压，<b>SP</b> 是目标值，单位均为 bar。腕表 DIL 是稀释气，C1、C2、C3 对应背包里的三枚模拟氧探头。偏差探头以黄色和叹号标出。越深，回路含氧比例通常越低，电脑会逐段重算氮、氦负荷。浅水受环境压力限制，深水还要留意稀释气本身的含氧量</li>
         <li>氧气和吸收剂随体力消耗。下降补稀释气，上浮自动泄压。手动给浮力背心充气、冲洗回路、漏气也会消耗稀释气。冲洗会短暂改变氧分压，无法修复硬件。休闲换稀释瓶时余量足够会自动冲洗</li>
         <li>仪表的 g/L 是气体密度，按 0°C、1 个标准大气压的参考值随压力估算。超过 5.2 和 6.2 时分别标黄、标红。密度越高，剧烈游动越容易积累 CO₂</li>
-        <li>应急 OC 只统计当前深度可直接吸的侧挂余量。外接会消耗这份储备。吸收罐在休闲按当前负荷、正常按近期平均负荷估算，完全拟真只显示累计时间</li>
+        <li>应急 OC 只统计当前深度可直接吸的侧挂余量。外接会消耗这份储备。休闲模式显示吸收罐剩余的标称分钟数，运动越剧烈，余量下降越快。正常模式按近期平均负荷估算续航，完全拟真只显示累计时间</li>
         <li>打开背包，在 <b>供氧</b> 选纯氧瓶，在 <b>稀释</b> 选空气或三混瓶。外接与开放式共用瓶内余气。卸下外瓶会接回机内对应气瓶。外接无法修复进水、供氧故障或失效的吸收剂</li>
         <li>绿灯正常，黄灯检查余量，红灯检查回路。撞击可能造成漏气或进水。完全拟真模式可在背包调目标氧分压，腕表显示三枚探头读数和累计使用时间</li>
         <li>另带适合沿途深度的应急瓶。按 ${kb('swap')} 转开放式，点击主机可恢复正常回路。回路损坏后无法复用</li>
@@ -18598,6 +18632,7 @@ function createHoloMap(fig, plan = null) {
     }
     g.shadowBlur = 0; g.shadowColor = 'transparent';
 
+    UI.drawTeammates(g,(x,y,z)=>P(x,y,z)?{x:qx,y:qy}:null,W,H);
     if (plan) return;
     // 10) 全息质感：扫描光带、扫描线、偶尔的信号撕裂
     if (!still) {
@@ -18757,12 +18792,17 @@ function createHoloMap(fig, plan = null) {
     // 主菜单与岸上电脑共用画布和交互，切换时按当前存档重建场景。
     show(game, host = fig.parentNode) {
       if (fig.parentNode !== host) host.insertBefore(fig, host.querySelector('#menuShout'));
-      st.S = build(game);
       st.w = 0;                       // 下次绘制时重新装框
       view.zoom = 1; view.panX = view.panY = view.panZ = 0;
       st.idle = 0; st.tween = null;
+      this.refresh(true);
+    },
+    refresh(force=false) {
+      if (!force && (!st.S || !fig.getClientRects().length)) return;
+      const S=st.S=build(game);
+      refit();
       if (plan) { draw(); return; }
-      const S = st.S;
+      $('surveyId').textContent='#'+game.world.seed+'　 /　 '+(game.explore.frac*100).toFixed(1)+'%';
       $('menuMapEmpty').classList.toggle('hidden', S.explored);
       $('holoStats').textContent = S.explored
         ? `已测绘洞道 ${S.km < 1 ? Math.round(S.km * 1000) + ' m' : S.km.toFixed(2) + ' km'} · 最深 ${(-S.deepest).toFixed(0)} m`
@@ -18788,7 +18828,7 @@ function createHoloMap(fig, plan = null) {
       }
       if (st.glitch > 0) st.glitch -= dt;
       else if (!still && (st.nextGlitch -= dt) <= 0) { st.glitch = 0.07 + Math.random() * 0.09; st.nextGlitch = 7 + Math.random() * 9; }
-      if ((still && !st.dirty) || performance.now() - st.lastDraw < 4) return;
+      if ((still && !st.dirty && !game.coop?.trip.markers) || performance.now() - st.lastDraw < 4) return;
       draw();
     },
     view,
@@ -20243,7 +20283,7 @@ const DiveGuide = {
       rows=[
         ['回路氧分压','PO₂ 是当前值，SP 是目标值，单位都是 bar。浅水或冲洗时两者可能不同。',[21,10,58,24]],
         ['氧气与稀释气','两行瓶压对应当前接入的气源，外接时会标明。',[16,42,68,24]],
-        ['吸收罐','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[21,67,58,10]],
+        ['吸收罐',casualDive()?'显示剩余的标称分钟数。剧烈运动会加快消耗。':'按近期平均负荷估算剩余的游戏分钟数。',[21,67,58,10]],
         ['应急瓶','仅表示当前深度有可切换的侧挂瓶，撤离所需气量另算。',[29,76,42,11]]
       ];
       note='背包顶部可接纯氧瓶供氧，接空气或三混瓶作稀释气。按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。';
@@ -21174,14 +21214,15 @@ function createPlanMap(fig, result, select) {
     else select(hit.target);
   }
   function update(r) {
+    const changed=plan.result?.g!==r.g;
     plan.result = r;
     tip.textContent = r.g.runs.length ? '点选路线或地点 · 拖动旋转 · '+(IS_TOUCH ? '双指缩放 / 平移' : '滚轮缩放 · 右键平移') : '点选井内绳端试算 · 下潜后解锁更多路线';
     drop.hidden = !r.support;
-    holo.resize();
+    if (changed) holo.refresh(true); else holo.resize();
   }
   update(result);
   holo.show(game);
-  return {update, dispose:() => resize.disconnect()};
+  return {update, redraw:holo.resize, dispose:() => resize.disconnect()};
 }
 // 岸上只更新步行和相机。入水时才创建本潜装备、启动生理时钟和计数。
 const Dock = (() => {
@@ -21258,6 +21299,7 @@ const Dock = (() => {
     out.copy(sh.origin).addScaledVector(sh.u,u).addScaledVector(sh.v,v);
     out.y = sh.stand.y;
   }
+  let lastMarkers=0;
   function update(dt) {
     if (game.paused) return;
     const now = Math.floor(game.clockMinutes);
@@ -21268,6 +21310,9 @@ const Dock = (() => {
     }
     if (panel) {
       if (panel === 'computer' && !$('planPage').classList.contains('hidden')) HoloMap.tick(dt);
+      else if (panel==='computer' && game.coop?.trip.markers && performance.now()-lastMarkers>150) {
+        lastMarkers=performance.now(); DivePlanner.redraw();
+      }
       return;
     }
     applyDesktopLook(dt);
@@ -22383,7 +22428,7 @@ const DivePlanner = (() => {
       </div></div>`;
   }
   // 参数更新时保留表单节点，避免输入框失焦、下拉菜单跳动和折叠项关闭。
-  function rerender(root) {
+  function rerender(root, persist=true) {
     const r = calculate();
     root.querySelector('[data-pl=cen]').value = r.cenId;
     root.querySelector('[data-pl=target]').innerHTML = targets(r);
@@ -22396,7 +22441,15 @@ const DivePlanner = (() => {
     chart?.update(r);
     root.querySelector('.plResult').innerHTML = summaryHTML(r);
     for (const b of root.querySelectorAll('.plHeader [data-pl-page]')) b.disabled = b.dataset.plPage !== 'route' && !!r.err;
-    writeSave();
+    if (persist) writeSave();
+  }
+  function refreshMap() {
+    if (!chart) return;
+    const root=$('pcRoute'), cen=root.querySelector('[data-pl=cen]');
+    const options=discoveredCenotes();
+    if (cen.options.length!==options.length) cen.replaceChildren(...options.map(c=>new Option(cenoteOptionLabel(c),c.id)));
+    G=null;
+    rerender(root,false);
   }
   function showPage(root, page) {
     const route = page === 'route', r = last.r;
@@ -22490,7 +22543,7 @@ const DivePlanner = (() => {
     const p = r.route?.at(-1);
     return p ? {x:p.x,y:p.y,z:p.z} : null;
   }
-  return { html, onChange, onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
+  return { html, onChange, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
 })();
 
 // 规划和日志只在岸站笔记本中使用，重绘内容后继续复用委托事件。
@@ -22859,7 +22912,7 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='27';
+  let relayVersion='28';
   const address=()=>{
     const url=new URL('/coop', location.href);
     if (relayVersion) url.searchParams.set('client',relayVersion);
@@ -22953,7 +23006,7 @@ function browserRooms() {
       if (hub!==ws) return;
       let e;
       try { e=JSON.parse(data); } catch { return; }
-      if (e && (e.type==='lobby' || e.type==='invite')) callback?.(e);
+      if (e && (e.type==='lobby' || e.type==='invite' || e.type==='result')) callback?.(e);
     };
     ws.onclose=()=>{
       if (hub!==ws) return;
@@ -22980,7 +23033,7 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,difficulty:meta.difficulty});
+      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,world:meta.world});
     },
     join(code,name='') {
       code=code.toUpperCase().replace(/[\s-]/g,'');
@@ -22990,11 +23043,13 @@ function browserRooms() {
     browse,presence,
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
-    meta:plan=>write({type:'plan',...plan}),
+    result:(key,code,received=false)=>{
+      if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:received?'received':'result',key,code}));
+    },
+    catchup:()=>write({type:'catchup'}),
     ready:yes=>write({type:'ready',yes}),
     started:()=>write({type:'started'}),
-    // extra：房主单机洞穴的生成记录和存档地图
-    launch:(seed,difficulty,extra)=>write({type:'launch',seed,difficulty,...extra}),
+    launch:()=>write({type:'launch'}),
     send:(to,data)=>write({type:'packet',to,data}),
     leave() {
       write({type:'leave'});
@@ -23455,9 +23510,8 @@ const CoopInvite = (() => {
   }
   return {mount,receive,resume};
 })();
-// 联机远征沿用房主存档里的地图：出发时房主把探索格、发现的地点和窄洞、走过的轨迹、铺好的绳打包进出发配置，
-// 全队按房主的单机洞穴生成同一张图。水下各自测绘，回到岸上（出水或遇难）才把这一潜的测绘交给全队，
-// 免得地图实时暴露队友的位置。房主把全队的测绘写回自己的存档，客机的个人存档不动。
+// 建房时冻结房主的单机洞穴，潜水期间增量同步探索格和发现，结束一潜时补齐游动轨迹。
+// 只有建房设备保存本地存档位。接任房主仅负责远征中的队伍管理。
 const CoopMap = (() => {
   const BUDGET = 300 * 1024, PACKET = 96 * 1024;
   const r2 = v => Math.round(v * 100) / 100;
@@ -23491,11 +23545,11 @@ const CoopMap = (() => {
   function unpackInts(a, max) {
     if (!ints(a, max)) return [];
     let v = 0;
-    return a.map(d => v += d).filter(k => Math.abs(k) < 2 ** 27);
+    return a.map(d => v += d).filter(k => k>=-16777216 && k<33554432);
   }
   const flat = l => l.pts.map(p => [p.x, p.y, p.z]);
 
-  // 房主出发时打包当前存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则不带地图。
+  // 建房时打包选定存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则取消建房。
   function pack(slot) {
     if (!game.explore || !game.world) return null;
     const points = a => {
@@ -23512,7 +23566,7 @@ const CoopMap = (() => {
       laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
     };
     let size = JSON.stringify(map).length;
-    if (size > BUDGET) return null;
+    if (size > BUDGET || map.laid.length>600 || map.laid.some(a=>a.length>60000) || map.cells.length>400000) return null;
     for (let i = trails.length - 1; i >= Math.max(0, trails.length - 60); i--) {
       const t = trails[i];
       if (t.length < 2) continue;
@@ -23545,7 +23599,7 @@ const CoopMap = (() => {
     known = { cells: new Set(game.explore.cells.keys()), disc: new Set(game.discovered), sq: new Set(game.discSq) };
     for (const t of game.trails) { t.shared = true; t.fromHost = true; }
   }
-  // 补位和重连只补发已经交给全队的测绘，不泄露这次下潜的当前位置。
+  // 局域网归队时补发全队测绘和已完成的轨迹。
   function* shared() {
     if (!known) return;
     const cells=[...known.cells];
@@ -23553,9 +23607,11 @@ const CoopMap = (() => {
       yield {type:'survey',cells:packInts(cells.slice(i,i+16000)),
         disc:i?[]:[...known.disc],sq:i?[]:[...known.sq]};
     }
+    for (const t of game.trails.slice(-60)) if (t.shared && !t.fromHost && t.length>1)
+      yield {type:'survey',trails:[packPts(t,10)]};
   }
-  // 本人还没交给全队的测绘，一次最多凑一包；剩下的下次再交
-  function collect() {
+  // 水下只发增量，避免把一条还在增长的轨迹过早标为已交。
+  function collect(finish=false) {
     if (!known || !game.explore) return null;
     const cells = [];
     for (const k of game.explore.cells.keys()) if (!known.cells.has(k) && cells.length < 16000) cells.push(k);
@@ -23563,10 +23619,10 @@ const CoopMap = (() => {
     const m = { cells: packInts(cells), disc, sq, trails: [] };
     let size = JSON.stringify(m).length;
     const sent = [];
-    for (const t of game.trails) {
+    if (finish) for (const t of game.trails) {
       if (t.shared || t.length < 2) continue;
       const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
-      if (size + add > PACKET && sent.length) break;
+      if (size + add > PACKET && (cells.length || sent.length)) break;
       m.trails.push(enc); sent.push(t); size += add;
     }
     if (!cells.length && !disc.length && !sq.length && !sent.length) return null;
@@ -23574,27 +23630,112 @@ const CoopMap = (() => {
     for (const i of disc) known.disc.add(i);
     for (const i of sq) known.sq.add(i);
     for (const t of sent) t.shared = true;
-    m.more = cells.length >= 16000 || game.trails.some(t => !t.shared && t.length > 1);
+    m.more = cells.length >= 16000 || finish && game.trails.some(t => !t.shared && t.length > 1);
     return m;
   }
-  // 合并队友交来的测绘，返回新增的格数和地点数
+  const asTrail = a => {
+    const t=[];
+    for (let i=0;i<a.length;i+=3) t.push(a.slice(i,i+3));
+    return t;
+  };
+  const validPlace=(w,id)=>Number.isInteger(id) && id>=0 && id<w.nodes.length;
+  const validSq=(w,id)=>w.squeezes.some(s=>s.id===id);
   function merge(m) {
     if (!known || !m || typeof m !== 'object') return null;
-    let cells = 0, places = 0;
-    for (const k of unpackInts(m.cells, 20000)) if (!known.cells.has(k)) { known.cells.add(k); game.explore.addCell(k); cells++; }
-    if (ints(m.disc, 512)) for (const i of m.disc) if (i >= 0 && i < game.world.nodes.length && !game.discovered.has(i)) {
-      game.discovered.add(i); known.disc.add(i); if (game.world.nodes[i].name) places++;
+    const w=game.world, ex=game.explore;
+    let cells=0, places=0, changed=false;
+    for (const k of unpackInts(m.cells,400000)) {
+      known.cells.add(k);
+      if (!ex.cells.has(k)) { ex.addCell(k); cells++; }
     }
-    if (ints(m.sq, 512)) for (const i of m.sq) if (game.world.squeezes.some(s => s.id === i) && !game.discSq.has(i)) { game.discSq.add(i); known.sq.add(i); places++; }
-    if (Array.isArray(m.trails)) for (const a of m.trails.slice(0, 60)) {
-      const f = unpackPts(a, 10);
-      if (!f) continue;
-      const t = [];
-      for (let i = 0; i < f.length; i += 3) t.push([f[i], f[i + 1], f[i + 2]]);
-      t.shared = true;
-      game.trails.unshift(t);
+    if (ints(m.disc,4096)) for (const i of m.disc) if (validPlace(w,i)) {
+      known.disc.add(i);
+      if (!game.discovered.has(i)) {
+        game.discovered.add(i); changed=true;
+        if (w.nodes[i].name) places++;
+      }
     }
-    return { cells, places };
+    if (ints(m.sq,4096)) for (const i of m.sq) if (validSq(w,i)) {
+      known.sq.add(i);
+      if (!game.discSq.has(i)) { game.discSq.add(i); places++; }
+    }
+    if (Array.isArray(m.trails) && m.trails.length) {
+      const seen=new Set(game.trails.map(t=>packPts(t,10).join()));
+      for (const a of m.trails.slice(-60)) {
+        const f=unpackPts(a,10);
+        if (!f || seen.has(a.join())) continue;
+        seen.add(a.join());
+        const t=asTrail(f);
+        t.shared=true;
+        game.trails.push(t); changed=true;
+      }
+    }
+    return changed || cells || places ? {cells,places} : null;
+  }
+  function stats(s,w,ex) {
+    s.exploreFrac=Math.max(s.exploreFrac||0,+ex.frac.toFixed(4));
+    s.namedTotal=w.nodes.filter(n=>n.name).length;
+    s.discoveredNamed=s.discovered.filter(i=>w.nodes[i]?.name).length;
+    s.updatedAt=Date.now();
+  }
+  // 领取房间解散时的增量。可能已在单机继续探索，合并时保留本地新增内容。
+  function settle(owner,m) {
+    const slots=loadAllSlots(), s=slots[owner.slot];
+    if (!s || s.seed!==owner.seed || game.coop) return false;
+    const live=owner.slot===game.slot && game.world.seed===s.seed;
+    const w=live?game.world:generateWorld(s.seed,WORLD_CODE(),s.gen||false);
+    const ex=live?game.explore:new Explore();
+    if (!live) ex.initSamples(w);
+    const cells=new Set(s.cells||[]), disc=new Set(s.discovered||[]), sq=new Set(s.discSq||[]);
+    const trails=s.trails||[], laid=s.laid||[];
+    let changed=false, lines=false;
+    for (const k of unpackInts(m.cells,400000)) if (!cells.has(k)) { cells.add(k); changed=true; }
+    for (const i of m.disc) if (validPlace(w,i) && !disc.has(i)) { disc.add(i); changed=true; }
+    for (const i of m.sq) if (validSq(w,i) && !sq.has(i)) { sq.add(i); changed=true; }
+    const seen=new Set(trails.map(a=>a.join()));
+    for (const a of m.trails) {
+      const f=unpackPts(a,10);
+      if (!f || seen.has(f.join())) continue;
+      seen.add(f.join()); trails.push(f); changed=true;
+      if (live) game.trails.push(asTrail(f));
+    }
+    // 早退时一根绳可能只保存了一截。沿相同起点和走向续接，避免叠两条绳。
+    const prefix=(a,b)=>a.length<=b.length && a.every((v,i)=>v===b[i]);
+    for (const [,pts] of m.ropes) {
+      if (pts.length<2 || !pts.every(CoopRules.vector)) continue;
+      const f=pts.flat();
+      if (laid.some(a=>prefix(f,a))) continue;
+      const index=laid.findIndex(a=>a.length>=6 && prefix(a,f));
+      if (index<0) laid.push(f); else laid[index]=f;
+      changed=lines=true;
+      if (live) {
+        let line=game.lines.find(l=>!l.permanent && l.pts.length>=2 && prefix(flat(l).flat().map(r2),f));
+        if (!line) { line={pts:[],exitAtStart:true,permanent:false}; game.lines.push(line); }
+        for (const p of pts.slice(line.pts.length)) {
+          line.pts.push(new THREE.Vector3(...p));
+          if (line.pts.length>1) LineIndex.addSeg(line,line.pts.length-2);
+        }
+      }
+    }
+    if (!changed) return false;
+    for (const k of cells) ex.addCell(k);
+    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid});
+    stats(s,w,ex);
+    if (live) {
+      for (const i of disc) game.discovered.add(i);
+      for (const i of sq) game.discSq.add(i);
+      if (lines) rebuildLaidLines();
+      game.hasSave=true;
+      if (game.state==='menu') $('startLabel').textContent='继续探索';
+      refreshMaps();
+    }
+    saveAllSlots(slots);
+    return true;
+  }
+  function refreshMaps() {
+    if (game.mapOpen) UI.drawMap(game);
+    HoloMap.refresh();
+    DivePlanner.refreshMap();
   }
 
   // 房主把全队地图写回出发时的存档位，只改地图相关字段；出发后存档换过就不写。
@@ -23609,14 +23750,11 @@ const CoopMap = (() => {
       s.cells = [...cells];
       s.discovered = [...new Set([...(s.discovered || []), ...game.discovered])];
       s.discSq = [...new Set([...(s.discSq || []), ...game.discSq])];
-      const w = game.world;
-      s.exploreFrac = Math.max(s.exploreFrac || 0, +game.explore.frac.toFixed(4));
-      s.namedTotal = w.nodes.filter(n => n.name).length;
-      s.discoveredNamed = s.discovered.filter(i => w.nodes[i]?.name).length;
+      stats(s,game.world,game.explore);
+      s.gen=game.coop.trip.gen;
       const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
       s.trails = [...base.trails, ...fresh].slice(-60);
       s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
-      s.updatedAt = Date.now();
       saveAllSlots(slots);
       return true;
     } catch (e) {
@@ -23624,7 +23762,7 @@ const CoopMap = (() => {
       return false;
     }
   }
-  return { pack, boot, baseline, shared, collect, merge, save, packPts, unpackPts };
+  return { pack, boot, baseline, shared, collect, merge, save, settle, refreshMaps, packPts, unpackPts };
 })();
 // 每帧都是完整快照，慢连接跳过一帧也不影响下一帧。只有全员支持时才走紧凑格式。
 const CoopMotion=(()=>{
@@ -23680,8 +23818,10 @@ const CoopPlan=(()=>{
     api=session;
     const style=document.createElement('style');
     style.textContent=`
-    #coopMapBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#b9dbce;font-size:13px}
-    #coopMapBar span{flex:1;min-width:140px}
+    #coopDialog #coopMarkerLabel{display:flex;align-items:center;gap:8px;font:14px var(--f-sans);cursor:pointer}
+    #coopDialog #coopMarkers{flex:none;margin:0;width:18px;height:18px;accent-color:#6ce4b9}
+    #coopSource,#coopMapBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#b9dbce;font-size:13px}
+    #coopSource span,#coopMapBar span{flex:1;min-width:140px}
     #coopDialog #coopChoose{flex:0 0 auto;padding:6px 12px;min-height:34px;font-size:14px;color:#80e4c3}
     #routeDialog{width:min(490px,92vw);max-height:88dvh;box-sizing:border-box;border:1px solid #54857a;
       border-radius:12px;background:linear-gradient(145deg,#102e30,#05181b);color:#ecedda;padding:clamp(14px,3vw,24px);
@@ -23724,7 +23864,7 @@ const CoopPlan=(()=>{
     slots=loadAllSlots();
     slots[game.slot]={...slots[game.slot],seed:game.world.seed,difficulty:game.difficulty,setup:game.diveSetup||SETTINGS,exploreFrac:game.explore.frac};
     slots.forEach((s,i)=>{
-      const title=s?slotLabel(i)+(i===game.slot?' · 当前':'')+' · #'+s.seed+' · '+DIFFICULTIES[difficulty(s)].name+' · 已探索 '+Math.round((s.exploreFrac||0)*100)+'%'
+      const title=s?slotLabel(i)+(i===game.slot?' · 当前':'')+' · #'+s.seed+' · '+DIFFICULTIES[difficulty(s)].name+' · 已探索 '+((s.exploreFrac||0)*100).toFixed(1)+'%'
         :'＋ 新建随机地图 · '+slotLabel(i);
       select.add(new Option(title,i));
     });
@@ -23743,15 +23883,15 @@ const CoopPlan=(()=>{
     $('routeLevel').checked=setup.autoLevel; $('routeLevel').disabled=d.id!=='normal';
     $('routeApply').textContent=s?'选用地图':'新建并选用';
     $('routeNote').textContent=(s?'沿用存档难度。':'将在空位新建随机地图，建档后难度固定。')+
-      '全队使用这些初始设置，变更后需重新准备。测绘写回'+slotLabel(i)+'。'+
+      '建房后地图固定到房间解散。全队测绘写回'+slotLabel(i)+'。'+
       (slots.every(Boolean)?'存档位已满，可在主菜单管理存档。':'');
   }
   function apply() {
-    if (!api.room || api.room.host!==api.room.me || api.trip || api.reconnecting) return dialog.close();
+    if (api.room || api.trip || api.reconnecting) return dialog.close();
     const slot=current(), existing=slots[slot], all=loadAllSlots();
     const diff=existing?difficulty(existing):$('routeDifficulty').value;
     const setup=diveSetup(diff,{buoyancy:$('routeBuoy').checked?'easy':'real',autoLevel:$('routeLevel').checked});
-    if (slot!==game.slot && all[slot]?.seed!==existing?.seed) {
+    if (all[slot]?.seed!==existing?.seed) {
       $('routeNote').textContent='这个位置的存档已变化，请取消后重新选择。'; return;
     }
     const seed=existing?.seed ?? genUniqueSeed(slots);
@@ -23764,17 +23904,20 @@ const CoopPlan=(()=>{
     dialog.close();
   }
   function refresh() {
-    const r=api.room, owner=r && r.host===r.me, show=r && !api.trip;
-    if (dialog.open && (!owner || !show || api.reconnecting)) dialog.close();
-    $('coopChoose').hidden=!owner;
-    $('coopChoose').disabled=api.reconnecting;
-    const plan=owner?api.choice():r?.plan;
-    $('coopMapBar').hidden=!show || !plan;
-    if (!show || !plan) return;
-    const d=DIFFICULTIES[owner?plan.difficulty:r.diff]||DIFFICULTIES.normal;
+    const r=api.room, plan=r?.plan;
+    if (dialog.open && r) dialog.close();
+    $('coopChoose').hidden=!!r;
+    $('coopMapBar').hidden=!plan || !!api.trip;
+    if (!r) {
+      const s=api.choice();
+      $('coopSourceLabel').textContent=slotLabel(s.slot)+(s.slot===game.slot?'（当前）':'')+' · '+DIFFICULTIES[s.difficulty].name+' · #'+s.seed;
+      return;
+    }
+    if (!plan || api.trip) return;
+    const d=DIFFICULTIES[r.diff]||DIFFICULTIES.normal;
     const setup=diveSetup(d.id,plan.setup);
-    $('coopMapLabel').textContent=(owner?slotLabel(plan.slot)+' · ':'')+'#'+plan.seed+' · '+d.name+' · '+
-      (setup.buoyancy==='easy'?'简化浮力':'写实浮力')+' · '+(setup.autoLevel?'自动回正':'自由滚转');
+    $('coopMapLabel').textContent='地图已锁定 · #'+plan.seed+' · '+d.name+' · '+
+      (setup.buoyancy==='easy'?'简化浮力':'写实浮力')+' · '+(setup.autoLevel?'自动回正':'自由滚转')+' · 队友标记'+(plan.markers?'开启':'关闭');
   }
   return {mount,refresh};
 })();
@@ -23893,8 +24036,7 @@ const Coop = (() => {
     if (!next || leaving || detached) return;
     const prior=room;
     room=next;
-    if (!trip && (!prior || prior.id!==room.id || prior.host!==room.host)) selected=null;
-    if (!trip && !net.web && room.plan?.rev!==prior?.plan?.rev) ready.clear();
+    if (!trip && room.plan?.creator!==room.me) selected=null;
     if (trip && next.slots) trip.ids=next.slots;
     if (online) CoopVoice.sync();
     if (!prior || prior.id!==next.id || prior.host!==next.host || prior.members.map(m=>m.id).join()!==next.members.map(m=>m.id).join()) announce(prior,next);
@@ -23941,7 +24083,19 @@ const Coop = (() => {
   async function connect(code) {
     if (!roomsReady() || room || leaving) return;
     ready.clear();
-    const r=code===undefined ? await roomCall('create',CoopUI.roomMeta()) : await roomCall('join',code.trim(),CoopUI.nick());
+    let r;
+    if (code===undefined) {
+      const plan=choice(), world=hostMap(plan);
+      selected=plan;
+      r=await roomCall('create',{...CoopUI.roomMeta(),world});
+      if (r && !r.plan?.locked) {
+        await roomCall('leave');
+        throw Error('房间服务尚未更新，无法锁定存档地图，请更新后重试');
+      }
+    } else {
+      selected=null;
+      r=await roomCall('join',code.trim(),CoopUI.nick());
+    }
     if (!roomsReady()) return;
     setRoom(r); CoopUI.open();
   }
@@ -23949,7 +24103,7 @@ const Coop = (() => {
     if (!room || trip) return;
     if (net.web) return net.ready(!ready.has(room.me));
     if (ready.has(room.me)) ready.delete(room.me); else ready.add(room.me);
-    broadcast({type:'ready',rev:room.plan?.rev,yes:ready.has(room.me)}); changed();
+    broadcast({type:'ready',yes:ready.has(room.me)}); changed();
   }
   // 存档位只留在房主页面。队友仅接收种子、规则及出发时的测绘数据。
   let selected=null;
@@ -23958,21 +24112,46 @@ const Coop = (() => {
       setup:diveSetup(game.difficulty,game.diveSetup||SETTINGS)};
   }
   function selectMap(plan) {
-    if (!host() || trip || reconnecting) return;
+    if (room || trip || reconnecting) return;
     selected=plan;
-    const {seed,difficulty,setup}=plan;
-    ready.clear();
-    net.meta({seed,difficulty,setup});
     changed();
   }
   function hostMap(plan) {
-    const current=plan.slot===game.slot;
-    const s=loadAllSlots()[plan.slot];
-    if (!current && s?.seed!==plan.seed) throw Error('该存档已更换，请重新选择地图');
-    const gen=current?game.world.gen:generateWorld(plan.seed,WORLD_CODE()).gen;
+    const {slot,seed,difficulty,setup}=plan, current=slot===game.slot;
+    const s=loadAllSlots()[slot];
+    if (s?.seed!==seed || (current && game.world.seed!==seed)) throw Error('该存档已更换，请重新选择地图');
+    const gen=current?game.world.gen:s.gen||generateWorld(seed,WORLD_CODE()).gen;
     const map=CoopMap.pack(current?null:s);
-    if (!map) toast('存档地图太大，本次远征不带入已探索地图，测绘不写回存档');
-    return {gen,map,setup:plan.setup};
+    if (!gen || !map) throw Error('存档地图过大或不完整，未创建房间，原存档已保留');
+    return {seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked};
+  }
+  // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
+  const receiptKey='coop.results.v1';
+  function receipts() {
+    try { return JSON.parse(localStorage.getItem(receiptKey)||'{}')||{}; } catch { return {}; }
+  }
+  function remember(e) {
+    if (!selected || !net.web) return;
+    const {seed,slot}=selected, list=receipts();
+    list[e.key]={seed,slot,code:e.code};
+    try { localStorage.setItem(receiptKey,JSON.stringify(list)); }
+    catch { toast('无法保存领取凭证，请留在房间内直到测绘完成'); }
+  }
+  function checkResults() {
+    if (trip || reloadingForSlots) return;
+    for (const [key,item] of Object.entries(receipts())) net.result(key,item.code);
+  }
+  function receiveResult(e) {
+    if (trip || reloadingForSlots || !net.web) return;
+    const list=receipts(), item=list[e.key];
+    if (!item) return;
+    try {
+      if (e.map && e.seed===item.seed && CoopMap.settle(item,e.map))
+        UI.showToast('远征测绘已保存到存档 0'+(item.slot+1),'',4500);
+      delete list[e.key];
+      localStorage.setItem(receiptKey,JSON.stringify(list));
+      net.result(e.key,item.code,true);
+    } catch (err) { console.warn('远征结算失败',err); warnSave(); }
   }
   // 向所有在线玩家发组队邀请，冷却由服务器把关
   function invite() {
@@ -23980,22 +24159,26 @@ const Coop = (() => {
   }
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
-    const plan=choice(), {seed,difficulty}=plan;
-    try {
-      const extra=hostMap(plan);
-      if (net.web) return net.launch(seed,difficulty,extra);
-      net.meta?.({run:true})?.catch?.(()=>{});
-      const config={run:crypto.randomUUID(),seed,difficulty,ids:ids(),room:room.id,...extra};
-      broadcast({type:'launch',config}); depart(config);
-    } catch(e) { CoopUI.error(e.message); }
+    const plan=room.plan;
+    if (!plan?.locked) return CoopUI.error('本房间未锁定地图，请使用新版重新建房');
+    if (net.web) return net.launch();
+    net.meta({run:true});
+    const {seed,gen,map,markers,setup}=plan;
+    const config={run:crypto.randomUUID(),seed,difficulty:room.diff,ids:ids(),room:room.id,gen,map,markers,setup};
+    broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket,reconnect) {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
+    // 局域网每个节点都保留建房快照，即使房主在载入期间更换也以它为准。
+    if (!net.web && room.plan?.locked) {
+      const {seed,gen,map,markers,setup}=room.plan;
+      config={...config,seed,gen,map,markers,setup,difficulty:room.diff};
+    }
     flushSave(); reloadingForSlots=true;
     // 房主记下出发时的存档位，远征中把全队地图写回这里
     const plan=choice();
-    const owner=host() && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
+    const owner=room.plan?.creator===room.me && selected && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
     location.reload();
@@ -24010,7 +24193,8 @@ const Coop = (() => {
       net.onEvent(event);
       if (cfg && status.room) {
         delete cfg.ticket; delete cfg.reconnect;
-        if (cfg.me===status.room.me && cfg.room===status.room.id) {
+        // 局域网接任时加入码中的地址会变，主进程生成的本机成员 ID 在同一房间内不变。
+        if (cfg.me===status.room.me && (cfg.room===status.room.id || (!net.web && cfg.seed===status.room.plan?.seed))) {
           CoopChat.load(cfg.chat); delete cfg.chat;
           trip=cfg; room=status.room; game.coop=api;
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
@@ -24030,7 +24214,10 @@ const Coop = (() => {
     CoopVoice.mount(api,broadcast);
     CoopTeam.mount(api);
     // 网页版常驻在线：计入在线人数，接收全服邀请
-    if (net.web) { CoopInvite.mount(api); net.presence?.(); }
+    if (net.web) {
+      CoopInvite.mount(api); net.presence();
+      if (!trip) { setTimeout(checkResults,800); setInterval(checkResults,8000); }
+    }
     online=true;
     if (status.error) CoopUI.error(status.error);
     else if (!trip && net.web) CoopInvite.resume();
@@ -24057,6 +24244,7 @@ const Coop = (() => {
     started=true; CoopUI.close(); Dock.enter(0,false);
     if (host()) net.started?.();
     else if (trip.refill) send(room.host,{type:'sync'});
+    net.catchup?.();
     CoopChat.sync();
     toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
     CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」打字或开麦' : `远征开始。按 ${CoopChat.keyLabel} 打字或开麦，Esc 收起`);
@@ -24065,7 +24253,7 @@ const Coop = (() => {
     if (leaving || !room) return;
     if (trip && started && !detached) {
       // 走之前把没交的测绘交给队友，房主写回存档
-      survey(); if (outbox.length) broadcast({type:'survey',...outbox.shift()});
+      survey(); flushSurvey();
       saveMap();
       broadcast({type:'pose',p:{...sample(),bye:true}});
     }
@@ -24075,7 +24263,7 @@ const Coop = (() => {
       if (!roomsReady()) { leaving=false; return; }
     }
     if (trip) { reloadingForSlots=true; location.reload(); return; }
-    room=null; ready.clear(); leaving=false; reconnecting=false; CoopChat.clear(); CoopUI.refresh();
+    room=null; selected=null; ready.clear(); leaving=false; reconnecting=false; CoopChat.clear(); CoopUI.refresh();
   }
   function disconnect(reason) {
     if (leaving || detached) return;
@@ -24087,7 +24275,7 @@ const Coop = (() => {
       toast('连接中断 · 可在本地继续返程');
       CoopChat.system((reason||'连接中断')+'，可独自返程');
     } else if (trip) { leave(); }
-    else { room=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
+    else { room=null; selected=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
   }
   function sample() {
     const d=game.diver, dive=game.state==='diving';
@@ -24198,7 +24386,7 @@ const Coop = (() => {
     line.netId ||= ++serial;
     if (reconnecting) return;
     const index=line.published||0, pts=line.pts.slice(index).map(p=>p.toArray());
-    if (pts.length) broadcast({type:'rope',id:line.netId,index,pts});
+    for (let i=0;i<pts.length;i+=64) broadcast({type:'rope',id:line.netId,index:index+i,pts:pts.slice(i,i+64)});
     line.published=line.pts.length;
   }
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
@@ -24234,7 +24422,7 @@ const Coop = (() => {
       const [author,n]=key.split(':');
       if (author!==to) yield* chunks(line,Number(n),author);
     }
-    yield* CoopMap.shared();
+    if (!net.web) yield* CoopMap.shared();
   }
   function queueLines(to,all) { catchups.set(to,replay(to,all)); }
   let replayAt=0;
@@ -24243,7 +24431,7 @@ const Coop = (() => {
     const [to,it]=catchups.entries().next().value;
     const {done,value}=it.next();
     catchups.delete(to);
-    if (done || !ids().includes(to)) return;
+    if (done || (to!=='*' && !ids().includes(to))) return;
     send(to,value); catchups.set(to,it);
     replayAt=time+(value.type==='survey'?500:65);
   }
@@ -24262,6 +24450,7 @@ const Coop = (() => {
       if (l.pts.length>1) LineIndex.addSeg(l,l.pts.length-2);
     }
     rebuildLaidLines();
+    scheduleMapUpdate();
   }
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
@@ -24273,12 +24462,29 @@ const Coop = (() => {
       reconnecting=false; lastSync=0;
       setRoom(e.room);
       if (started) {
+        net.catchup?.();
         if (host()) net.started?.();
         else send(room.host,{type:'sync'});
         for (const line of game.lines) if (line.netId) line.published=line.pts.length;
-        for (const id of ids()) if (id!==room.me) queueLines(id,false);
+        if (net.web) queueLines('*',false);
+        else for (const id of ids()) if (id!==room.me) queueLines(id,false);
+        packetAt=0;
       }
       CoopChat.system('已重新连接到房间');
+      return;
+    }
+    if (e.type==='surveyAck' && trip?.run===e.run) {
+      if (outbox[0]?.seq===e.seq) outbox.shift();
+      return;
+    }
+    if (e.type==='receipt') return remember(e);
+    if (e.type==='result') return receiveResult(e);
+    if (e.type==='catchup' && started && trip.run===e.run) {
+      heardSurvey(null,e.map);
+      for (const [key,pts] of e.map.ropes) {
+        const [from,id]=key.split(':');
+        for (let index=0;index<pts.length;index+=64) appendLine(from,{id:Number(id),index,pts:pts.slice(index,index+64)});
+      }
       return;
     }
     if (e.type==='lobby') return CoopUI.lobby(e);
@@ -24305,7 +24511,7 @@ const Coop = (() => {
     if (!trip) {
       if (owner && m.type==='launch') depart(m.config);
       if (owner && m.type==='busy') { leave().then(()=>CoopUI.error('远征已开始，请等待下一局')); }
-      if (m.type==='ready' && m.rev===room.plan?.rev) { if (m.yes) ready.add(from); else ready.delete(from); changed(); }
+      if (m.type==='ready') { if (m.yes) ready.add(from); else ready.delete(from); changed(); }
       return;
     }
     if (m.type==='ready' && host()) {
@@ -24352,7 +24558,7 @@ const Coop = (() => {
       return;
     }
     if (!trip) {
-      if (!net.web && time-lastSync>650) { lastSync=time; broadcast({type:'ready',rev:room.plan?.rev,yes:ready.has(room.me)}); }
+      if (!net.web && time-lastSync>650) { lastSync=time; broadcast({type:'ready',yes:ready.has(room.me)}); }
       return;
     }
     if (!started) {
@@ -24372,11 +24578,16 @@ const Coop = (() => {
     peers.set(room.me,p); broadcast({type:'pose',p});
     // 大块数据排在本帧的动作之后。
     pumpReplay(time);
-    if (outbox.length && time-surveyAt>1200) {
+    if (time-surveyAt>=2000) {
       surveyAt=time;
-      const m=outbox.shift();
-      broadcast({type:'survey',...m});
-      if (m.more && !outbox.length) survey();
+      survey(false);
+    }
+    if (outbox.length && time-packetAt>=(awaiting===outbox[0]?3000:500)) {
+      packetAt=time;
+      // 连接刚断时发出的测绘可能没到服务器。收到确认才移出队列，重发按序号去重。
+      awaiting=outbox[0];
+      broadcast(awaiting);
+      if (!net.web) outbox.shift();
     }
     if (time-lastSync>1000) {
       lastSync=time;
@@ -24406,21 +24617,49 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
-  // 回到岸上（出水或遇难）才把这一潜的测绘交给全队，一秒多发一包，免得超出服务器流量限制
-  const outbox=[];
-  let surveyAt=0;
-  function survey() {
-    if (!trip || !started || detached) return;
-    const m=CoopMap.collect();
-    if (m) outbox.push(m);
+  const outbox=[], notices=new Map();
+  let surveyAt=0, packetAt=0, mapTimer=0, warned=false, surveySeq=0, awaiting=null;
+  function warnSave() {
+    if (warned) return;
+    warned=true;
+    UI.showToast('远征进度未能写回，请检查原存档和本机存储空间','bad',8000);
   }
+  function saveMap() {
+    if (!trip?.owner || !started) return false;
+    if (CoopMap.save(trip.owner)) return true;
+    warnSave(); return false;
+  }
+  function scheduleMapUpdate() {
+    if (!mapTimer) mapTimer=setTimeout(()=>{
+      mapTimer=0;
+      CoopMap.refreshMaps();
+      saveMap();
+    },300);
+  }
+  function survey(finish=true) {
+    if (!trip || !started || detached) return;
+    let m;
+    do {
+      m=CoopMap.collect(finish);
+      if (m) outbox.push({type:'survey',seq:++surveySeq,...m});
+    } while (m?.more);
+    if (m && trip.owner) saveMap();
+  }
+  function flushSurvey() {
+    if (reconnecting || detached) return;
+    for (const m of outbox) broadcast(m);
+    if (!net.web) outbox.length=0;
+  }
+  addEventListener('pagehide',()=>{ if (started && !leaving) { survey(); flushSurvey(); } });
   function heardSurvey(from,m) {
     const got=CoopMap.merge(m);
-    if (!got || (!got.cells && !got.places)) return;
-    CoopChat.system(`${nameOf(room,from)} 的测绘并入了地图`+(got.places?`，新增 ${got.places} 处地点`:''));
-    saveMap();
+    if (!got) return;
+    scheduleMapUpdate();
+    // 同一名队友连续开图时只提示一次，有新地点仍立即通知。
+    if (!from || (!got.places && now()-(notices.get(from)??-Infinity)<60000)) return;
+    notices.set(from,now());
+    CoopChat.system(nameOf(room,from)+' 的测绘并入了地图'+(got.places?'，新增 '+got.places+' 处地点':''));
   }
-  const saveMap=()=>!!trip?.owner && started && CoopMap.save(trip.owner);
   function webLine(msg) {
     if (!msg || !Number.isSafeInteger(msg.id) || typeof msg.from!=='string') return;
     CoopChat.add({id:'r'+msg.id,from:msg.from,name:msg.name,text:msg.text,at:msg.at});
@@ -25039,6 +25278,8 @@ const CoopUI = (() => {
           <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
+            <div id="coopSource"><span id="coopSourceLabel"></span><button id="coopChoose" type="button">选择存档</button></div>
+            <label id="coopMarkerLabel"><input type="checkbox" id="coopMarkers">在地图上标记队友位置</label>
             <div class="deck"><button id="coopLan" class="primary">创建房间</button><button id="coopCreateInvite" type="button" hidden>建房并邀请在线玩家</button></div>
             <p id="coopHint"></p></form>
           <form id="coopJoinForm" class="lobbyCard"><h3>凭加入码加入</h3>
@@ -25046,10 +25287,10 @@ const CoopUI = (() => {
             <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
         </div></div>
       <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button><button id="coopInvite" type="button" hidden>邀请在线玩家</button></div></div>
-        <div id="coopMapBar"><span id="coopMapLabel"></span><button id="coopChoose" type="button">选择地图与设置</button></div>
+        <div id="coopMapBar"><span id="coopMapLabel"></span></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。水下探索会自动同步，结束每一潜时再汇总轨迹。进度只写回建房人选定的存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -25118,7 +25359,11 @@ const CoopUI = (() => {
     const dialog=$('coopLeave'), room=api.room;
     if (!room || dialog.open) return;
     const handoff=room.host===room.me && room.members.length>1;
-    const map=api.owner?'目前汇总的探索地图会写回你的存档，之后队友的测绘不再计入。':api.started?'你还没交出的测绘会先交给队友。':'';
+    let map=api.started?'离开前会把测绘交给队友。':'';
+    if (api.owner) {
+      map='已汇总的测绘会写回你的存档。';
+      if (room.members.length>1) map+=api.web?'房间解散后，请在这台设备上打开游戏接收后续进度。':'局域网离队后无法补收队友的后续测绘。';
+    }
     $('leaveNote').textContent='主动离开后无法恢复本次潜水。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
@@ -25169,7 +25414,7 @@ const CoopUI = (() => {
     CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
     // 网页版在房间里也继续收大厅消息，用来显示在线人数
     api.browse(!r || !!status.web);
     liveBits();
@@ -25284,7 +25529,7 @@ const CoopUI = (() => {
   }
   function close() { modal.close(); }
   const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
-  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic,difficulty:game.difficulty});
+  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic});
   function error(text) {
     open();
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
@@ -27176,7 +27421,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -27469,7 +27714,7 @@ function writeSave() {
   const namedTotal = w.nodes.filter(n => n.name).length;
   const discoveredNamed = [...game.discovered].filter(i => w.nodes[i] && w.nodes[i].name).length;
   const data = {
-    seed: w.seed, updatedAt: Date.now(),
+    seed: w.seed, gen:w.gen, updatedAt: Date.now(),
     discovered: [...game.discovered], cells: [...game.explore.cells.keys()],
     exploreFrac: +game.explore.frac.toFixed(4), discoveredNamed, namedTotal,
     trails: game.trails.slice(-60).map(t => t.flat().map(v => Math.round(v * 10) / 10)),
@@ -27633,7 +27878,9 @@ async function boot() {
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
-  const world = generateWorld(seed, W, game.coop ? (Array.isArray(Coop.trip.gen) ? Coop.trip.gen : true) : false);
+  const replay=game.coop ? Coop.trip.gen : save?.gen;
+  const world = generateWorld(seed, W, Array.isArray(replay) ? replay : !!game.coop);
+  if (!game.coop && Array.isArray(replay)) world.gen=replay;
   // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
   world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
   WF.setup(world.prims, world.seed, world.bounds);
@@ -28182,7 +28429,6 @@ function showMenu() {
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
   $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
   $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
-  $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
 function renderLogStats() {
   const w = game.world;

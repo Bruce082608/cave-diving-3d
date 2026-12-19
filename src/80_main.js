@@ -95,7 +95,7 @@ function writeSave() {
   const namedTotal = w.nodes.filter(n => n.name).length;
   const discoveredNamed = [...game.discovered].filter(i => w.nodes[i] && w.nodes[i].name).length;
   const data = {
-    seed: w.seed, updatedAt: Date.now(),
+    seed: w.seed, gen:w.gen, updatedAt: Date.now(),
     discovered: [...game.discovered], cells: [...game.explore.cells.keys()],
     exploreFrac: +game.explore.frac.toFixed(4), discoveredNamed, namedTotal,
     trails: game.trails.slice(-60).map(t => t.flat().map(v => Math.round(v * 10) / 10)),
@@ -259,7 +259,9 @@ async function boot() {
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
-  const world = generateWorld(seed, W, game.coop ? (Array.isArray(Coop.trip.gen) ? Coop.trip.gen : true) : false);
+  const replay=game.coop ? Coop.trip.gen : save?.gen;
+  const world = generateWorld(seed, W, Array.isArray(replay) ? replay : !!game.coop);
+  if (!game.coop && Array.isArray(replay)) world.gen=replay;
   // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
   world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
   WF.setup(world.prims, world.seed, world.bounds);
@@ -808,7 +810,6 @@ function showMenu() {
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
   $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
   $('achievementLabel').textContent = `${mainAchievementCount(game.achievements)} / ${ACHIEVEMENT_IDS.length}`;
-  $('surveyId').textContent = `#${game.world.seed}　 /　 ${(game.explore.frac*100).toFixed(1)}%`;
 }
 function renderLogStats() {
   const w = game.world;

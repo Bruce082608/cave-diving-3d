@@ -14,6 +14,22 @@ async function until(predicate) {
   assert.fail('timed out waiting for network event')
 }
 
+test('LAN: a successor inherits the locked solo map before departure', async t=>{
+  const host=new LanRoom(()=>{}), peer=new LanRoom(()=>{})
+  t.after(()=>{ peer.close(); host.close() })
+  const world={seed:2617,difficulty:'real',setup:{buoyancy:'real',autoLevel:false},gen:[{p:[0],n:0}],
+    map:{v:1,cells:[5,11]},markers:true}
+  const {id,plan}=await host.open(undefined,{world})
+  await peer.open(id)
+  assert.deepEqual(peer.room.plan,plan)
+  host.close()
+  await until(()=>peer.room.host===peer.me)
+  peer.setMeta({...world,seed:88,markers:false})
+  assert.equal(peer.room.diff,'real')
+  assert.equal(peer.room.plan.creator,host.me)
+  assert.deepEqual(peer.room.plan,plan)
+})
+
 test('LAN: capacity, targeted delivery, lost host, new code and continued play', async t => {
   const peers = Array.from({ length: 5 }, () => {
     const peer = new LanRoom(event => { if (event.type === 'packet') peer.inbox.push(event) })

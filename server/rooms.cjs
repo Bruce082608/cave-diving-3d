@@ -16,6 +16,58 @@ const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'glo
 const validGen = gen => Array.isArray(gen) && gen.length <= 8 && gen.every(g => g === null ||
   (g && Array.isArray(g.p) && g.p.length <= 512 && g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n)))
 const difficulties = new Set(['casual', 'normal', 'real'])
+// 建房人只提供复现洞穴和草图所需的字段。接任房主只能发起出发，不能替换它们。
+function lockedWorld(m) {
+  if (!Number.isSafeInteger(m.seed) || !difficulties.has(m.difficulty) ||
+      !['easy','real'].includes(m.setup?.buoyancy) || typeof m.setup.autoLevel!=='boolean' ||
+      !validGen(m.gen) || !m.gen.length || m.map?.v!==1) return
+  const setup={buoyancy:m.difficulty==='real'?'real':m.setup.buoyancy,
+    autoLevel:m.difficulty==='casual' || (m.difficulty==='normal' && m.setup.autoLevel)}
+  return {seed:m.seed,difficulty:m.difficulty,setup,markers:m.markers===true,gen:m.gen,map:m.map}
+}
+
+// 只累计本次远征的新增内容，初始地图始终保持不变。用于补位、断线和建房人提前离开。
+function surveyLog() {
+  const cells=new Set(), disc=new Set(), sq=new Set(), trails=[], ropes=new Map()
+  let trailBytes=0, points=0
+  const ints=(a,n)=>Array.isArray(a) && a.length<=n && a.every(Number.isSafeInteger)
+  function record(from,m) {
+    if (m.type==='rope') {
+      if (!Number.isSafeInteger(m.id) || !Number.isInteger(m.index) || !Array.isArray(m.pts) ||
+          m.pts.length>64 || !m.pts.every(p=>Array.isArray(p) && p.length===3 && p.every(v=>Number.isFinite(v) && Math.abs(v)<20000))) return
+      const key=from+':'+m.id, line=ropes.get(key)||[]
+      if (m.index<0 || m.index>line.length || (!line.length && ropes.size>=600)) return
+      for (const p of m.pts.slice(line.length-m.index)) {
+        if (points>=20000 || line.length>=8192) break
+        line.push(p.map(v=>Math.round(v*100)/100))
+        points++
+      }
+      if (line.length) ropes.set(key,line)
+      return
+    }
+    if (m.type!=='survey') return
+    let k=0
+    if (ints(m.cells,20000)) for (const d of m.cells) {
+      k+=d
+      if (k>=-16777216 && k<33554432 && cells.size<400000) cells.add(k)
+    }
+    for (const [set,a] of [[disc,m.disc],[sq,m.sq]])
+      if (ints(a,4096)) for (const id of a) if (id>=0 && id<4096) set.add(id)
+    if (Array.isArray(m.trails)) for (const t of m.trails.slice(-60)) {
+      if (!ints(t,60000) || t.length<6 || t.length%3) continue
+      const bytes=JSON.stringify(t).length
+      trails.push({t,bytes})
+      trailBytes+=bytes
+      while (trails.length>60 || trailBytes>300*1024) trailBytes-=trails.shift().bytes
+    }
+  }
+  function snapshot() {
+    const sorted=[...cells].sort((a,b)=>a-b)
+    return {cells:sorted.map((v,i)=>i?v-sorted[i-1]:v),disc:[...disc],sq:[...sq],
+      trails:trails.map(x=>x.t),ropes:[...ropes]}
+  }
+  return {record,snapshot}
+}
 // Strip control and bidi characters, fold whitespace and cut by code points.
 function clean(text, max) {
   if (typeof text !== 'string') return ''
@@ -27,6 +79,24 @@ function clean(text, max) {
 const INVITE_TTL = 45000
 function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000 } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
+  // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
+  const results = new Map()
+  let resultBytes=0
+  function forget(key) {
+    const result=results.get(key)
+    if (!result) return
+    clearTimeout(result.timer)
+    resultBytes-=result.bytes
+    results.delete(key)
+  }
+  function settle(room) {
+    if (!room.log) return
+    const key=room.receipt, data=JSON.stringify({type:'result',key,seed:room.world.seed,map:room.log.snapshot()})
+    const bytes=Buffer.byteLength(data)
+    results.set(key,{data,bytes,timer:setTimeout(()=>forget(key),86400000).unref()})
+    resultBytes+=bytes
+    while (results.size>512 || resultBytes>64*1024*1024) forget(results.keys().next().value)
+  }
   let lobbyTimer = null, invitedAt = -Infinity, inviteSeq = 0
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url.split('?')[0] !== '/') return res.writeHead(404).end()
@@ -87,15 +157,11 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   function discard(room, p) {
     clearTimeout(p.timer)
     room.returning.delete(p.key)
-    if (!room.players.length && !room.returning.size) rooms.delete(room.id)
+    if (!room.players.length && !room.returning.size && rooms.delete(room.id)) settle(room)
   }
   function remove(room, p, lost = false) {
     clearTimeout(p.timer)
     p.socket = null
-    if (!room.run && room.players[0]===p && room.plan) {
-      delete room.plan
-      for (const member of room.players) member.ready=false
-    }
     room.players = room.players.filter(other => other !== p)
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。
     if (lost && p.key) {
@@ -117,7 +183,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }, grace).unref()
   }
   ws.on('connection', (socket, request) => {
-    let room, player, bytes = 0, frames = 0, voices = 0, epoch = Date.now()
+    let room, player, caughtUp = false, bytes = 0, frames = 0, voices = 0, epoch = Date.now()
     request.socket.setNoDelay(true)
     socket.lastSeen = Date.now()
     socket.on('pong', () => { socket.lastSeen = Date.now() })
@@ -134,6 +200,14 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         while (rooms.has(id)) id = code()
         room = {id, players:[], returning:new Map(), chat:[], seq:0, at:Date.now(), public:m.public === true, invitedAt:-Infinity,
           diff: difficulties.has(m.difficulty) ? m.difficulty : 'normal'}
+        if (m.world) {
+          const w=lockedWorld(m.world)
+          if (!w) return fail('存档地图不完整，请重新选择')
+          room.world=w
+          room.diff=w.difficulty
+          room.plan={seed:w.seed,setup:w.setup,markers:w.markers,locked:true}
+          room.receipt=token()
+        }
         rooms.set(id, room)
       } else {
         room = rooms.get(m.code)
@@ -174,6 +248,10 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
           player.refill = true
         }
         room.players.push(player)
+        if (m.type==='create' && room.world) {
+          room.plan.creator=id
+          send(socket,{type:'receipt',key:room.receipt,code:room.id})
+        }
         if (m.type === 'create') room.name = clean(m.room, 16) || player.name + '的远征'
       }
       clearTimeout(deadline)
@@ -212,6 +290,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       for (const p of room.players) send(p.socket, {type:'invited', by:player.id, name:player.name, count, wait:inviteRoom})
     }
     function launch(m) {
+      if (room.world) m=room.world
       if (room.players[0] !== player || room.players.length < 2 || !room.players.every(p => p.ready) ||
           !Number.isSafeInteger(m.seed) || !difficulties.has(m.difficulty)) {
         return send(socket, {type:'error', message:'请等待所有队员准备好后再出发'})
@@ -222,6 +301,10 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       room.diff = m.difficulty
       lobbyChanged(room)
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
+      if (room.world) {
+        config.markers=room.world.markers
+        room.log=surveyLog()
+      }
       if (room.plan) config.setup=room.plan.setup
       else if (['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean')
         config.setup={buoyancy:m.setup.buoyancy,autoLevel:m.setup.autoLevel}
@@ -244,6 +327,13 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       socket.lastSeen = Date.now()
       if (m.type === 'ping') return send(socket,{type:'pong',at:Number.isFinite(m.at)?m.at:undefined})
       if (!player) {
+        if (presence.has(socket) && m.type==='result' && typeof m.key==='string') {
+          const result=results.get(m.key)
+          if (result && !socket.bufferedAmount) socket.send(result.data)
+          else if (!result && rooms.get(m.code)?.receipt!==m.key) send(socket,{type:'result',key:m.key})
+          return
+        }
+        if (presence.has(socket) && m.type==='received') return forget(m.key)
         if (m.type === 'hello') {
           clearTimeout(deadline)
           if (!presence.has(socket)) { presence.add(socket); lobbyChanged() }
@@ -277,7 +367,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         return
       }
       if (!room.run) {
-        if (m.type==='plan' && player===room.players[0] && Number.isSafeInteger(m.seed) &&
+        if (!room.plan && m.type==='plan' && player===room.players[0] && Number.isSafeInteger(m.seed) &&
             difficulties.has(m.difficulty) && ['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean') {
           room.diff=m.difficulty
           room.plan={seed:m.seed,setup:{
@@ -299,7 +389,21 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         room.started = true
         return lobbyChanged(room)
       }
+      // 每条新连接都能取一次本局累计测绘，连续闪断也不会漏掉第二次归队。
+      if (m.type==='catchup' && room.log && !caughtUp) {
+        caughtUp=true
+        return send(socket,{type:'catchup',run:room.run,map:room.log.snapshot()})
+      }
       if (m.type !== 'packet' || m.data?.run !== room.run || !packets.has(m.data.type)) return
+      if (room.log && m.to==='*' && m.data.v===1) {
+        const {type,seq}=m.data
+        if (type==='survey' && Number.isSafeInteger(seq)) {
+          send(socket,{type:'surveyAck',run:room.run,seq})
+          if (seq<=(player.surveySeq||0)) return
+          player.surveySeq=seq
+        }
+        room.log.record(player.id,m.data)
+      }
       for (const target of room.players) {
         if (target === player || target.ticket || (m.to !== '*' && target.id !== m.to)) continue
         // A malformed, deeply nested packet must not take down other rooms.
@@ -322,7 +426,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       else if (socket.readyState === WebSocket.OPEN) socket.ping()
     }
   }, heartbeat)
-  server.on('close', () => { clearInterval(pulse); clearTimeout(lobbyTimer) })
+  server.on('close', () => { clearInterval(pulse); clearTimeout(lobbyTimer); for (const key of results.keys()) forget(key) })
   return server.listen(port, '127.0.0.1')
 }
 module.exports = { start, clean }

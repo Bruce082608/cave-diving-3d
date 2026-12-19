@@ -239,6 +239,15 @@ console.log('PASS: difficulty, manual switching, CCR exhaustion, lamp and DPV en
 
 for (const mode of ['casual','normal','real']) {
   game.difficulty=mode;
+  const gauge=CCR.create('tx')
+  for (const work of [2.2,.7,.7,2.2]) {
+    const prior=gauge.scrub
+    CCR.consume(gauge,10,.5,work)
+    assert(Math.abs(prior-gauge.scrub-(.15+work)*.5)<1e-9)
+    const expected=mode==='casual'?'余'+Math.floor(gauge.scrub):
+      mode==='normal'?'余约'+Math.floor(gauge.scrub/gauge.load):'累计 '+Math.floor(gauge.minutes)
+    assert.equal(CCR.scrubText(gauge),expected+'′')
+  }
   const l=CCR.create('tx',1.2);
   const down=CCR.consume(l,40,3,1), hold=CCR.consume(l,40,3,1), up=CCR.consume(l,10,3,1);
   assert.equal(down.oxygen,hold.oxygen); assert.equal(up.oxygen,hold.oxygen);

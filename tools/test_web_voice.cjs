@@ -70,6 +70,16 @@ async function main(){
     }))
     const [a,b]=pages
     await a.click('#coopPrivate')
+    // 向独立测试配置写入一份非当前存档，校验出发时实际载入了其中的测绘和绳。
+    await a.evaluate(()=>{
+      const slots=__dbg.loadAllSlots()
+      slots[2]={seed:3061,difficulty:'normal',cells:[123456],trails:[[1,-2,3,4,-5,6]],
+        laid:[[1,-2,3,4,-5,6]],setup:{buoyancy:'easy',autoLevel:false}}
+      localStorage.setItem('wuguang_cave_slots_v3',JSON.stringify(slots))
+    })
+    await a.click('#coopChoose')
+    await a.select('#routeSlot','2')
+    await a.click('#routeApply')
     await a.click('#coopLan')
     await a.waitForSelector('#coopReady',{visible:true})
     await b.type('#coopCode',await a.$eval('#coopId',e=>e.value))
@@ -102,16 +112,6 @@ async function main(){
     assert(await a.evaluate(n=>sent.voice>n && sent.rtc===0,prior))
     assert(await a.evaluate(()=>tracks.every(t=>t.readyState==='ended')))
     console.log('PASS push to talk, audio via room server')
-    // 向独立测试配置写入一份非当前存档，校验出发时实际载入了其中的测绘和绳。
-    await a.evaluate(()=>{
-      const slots=__dbg.loadAllSlots()
-      slots[2]={seed:3061,difficulty:'normal',cells:[123456],trails:[[1,-2,3,4,-5,6]],
-        laid:[[1,-2,3,4,-5,6]],setup:{buoyancy:'easy',autoLevel:false}}
-      localStorage.setItem('wuguang_cave_slots_v3',JSON.stringify(slots))
-    })
-    await a.click('#coopChoose')
-    await a.select('#routeSlot','2')
-    await a.click('#routeApply')
     await b.waitForFunction(()=>__dbg.Coop.room.plan?.seed===3061)
     await a.click('#coopReady');await b.tap('#coopReady')
     await a.waitForSelector('#coopGo:enabled')
@@ -122,7 +122,17 @@ async function main(){
       assert(await p.evaluate(()=>__G.world.seed===3061 && __G.diveSetup.buoyancy==='easy' &&
         __G.explore.cells.has(123456) && __G.lines.some(l=>!l.permanent && l.pts[1]?.z===6)))
     }))
-    console.log('PASS loaded non-current host slot, including survey and laid rope')
+    assert(await b.evaluate(()=>{
+      const team=__G.coop, peer=team.room.members.find(m=>m.id!==team.room.me)
+      const ctx=document.querySelector('#mapCanvas').getContext('2d'), fill=ctx.fillText
+      let seen=false
+      ctx.fillText=function(text,...args){ if(text===peer.name) seen=true; return fill.call(this,text,...args) }
+      __dbg.UI.drawMap2D(__G)
+      __dbg.UI.drawMap3D(__G)
+      ctx.fillText=fill
+      return team.trip.markers===false && !seen
+    }))
+    console.log('PASS non-current host slot, survey, laid rope, markers disabled')
     const before=await a.evaluate(()=>[sent.pose,[...__G.coop.peers.values()].find(p=>p.id!==__G.coop.room.me).n])
     await delay(1200)
     const after=await a.evaluate(()=>[sent.pose,[...__G.coop.peers.values()].find(p=>p.id!==__G.coop.room.me).n])

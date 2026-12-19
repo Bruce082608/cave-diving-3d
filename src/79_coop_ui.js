@@ -190,6 +190,8 @@ const CoopUI = (() => {
           <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
+            <div id="coopSource"><span id="coopSourceLabel"></span><button id="coopChoose" type="button">选择存档</button></div>
+            <label id="coopMarkerLabel"><input type="checkbox" id="coopMarkers">在地图上标记队友位置</label>
             <div class="deck"><button id="coopLan" class="primary">创建房间</button><button id="coopCreateInvite" type="button" hidden>建房并邀请在线玩家</button></div>
             <p id="coopHint"></p></form>
           <form id="coopJoinForm" class="lobbyCard"><h3>凭加入码加入</h3>
@@ -197,10 +199,10 @@ const CoopUI = (() => {
             <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
         </div></div>
       <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button><button id="coopInvite" type="button" hidden>邀请在线玩家</button></div></div>
-        <div id="coopMapBar"><span id="coopMapLabel"></span><button id="coopChoose" type="button">选择地图与设置</button></div>
+        <div id="coopMapBar"><span id="coopMapLabel"></span></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。水下探索会自动同步，结束每一潜时再汇总轨迹。进度只写回建房人选定的存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -269,7 +271,11 @@ const CoopUI = (() => {
     const dialog=$('coopLeave'), room=api.room;
     if (!room || dialog.open) return;
     const handoff=room.host===room.me && room.members.length>1;
-    const map=api.owner?'目前汇总的探索地图会写回你的存档，之后队友的测绘不再计入。':api.started?'你还没交出的测绘会先交给队友。':'';
+    let map=api.started?'离开前会把测绘交给队友。':'';
+    if (api.owner) {
+      map='已汇总的测绘会写回你的存档。';
+      if (room.members.length>1) map+=api.web?'房间解散后，请在这台设备上打开游戏接收后续进度。':'局域网离队后无法补收队友的后续测绘。';
+    }
     $('leaveNote').textContent='主动离开后无法恢复本次潜水。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
@@ -320,7 +326,7 @@ const CoopUI = (() => {
     CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
     // 网页版在房间里也继续收大厅消息，用来显示在线人数
     api.browse(!r || !!status.web);
     liveBits();
@@ -435,7 +441,7 @@ const CoopUI = (() => {
   }
   function close() { modal.close(); }
   const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
-  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic,difficulty:game.difficulty});
+  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic});
   function error(text) {
     open();
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;

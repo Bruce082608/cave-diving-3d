@@ -113,6 +113,22 @@ async function run(browser, url) {
       document.activeElement.id!=='chatInput' && !document.querySelector('#coopChat.typing'),spot))
     console.log('In-game chat verified')
     if(four){
+      // 四人各揭开不同的区域，检查所有端和建房存档的并集。
+      const cells=await Promise.all(pages.map((p,i)=>p.evaluate(i=>{
+        const {explore,world,coop}=__G
+        if (coop.trip.markers!==false) throw Error('队友标记应默认关闭')
+        const n=world.nodes.filter(n=>n.name && !__G.discovered.has(n.id))[i]
+        explore.mark(n.x,n.y,n.z)
+        __G.discovered.add(n.id)
+        return [explore.key(n.x,n.y,n.z),n.id]
+      },i)))
+      await Promise.all(pages.map(p=>p.waitForFunction(cells=>cells.every(([k,id])=>
+        __G.explore.cells.has(k) && __G.discovered.has(id)),{timeout:12000},cells)))
+      await host.waitForFunction(cells=>{
+        const s=__dbg.loadAllSlots()[__G.coop.owner.slot]
+        return cells.every(([k,id])=>s.cells.includes(k) && s.discovered.includes(id))
+      },{timeout:8000},cells)
+      console.log('PASS all four maps and creator save contain the combined survey')
       await testFour(pages)
       await testTeam(pages)
       assert.deepEqual(errors,[])
@@ -580,15 +596,13 @@ async function testReturn(host,guest,capture) {
     return st.netKey
   })
   await guest.waitForFunction(k=>!__G.coop.pending && __G.diver.tanks.some(t=>t.netKey===k),{timeout:5000},key)
-  // 客机水下测绘只在出水后交给全队，房主写回存档
+  // 客机水下测绘自动交给全队，房主写回存档
   const survey=await guest.evaluate(()=>{
     const p=__G.world.tunnels.at(-1).pts.at(-1), k=__G.explore.key(p.x,p.y,p.z)
     __G.explore.mark(p.x,p.y,p.z)
     return k
   })
-  assert(!await host.evaluate(k=>__G.explore.cells.has(k),survey))
-  await new Promise(r=>setTimeout(r,1500))
-  assert(!await host.evaluate(k=>__G.explore.cells.has(k),survey), '水下测绘不应实时共享')
+  await host.waitForFunction(k=>__G.explore.cells.has(k),{timeout:8000},survey)
   await guest.evaluate(()=>{const c=__G.world.cenotes[0];__dbg.tp(c.x,-.4,c.z)})
   await guest.keyboard.press('f')
   await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='surface'},{timeout:8000})
@@ -598,7 +612,7 @@ async function testReturn(host,guest,capture) {
     const s=JSON.parse(localStorage.getItem('wuguang_cave_slots_v3'))[__G.coop.owner.slot]
     return s.seed===2617 && s.laid.length>=1 && s.trails.some(t=>t.length===9)
   }))
-  console.log('Surfaced survey merged and written to the host save')
+  console.log('Underwater survey merged and written to the host save')
   const finishRest=async()=>{
     await guest.waitForSelector('#restClock[open]')
     assert(await guest.evaluate(()=>__G.state==='shore' && !__dbg.Dock.walking() &&

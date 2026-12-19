@@ -64,6 +64,13 @@ class LanRoom {
     this.name = nameOf(meta?.name, this.me)
     this.meta = { name: clean(meta?.room, 16) || this.name + '的远征', public: meta?.public === true,
       diff: difficulties.has(meta?.difficulty) ? meta.difficulty : 'normal', run: false }
+    if (!target && meta.world) {
+      const {seed,difficulty,setup,markers,gen,map}=meta.world
+      if (!Number.isSafeInteger(seed) || !difficulties.has(difficulty) || !Array.isArray(gen) ||
+          map?.v!==1 || JSON.stringify(meta.world).length>380*1024) throw Error('无法读取存档地图')
+      this.meta.diff=difficulty
+      this.meta.plan={creator:this.me,locked:true,seed,setup,markers:markers===true,gen,map}
+    }
     this.server.listen(0, '0.0.0.0')
     await once(this.server, 'listening')
     this.server.on('error', () => this.close('局域网监听中断'))
@@ -174,11 +181,7 @@ class LanRoom {
   setMeta(meta) {
     if (!this.room || this.room.host!==this.me || this.meta.run) return
     if (meta?.run === true) this.meta.run = true
-    else if (Number.isSafeInteger(meta?.seed) && difficulties.has(meta.difficulty) &&
-        ['easy','real'].includes(meta.setup?.buoyancy) && typeof meta.setup.autoLevel==='boolean') {
-      this.meta.diff=meta.difficulty
-      this.meta.plan={seed:meta.seed,rev:Date.now(),setup:{buoyancy:meta.setup.buoyancy,autoLevel:meta.setup.autoLevel}}
-    } else return
+    else return
     this.publish()
   }
 
