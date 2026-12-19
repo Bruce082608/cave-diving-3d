@@ -57,7 +57,7 @@
 }
 .mbtns #btnContinue{font-size:clamp(19px,min(1.64vw,2.85dvh),31px);font-weight:700;color:#ffdb89;gap:.71em}
 .mbtns #btnContinue svg{width:1em;color:inherit}
-#diveTotals{display:grid;gap:1px;padding-left:1em;border-left:1px solid #edca8459;
+#diveTotals{display:grid;gap:1px;padding-left:1em;
   color:#d3dcd5;font:400 clamp(11px,.84vw,15px)/1.32 var(--f-sans);letter-spacing:.05em}
 #diveTotals b{margin-left:.4em;color:#ffdb89;font:500 1.1em var(--f-num);font-variant-numeric:tabular-nums}
 @media(max-height:540px){#diveTotals{line-height:1.1;font-size:10px}}
@@ -89,7 +89,6 @@
 #menu .holoBtns{gap:0}
 #menu .holoBtns button{min-width:56px;font-size:clamp(13px,.94vw,16px);padding:6px 15px;line-height:1.4;
   background:none;border:0;border-radius:0;color:#cfebe8;text-shadow:0 2px 4px #000}
-#menu .holoBtns button+button{border-left:1px solid #9edfe24f}
 #menu .holoBtns button:is(:hover,:focus-visible){color:#0d2928;background:var(--prop-brush) center/100% 100% no-repeat;text-shadow:none}
 #menu .holoEmpty{color:#defaf8;text-shadow:0 1px 5px black}
 #menu .holoEmpty span{color:#bbe0dd}
@@ -254,4 +253,89 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 @media(max-width:420px){#menu .sub{gap:.58em;letter-spacing:.15em}#menu .sub span{width:1em}}
 @media(prefers-reduced-motion:reduce){
   .mbtns button,.mbtns svg,.mbtns button::after,.mbtns button:enabled:is(:hover,:focus-visible,:active)::after{transition:none}
+}
+
+/* Station post box. Match the two apertures and the red cap in mailbox(). */
+#menu #btnFeedback{position:absolute;left:max(370px,32vw);top:43%;z-index:3;
+  width:clamp(110px,9.4vw,168px);padding:0;border:0;background:none;color:#ffe3a4;
+  font:600 clamp(16px,1.3vw,23px)/1.4 var(--f-serif);letter-spacing:.16em;text-indent:.16em;
+  text-shadow:0 1px 3px #000,0 0 8px #000,0 0 12px #000}
+#btnFeedback span{display:block;aspect-ratio:6.16/3.84;margin-bottom:.56em;transform:rotate(-9deg);
+  background:var(--prop-envelope) center/contain no-repeat;filter:drop-shadow(1px 5px 5px #000a)}
+@media(prefers-reduced-motion:no-preference){#btnFeedback span{transition:transform .2s,filter .2s}}
+#btnFeedback:is(:hover,:focus-visible) span{transform:translateY(-5px) rotate(-3deg) scale(1.06);filter:drop-shadow(0 6px 9px #000c) brightness(1.1)}
+#btnPFeedback small{margin-left:.8em;font:400 clamp(11px,.92vw,15px)/1.4 var(--f-sans);color:#c6d6c9;letter-spacing:.03em}
+#btnFeedback.hasMail::before,#btnPFeedback.hasMail small::after{content:"";display:inline-block;background:#ff784f;
+  width:9px;height:9px;border-radius:50%;margin-left:5px;box-shadow:0 0 9px #ff744d}
+#btnFeedback.hasMail::before{position:absolute;z-index:1;top:-5%;right:1%;border:2px solid #ffe7b9}
+@media(max-width:1090px){#menu #btnFeedback{left:max(338px,33vw);width:98px;top:48%}}
+@media(max-height:540px) and (orientation:landscape){#menu #btnFeedback{left:max(278px,34vw);top:51%;width:clamp(74px,22vh,96px);font-size:14px}}
+@media(max-width:700px) and (orientation:portrait){
+  #menu #btnFeedback{position:relative;left:auto;top:auto;justify-self:start;margin:8px 0 2px var(--reach);grid-row:2}
+}
+#feedbackDialog{padding:0;margin:auto;border:none;color:#ecf4e8;max-width:none;max-height:none;
+  width:min(99vw,181dvh,1270px);height:min(63vw,99dvh,804px);overflow:hidden;
+  font:clamp(14px,1.25vw,18px)/1.5 var(--f-sans);background:var(--prop-mailbox) center/100% 100% no-repeat;
+  filter:drop-shadow(0 18px 22px #0009);container-type:inline-size}
+#feedbackDialog::backdrop{background:linear-gradient(#03161b55,#010a10bb),var(--prop-desk) center/cover}
+#feedbackDialog *{box-sizing:border-box;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#74938d8c transparent}
+#feedbackDialog [hidden],#mailSwitch{display:none!important}
+#feedbackDialog header{position:absolute;inset:7.6% 6.1% 81% 14.8%;display:flex;align-items:center;justify-content:space-between;text-shadow:0 1px 4px #0009}
+#feedbackDialog h2{margin:0;color:#ffe0a4;font:600 2.38cqw/1.1 var(--f-serif);letter-spacing:.13em}
+#feedbackDialog header span{font-size:max(10px,1.13cqw);display:block;margin-top:.32cqw}
+#feedbackDialog button,#feedbackDialog select,#feedbackDialog input,#feedbackDialog textarea{
+  border-radius:4px;font:inherit;color:inherit;background:#ffffff0a;border:1px solid #a6cdc15c;
+  padding:.29em .65em;min-width:0;letter-spacing:normal}
+#feedbackDialog select{cursor:pointer}
+#feedbackDialog button:hover{background:#aabbb83b}
+#feedbackDialog #mailClose{padding:0;width:6.1cqw;height:6.1cqw;line-height:1;color:white;background:transparent;font-size:3cqw;border:none}
+#feedbackDialog #mailClose:hover{text-shadow:0 0 5px white}
+#feedbackDialog section,#feedbackDialog aside{position:absolute;display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain}
+#feedbackDialog section{inset:23% 37.6% 11.7% 7.8%;padding:1.25cqw .8cqw .7cqw 1.45cqw;background:linear-gradient(#00191c75,#00191c9c)}
+#feedbackDialog .mailTools{display:flex;justify-content:space-between;gap:.4em;align-items:center}
+#feedbackDialog .mailTools button,#feedbackDialog small,#feedbackDialog article button{font-size:.83em}
+#feedbackDialog section select{background:#123737;font-size:.92em}
+#mailState{font-size:.8em;color:#ffd598;flex:1;text-align:center}
+#mailScroll{overflow:auto;min-height:0;margin-top:.6em;border-top:1px solid #a0dacf50;user-select:text;-webkit-user-select:text}
+#mailScroll article{padding:.95em .46em .95em 0;border-bottom:1px solid #a0dacf40}
+#mailScroll b{color:#7de3ce;font-size:.9em;letter-spacing:.06em}
+#mailScroll small{color:#b0c4bf}
+#mailScroll p{margin:.32em 0;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.65}
+#mailScroll blockquote{margin:.7em 0 .2em;padding:.55em .9em;border-radius:4px;background:#ffc76512}
+#mailScroll blockquote b{color:#ffda88}
+#mailScroll article button,#mailMore{margin:.5em .5em 0 0}
+#feedbackDialog aside{inset:25.4% 7.75% 12.5% 66.9%;padding:.45cqw .72cqw;color:#1c3937;gap:.45em}
+#feedbackDialog aside :is(input,textarea,select,button){border-color:#594e325e;background:#fff8de3d}
+#feedbackDialog aside button:hover{background:#b4a67840}
+#feedbackDialog aside :focus-visible{outline:2px solid #146766;outline-offset:-2px}
+#feedbackDialog form{display:flex;gap:.48em}
+#mailLabel{font:700 1.21em/1.5 var(--f-serif);letter-spacing:.06em}
+#mailForm{flex-direction:column;flex:1}
+#feedbackDialog #mailBody{flex:1;min-height:5.8em;resize:none;user-select:text;-webkit-user-select:text;line-height:1.66}
+#feedbackDialog textarea::placeholder,#feedbackDialog input::placeholder{color:#51605b}
+#feedbackDialog #mailSend{background:#125452;color:#fff3d7;font-weight:600;padding:.5em;letter-spacing:.1em}
+#feedbackDialog #mailSend:hover{background:#16716b}
+#mailResult{font-size:.88em;font-weight:600;color:#812e18}
+#mailResult:empty{display:none}
+#feedbackDialog #mailAuth,#feedbackDialog #mailNotify{border:0;background:none;padding:.2em 0;text-decoration:underline;text-underline-offset:3px}
+#mailLogin input{flex:1}
+@media(max-height:600px),(max-width:880px){
+  #feedbackDialog{font-size:13px}
+  #feedbackDialog form,#feedbackDialog aside{gap:.33em}
+  #feedbackDialog #mailBody{min-height:4em}
+  #feedbackDialog #mailSend{padding:.26em}
+}
+@media(max-width:610px),(orientation:portrait){
+  #feedbackDialog{font-size:15px;width:min(100vw,660px);height:min(94dvh,119vw);background-size:157% 100%;background-position:left center}
+  #feedbackDialog header{inset:7% 6% 80% 22%}
+  #feedbackDialog h2{font-size:4.4cqw}
+  #feedbackDialog header span{font-size:max(10px,2.52cqw);max-width:41cqw;line-height:1.35}
+  #feedbackDialog #mailSwitch{display:block!important;padding:.32em .45em;font-size:3.3cqw;background:#0b3536}
+  #feedbackDialog #mailClose{font-size:6cqw;width:9cqw;height:9cqw;background:#942e1c;border-radius:50%}
+  #feedbackDialog section,#feedbackDialog aside{inset:23% 2% 12% 12.6%;padding:2.7cqw}
+  #feedbackDialog aside{display:none;background:#edd5a8}
+  #feedbackDialog.writing section{display:none}
+  #feedbackDialog.writing aside{display:flex}
+  #mailScroll article .mailTools{flex-wrap:wrap}
+  #feedbackDialog textarea,#feedbackDialog input{font-size:16px}
 }

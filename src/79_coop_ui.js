@@ -29,11 +29,11 @@ const CoopUI = (() => {
     }
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
       width:min(900px,98vw);height:min(780px,96vh);height:min(780px,96dvh);max-width:none;max-height:none;padding:0;
-      box-sizing:border-box;background:var(--prop-console) center/100% 100% no-repeat;
+      box-sizing:border-box;background:var(--prop-expedition) center/100% 100% no-repeat;
       filter:drop-shadow(0 20px 28px #000a);user-select:text;overflow-wrap:anywhere}
     #coopDialog::backdrop{background:linear-gradient(#04141955,#02090ecc),var(--prop-desk) center/cover}
     body.touch #coopDialog,body.touch #coopDialog *{touch-action:pan-y}
-    #coopFace{position:absolute;inset:9% 10.1%;padding:2.7% 4%;overflow:auto;scrollbar-width:thin;scrollbar-color:#74ad9d66 transparent;
+    #coopFace{position:absolute;inset:8.05% 7.7%;padding:2.7% 4%;overflow:auto;scrollbar-width:thin;scrollbar-color:#74ad9d66 transparent;
       display:flex;flex-direction:column;box-sizing:border-box;
       background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px)}
     #coopDialog .bookHead{display:flex;align-items:center;justify-content:space-between;gap:12px;
@@ -137,7 +137,8 @@ const CoopUI = (() => {
     @media(prefers-reduced-motion:reduce){#waitCount::before{animation:none}}
     #waitList{margin:22px 0 14px}
     #waitList div{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair);padding:9px 0}
-    #waitList div::before{content:'';flex:none;width:4px;height:1em;background:var(--seat)}
+    #waitList div::before,#coopSeats .occupied::before{content:'';display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--seat)}
+    #coopSeats .occupied::before{margin-right:8px}
     #waitList span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
     #waitList b{flex:none;margin-left:auto;font-weight:400;color:var(--beam)}
     #waitList .done b{color:#86e3c4}
@@ -435,7 +436,7 @@ const CoopUI = (() => {
       const m=r.slots?members.find(m=>m.id===r.slots[i]):members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
       name.textContent=`0${i+1}　`+(m?m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
       // 座位色与潜水服色带一致
-      if (m) name.style.borderLeft=`3px solid ${colors[i]}`, name.style.paddingLeft='8px';
+      if (m) { name.className='occupied'; name.style.setProperty('--seat',colors[i]); }
       label.textContent=!m?'—':api.ready.has(m.id)?'已准备':'未准备';
       row.append(name,label); return row;
     }));

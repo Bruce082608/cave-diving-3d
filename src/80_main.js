@@ -388,6 +388,7 @@ async function boot() {
   if (!game.coop) showMenu();
   await Coop.finishBoot();
   mountUpdates();
+  mountFeedback();
   if (!game.coop) finishLoading();
 }
 
@@ -1487,7 +1488,7 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 // ---------- 输入 ----------
 renderShortcuts();
 addEventListener('keydown', (e) => {
-  if (RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open) return;
+  if (RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open || $('feedbackDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
     if (!e.repeat && (e.code === 'Escape' || (Dock.busy && Keys.is(e, 'interact')))) {
       e.preventDefault(); $('setClose')?.click();

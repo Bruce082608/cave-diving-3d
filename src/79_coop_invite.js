@@ -22,7 +22,7 @@ const CoopInvite = (() => {
     #inviteCard header span{font:13px var(--f-num);color:var(--silt)}
     #inviteCard p{margin:0;overflow-wrap:anywhere}
     #inviteCard .meta{font-size:12.5px;color:var(--silt);margin-top:2px}
-    #inviteCard .warn{margin-top:8px;padding:7px 9px;border-left:2px solid #ffbb90;background:#ffbb9014;color:#ffd5b8;font-size:12.5px}
+    #inviteCard .warn{margin-top:8px;padding:7px 9px;background:#ffbb9014;color:#ffd5b8;font-size:12.5px}
     #inviteCard .hint{margin-top:6px;font-size:12.5px;color:#ffcf80}
     #inviteCard .acts{display:flex;gap:8px;margin-top:10px}
     #inviteCard .acts button{flex:1 1 0;margin:0;min-height:38px;padding:6px 10px;font-size:14px;border-radius:4px}

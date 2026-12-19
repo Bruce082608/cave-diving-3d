@@ -135,7 +135,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 .packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
 .loopSetup{
   background:linear-gradient(100deg,#10302f,#091b21 55%,#0d2226);border:1px solid #325054;
-  border-left:3px solid #73e7bd;border-radius:5px;font-variant-numeric:tabular-nums
+  border-radius:5px;font-variant-numeric:tabular-nums
 }
 .kitTray .loopDanger{color:#ff8879!important}
 .kitTray .loopCaution{color:#ffca72!important}
@@ -157,7 +157,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 .loopMonitor div:first-child strong{font-size:2.25em;color:#80ffd3}
 .loopMonitor div:first-child{padding-right:.85em;border-right:1px solid #42605f}
 .loopPorts,.loopActions{display:grid;gap:4px}
-.loopPorts{border-inline:1px solid #395355;padding-inline:10px;min-width:0}
+.loopPorts{padding-inline:10px;min-width:0}
 .loopPorts [role=group]>span{min-width:6.8em;display:flex;justify-content:space-between;align-items:center;margin-right:4px}
 .loopPorts strong{font:600 1.16em var(--f-num);color:#84ecc7}
 .loopPorts [data-live=offDil]{color:#85dcff}
@@ -297,7 +297,6 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 .station .hCard,.station .hDiff,.station .hTip,.station .hRules li{background:none;border:0;border-radius:0}
 .station .hCard .hShot,.station .hDiff .hShot,.station .hHud{border:4px solid #eee6d1;box-shadow:2px 3px 9px #0006;border-radius:1px}
 .station .hHud .hShot{border:0;border-radius:0}
-.station .hTip,.station .hRules li{border-left:1px solid #eee6d160}
 .station .hDiff.cur{box-shadow:none}
 .station .hGroup{border-radius:0;border-inline:0;border-bottom:0;background:none}
 .station .hBody{padding-inline:4px}
@@ -371,7 +370,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .kitTray #packBox .pack{display:grid;grid-template-columns:minmax(0,1fr) clamp(176px,19cqw,244px);align-items:center;gap:0 1.4%;margin-top:8px}
   .kitTray #packBox .packLayout{grid-template-columns:1.15fr 1fr;--gap:2%;width:100%;max-width:max(560px,calc(150dvh - 394px));margin:auto}
   .kitTray #packBox .pack>.note{grid-column:1/-1}
-  .kitTray #packBox .supplyTray{grid-template-columns:1fr;gap:0;padding:0 0 0 4%;border:0;border-left:1px dashed #bbb99b5c;margin:0}
+  .kitTray #packBox .supplyTray{grid-template-columns:1fr;gap:0;padding:0 0 0 4%;border:0;margin:0}
   .kitTray #packBox .supplyCard{padding:clamp(1px,.32dvh,6px) 0;gap:1px}
   .kitTray .supplyGrab{gap:5px}
   .kitTray .supplyGrab svg{width:clamp(17px,2cqw,27px);height:clamp(23px,3.4dvh,38px)}

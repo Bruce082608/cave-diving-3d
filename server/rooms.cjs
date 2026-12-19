@@ -78,7 +78,7 @@ function clean(text, max) {
 
 // 邀请：弹窗显示 45 秒；同一房间 60 秒最多发一次，全服任意两次之间至少隔 5 秒
 const INVITE_TTL = 45000
-function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000 } = {}) {
+function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
   // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
   const results = new Map()
@@ -99,7 +99,16 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     while (results.size>512 || resultBytes>64*1024*1024) forget(results.keys().next().value)
   }
   let lobbyTimer = null, invitedAt = -Infinity, inviteSeq = 0
+  let mailbox
   const server = createServer((req, res) => {
+    // 本机开发服共用端口。线上由 Nginx 直连独立信箱，不跟随房间滚动重启。
+    if (!origin && /^\/feedback(?:[/?]|$)/.test(req.url)) {
+      if (!mailbox) {
+        mailbox=require('./feedback.cjs').feedback({dir:feedbackDir})
+        server.once('close',mailbox.close)
+      }
+      return mailbox.handle(req,res)
+    }
     if (req.method !== 'GET' || req.url.split('?')[0] !== '/') return res.writeHead(404).end()
     res.setHeader('Content-Type','text/html; charset=utf-8')
     createReadStream(path.join(__dirname,'../洞穴潜水.html'))

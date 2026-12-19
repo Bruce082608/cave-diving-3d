@@ -839,6 +839,214 @@ def fieldnotes():
     line(gold,clip,.017)
 
 
+def mailbox():
+    """Station post box. Left reading screen, paper pad under the posting slot."""
+    enamel = material('126565', .36, .32, .35)
+    rim = material('388682', .53, .3, .32)
+    glass = material('08282b', .14, .6, .11)
+    bronze = material('c38c47', .77, .34, .29)
+    stock = material('ffebc3', 0, .91, .29)
+    red = material('ad321d', .34, .3, .3)
+    # Cast shell with a compressed rubber gasket and raised perimeter lip.
+    for mat, z, w, h, d, b in [
+        (gun, -.36, 11.58, 7.35, .75, .3), (rubber, .02, 11.54, 7.3, .22, .1),
+        (rim, .16, 11.53, 7.24, .32, .15), (enamel, .24, 11.38, 7.08, .32, .15),
+        (lining, .387, 10.88, 6.75, .08, .04), (enamel, .4, 10.8, 6.68, .1, .048)]:
+        slab(mat, 0, 0, z, w, h, d, b)
+
+    def latch(x, y):
+        slab(rubber, x, y, .43, .54, 1.45, .15, .06)
+        slab(gun, x, y, .51, .49, 1.41, .13, .06)
+        for s in (-1, 1):
+            screw(x, y+s*.56, .58, .069)
+            slab(steel, x, y+s*.318, .62, .62, .15, .16, .052)
+            slab(brass, x, y+s*.318, .66, .34, .17, .16, .058)
+        slab(bronze, x, y, .66, .34, .63, .13, .05)
+        for i in range(-3, 4):
+            slab(gold, x, y+i*.063, .728, .22, .021, .02, .009)
+    for s in (-1, 1):
+        for y in (-2.35, 2.35):
+            latch(5.58*s, y)
+        for y in (-1.3, 0, 1.3):
+            screw(5.55*s, y, .419, .064)
+        for i in range(7):
+            slab(black, s*(3.57+i*.148), -3.177, .45, .07, .163, .032, .014, -.29)
+        for x in (1.42, 2.94, 5.08):
+            screw(x*s, -3.17, .45, .046)
+    # Recessed instrument glass with a brass trim strip and countersunk bezel.
+    for mat,z,w,h,d in [(black,.45,6.98,5.35,.15),(bronze,.524,6.91,5.29,.09),
+                        (gun,.55,6.84,5.22,.12),(rubber,.593,6.68,5.07,.06),
+                        (glass,.614,6.59,4.98,.026)]:
+        slab(mat, -1.79, -.43, z, w, h, d, .07)
+    for x in (-5.16, 1.58):
+        for y in (-2.94, -.43, 2.08):
+            screw(x, y, .612, .035)
+    label('DIVE   POST    /    032', gold, 0, -3.17, .456, .132)
+    # Offset paper edges and spring clip.
+    slab(brass, 3.51, -.42, .476, 3.51, 5.3, .15, .06)
+    slab(oak, 3.51, -.42, .56, 3.42, 5.22, .14, .053)
+    for i, mat in enumerate([card, paper, card, stock]):
+        slab(mat, 3.51+U(-.02,.02), -.42, .65+i*.022, 3.23, 5.04, .022, .008, .013-i*.0045)
+    for x in (2.86, 4.16):
+        slab(gun, x, 2.105, .75, .19, .34, .15, .042)
+        screw(x, 2.15, .84, .047)
+    slab(bronze, 3.51, 2.045, .809, 1.82, .17, .137, .05)
+    slab(gold, 3.51, 1.968, .861, 1.73, .044, .055, .02)
+    # Collection chute, rolled metal lip and raised POST lettering.
+    slab(brass, 2.49, 2.8, .51, 3.86, .88, .16, .068)
+    slab(bronze, 2.49, 2.8, .571, 3.79, .8, .12, .055)
+    slab(gun, 2.49, 2.725, .634, 3.33, .331, .042, .018)
+    slab(black, 2.49, 2.725, .655, 3.25, .26, .018, .008)
+    slab(gold, 2.49, 2.898, .73, 3.42, .104, .246, .044)
+    label('P O S T', black, 2.49, 3.073, .637, .164)
+    for x in (.7, 4.28):
+        screw(x, 2.77, .636, .047)
+    # Raised enamel medallion, folded envelope and circular stop button.
+    for x,mat in ((-4.77, enamel), (4.9, red)):
+        for m,r,z,h in [(black,.443,.475,.115),(bronze,.42,.55,.105),(mat,.349,.622,.119)]:
+            disk(m,x,2.79,z,r,h,128)
+        ring(gold,x,2.79,.673,.363,.017)
+    slab(ivory, -4.77, 2.79, .69, .493, .317, .028, .012)
+    line(brass,[(-5,2.923,.706),(-4.77,2.746,.706),(-4.54,2.923,.706)],.012)
+    for s in (-1, 1):
+        line(brass,[(-4.77+s*.23,2.65,.706),(-4.77+s*.073,2.795,.706)],.009)
+    for i in range(3):
+        x = -.29+i*.255
+        disk(gun,x,2.79,.49,.103,.094)
+        ring(bronze,x,2.79,.55,.086,.011)
+        disk([jade, amber, red][i],x,2.79,.567,.074,.073)
+    label('RX    TX    PWR', ivory, -.035, 2.546, .46, .079)
+
+
+def expedition():
+    """Four-channel dive station radio. Active display 10.16 x 6.38."""
+    case = material('26343e', .58, .36, .31)
+    rail = material('5a747b', .77, .32, .27)
+    orange = material('ea5916', .31, .38, .3)
+    screen = material('0a393b', .12, .55, .12)
+    lamps = [amber, jade, material('eb795c',.22,.25), material('9885e5',.25,.2)]
+
+    def chassis(mat, x, y, cut, z, h, bevel):
+        plate(mat, [(x-cut,y),(-x+cut,y),(-x,y-cut),(-x,cut-y),
+                    (cut-x,-y),(x-cut,-y),(x,cut-y),(x,y-cut)],z,h,bevel)
+    chassis(rubber,5.84,3.73,.44,-.5,.7,.124)
+    chassis(orange,5.83,3.702,.44,.17,.1,.029)
+    chassis(case,5.804,3.664,.44,.26,.26,.067)
+    chassis(rail,5.307,3.376,.13,.51,.143,.044)
+    chassis(black,5.24,3.31,.09,.618,.11,.033)
+    chassis(gun,5.177,3.264,.068,.669,.076,.027)
+    chassis(screen,5.08,3.19,.04,.726,.016,.005)
+
+    def dial(x,y,mark):
+        for mat,r,z,h in [(black,.254,.564,.113),(rail,.226,.639,.087),
+                          (rubber,.197,.728,.146),(gun,.155,.806,.039)]:
+            disk(mat,x,y,z,r,h,96)
+        for i in range(32):
+            a=tau*i/32
+            slab(rail,x+.193*cos(a),y+.193*sin(a),.76,.023,.015,.086,.006,a)
+        for i in range(13):
+            a=pi*(i/8-.25)
+            slab(ivory,x+.236*cos(a),y+.236*sin(a),.632,.026,.011,.008,.002,a)
+        angle=pi*.71 if y>0 else pi*.31
+        slab(amber,x+.102*cos(angle),y+.102*sin(angle),.832,.116,.027,.014,.004,angle)
+        label(mark,ivory,x,y-.357,.53,.099)
+    for s in (-1,1):
+        # Cast corner pads with twin guard rails, lock nuts and high visibility inserts.
+        for t in (-1,1):
+            x,y=s*5.604,t*2.595
+            slab(black,x,y,.511,.643,1.36,.32,.11)
+            slab(orange,x,y,.638,.572,1.256,.306,.1)
+            slab(case,x,y,.749,.47,1.047,.215,.087)
+            for i in range(-2,3):
+                slab(rubber,x,y+i*.103,.862,.406,.048,.054,.017,-.28*s*t)
+            for dy in (-.397,.397):
+                screw(x,y+dy,.853,.062)
+            for i in range(3):
+                slab(orange,s*(4.193+i*.124),t*3.506,.53,.07,.172,.017,.005,-.42*t*s)
+            for dx in (1.79,3.78,4.88):
+                screw(s*dx,t*3.51,.524,.057)
+            for i in range(11):
+                slab(black,s*(1.997+i*.15),t*3.505,.531,.072,.148,.032,.012,-.35*s*t)
+        for y in (-1.66,1.66):
+            screw(s*5.555,y,.533,.062)
+    # Left four independent channel lamps with coloured collars.
+    for i, lens in enumerate(lamps):
+        x,y=-5.556,1.16-i*.727
+        disk(black,x,y,.575,.203,.139,8,pi/8)
+        ring(rail,x,y,.661,.157,.029)
+        disk(lens,x,y,.68,.121,.117)
+        ring(lens,x,y,.704,.13,.011)
+        label('CH 0'+str(i+1),ivory,x,y-.311,.529,.106)
+    dial(5.55,1.205,'VOL')
+    dial(5.55,-1.016,'SQL')
+    # Radio speaker with a woven mesh behind the guard bars.
+    slab(black,5.55,.015,.546,.413,1.094,.096,.043)
+    for i in range(-4,5):
+        slab(gun,5.55+i*.037,.015,.601,.012,.978,.012,.003)
+    for i in range(-6,7):
+        slab(rail,5.55,.015+i*.077,.631,.42,.034,.061,.014)
+    label('D I V E    L I N K     /     0 4',ivory,0,3.507,.528,.147)
+    for s in (-1,1):
+        slab(rail,s*1.381,3.507,.534,.365,.019,.012,.003)
+        slab(rail,s*1.255,-3.504,.538,.736,.018,.013,.003)
+    label('S U R F A C E    C O M M S',ivory,0,-3.5,.531,.114)
+
+
+def envelope():
+    """An airmail envelope from the dive station, with a pressed anchor seal."""
+    kraft = material('d6ab6d',0,.79,.4)
+    fibre = material('fce5b1',0,.78,.4)
+    ink = material('254455',0,.8,.25)
+    vermilion = material('ba281c',.08,.56,.22)
+    wax = material('ac190f',.15,.32,.33)
+    slab(kraft,0,0,0,5.86,3.56,.115,.046)
+    slab(fibre,0,0,.064,5.84,3.53,.037,.016)
+    for s in (-1,1):
+        plate(card,[(s*2.89,-1.7),(s*2.89,1.68),(s*.14,-.17)][::s],.087,.037,.012)
+    plate(fibre,[(-2.9,-1.73),(2.9,-1.73),(2.9,-1.59),(.19,.16),(-.19,.16),(-2.9,-1.59)],.125,.054,.021)
+    plate(kraft,[(-2.9,1.5),(-.16,-.67),(.16,-.67),(2.9,1.5),(2.9,1.71),(-2.9,1.71)],.18,.03,.012)
+    plate(paper,[(-2.9,1.53),(-.16,-.58),(.16,-.58),(2.9,1.53),(2.9,1.73),(-2.9,1.73)],.21,.04,.016)
+    for s,z in ((-1,.181),(1,.252)):
+        for i in range(16):
+            x=-2.72+i*.35
+            plate(ink if i%2 else vermilion,[(x-.13,s*1.63-.084),(x+.062,s*1.63-.084),
+                  (x+.155,s*1.63+.084),(x-.037,s*1.63+.084)],z,.008,.002)
+    # Perforated diver-down stamp and cancellation.
+    x,y=2.19,1.04
+    slab(ivory,x,y,.276,1.04,.8,.038,.014)
+    for s in (-1,1):
+        for j in range(-5,6):
+            disk(ivory,x+j*.095,y+s*.394,.277,.037,.032,16)
+        for j in range(-4,5):
+            disk(ivory,x+s*.517,y+j*.089,.277,.032,.032,16)
+    slab(vermilion,x,y,.304,.888,.68,.016,.004)
+    plate(ivory,[(1.75,1.22),(2.45,.70),(2.63,.70),(2.63,.84),(1.92,1.38),(1.75,1.38)],.315,.008,.002)
+    for radius in (.32,.392):
+        ring(ink,1.275,.989,.329,radius,.016)
+    label('04',ink,1.275,.98,.333,.257)
+    for j in range(3):
+        line(ink,[(1.54+i*.031,.787+j*.113+.041*sin(i*.36),.33) for i in range(27)],.017)
+    # Slightly irregular poured edge, stamped centre, raised brass anchor.
+    pts=[]
+    for i in range(96):
+        a=i*tau/96
+        r=.566+.021*sin(7*a)+.013*cos(3*a)+U(-.006,.006)
+        pts.append((r*cos(a),-.258+r*sin(a)))
+    plate(wax,pts,.253,.106,.023)
+    disk(vermilion,0,-.258,.354,.483,.054)
+    ring(wax,0,-.258,.388,.45,.042)
+    ring(gold,0,-.258,.4,.392,.014)
+    ring(gold,0,-.044,.411,.071,.031)
+    line(gold,[(0,-.106,.409),(0,-.538,.409)],.039)
+    line(gold,[(-.163,-.21,.409),(.163,-.21,.409)],.032)
+    line(gold,[(.292*sin(i*.065),-.239-.296*cos(i*.065),.41) for i in range(-20,21)],.038)
+    for s in (-1,1):
+        line(gold,[(s*.165,-.362,.415),(s*.286,-.282,.415),(s*.31,-.41,.415)],.032)
+
+
+bake(envelope,6.16,3.84,984)
+bake(expedition,12,7.6,3072)
+bake(mailbox,12,7.6,3072)
 bake(fieldnotes,12,7.6,3072)
 bake(restcase,10,5.6,2400)
 bake(restbezel,5,5,1440)

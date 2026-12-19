@@ -435,6 +435,16 @@ npm run rooms
 
 设置环境变量 `CAVE_LATE=1` 后运行 `node tools/test_web_coop.cjs`，检查三人先出发、第四人从大厅补位，以及全员的地图、队友模型和水下灯光。
 
+### 反馈信箱
+
+主菜单与 Esc 菜单共用全服公开信箱。每条匿名留言最多 600 字，同一 IP 每 20 秒可发一条，每小时最多 30 条。作者可在留言下回复、修改回复或隐藏整条对话。隐藏后的记录保留在服务器中。请勿在公开留言中填写隐私信息。
+
+本机运行 `npm run rooms`，第一次打开信箱时自动在用户主目录的 `.cave-feedback/` 下创建数据库和 `author.key`。只在自己的浏览器点「作者登录」并粘贴密钥。登录最长有效七天，服务重启后须重新登录。可选桌面提醒需要保留游戏页面并允许浏览器通知。离线 HTML 和 Windows 版仅在打开信箱时联网访问正式站，作者登录请使用 HTTPS 正式站或本机开发服。
+
+正式站使用一份独立的 Node.js 24 信箱服务，避免多个房间进程各存一份留言。将 `server/feedback.cjs` 放在 `/opt/cave-rooms/server/`，安装 `server/cave-feedback.service` 到 systemd，执行 `systemctl daemon-reload` 和 `systemctl enable --now cave-feedback`。在游戏 HTTPS 站点的 server 块中引入 `server/feedback.nginx`，执行 `nginx -t` 后重载。更换域名时同步调整服务中的 `CAVE_ORIGIN` 和客户端离线访问地址。
+
+首次启动在 `/var/lib/cave-feedback/` 下生成 `author.key` 和 `feedback.sqlite`。密钥只能由管理员在服务器上读取，不要放在网站目录或提交到仓库。备份时停止信箱服务并复制整个状态目录，恢复后再启动。轮换密钥时停服、移走旧密钥并重启。使用 `node --test server/feedback.test.cjs` 测试接口，使用 `node tools/test_feedback.cjs` 测试游戏中的公开留言、回复与菜单。两个测试都使用临时数据库。
+
 ### 更新手记与源码索引
 
 发布新一期更新日志时，在仓库根目录运行下列命令，再将生成的 `updates/期号.json` 和 HTML 一起提交，按原方式上线 HTML。

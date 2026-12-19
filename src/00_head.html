@@ -163,8 +163,8 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .entryGuide{display:flex;align-items:center;gap:9px;margin-top:14px;color:var(--line);cursor:pointer}
 .entryGuide input{width:17px;height:17px;margin:0;accent-color:var(--beam)}
 .logrow{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;row-gap:12px;margin:0}
-.logrow > div{padding:0 clamp(6px,1vw,18px);border-left:1px solid var(--hair)}
-.logrow > div:nth-child(4n+1){padding-left:0;border-left:0}
+.logrow > div{padding:0 clamp(6px,1vw,18px)}
+.logrow > div:nth-child(4n+1){padding-left:0}
 .logrow dt{font-size:12px;color:var(--silt);letter-spacing:.06em}
 .logrow dd{margin:0;font-family:var(--f-num);font-size:18px;line-height:1.3;color:var(--line);font-variant-numeric:tabular-nums;white-space:nowrap}
 #fsHint{color:rgba(244,207,122,.88);font-size:12.5px;margin-top:12px;max-width:420px;line-height:1.65;text-shadow:0 1px 4px #000}
@@ -540,8 +540,7 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .card input[type=checkbox]:focus-visible{outline:2px solid var(--beam);outline-offset:2px}
 .btnRow{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .log{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0;border:1px solid var(--hair);border-radius:8px;overflow:hidden}
-.log > div{padding:10px 14px;border-left:1px solid var(--hair)}
-.log > div:first-child{border-left:0}
+.log > div{padding:10px 14px}
 .log dt{font-size:12px;color:var(--silt)}
 .log dd{margin:2px 0 0;font-family:var(--f-num);font-size:22px;line-height:1.25;color:var(--line);font-variant-numeric:tabular-nums}
 .log dd small{font-size:13px;color:var(--silt);margin-left:3px}
@@ -770,8 +769,7 @@ body.wrist-mode #quickHud .quickModel{height:100%}
   body:not(.touch) #spg{transform:scale(.78);transform-origin:right bottom}
 }
 @media (max-height:640px) and (max-width:1180px){ body:not(.touch) #status{bottom:186px} }
-#status .st{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 13px;border-left:1px solid var(--hair);line-height:1.25}
-#status .st:first-child{border-left:0}
+#status .st{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 13px;line-height:1.25}
 #status .st i{font-style:normal;font-size:11px;color:var(--silt);letter-spacing:.06em}
 #status .st b{font-family:var(--f-num);font-weight:400;font-size:15px;color:var(--line);font-variant-numeric:tabular-nums}
 #status .st b em{font-style:normal;color:rgba(236,230,210,.5);margin:0 3px}
@@ -1068,7 +1066,7 @@ body.touch #mapNavInfo{font-size:11px}
 }
 @media (max-width:440px){
   #menu .logrow{grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,295px)}
-  #menu .logrow > div:nth-child(odd){padding-left:0;border-left:0}
+  #menu .logrow > div:nth-child(odd){padding-left:0}
 }
 @media (max-height:540px){
   .card{padding:16px 22px;max-height:92vh;font-size:13px;line-height:1.6}
@@ -1101,7 +1099,7 @@ body.touch #mapNavInfo{font-size:11px}
   .card{padding:16px 18px}
   .card input[type=range]{width:130px}
   .log{grid-template-columns:1fr}
-  .log > div{border-left:0;border-top:1px solid var(--hair)}
+  .log > div{border-top:1px solid var(--hair)}
   .log > div:first-child{border-top:0}
 }
 
@@ -1994,7 +1992,37 @@ body.touch #dockUse::before{display:none}
     <div class="warnline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1 21h22zM12 9v5m0 2v2"/></svg>洞穴潜水是世界上最危险的运动之一。永远沿着引导绳，遵守三分之一气体原则，留意减压。</div>
   </div>
   <p id="menuShout"><span>洞潜爱好者纯为爱发电制作，喜欢就请点个小星星吧！</span><a href="https://github.com/Bruce082608/cave-diving-3d" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>github.com/Bruce082608/cave-diving-3d</a></p>
+  <button type="button" id="btnFeedback" aria-haspopup="dialog">
+    <span aria-hidden="true"></span>反馈信箱
+  </button>
 </div>
+<dialog id="feedbackDialog" aria-labelledby="mailTitle">
+  <header><div><h2 id="mailTitle">反馈信箱</h2><span>作者会第一时间看到 · 留言和作者回复全服可见</span></div>
+    <button id="mailSwitch">写留言</button>
+    <button id="mailClose" aria-label="关闭信箱" autofocus>×</button>
+  </header>
+  <div class="mailBoard">
+    <section>
+      <div class="mailTools">
+        <select id="mailFilter" aria-label="筛选留言"><option value="all">全部留言</option><option value="bug">游戏问题</option><option value="idea">意见建议</option><option value="pending">待回复</option></select>
+        <span id="mailState" role="status"></span><button id="mailRefresh">刷新</button>
+      </div>
+      <div id="mailScroll"><div id="mailPosts"></div><button id="mailMore" hidden>更早的留言</button></div>
+    </section>
+    <aside>
+      <form id="mailForm">
+        <div class="mailTools"><label id="mailLabel" for="mailBody">写留言</label><button id="mailCancel" type="button" hidden>取消回复</button></div>
+        <select id="mailKind" aria-label="留言类型"><option value="bug">游戏问题</option><option value="idea">意见建议</option></select>
+        <textarea id="mailBody" maxlength="600" required placeholder="遇到了什么问题？可以写下当时的操作和游戏模式。"></textarea>
+        <div class="mailTools"><small>请勿填写个人隐私</small><small id="mailCount">0 / 600</small></div>
+        <button id="mailSend" class="primary">公开留言</button>
+      </form>
+      <div id="mailResult" role="status"></div>
+      <div class="mailTools"><button id="mailAuth">作者登录</button><button id="mailNotify" hidden>开启桌面提醒</button></div>
+      <form id="mailLogin" hidden><input type="password" autocomplete="current-password" id="mailKey" placeholder="作者密钥" aria-label="作者密钥" required><button>登录</button></form>
+    </aside>
+  </div>
+</dialog>
 <div id="dockHud" class="ov hidden">
   <div id="dockPlace"></div>
   <time id="dockClock"></time>
@@ -2060,6 +2088,7 @@ body.touch #dockUse::before{display:none}
     <button id="btnPAtlas">洞潜图鉴</button>
     <button id="btnPHelp">操作说明</button>
     <button id="btnPGauges">查看仪表说明</button>
+    <button id="btnPFeedback" aria-haspopup="dialog">反馈信箱<small>作者会第一时间看到</small></button>
     <button id="btnPFull" class="fsBtn" type="button">全屏</button>
     <button id="btnAbort" class="danger">放弃本次潜水（返回菜单）</button>
   </div>
