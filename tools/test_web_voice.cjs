@@ -33,11 +33,11 @@ async function main(){
     const pages=await Promise.all([0,1].map(async i=>{
       const p=await (await browser.createBrowserContext()).newPage()
       p.on('pageerror',e=>{console.error(e); errors.push(e.message)})
-      p.on('dialog',d=>d.type()==='confirm' && d.message().includes('直连')?d.accept():d.dismiss())
+      p.on('dialog',d=>d.dismiss())
       await p.setViewport(i?{width:844,height:390,isMobile:true,hasTouch:true}:{width:1280,height:800})
       await p.evaluateOnNewDocument(()=>{
         localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low'}))
-        window.sent={voice:0,pose:0,rtc:0}; window.frames=0; window.tracks=[]
+        window.sent={voice:0,pose:0,rtc:0}; window.packed=0; window.frames=0; window.tracks=[]
         const start=AudioBufferSourceNode.prototype.start
         AudioBufferSourceNode.prototype.start=function(...args){
           if(this.buffer?.sampleRate===12000 && this.buffer.length===480 && this.buffer.getChannelData(0).some(v=>Math.abs(v)>.005)) window.frames++
@@ -53,6 +53,7 @@ async function main(){
         const send=WebSocket.prototype.send
         WebSocket.prototype.send=function(raw){
           const e=JSON.parse(raw)
+          if(e.data?.type==='pose' && Array.isArray(e.data.p)) window.packed++
           if (e.type==='packet' && Object.hasOwn(sent,e.data.type)) sent[e.data.type]++
           return send.call(this,raw)
         }
@@ -93,19 +94,14 @@ async function main(){
     await a.waitForFunction(()=>tracks.length===1 && tracks[0].readyState==='ended')
     await b.tap('#voiceListen')
     console.log('PASS permission denied, relay audio decoded, mute, track release')
-    await a.click('#coopDirect')
-    await delay(300)
-    assert(await a.evaluate(()=>document.querySelector('#coopDirect').textContent==='直连 0'))
-    await b.tap('#coopDirect')
-    const direct=p=>p.waitForFunction(()=>document.querySelector('#coopDirect').textContent==='直连 1',{timeout:16000})
-    await Promise.all(pages.map(direct))
+    for (const p of pages) assert.equal(await p.$('#coopDirect'),null)
     const prior=await a.evaluate(()=>sent.voice)
     await a.keyboard.down('y')
     await b.waitForFunction(n=>window.frames>n+2,{timeout:7000},n)
     await a.keyboard.up('y')
-    assert.equal(await a.evaluate(()=>sent.voice),prior)
+    assert(await a.evaluate(n=>sent.voice>n && sent.rtc===0,prior))
     assert(await a.evaluate(()=>tracks.every(t=>t.readyState==='ended')))
-    console.log('PASS bidirectional WebRTC channel, push to talk, audio bypassed relay')
+    console.log('PASS push to talk, audio via room server')
     // 向独立测试配置写入一份非当前存档，校验出发时实际载入了其中的测绘和绳。
     await a.evaluate(()=>{
       const slots=__dbg.loadAllSlots()
@@ -123,7 +119,6 @@ async function main(){
     await Promise.all(pages.map(async p=>{
       await loaded(p)
       await p.waitForFunction(()=>__G.coop?.started && __G.coop.peers.size===2,{timeout:90000})
-      await direct(p)
       assert(await p.evaluate(()=>__G.world.seed===3061 && __G.diveSetup.buoyancy==='easy' &&
         __G.explore.cells.has(123456) && __G.lines.some(l=>!l.permanent && l.pts[1]?.z===6)))
     }))
@@ -131,16 +126,16 @@ async function main(){
     const before=await a.evaluate(()=>[sent.pose,[...__G.coop.peers.values()].find(p=>p.id!==__G.coop.room.me).n])
     await delay(1200)
     const after=await a.evaluate(()=>[sent.pose,[...__G.coop.peers.values()].find(p=>p.id!==__G.coop.room.me).n])
-    assert(after[1]>before[1] && after[0]===before[0])
-    console.log('PASS direct motion',before,after)
+    assert(after[1]>before[1] && after[0]>before[0])
+    assert(await a.evaluate(()=>window.packed>0 && sent.rtc===0))
+    console.log('PASS compact relayed motion',before,after)
     await b.tap('#chatPill')
     await b.tap('#voiceMic')
     await a.waitForFunction(()=>window.frames>2,{timeout:7000})
     await b.tap('#voiceMic')
-    await b.tap('#coopDirect')
     await a.waitForFunction(n=>sent.pose>n+5,{timeout:5000},after[0])
     assert.deepEqual(errors,[])
-    console.log('PASS in-game mobile mic, reverting to relay',await a.evaluate(()=>({relay:__G.coop.latency,peer:[...__G.coop.links.values()][0]?.rtt})))
+    console.log('PASS in-game mobile mic, relay latency',await a.evaluate(()=>({relay:__G.coop.latency,peer:[...__G.coop.links.values()][0]?.rtt})))
     await Promise.all(pages.map(p=>p.evaluate(()=>__G.coop.leave()).catch(()=>{})))
   } finally {await browser?.close();server?.close()}
 }

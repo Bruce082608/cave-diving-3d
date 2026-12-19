@@ -34,6 +34,19 @@ async function setup(t, grace, recovery, heartbeat) {
 }
 const config = {seed:2617, difficulty:'normal'}
 
+test('compact snapshots require all peers, including reconnecting clients', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const host=await enter('create',{fastPose:1,recover:true})
+  const {room}=await host.read('room')
+  assert.equal(room.fastPose,true)
+  const guest=await enter('join',{code:room.id,recover:true})
+  const {reconnect:key}=await guest.read('room')
+  assert.equal((await host.read('room')).room.fastPose,false)
+  const back=await enter('reconnect',{code:room.id,key,fastPose:1})
+  assert.equal((await back.read('room')).room.fastPose,true)
+  assert.equal((await host.read('room')).room.fastPose,true)
+})
+
 test('only host sets the map, clears ready and carries assistance into departure', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const a=await enter('create')
@@ -58,7 +71,7 @@ test('only host sets the map, clears ready and carries assistance into departure
   assert.deepEqual((await b.read('launch')).config.setup,plan.setup)
 })
 
-test('ping timing, room voice and targeted signalling exclude malformed or stale frames', {timeout:5000}, async t=>{
+test('room voice and ping timing exclude legacy signalling, malformed and stale frames', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const a=await enter('create')
   const {room}=await a.read('room')
@@ -72,7 +85,6 @@ test('ping timing, room voice and targeted signalling exclude malformed or stale
   for (const data of [{...voice,audio:'bad'},{...voice,run:'old'},rtc]) a.send('packet',{to:'*',data})
   a.send('packet',{to:id,data:rtc})
   a.send('packet',{to:'*',data:voice})
-  assert.deepEqual((await b.read('packet')).data,rtc)
   for(const p of [b,c]) assert.deepEqual(await p.read('packet'),{type:'packet',from:room.me,data:voice})
   a.send('ping',{at:123.5})
   assert.equal((await a.read('pong')).at,123.5)

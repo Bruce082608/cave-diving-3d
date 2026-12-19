@@ -41,7 +41,7 @@ const CoopVoice=(()=>{
   registerProcessor('coop-capture',Capture);`;
   const speakers=new Map();
   let api,send,ctx,worklet,stream,node,src,seq=0,generation=0,pending=false,hear=true,held=false;
-  let mic,listen,direct,info,badge,notice='',until=0;
+  let mic,listen,info,badge,notice='',until=0;
   const live=()=>api?.room && !api.detached && !api.reconnecting && (!api.web || api.room.realtime);
   function unlock() {
     if (!live()) return;
@@ -147,11 +147,6 @@ const CoopVoice=(()=>{
     mic.setAttribute('aria-pressed',String(on));
     set(listen,!hear || blocked?'收听':'静音队友');
     listen.setAttribute('aria-pressed',String(hear&&!blocked));
-    direct.hidden=!api.web || !window.RTCPeerConnection;
-    direct.disabled=!live();
-    direct.setAttribute('aria-pressed',String(CoopDirect.enabled));
-    const count=api.room?.members.filter(m=>CoopDirect.active(m.id)).length||0;
-    set(direct,CoopDirect.enabled?'直连 '+count:'开启直连');
     const latency=api.room && api.latency?'服务器 '+api.latency+' ms':'';
     const help=!IS_TOUCH && !Keys.action({code:'KeyY',shiftKey:false})?'按住 Y 说话':'';
     set(info,time<until?notice:text || [latency,on?'麦克风已开':help].filter(Boolean).join(' · '));
@@ -162,7 +157,7 @@ const CoopVoice=(()=>{
     api=session; send=broadcast;
     const row=document.createElement('div');
     row.id='voiceBar';
-    row.innerHTML='<div><button id="voiceMic" type="button">开麦</button><button id="voiceListen" type="button">静音队友</button><button id="coopDirect" type="button">开启直连</button></div><span id="voiceInfo"></span>';
+    row.innerHTML='<div><button id="voiceMic" type="button">开麦</button><button id="voiceListen" type="button">静音队友</button></div><span id="voiceInfo"></span>';
     $('chatForm').before(row);
     badge=document.createElement('div'); badge.id='voiceBadge'; badge.hidden=true; document.body.append(badge);
     const style=document.createElement('style');
@@ -178,16 +173,12 @@ const CoopVoice=(()=>{
     @media(max-height:520px){#coopDialog #coopChatSlot{min-height:216px}body.touch #coopChat.game.typing #chatLog{min-height:60px}}
     `;
     document.head.append(style);
-    mic=$('voiceMic'); listen=$('voiceListen'); direct=$('coopDirect'); info=$('voiceInfo');
+    mic=$('voiceMic'); listen=$('voiceListen'); info=$('voiceInfo');
     mic.onclick=()=>stream||pending?stop():start();
     listen.onclick=()=>{
       hear=!hear || !!ctx && ctx.state!=='running';
       if (hear) unlock(); else for (const id of speakers.keys()) clear(id);
       render();
-    };
-    direct.onclick=()=>{
-      if (!CoopDirect.enabled && !confirm('与同样开启直连的队友直接传输动作和语音，可能降低延迟。队友（包括后续补位者）可获知你的网络 IP，Cloudflare STUN 用于寻找连接路径。仅对本房间生效，是否开启？')) return;
-      CoopDirect.toggle(!CoopDirect.enabled); render();
     };
     addEventListener('pointerdown',unlock,true);
     addEventListener('keydown',e=>{

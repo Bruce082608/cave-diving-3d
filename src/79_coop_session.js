@@ -21,15 +21,6 @@ const Coop = (() => {
   // 网页版由服务器分发，四人队只上传一次姿态、测绘和装备账本。
   function broadcast(m) {
     if (!room || reconnecting || detached || leaving) return;
-    if (net.multicast && CoopDirect.enabled && (m.type==='voice' || (m.type==='pose' && !m.p.bye))) {
-      const peers=ids().filter(id=>id!==room.me);
-      const data={...m,v:protocol,run:trip?.run||''};
-      const remaining=peers.filter(id=>!CoopDirect.deliver(id,data));
-      if (remaining.length<peers.length) {
-        for (const id of remaining) net.send(id,data);
-        return;
-      }
-    }
     if (net.multicast) send('*',m); else ids().forEach(id=>send(id,m));
   }
   const toast=text=>UI.toast(text,'warn',3200);
@@ -63,7 +54,7 @@ const Coop = (() => {
     if (!trip && (!prior || prior.id!==room.id || prior.host!==room.host)) selected=null;
     if (!trip && !net.web && room.plan?.rev!==prior?.plan?.rev) ready.clear();
     if (trip && next.slots) trip.ids=next.slots;
-    if (online) { CoopVoice.sync(); CoopDirect.sync(); }
+    if (online) CoopVoice.sync();
     if (!prior || prior.id!==next.id || prior.host!==next.host || prior.members.map(m=>m.id).join()!==next.members.map(m=>m.id).join()) announce(prior,next);
     for (const m of next.members) { names.set(m.id,m.name); gone.delete(m.id); }
     if (net.web) {
@@ -163,8 +154,8 @@ const Coop = (() => {
     // 房主记下出发时的存档位，远征中把全队地图写回这里
     const plan=choice();
     const owner=host() && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,direct:CoopDirect.enabled,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
-    CoopVoice.close(); CoopDirect.reset();
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
+    CoopVoice.close();
     location.reload();
   }
   async function prepare() {
@@ -194,7 +185,6 @@ const Coop = (() => {
     CoopUI.mount(api,status);
     if (!roomsReady()) return;
     CoopChat.mount(api);
-    CoopDirect.mount(api,send,event);
     CoopVoice.mount(api,broadcast);
     CoopTeam.mount(api);
     // 网页版常驻在线：计入在线人数，接收全服邀请
@@ -217,7 +207,8 @@ const Coop = (() => {
       terrain=fingerprint(game.world);
       CoopMap.baseline();
     }
-    setInterval(tick,65);
+    // 运动期间每 40 ms 采样一次。只在出发后使用高频时钟。
+    setInterval(tick,trip && net.web?40:65);
   }
   function start() {
     if (started || !online || !trip) return;
@@ -236,7 +227,7 @@ const Coop = (() => {
       saveMap();
       broadcast({type:'pose',p:{...sample(),bye:true}});
     }
-    leaving=true; CoopVoice.close(); CoopDirect.toggle(false);
+    leaving=true; CoopVoice.close();
     if (roomsReady()) {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
       if (!roomsReady()) { leaving=false; return; }
@@ -247,7 +238,7 @@ const Coop = (() => {
   function disconnect(reason) {
     if (leaving || detached) return;
     reconnecting=false;
-    CoopVoice.close(); CoopDirect.toggle(false);
+    CoopVoice.close();
     if (trip && started) {
       detached=true; release(); peers.clear(); pending=null;
       room={...room,host:room.me,members:room.members.filter(m=>m.id===room.me)};
@@ -293,7 +284,9 @@ const Coop = (() => {
       const rtt=time-echo[0]-echo[1], link=links.get(from);
       if (rtt>=0 && rtt<20000) links.set(from,{rtt:link?link.rtt*.75+rtt*.25:rtt,at:time});
     }
-    peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:time});
+    const velocity=CoopMotion.velocity(peers.get(from),p);
+    peers.set(from,{...p,id:from,slot:trip.ids.indexOf(from),at:time,sentAt:p.at,
+      velocity,rtt:links.get(from)?.rtt||0});
     if (p.state==='diving' && Array.isArray(p.mud)) DiverWash.receive(p);
   }
   function applyBook(next) {
@@ -431,7 +424,7 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='reconnecting') {
-      reconnecting=true; CoopVoice.sync(); CoopDirect.reset(); release(); changed();
+      reconnecting=true; CoopVoice.sync(); release(); changed();
       return;
     }
     if (e.type==='reconnected') {
@@ -458,9 +451,8 @@ const Coop = (() => {
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
-    if (m.type==='voice' || m.type==='rtc') {
+    if (m.type==='voice') {
       if (!online || reconnecting || m.run!==(trip?.run||'')) return;
-      if (m.type==='rtc') return CoopDirect.hear(from,m);
       return CoopVoice.receive(from,m);
     }
     if (m.type==='chat' && typeof m.text==='string') return CoopChat.hear(from,nameOf(room,from),m);
@@ -497,7 +489,7 @@ const Coop = (() => {
     if (!started) return;
     switch(m.type) {
       case 'sync': if (host()) { send(from,{type:'book',book}); queueLines(from,true); } break;
-      case 'pose': acceptPose(from,m.p); break;
+      case 'pose': acceptPose(from,CoopMotion.unpack(m.p)); break;
       case 'request': if (host()) { acceptPose(from,m.p); decide(from,m.op,peers.get(from)); } break;
       case 'book': if (owner) applyBook(m.book); break;
       case 'rope': appendLine(from,m); break;
@@ -508,6 +500,7 @@ const Coop = (() => {
   function release() {
     if (trip && decoFF.on) stopDecoSkip(game.diver,'已停止减压快进');
   }
+  let lastPanel=0;
   function tick() {
     if (!roomsReady() || !room || leaving) return;
     const time=now();
@@ -527,21 +520,22 @@ const Coop = (() => {
       }
       return;
     }
-    pumpReplay(time);
     const p=sample();
     if (p.state==='diving' && !game.paused) {
       const flow=siltFlowCtx();
       p.flow=[...flow.v.toArray(),flow.kick,flow.dpv,flow.tight].map(v=>Math.round(v*100)/100);
     }
+    const mud=DiverWash.flush();
+    if (mud.length && p.state==='diving') p.mud=mud;
+    peers.set(room.me,p); broadcast({type:'pose',p});
+    // 大块数据排在本帧的动作之后。
+    pumpReplay(time);
     if (outbox.length && time-surveyAt>1200) {
       surveyAt=time;
       const m=outbox.shift();
       broadcast({type:'survey',...m});
       if (m.more && !outbox.length) survey();
     }
-    const mud=DiverWash.flush();
-    if (mud.length && p.state==='diving') p.mud=mud;
-    peers.set(room.me,p); broadcast({type:'pose',p});
     if (time-lastSync>1000) {
       lastSync=time;
       if (pending) submit();
@@ -556,8 +550,11 @@ const Coop = (() => {
         broadcast({type:'book',book});
       }
     }
-    CoopUI.hud(detached);
-    CoopTeam.update();
+    if (time-lastPanel>=110) {
+      lastPanel=time;
+      CoopUI.hud(detached);
+      CoopTeam.update();
+    }
   }
   function render(dt) {
     if (!started) return;

@@ -36,7 +36,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   })
   const ws = new WebSocketServer({
     // 出发消息带着房主的存档地图，上限放宽到 384 KB；每秒总量仍受下方 512 KB 限制
-    // 只压缩重复度高的下行姿态。名单、凭证、语音不进入压缩上下文。
+    // 压缩高频姿态和大块测绘数据。名单、凭证、语音不进入压缩上下文。
     server, path: '/coop', maxPayload: 384 * 1024,
     perMessageDeflate: {serverMaxWindowBits:11, clientNoContextTakeover:true,
       concurrencyLimit:4, zlibDeflateOptions:{level:1,memLevel:4}},
@@ -49,9 +49,9 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     // 慢连接优先保留名单、装备与布线。下一帧会带来最新姿态。
     if (socket.bufferedAmount > 1024 * 1024) return socket.terminate()
     const kind = data.type === 'packet' && data.data.type
-    if (socket.bufferedAmount > 32 * 1024 &&
+    if (socket.bufferedAmount > 12 * 1024 &&
         (kind === 'voice' || kind === 'permit' || (kind === 'pose' && !data.data.p?.bye))) return
-    socket.send(JSON.stringify(data),{compress:kind === 'pose'})
+    socket.send(JSON.stringify(data),{compress:kind === 'pose' || kind === 'survey'})
   }
   // 远征只补出发时空出的席位，保留原来每个人的出生点和潜水服颜色。
   const vacancy = room => room.config.ids.findIndex(id => !room.players.some(p => p.id === id))
@@ -77,9 +77,10 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   function publish(room) {
     const members = room.players.map(({id, name}) => ({id, name}))
     const ready = room.players.filter(p => p.ready).map(p => p.id)
+    const fastPose = room.players.every(p=>p.fastPose)
     for (const p of room.players) {
       send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, host:members[0].id, members, ready, slots:room.config?.ids,
-        name:room.name, public:room.public, diff:room.diff, plan:room.plan, realtime:true}})
+        name:room.name, public:room.public, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
     }
     lobbyChanged(room)
   }
@@ -115,8 +116,9 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       remove(room,p)
     }, grace).unref()
   }
-  ws.on('connection', socket => {
-    let room, player, bytes = 0, frames = 0, voices = 0, signals = 0, epoch = Date.now()
+  ws.on('connection', (socket, request) => {
+    let room, player, bytes = 0, frames = 0, voices = 0, epoch = Date.now()
+    request.socket.setNoDelay(true)
     socket.lastSeen = Date.now()
     socket.on('pong', () => { socket.lastSeen = Date.now() })
     socket.on('error', () => socket.terminate())
@@ -176,6 +178,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       }
       clearTimeout(deadline)
       player.socket = socket
+      player.fastPose = m.fastPose===1
       publish(room)
       if (room.chat.length) send(socket, {type:'chatlog', list:room.chat})
       if (m.type === 'join' && player.refill) board(room,player)
@@ -233,7 +236,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }
     socket.on('message', (buf, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
-      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = voices = signals = 0 }
+      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = voices = 0 }
       if (binary || ++frames > 240 || (bytes += buf.length) > 512 * 1024) return socket.terminate()
       let m
       try { m = JSON.parse(buf) } catch { return fail('请求无效') }
@@ -262,13 +265,11 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       if (player.socket !== socket || player.ticket) return
       if (m.type === 'leave') { remove(room,player); return socket.close() }
       if (m.type === 'chat') return chat(m)
-      // 只在同一房间、同一次远征中实时转发，不进入聊天历史。直连协商仅发给指定队员。
-      if (m.type === 'packet' && m.data?.run === (room.run || '') && ['voice','rtc'].includes(m.data?.type)) {
+      // 只在同一房间、同一次远征中实时转发，不进入聊天历史。
+      if (m.type === 'packet' && m.data?.run === (room.run || '') && m.data?.type === 'voice') {
         const d = m.data
-        if (d.type === 'voice') {
-          if (++voices > 45 || buf.length > 640 || !Number.isSafeInteger(d.n) ||
-              typeof d.audio !== 'string' || !/^[A-Za-z0-9+/]{324}$/.test(d.audio)) return
-        } else if (++signals > 48 || buf.length > 16384 || typeof m.to !== 'string' || m.to === '*') return
+        if (++voices > 45 || buf.length > 640 || !Number.isSafeInteger(d.n) ||
+            typeof d.audio !== 'string' || !/^[A-Za-z0-9+/]{324}$/.test(d.audio)) return
         for (const target of room.players) {
           if (target === player || target.ticket || (m.to !== '*' && target.id !== m.to)) continue
           try { send(target.socket,{type:'packet',from:player.id,data:d}) } catch { socket.terminate() }

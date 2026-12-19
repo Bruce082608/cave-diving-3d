@@ -4,7 +4,7 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='26';
+  let relayVersion='27';
   const address=()=>{
     const url=new URL('/coop', location.href);
     if (relayVersion) url.searchParams.set('client',relayVersion);
@@ -12,7 +12,10 @@ function browserRooms() {
     return url;
   };
   function write(message) {
-    if (socket?.bufferedAmount>24576 && ['pose','voice'].includes(message.data?.type) && !message.data.p?.bye) return;
+    // 避免把已过时的动作、语音堆在大包后面。交易、退队和重连数据照常发送。
+    const pose=message.data?.type==='pose' && !message.data.p?.bye;
+    if (socket?.bufferedAmount>8192 && (pose || message.data?.type==='voice')) return;
+    if (pose && room?.fastPose) message.data.p=CoopMotion.pack(message.data.p);
     if (connected && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
   }
   function ping() { pingAt=performance.now(); write({type:'ping',at:pingAt}); }
@@ -43,7 +46,7 @@ function browserRooms() {
           if (room) { room=null; callback?.({type:'closed',reason:message}); }
           else reject(Error(message));
         }
-        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify(request)); };
+        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify({...request,fastPose:1})); };
         ws.onclose=()=>fail('房间服务连接中断，请检查网络后重试');
         ws.onmessage=({data})=>{
           if (socket!==ws) return;

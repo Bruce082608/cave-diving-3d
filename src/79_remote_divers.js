@@ -2,6 +2,7 @@
 const RemoteDivers = (() => {
   const pool = [], colors = [0xffb83e, 0x46e0cd, 0xff7150, 0x89aaff];
   const forward = new THREE.Vector3(), offset = new THREE.Vector3(), origin = new THREE.Vector3();
+  const predicted = new THREE.Vector3();
   const lamp = new THREE.Vector3(0, .109, -.139);
   const range = 36, angle = .16;
   let darkAdapt=0;
@@ -200,8 +201,14 @@ const RemoteDivers = (() => {
     }
     d.lastAt = p.at;
     // 在两次网络更新之间平滑移动。同步判定仍然使用收到的原始坐标。
-    const blend = reset ? 1 : 1 - Math.exp(-dt * 22);
-    root.position.lerp(target, blend);
+    const blend = reset ? 1 : 1 - Math.exp(-dt * 32);
+    let aim=target;
+    if (!reset && p.velocity && target.distanceToSquared(camera.position)>2.5*2.5) {
+      const dtAhead=CoopMotion.lead(p.velocity,p.rtt,performance.now()-p.at);
+      predicted.fromArray(p.velocity).multiplyScalar(dtAhead).add(target);
+      if (dtAhead>0 && predicted.y<-.25 && WF.field(predicted.x,predicted.y,predicted.z)>.45) aim=predicted;
+    }
+    root.position.lerp(aim, blend);
     if (!reset && p.state==='diving' && WF.field(root.position.x,root.position.y,root.position.z)<.08) {
       root.position.copy(target);
     }
