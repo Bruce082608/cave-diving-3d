@@ -247,9 +247,9 @@ const Coop = (() => {
       try { current=await net.status(); } catch { return unavailable(); }
       if (current?.roomsReady!==true) return unavailable();
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
-      loaded.add(room.me); CoopUI.open();
       terrain=fingerprint(game.world);
       CoopMap.baseline();
+      loaded.add(room.me); changed();
     }
     // 运动期间每 40 ms 采样一次。只在出发后使用高频时钟。
     setInterval(tick,trip && net.web?40:65);
@@ -257,6 +257,7 @@ const Coop = (() => {
   function start() {
     if (started || !online || !trip) return;
     started=true; CoopUI.close(); Dock.enter(0,false);
+    finishLoading();
     if (host()) net.started?.();
     else if (trip.refill) send(room.host,{type:'sync'});
     net.catchup?.();
@@ -544,7 +545,7 @@ const Coop = (() => {
         return;
       }
       if (m.type==='go') return start();
-      loaded.add(from);
+      if (!loaded.has(from)) { loaded.add(from); changed(); }
       if (started && host()) send(from,{type:'go',terrain});
       return;
     }
@@ -578,7 +579,7 @@ const Coop = (() => {
     }
     if (!started) {
       if (time-lastSync>400) {
-        lastSync=time; broadcast({type:'loaded',terrain}); changed();
+        lastSync=time; broadcast({type:'loaded',terrain});
         if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go',terrain}); start(); }
       }
       return;

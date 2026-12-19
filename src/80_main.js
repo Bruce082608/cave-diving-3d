@@ -381,12 +381,21 @@ async function boot() {
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
-  showMenu();
+  // 联机出发时保留加载页，收到全队出发信号后直接切到岸站。
+  if (!game.coop) showMenu();
   await Coop.finishBoot();
   mountUpdates();
+  if (!game.coop) finishLoading();
+}
+
+function finishLoading() {
   $('hud').inert = false;
-  $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
-  setTimeout(() => $('loading').classList.add('hidden'), 1000);
+  // 岸站已有自己的淡入，聊天栏移到游戏内时一并收起等待页。
+  if (game.coop) $('loading').classList.add('hidden');
+  else {
+    $('loading').style.transition = 'opacity 1s'; $('loading').style.opacity = 0;
+    setTimeout(() => $('loading').classList.add('hidden'), 1000);
+  }
   $('fade').style.opacity = 0;
   framesReady = true;
   requestGameFrame();

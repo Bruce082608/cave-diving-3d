@@ -7,6 +7,7 @@ const CoopUI = (() => {
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
   const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
   const roomsReady=()=>status?.roomsReady===true;
+  const colors=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
   const launchHint='当前窗口不支持联机。请关闭当前窗口，解压完整 Windows 版，再从 win-x64 文件夹内启动 CaveDive.exe。';
   function mount(session,info) {
     api=session; status=info;
@@ -124,6 +125,31 @@ const CoopUI = (() => {
     #coopDialog #coopBack::before{content:'←';margin-right:6px}
     #coopDialog #coopBack:hover{color:var(--beam)}
     #coopDialog #coopError:empty{display:none}
+    #loading.assembling{overflow:auto;justify-content:flex-start;background:radial-gradient(ellipse at 48% 42%,#102b30,#020a0d 78%)}
+    #loading.assembling>:is(h1,.sub,#loadbar,#loadtxt),#loading.assembling #loaderr:empty{display:none}
+    #coopWait{margin:auto;width:min(780px,90vw);padding:24px 0;display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center}
+    #coopWait>div{min-width:0}
+    #coopWait h2{font:600 clamp(24px,3vw,34px)/1.4 var(--f-serif);letter-spacing:.1em;margin:8px 0}
+    #waitHint{margin:0;color:#c5d7d1}
+    #waitCount{display:flex;gap:12px;align-items:center;color:var(--beam);font-size:13px;letter-spacing:.13em}
+    #waitCount::before{content:'';width:14px;height:14px;border:2px solid #f4cf7a45;border-top-color:var(--beam);border-radius:50%;animation:waitTurn 1.1s linear infinite}
+    @keyframes waitTurn{to{transform:rotate(360deg)}}
+    @media(prefers-reduced-motion:reduce){#waitCount::before{animation:none}}
+    #waitList{margin:22px 0 14px}
+    #waitList div{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--hair);padding:9px 0}
+    #waitList div::before{content:'';flex:none;width:4px;height:1em;background:var(--seat)}
+    #waitList span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+    #waitList b{flex:none;margin-left:auto;font-weight:400;color:var(--beam)}
+    #waitList .done b{color:#86e3c4}
+    #waitError{color:#ffbb90}
+    #waitExit{font-size:13px;padding:6px 12px}
+    #coopWait #coopChatSlot{height:clamp(235px,38dvh,310px)}
+    body.touch #coopWait,body.touch #coopWait *{touch-action:pan-y}
+    @media(max-height:520px){
+      #coopWait{padding:12px 0}#coopWait h2{margin:3px 0;font-size:24px}
+      #waitList{margin:8px 0 10px}#waitList div{padding:5px 0}
+    }
+    @media(max-width:680px){#coopWait{grid-template-columns:1fr;gap:18px;width:min(430px,90vw)}}
     #coopLeave{margin:auto;width:min(410px,92vw);color:var(--line);padding:24px}
     #coopLeave::backdrop{background:#000b}
     #coopLeave h2{margin:0 0 12px}
@@ -254,6 +280,18 @@ const CoopUI = (() => {
     modal.addEventListener('close',()=>{ api.browse(false); CoopChat.sync(); });
     modal.oncancel=e=>{ if (api.room || busy) e.preventDefault(); };
     if (api.trip) {
+      $('loading').insertAdjacentHTML('afterbegin',`<section id="coopWait" aria-labelledby="waitTitle">
+        <div>
+          <div role="status"><div id="waitCount"></div><h2 id="waitTitle"></h2><p id="waitHint"></p></div>
+          <div id="waitList"></div>
+          <div id="waitError" role="alert"></div>
+          <button id="waitExit">离开队伍</button>
+        </div>
+      </section>`);
+      $('loading').classList.add('assembling');
+      $('coopWait').append($('coopChatSlot'));
+      $('coopWait').onkeydown=e=>e.stopPropagation();
+      $('waitExit').onclick=confirmLeave;
       $('dockExit').setAttribute('aria-label','个人菜单');
       $('surfaceCard').classList.add('teamReport');
       $('pause').querySelector('.pauseCard').classList.add('teamMenu');
@@ -267,10 +305,31 @@ const CoopUI = (() => {
       $('coopLeave').onkeydown=e=>e.stopPropagation();
     }
   }
+  function refreshWait() {
+    const r=api.room, refill=api.trip.refill;
+    const members=r.members.filter(m=>api.trip.ids.includes(m.id));
+    const count=members.filter(m=>api.loaded.has(m.id)).length;
+    $('waitCount').textContent=refill?'好友远征 · 补位':`全队已载入 ${count} / ${members.length}`;
+    $('waitTitle').textContent=api.reconnecting?'正在重新连接':refill?'正在加入远征':
+      count===members.length?'正在进入岸站':'等待队友载入';
+    $('waitHint').textContent=api.reconnecting?'网络暂时中断，正在自动归队。':refill?'队伍已出发，连接后将自动进入岸站。':
+      '你已载入。全员到齐后自动进入岸站，无需再次准备。';
+    if (!refill) $('waitList').replaceChildren(...members.map(m=>{
+      const row=document.createElement('div'), name=document.createElement('span'), state=document.createElement('b');
+      row.style.setProperty('--seat',colors[api.trip.ids.indexOf(m.id)]);
+      name.textContent=m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':'');
+      const done=api.loaded.has(m.id);
+      row.classList.toggle('done',done);
+      state.textContent=done?'✓ 已载入':'载入中…';
+      row.append(name,state); return row;
+    }));
+    CoopChat.sync();
+  }
   function confirmLeave() {
     const dialog=$('coopLeave'), room=api.room;
     if (!room || dialog.open) return;
     const handoff=room.host===room.me && room.members.length>1;
+    $('leaveCancel').textContent=api.waiting?'继续等待':'继续远征';
     let map=api.started?'离开前会把测绘交给队友。':'';
     if (api.owner) {
       map='已汇总的测绘会写回你的存档。';
@@ -312,6 +371,10 @@ const CoopUI = (() => {
     finally { busy=false; refresh(); }
   }
   function refresh() {
+    if (api?.waiting && roomsReady()) {
+      if (api.loaded.has(api.room.me)) refreshWait();
+      return;
+    }
     if (!modal || !modal.open) return;
     if (!roomsReady()) {
       $('coopHome').hidden=$('coopRoom').hidden=true;
@@ -336,34 +399,32 @@ const CoopUI = (() => {
       renderLobby();
       return;
     }
-    const waiting=api.waiting, owner=r.me===r.host, members=r.members;
+    const owner=r.me===r.host, members=r.members;
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
-    $('coopId').closest('.roomBar').hidden=waiting;
-    $('coopTitle').textContent=waiting?'集结中 · 等待载入':r.name||'好友远征';
+    $('coopTitle').textContent=r.name||'好友远征';
     $('coopCount').textContent=`${members.length}/${r.slots?.length||4} 人`;
-    const colors=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
     $('coopSeats').replaceChildren(...Array.from({length:r.slots?.length||4},(_,i)=>{
       const m=r.slots?members.find(m=>m.id===r.slots[i]):members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
       name.textContent=`0${i+1}　`+(m?m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
       // 座位色与潜水服色带一致
       if (m) name.style.borderLeft=`3px solid ${colors[i]}`, name.style.paddingLeft='8px';
-      label.textContent=!m?'—':waiting?(api.loaded.has(m.id)?'已载入':'生成洞穴…'):(api.ready.has(m.id)?'已准备':'未准备');
+      label.textContent=!m?'—':api.ready.has(m.id)?'已准备':'未准备';
       row.append(name,label); return row;
     }));
-    $('coopReady').hidden=waiting; $('coopGo').hidden=waiting||!owner;
+    $('coopGo').hidden=!owner;
     $('coopReady').textContent=api.ready.has(r.me)?'取消准备':'准备';
     $('coopReady').disabled=api.reconnecting;
     $('coopGo').disabled=api.reconnecting || members.length<2 || !members.every(m=>api.ready.has(m.id));
-    $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?'至少两人且全员准备后出发。':'准备完成后，等待房主出发。';
+    $('coopInfo').textContent=owner?'至少两人且全员准备后出发。':'准备完成后，等待房主出发。';
   }
   // 副标题和邀请按钮随在线人数、冷却变化，单独刷新，不重建座位和列表
   function liveBits() {
     if (!modal?.open || !roomsReady()) return;
     const r=api.room, count=status.web && online!==null ? ` · 在线 ${online} 人` : '';
-    $('coopSub').textContent=api.reconnecting?'网络中断，正在自动归队…':!r?'联机大厅'+count:api.waiting?(r.name||''):
+    $('coopSub').textContent=api.reconnecting?'网络中断，正在自动归队…':!r?'联机大厅'+count:
       (r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'')+count;
     const b=$('coopInvite');
-    b.hidden=!status.web || !r || api.waiting || r.public!==true;
+    b.hidden=!status.web || !r || r.public!==true;
     if (b.hidden) return;
     const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=4;
     b.disabled=busy || api.reconnecting || full || left>0;
@@ -436,13 +497,22 @@ const CoopUI = (() => {
     $('lobbyList').replaceChildren(...rows);
   }
   function open() {
+    if (api.waiting && roomsReady()) return refresh();
     if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制加入码'; lobbySig=''; }
     refresh();
   }
-  function close() { modal.close(); }
+  function close() {
+    modal.close();
+    if (api.started) $('coopLeave').close();
+  }
   const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
   const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic});
   function error(text) {
+    if (api.waiting && roomsReady()) {
+      $('waitError').textContent=text;
+      refresh();
+      return;
+    }
     open();
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
     $('coopError').scrollIntoView({block:'nearest'});

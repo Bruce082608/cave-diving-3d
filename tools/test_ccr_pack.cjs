@@ -24,7 +24,7 @@ async function main() {
     await p.waitForSelector('#loading.hidden',{timeout:90000})
     const issue=require('./updates.cjs').archive()[0]
     assert.equal(await p.$eval('#updateLog[open] article h2',e=>e.textContent),issue.title)
-    assert(await p.$eval('#updateLog article',e=>e.textContent.includes('吸收罐')))
+    assert(await p.$eval('#updateLog article',(e,body)=>e.textContent.includes(body),issue.items[0][1]))
     await p.click('#notesClose')
     await p.evaluate(()=>{
       const {Dock,setDifficulty}=__dbg

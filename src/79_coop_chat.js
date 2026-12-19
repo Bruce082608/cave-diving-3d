@@ -222,7 +222,7 @@ const CoopChat = (() => {
   function sync() {
     if (!root || !api) return;
     const dialog=$('coopDialog'), slot=$('coopChatSlot');
-    const next=!api.room ? '' : dialog?.open && slot && !$('coopRoom').hidden ? 'room' : api.started ? 'game' : '';
+    const next=!api.room ? '' : api.started ? 'game' : api.waiting || (dialog?.open && !$('coopRoom').hidden) ? 'room' : '';
     if (next!==mode) {
       if (typing && next!=='game') { typing=false; root.classList.remove('typing'); }
       mode=next; placed='';

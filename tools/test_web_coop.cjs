@@ -6,7 +6,7 @@ const {start} = require('../server/rooms.cjs')
 
 async function run(browser, url) {
   const errors = []
-  const loaded = async page => {
+  const checkGPU = async page => {
     await page.waitForFunction(() => window.__dbg?.renderer, {timeout:60000})
     const gpu = await page.evaluate(() => {
       const gl = __dbg.renderer.getContext()
@@ -15,6 +15,9 @@ async function run(browser, url) {
     })
     console.log('WebGL:', gpu)
     assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu))
+  }
+  const loaded = async page => {
+    await checkGPU(page)
     await page.waitForSelector('#loading.hidden', {timeout:90000})
   }
   const four=process.env.CAVE_FOUR==='1'
@@ -87,9 +90,45 @@ async function run(browser, url) {
     await Promise.all(pages.map(p => p.click('#coopReady')))
     await host.waitForSelector('#coopGo:enabled')
     console.log('Room joined, ready',pages.length)
+    // 把第三人的本机加载停在着色器编译前，其他人应留在同一张加载页。
+    if (four) await pages[2].evaluateOnNewDocument(()=>{
+      const schedule=window.setTimeout
+      window.setTimeout=function(fn,delay,...args) {
+        if (delay===0 && document.getElementById('loadtxt')?.textContent==='编译着色器…') {
+          window.setTimeout=schedule
+          window.resumeCave=()=>schedule(fn,delay,...args)
+          return
+        }
+        return schedule(fn,delay,...args)
+      }
+    })
     await Promise.all([...pages.map(p => p.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000})),host.click('#coopGo')])
+    await Promise.all(pages.map(checkGPU))
+    if (four) {
+      await pages[2].waitForFunction(()=>window.resumeCave,{timeout:90000})
+      await Promise.all([host,guest,pages[3]].map(async p=>{
+        await p.waitForFunction(()=>document.querySelector('#waitCount')?.textContent.includes('3 / 4'),{timeout:90000})
+        assert(await p.evaluate(()=>{
+          const visible=id=>!!document.getElementById(id)?.getClientRects().length
+          return __G.state==='loading' && !__G.coop.started && visible('loading') && visible('waitExit') &&
+            visible('chatInput') && !visible('menu') && !visible('coopDialog') && !visible('coopReady') &&
+            document.querySelectorAll('#waitList .done').length===3 &&
+            document.querySelector('#waitList div:not(.done) span').textContent===__G.coop.room.members[2].name &&
+            document.getElementById('waitExit').getBoundingClientRect().bottom<=innerHeight
+        }))
+      }))
+      await host.type('#chatInput','等大家载入')
+      await host.keyboard.press('Enter')
+      await said(guest,'等大家载入')
+      if (process.env.CAVE_SHOTS) for (const i of [0,3]) await pages[i].screenshot({path:process.env.CAVE_SHOTS+'wait'+i+'.png'})
+      await guest.click('#waitExit')
+      await guest.click('#leaveCancel')
+      assert(await guest.$eval('#waitTitle',e=>e.textContent==='等待队友载入'))
+      await pages[2].evaluate(()=>window.resumeCave())
+      console.log('PASS 3/4 loading, chat, cancel leave, no return to lobby')
+    }
     await Promise.all(pages.map(async p => {
-      await loaded(p)
+      await p.waitForSelector('#loading.hidden',{timeout:90000})
       assert(await p.$eval('#updateLog',d=>!d.open))
       await p.waitForFunction(size => __G.state==='shore' && __G.coop?.peers.size===size,{timeout:90000},pages.length)
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
