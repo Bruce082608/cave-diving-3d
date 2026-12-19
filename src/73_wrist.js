@@ -12,38 +12,58 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   const bar = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   const line = '#285058', mid = 'center', right = 'right';
   const deco = d.ceil > .05 || d.plan.firstStop > 0;
+  const l = p.loop;
+  const poColor = d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : mint;
   const gasColor = p.bar < 50 ? red : p.bar <= p.turn ? gold : mint;
   const mins = m => m >= 99 ? '99+' : Math.max(0, Math.floor(m)) + '′';
   g.textBaseline = 'alphabetic';
   bar(0, 0, 624, 384, '#020c11');
   bar(0, 0, 624, 44, '#0e3039');
   // 顶栏固定五列，长混合气名称和三位心率不会挤占时刻。
-  text((d.ccrOn ? 'CCR ' : '') + d.gas.mix, 14, 31, 24, d.gasBad ? red : d.gas.color, 'left', 148);
+  const mix = l ? 'CCR  DIL '+d.gas.mix.replace(/^TX /,'') : (tanks?.[0]?.loop?'OC ':'')+d.gas.mix;
+  text(mix, 14, 31, 24, d.gasBad ? red : d.gas.color, 'left', 148);
   text(d.lift == null ? 'DIVE' : 'BCD ' + (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L', 242, 31, 22, dim, mid, 144);
   text('♥ ' + Math.round(d.heart), 400, 31, 24, d.heart >= 125 ? red : '#ff9692', right, 78);
   text(d.temp.toFixed(1) + '°C', 486, 31, 22, white, right, 78);
   text('时刻', 498, 30, 19, dim, 'left', 38);
   text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
-  bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
-  text('深度  m', 112, 76, 23, blue, mid);
-  text(p.loop?(p.loop.offO2?'外接氧气  bar':'氧气  bar'):'瓶压  bar', 320, 76, 23, gasColor, mid);
-  text('已潜时长', 522, 76, 23, blue, mid);
-  text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
+  const y = l ? 122 : 150, sub = l ? 151 : 184;
+  for (const x of [218,421]) bar(x, 54, 2, sub - 49, line);
+  text('深度  m', 112, l ? 69 : 76, 23, blue, mid);
+  text(l ? '回路 PO₂  bar' : '瓶压  bar', 320, l ? 69 : 76, 23, l ? poColor : gasColor, mid);
+  text('已潜时长', 522, l ? 69 : 76, 23, blue, mid);
+  text(d.depth.toFixed(1), 112, y, l ? 64 : 80, white, mid, 188);
   if (d.narc > .95 && blink) {
     g.globalAlpha = Math.min(.32, (d.narc - .95) * .42);
-    text((d.depth + .9).toFixed(1), 117, 148, 80, '#dcabff', mid, 188);
+    text((d.depth + .9).toFixed(1), 117, y - 2, l ? 64 : 80, '#dcabff', mid, 188);
     g.globalAlpha = 1;
   }
-  text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
-  text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
-  text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
-  text(p.loop?(p.loop.offDil?'外接稀释 ':'稀释 ')+Math.round(CCR.diluentBar(p.loop))+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
-  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
-  // 瓶压色带与返程刻度
-  const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
-  bar(14, 202, 596, 10, '#16323b');
-  bar(14, 202, px(p.bar) - 14, 10, gasColor);
-  bar(px(50) - 2, 199, 4, 16, '#ff6454'); if (!p.loop) bar(px(p.turn) - 2, 197, 4, 20, gold);
+  if (l) {
+    text(d.po2.toFixed(2), 320, y, 64, poColor, mid);
+    text('目标 SP ' + d.gas.target.toFixed(2), 320, sub, 23, blue, mid);
+  } else {
+    text(Math.round(Math.max(0, p.bar)), 320, y, 80, gasColor, mid, 183);
+    text(p.name + '  约 ' + mins(p.remainMin), 320, sub, 23, dim, mid, 188);
+  }
+  text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, l ? y : 145, 62, white, mid, 178);
+  text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, sub, 23, dim, mid, 196);
+  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, sub, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
+  if (l) {
+    // 三路模拟探头独立显示。第三路的偏差来自游戏故障状态。
+    CCR.cells(l,d.po2).forEach((v,i)=>{
+      const x=8+i*204, fault=i===2 && l.sensor;
+      bar(x,161,200,54,fault?'#47301a':'#0d282e');
+      text('C'+(i+1),x+12,196,25,fault?gold:dim);
+      text(v.toFixed(2),x+112,204,44,fault?gold:poColor===mint?white:poColor,mid,118);
+      if (fault) text('!',x+188,202,37,gold,right);
+    });
+  } else {
+    const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
+    bar(14, 202, 596, 10, '#16323b');
+    bar(14, 202, px(p.bar) - 14, 10, gasColor);
+    bar(px(50) - 2, 199, 4, 16, '#ff6454');
+    bar(px(p.turn) - 2, 197, 4, 20, gold);
+  }
   if (deco) {
     text('停留', 14, 260, 25, gold);
     text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
@@ -52,29 +72,39 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   } else {
     text('免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
-    text(p.loop?'稀释 '+CCR.diluent(p.loop).label:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
+    text(l?'稀释气 '+d.gas.range:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, l?(d.gasBad?red:dim):gold, 'left', 180);
     const motor=game.diver?.dpvHeld ? game.diver : null;
     const status=motor?.dpvSnag>.4 && !motor.dpvFault?'贴绳减速':motor?.driveStatus;
     text(motor ? 'DPV '+status : 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24,
       motor?.dpvFault?red:motor && (motor.dpvSnag>.4 || motor.dpvStrikes || motor.dpvBat<=25)?gold:dim,right,175);
   }
   bar(14, 278, 596, 2, line);
-  text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
-  text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
-  // 状态与适用深度分列，不挤占顶栏的浮力读数。指南示例不显示实时快进状态。
-  const ff = d.ffStatus && wristMode();
-  if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
-  const cells=p.loop && wristMode() ? CCR.cells(p.loop,d.po2).map(v=>v.toFixed(2)).join('  ') : '';
-  const rho=densityAt(d.gas,d.depth);
-  if (!ff) text(densityLabel(d.gas,d.depth),393,315,20,rho>6.2?red:rho>5.2?gold:dim,mid,136);
-  text(cells || d.gas.range,610,315,cells?20:24,p.loop?.sensor || d.gasBad?red:dim,right,145);
+  const ff = d.ffStatus && wristMode(), rho = densityAt(d.gas,d.depth);
+  const densityColor = rho>6.2?red:rho>5.2?gold:dim;
   bar(0, 332, 624, 52, '#0c242d');
-  if (p.loop) {
-    const l=p.loop, real=wristMode();
-    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:p.bailout?mint:gold,'left',174);
-    text('吸收罐 '+CCR.scrubText(l),310,368,23,l.scrub<27?red:l.scrub<54?gold:white,mid,203);
-    text('SP '+CCR.mix(l,d.depth).target.toFixed(2),610,368,25,blue,right);
-  } else if (tanks?.length > 1) {
+  if (l) {
+    const pressure=(x,label,value,external,color)=>{
+      const width=209;
+      const c=value<15?red:value<50?gold:color;
+      text((external?'外接':'')+label,x,311,22,c,'left',88);
+      text(Math.round(value)+' bar',x+width,312,29,c,right,114);
+      bar(x,320,width,5,line);
+      bar(x,320,width*clamp(value/(external?STAGE_BAR:CCR.pressure),0,1),5,c);
+    };
+    pressure(14,'氧气',p.bar,l.offO2,mint);
+    pressure(249,'稀释',CCR.diluentBar(l),l.offDil,blue);
+    text('CNS '+Math.round(d.cns)+'%',610,315,26,d.cns>70?red:white,right,137);
+    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:l.flushLeft||!p.bailout?gold:mint,'left',187);
+    text('吸收罐 '+CCR.scrubText(l),316,368,23,l.scrub<=27?red:l.scrub<=54?gold:white,mid,205);
+    text(ff?d.ffStatus:densityLabel(d.gas,d.depth),610,368,24,ff?(warp?mint:gold):densityColor,right,178);
+    return;
+  }
+  text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, poColor===mint?white:poColor);
+  text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
+  if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
+  else text(densityLabel(d.gas,d.depth),393,315,20,densityColor,mid,136);
+  text(d.gas.range,610,315,24,d.gasBad?red:dim,right,145);
+  if (tanks?.length > 1) {
     const w = 610 / tanks.length;
     tanks.forEach((t, i) => {
       const x = 7 + w * i, active = t.name === p.name;

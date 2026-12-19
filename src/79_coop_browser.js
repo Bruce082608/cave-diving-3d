@@ -1,6 +1,7 @@
-// The static HTML stays offline on file://. HTTP players connect only when joining a room or browsing the lobby.
+// The static HTML stays offline on file://. 网页版打开后挂一条常驻连接：统计在线人数、接收全服邀请，开着大厅时也用它收房间列表。
+// 进房间另开一条连接。
 function browserRooms() {
-  let socket, room, callback, lobby, lobbyRetry;
+  let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   const address=()=>{
     const url=new URL('/coop', location.href);
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
@@ -37,28 +38,34 @@ function browserRooms() {
       };
     });
   }
-  // 大厅用单独的连接持续接收公开房间列表。断线后每 2 秒重连一次，直到关闭大厅。
-  function browse(on) {
-    clearTimeout(lobbyRetry);
-    if (!on) {
-      const ws=lobby; lobby=null;
-      if (ws) { ws.onclose=null; ws.close(); }
-      return;
-    }
-    if (lobby) return;
-    const ws=lobby=new WebSocket(address());
-    ws.onopen=()=>ws.send(JSON.stringify({type:'browse'}));
+  // 常驻连接断线后重连：开着大厅时每 2 秒一次，否则逐次加长到 1 分钟
+  function presence() {
+    clearTimeout(hubRetry);
+    if (hub) return;
+    const ws=hub=new WebSocket(address());
+    ws.onopen=()=>{
+      hubDelay=2000;
+      ws.send(JSON.stringify({type:'hello'}));
+      if (watching) ws.send(JSON.stringify({type:'browse'}));
+    };
     ws.onmessage=({data})=>{
-      if (lobby!==ws) return;
-      const e=JSON.parse(data);
-      if (e.type==='lobby') callback?.(e);
+      if (hub!==ws) return;
+      let e;
+      try { e=JSON.parse(data); } catch { return; }
+      if (e && (e.type==='lobby' || e.type==='invite')) callback?.(e);
     };
     ws.onclose=()=>{
-      if (lobby!==ws) return;
-      lobby=null;
-      callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
-      lobbyRetry=setTimeout(()=>browse(true),2000);
+      if (hub!==ws) return;
+      hub=null;
+      if (watching) callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
+      hubRetry=setTimeout(presence,watching?2000:hubDelay);
+      hubDelay=Math.min(hubDelay*2,60000);
     };
+  }
+  function browse(on) {
+    watching=!!on;
+    if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:watching?'browse':'unbrowse'}));
+    else if (watching && !hub) presence();
   }
   return {
     web:true,
@@ -76,10 +83,12 @@ function browserRooms() {
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
       return connect({type:'join',code,name});
     },
-    browse,
+    browse,presence,
+    invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
     ready:yes=>write({type:'ready',yes}),
-    launch:(seed,difficulty)=>write({type:'launch',seed,difficulty}),
+    // extra：房主单机洞穴的生成记录和存档地图
+    launch:(seed,difficulty,extra)=>write({type:'launch',seed,difficulty,...extra}),
     send:(to,data)=>write({type:'packet',to,data}),
     leave() {
       write({type:'leave'});

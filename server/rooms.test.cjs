@@ -71,6 +71,42 @@ test('4 seats, host and readiness checks, private reload tickets and targeted pa
   while ((await b.read('room')).room.host!==second) {}
 })
 
+test('launch carries the host world record and map; survey packets are relayed', {timeout:5000}, async t => {
+  const enter = await setup(t)
+  const host = await enter('create')
+  const {room} = await host.read('room')
+  const guest = await enter('join',{code:room.id})
+  await guest.read('room')
+  for (const p of [host,guest]) p.send('ready',{yes:true})
+  while ((await host.read('room')).room.ready.length<2) {}
+  const gen = [{p:[2,0,1],n:5},{p:[0],n:0},null]
+  const map = {v:1,cells:[3,1,512],laid:[[0,0,0,10,0,0]],big:'x'.repeat(200*1024)}
+  host.send('launch',{...config,gen,map})
+  const [a,b] = await Promise.all([host.read('launch'),guest.read('launch')])
+  assert.deepEqual(b.config.gen,gen)
+  assert.deepEqual(b.config.map,map)
+  assert.equal(a.config.map.big.length,200*1024)
+  const [h,g] = await Promise.all([a,b].map(({ticket})=>enter('resume',{code:room.id,ticket})))
+  const hostId=(await h.read('room')).room.me, guestId=(await g.read('room')).room.me
+  const data={type:'survey',run:a.config.run,v:1,cells:[1,2]}
+  g.send('packet',{to:hostId,data})
+  assert.deepEqual(await h.read('packet'),{type:'packet',from:guestId,data})
+})
+
+test('a malformed world record drops the map', {timeout:5000}, async t => {
+  const enter = await setup(t)
+  const host = await enter('create')
+  const {room} = await host.read('room')
+  const guest = await enter('join',{code:room.id})
+  await guest.read('room')
+  for (const p of [host,guest]) p.send('ready',{yes:true})
+  while ((await host.read('room')).room.ready.length<2) {}
+  host.send('launch',{...config,gen:[{p:['a'],n:1}],map:{cells:[1]}})
+  const {config:c} = await guest.read('launch')
+  assert.equal(c.gen,undefined)
+  assert.equal(c.map,undefined)
+})
+
 test('unclaimed seat expires and an empty room closes', {timeout:5000}, async t => {
   const enter = await setup(t,300)
   const a = await enter('create')
@@ -121,4 +157,49 @@ test('public lobby lists named rooms live, hides private ones and relays chat wi
   host.send('launch',{seed:7,difficulty:'normal'})
   await host.read('launch')
   while ((await watcher.read('lobby')).rooms[0]?.state!=='run') {}
+})
+
+test('online pages are counted; a public room invites everyone with room and server cooldowns', {timeout:5000}, async t => {
+  const enter = await setup(t)
+  const watcher = await enter('browse')
+  assert.equal((await watcher.read('lobby')).online, 0)
+  const a = await enter('hello'), b = await enter('hello')
+  while ((await watcher.read('lobby')).online!==2) {}
+  // 常驻连接收大厅、收邀请，但不能占座位
+  a.send('create',{public:true})
+  a.send('browse')
+  assert.equal((await a.read('lobby')).total, 0)
+  const host = await enter('create',{public:true, name:'阿澄', room:'夜潜', difficulty:'casual'})
+  const {room} = await host.read('room')
+  const mate = await enter('join',{code:room.id, name:'小林'})
+  await mate.read('room')
+  mate.send('invite')
+  for (const p of [a,b]) {
+    const m = await p.read('invite')
+    assert.equal(m.from,'小林')
+    assert.equal(m.ttl,45000)
+    assert.deepEqual(m.room,{id:room.id, name:'夜潜', host:'阿澄', count:2, diff:'casual'})
+  }
+  for (const p of [host,mate]) {
+    const m = await p.read('invited')
+    assert.equal(m.name,'小林')
+    assert.equal(m.count,0)
+    assert.equal(m.wait,60000)
+  }
+  host.send('invite')
+  const again = await host.read('invited')
+  assert.match(again.error,/秒后可再次邀请/)
+  assert(again.wait>55000 && again.wait<=60000)
+  const other = await enter('create',{public:true})
+  await other.read('room')
+  other.send('invite')
+  const busy = await other.read('invited')
+  assert.match(busy.error,/其他房间/)
+  assert(busy.wait>0 && busy.wait<=5000)
+  const hidden = await enter('create',{public:false})
+  await hidden.read('room')
+  hidden.send('invite')
+  assert.match((await hidden.read('invited')).error,/私密/)
+  a.close()
+  while ((await watcher.read('lobby')).online!==1) {}
 })

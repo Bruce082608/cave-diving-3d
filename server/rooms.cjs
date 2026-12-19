@@ -1,6 +1,7 @@
 'use strict'
 // One in-memory relay behind the game's same-origin WebSocket endpoint.
 // It also keeps the public lobby list and each room's recent chat.
+// 每个网页另开一条常驻连接：用于统计在线人数和接收全服组队邀请，不占房间座位。
 const { randomBytes, randomInt } = require('node:crypto')
 const { createServer } = require('node:http')
 const { createReadStream } = require('node:fs')
@@ -10,7 +11,10 @@ const { WebSocketServer, WebSocket } = require('ws')
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = () => Array.from({length: 8}, () => alphabet[randomInt(alphabet.length)]).join('')
 const token = () => randomBytes(16).toString('hex')
-const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'glow', 'permit'])
+const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'glow', 'permit', 'survey'])
+// 出发时房主附带的洞穴生成记录：每次打乱的排列和用掉的随机数个数，客机照此复现房主的单机洞穴
+const validGen = gen => Array.isArray(gen) && gen.length <= 8 && gen.every(g => g === null ||
+  (g && Array.isArray(g.p) && g.p.length <= 512 && g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n)))
 const difficulties = new Set(['casual', 'normal', 'real'])
 // Strip control and bidi characters, fold whitespace and cut by code points.
 function clean(text, max) {
@@ -19,9 +23,11 @@ function clean(text, max) {
     .slice(0, max).join('').trim()
 }
 
-function start({ port = 18741, origin, grace = 90000 } = {}) {
-  const rooms = new Map(), watchers = new Set()
-  let lobbyTimer = null
+// 邀请：弹窗显示 45 秒；同一房间 60 秒最多发一次，全服任意两次之间至少隔 5 秒
+const INVITE_TTL = 45000
+function start({ port = 18741, origin, grace = 90000, inviteRoom = 60000, inviteGap = 5000 } = {}) {
+  const rooms = new Map(), watchers = new Set(), presence = new Set()
+  let lobbyTimer = null, invitedAt = -Infinity, inviteSeq = 0
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url.split('?')[0] !== '/') return res.writeHead(404).end()
     res.setHeader('Content-Type','text/html; charset=utf-8')
@@ -29,8 +35,10 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       .on('error', () => res.writeHead(404).end()).pipe(res)
   })
   const ws = new WebSocketServer({
-    server, path: '/coop', maxPayload: 128 * 1024, perMessageDeflate: false,
-    verifyClient: ({origin: from, req}) => ws.clients.size < 256 &&
+    // 出发消息带着房主的存档地图，上限放宽到 384 KB；每秒总量仍受下方 512 KB 限制
+    server, path: '/coop', maxPayload: 384 * 1024, perMessageDeflate: false,
+    // 在线的网页都挂着一条常驻连接，上限放宽到 1024
+    verifyClient: ({origin: from, req}) => ws.clients.size < 1024 &&
       from === (origin || 'http://' + req.headers.host)
   })
   function send(socket, data) {
@@ -45,7 +53,7 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
       state: r.run ? 'run' : r.players.length >= 4 ? 'full' : 'open', at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
-    return {type: 'lobby', rooms: list.slice(0, 60), total: list.length}
+    return {type: 'lobby', rooms: list.slice(0, 60), total: list.length, online: presence.size}
   }
   function lobbyChanged(room) {
     if (room && !room.public) return
@@ -86,7 +94,7 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       if (m.type === 'create') {
         let id = code()
         while (rooms.has(id)) id = code()
-        room = {id, players:[], chat:[], seq:0, at:Date.now(), public:m.public === true,
+        room = {id, players:[], chat:[], seq:0, at:Date.now(), public:m.public === true, invitedAt:-Infinity,
           diff: difficulties.has(m.difficulty) ? m.difficulty : 'normal'}
         rooms.set(id, room)
       } else {
@@ -124,6 +132,22 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       if (room.chat.length > 40) room.chat.shift()
       for (const p of room.players) if (!p.ticket) send(p.socket, {type:'chat', msg:line})
     }
+    // 一键邀请：只有公开、未满、未出发的房间能发，送给所有在线网页；全队共用冷却
+    function invite() {
+      const now = Date.now(), reply = fields => send(socket, {type:'invited', ...fields})
+      if (!room.public) return reply({error:'私密房间不向全服发邀请，请把加入码发给好友'})
+      if (room.players.length >= 4) return reply({error:'房间已满'})
+      const mine = room.invitedAt + inviteRoom - now, all = invitedAt + inviteGap - now
+      if (mine > 0) return reply({error:`邀请已发出，${Math.ceil(mine / 1000)} 秒后可再次邀请`, wait:mine})
+      if (all > 0) return reply({error:`刚有其他房间发出邀请，请 ${Math.ceil(all / 1000)} 秒后再试`, wait:all})
+      room.invitedAt = invitedAt = now
+      const data = {type:'invite', id:++inviteSeq, from:player.name, ttl:INVITE_TTL,
+        room:{id:room.id, name:room.name, host:room.players[0].name, count:room.players.length, diff:room.diff}}
+      for (const other of presence) send(other, data)
+      // 队员自己的网页也在名单里，人数里扣掉
+      const count = Math.max(0, presence.size - room.players.length)
+      for (const p of room.players) send(p.socket, {type:'invited', by:player.id, name:player.name, count, wait:inviteRoom})
+    }
     function launch(m) {
       if (room.players[0] !== player || room.players.length < 2 || !room.players.every(p => p.ready) ||
           !Number.isSafeInteger(m.seed) || !difficulties.has(m.difficulty)) {
@@ -133,6 +157,11 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       room.diff = m.difficulty
       lobbyChanged(room)
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
+      // 地图只有和生成记录一起才有意义；内容由各客户端自行校验
+      if (validGen(m.gen)) {
+        config.gen = m.gen
+        if (m.map && typeof m.map === 'object' && !Array.isArray(m.map)) config.map = m.map
+      }
       // Only the departure reload can reclaim a seat. Never include tickets in the roster.
       for (const p of room.players) {
         p.ticket = token()
@@ -151,12 +180,21 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
       try { m = JSON.parse(buf) } catch { return fail('请求无效') }
       if (!m || typeof m.type !== 'string') return fail('请求无效')
       if (!player) {
+        if (m.type === 'hello') {
+          clearTimeout(deadline)
+          if (!presence.has(socket)) { presence.add(socket); lobbyChanged() }
+          return
+        }
         if (m.type === 'browse') {
           // A lobby watcher holds no seat. It may still create or join later.
           clearTimeout(deadline)
+          if (watchers.has(socket)) return
           watchers.add(socket)
           return send(socket, lobby())
         }
+        if (m.type === 'unbrowse') return void watchers.delete(socket)
+        // 常驻连接只看大厅、收邀请，进房间另开连接
+        if (presence.has(socket)) return
         watchers.delete(socket)
         return enter(m)
       }
@@ -169,6 +207,7 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
           publish(room)
         }
         if (m.type === 'launch') launch(m)
+        if (m.type === 'invite') invite()
         return
       }
       if (m.type !== 'packet' || m.data?.run !== room.run || !packets.has(m.data.type)) return
@@ -182,6 +221,7 @@ function start({ port = 18741, origin, grace = 90000 } = {}) {
     socket.on('close', () => {
       clearTimeout(deadline)
       watchers.delete(socket)
+      if (presence.delete(socket)) lobbyChanged()
       if (!player || player.socket !== socket) return
       player.socket = null
       if (!player.ticket) remove(room, player)

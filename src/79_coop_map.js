@@ -1,0 +1,153 @@
+// 联机远征沿用房主存档里的地图：出发时房主把探索格、发现的地点和窄洞、走过的轨迹、铺好的绳打包进出发配置，
+// 全队按房主的单机洞穴生成同一张图。水下各自测绘，回到岸上（出水或遇难）才把这一潜的测绘交给全队，
+// 免得地图实时暴露队友的位置。房主把全队的测绘写回自己的存档，客机的个人存档不动。
+const CoopMap = (() => {
+  const BUDGET = 300 * 1024, PACKET = 96 * 1024;
+  const r2 = v => Math.round(v * 100) / 100;
+  const ints = (a, max) => Array.isArray(a) && a.length <= max && a.every(Number.isSafeInteger);
+  // 点列按固定精度取整后逐点差分（轨迹 0.1 m，绳 0.01 m，与单机存档精度相同）
+  function packPts(pts, scale) {
+    const out = [];
+    let px = 0, py = 0, pz = 0;
+    for (const p of pts) {
+      const x = Math.round(p[0] * scale), y = Math.round(p[1] * scale), z = Math.round(p[2] * scale);
+      out.push(x - px, y - py, z - pz); px = x; py = y; pz = z;
+    }
+    return out;
+  }
+  function unpackPts(a, scale) {
+    if (!ints(a, 60000) || a.length % 3 || a.length < 6) return null;
+    const out = [];
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      x += a[i]; y += a[i + 1]; z += a[i + 2];
+      if (Math.abs(x) > 2e6 || Math.abs(y) > 2e6 || Math.abs(z) > 2e6) return null;
+      out.push(x / scale, y / scale, z / scale);
+    }
+    return out;
+  }
+  // 整数集合排序后差分
+  function packInts(list) {
+    const s = [...list].sort((a, b) => a - b);
+    return s.map((v, i) => i ? v - s[i - 1] : v);
+  }
+  function unpackInts(a, max) {
+    if (!ints(a, max)) return [];
+    let v = 0;
+    return a.map(d => v += d).filter(k => Math.abs(k) < 2 ** 27);
+  }
+  const flat = l => l.pts.map(p => [p.x, p.y, p.z]);
+
+  // 房主出发时打包当前存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则不带地图。
+  function pack() {
+    if (!game.explore || !game.world) return null;
+    const map = {
+      v: 1, cells: packInts(game.explore.cells.keys()), disc: [...game.discovered], sq: [...game.discSq],
+      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
+    };
+    let size = JSON.stringify(map).length;
+    if (size > BUDGET) return null;
+    for (let i = game.trails.length - 1; i >= Math.max(0, game.trails.length - 60); i--) {
+      const t = game.trails[i];
+      if (t.length < 2) continue;
+      const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
+      if (size + add > BUDGET) break;
+      map.trails.unshift(enc); size += add;
+    }
+    return map;
+  }
+  // 载入时把出发配置里的地图换成存档恢复代码认识的格式
+  function boot(trip) {
+    const save = { seed: trip.seed, difficulty: trip.difficulty };
+    const m = trip.gen && trip.map;
+    if (!m || m.v !== 1) return save;
+    const disc = ints(m.disc, 4096) ? m.disc.filter(i => i >= 0) : [];
+    Object.assign(save, {
+      cells: unpackInts(m.cells, 400000),
+      discSq: ints(m.sq, 4096) ? m.sq.filter(i => i >= 0) : [],
+      laid: (Array.isArray(m.laid) ? m.laid.slice(0, 600) : []).map(a => unpackPts(a, 100)).filter(Boolean),
+      trails: (Array.isArray(m.trails) ? m.trails.slice(-60) : []).map(a => unpackPts(a, 10)).filter(Boolean),
+    });
+    // 地点编号要等洞穴生成后才能核对
+    Object.defineProperty(save, 'discovered', { get: () => disc.filter(i => i < game.world.nodes.length) });
+    return save;
+  }
+
+  // 已在全队地图里的内容。开局时就是房主的地图，之后加上每次汇总。
+  let known = null, base = null;
+  function baseline() {
+    known = { cells: new Set(game.explore.cells.keys()), disc: new Set(game.discovered), sq: new Set(game.discSq) };
+    for (const t of game.trails) { t.shared = true; t.fromHost = true; }
+  }
+  // 本人还没交给全队的测绘，一次最多凑一包；剩下的下次再交
+  function collect() {
+    if (!known || !game.explore) return null;
+    const cells = [];
+    for (const k of game.explore.cells.keys()) if (!known.cells.has(k) && cells.length < 16000) cells.push(k);
+    const disc = [...game.discovered].filter(i => !known.disc.has(i)), sq = [...game.discSq].filter(i => !known.sq.has(i));
+    const m = { cells: packInts(cells), disc, sq, trails: [] };
+    let size = JSON.stringify(m).length;
+    const sent = [];
+    for (const t of game.trails) {
+      if (t.shared || t.length < 2) continue;
+      const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
+      if (size + add > PACKET && sent.length) break;
+      m.trails.push(enc); sent.push(t); size += add;
+    }
+    if (!cells.length && !disc.length && !sq.length && !sent.length) return null;
+    for (const k of cells) known.cells.add(k);
+    for (const i of disc) known.disc.add(i);
+    for (const i of sq) known.sq.add(i);
+    for (const t of sent) t.shared = true;
+    m.more = cells.length >= 16000 || game.trails.some(t => !t.shared && t.length > 1);
+    return m;
+  }
+  // 合并队友交来的测绘，返回新增的格数和地点数
+  function merge(m) {
+    if (!known || !m || typeof m !== 'object') return null;
+    let cells = 0, places = 0;
+    for (const k of unpackInts(m.cells, 20000)) if (!known.cells.has(k)) { known.cells.add(k); game.explore.addCell(k); cells++; }
+    if (ints(m.disc, 512)) for (const i of m.disc) if (i >= 0 && i < game.world.nodes.length && !game.discovered.has(i)) {
+      game.discovered.add(i); known.disc.add(i); if (game.world.nodes[i].name) places++;
+    }
+    if (ints(m.sq, 512)) for (const i of m.sq) if (game.world.squeezes.some(s => s.id === i) && !game.discSq.has(i)) { game.discSq.add(i); known.sq.add(i); places++; }
+    if (Array.isArray(m.trails)) for (const a of m.trails.slice(0, 60)) {
+      const f = unpackPts(a, 10);
+      if (!f) continue;
+      const t = [];
+      for (let i = 0; i < f.length; i += 3) t.push([f[i], f[i + 1], f[i + 2]]);
+      t.shared = true;
+      game.trails.unshift(t);
+    }
+    return { cells, places };
+  }
+
+  // 房主把全队地图写回出发时的存档位，只改地图相关字段；出发后存档换过就不写。
+  function save(owner) {
+    if (!owner || !known || !game.explore || game.world?.seed !== owner.seed) return false;
+    try {
+      const slots = loadAllSlots(), s = slots[owner.slot];
+      if (!s || s.seed !== owner.seed) return false;
+      if (!base) base = { trails: Array.isArray(s.trails) ? s.trails : [] };
+      const cells = new Set(s.cells || []);
+      for (const k of game.explore.cells.keys()) cells.add(k);
+      s.cells = [...cells];
+      s.discovered = [...new Set([...(s.discovered || []), ...game.discovered])];
+      s.discSq = [...new Set([...(s.discSq || []), ...game.discSq])];
+      const w = game.world;
+      s.exploreFrac = Math.max(s.exploreFrac || 0, +game.explore.frac.toFixed(4));
+      s.namedTotal = w.nodes.filter(n => n.name).length;
+      s.discoveredNamed = s.discovered.filter(i => w.nodes[i]?.name).length;
+      const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
+      s.trails = [...base.trails, ...fresh].slice(-60);
+      s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
+      s.updatedAt = Date.now();
+      saveAllSlots(slots);
+      return true;
+    } catch (e) {
+      console.warn('房主存档写入失败：', e);
+      return false;
+    }
+  }
+  return { pack, boot, baseline, collect, merge, save, packPts, unpackPts };
+})();

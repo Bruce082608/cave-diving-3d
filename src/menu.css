@@ -133,21 +133,98 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 .packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
 .packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
-.packModal .loopFeeds{padding:0 0 6px;border-bottom:1px solid #294147;gap:5px 14px}
-.loopFeeds [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-.loopFeeds button{font:inherit;letter-spacing:0;min-height:30px;padding:4px 8px;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:5px}
+.loopSetup{
+  background:linear-gradient(100deg,#10302f,#091b21 55%,#0d2226);border:1px solid #325054;
+  border-left:3px solid #73e7bd;border-radius:5px;font-variant-numeric:tabular-nums
+}
+.kitTray .loopDanger{color:#ff8879!important}
+.kitTray .loopCaution{color:#ffca72!important}
+.kitTray .loopPrep{padding:4px 9px;gap:5px 1.1%;font-size:clamp(12px,1.1cqw,16px)}
+.loopPrep label,.loopPrep span,.loopPrep small{white-space:nowrap}
+.loopPrep b{font:700 1.28em var(--f-num)}
+.loopPrep label select{appearance:auto;padding:4px 5px;background:#07161b;border-color:#497175;cursor:pointer;color:#ecfffa}
+.loopPrep select:hover,.loopPrep select:focus{border-color:#83e7d2}
+.loopPrep small{margin-left:auto;font-size:.94em}
+.loopPrep button[data-bail]{padding:5px 9px;font-size:inherit;color:#ffda8a;letter-spacing:0;border-color:#897143;background:#362d1e}
+.packModal .loopFeeds{
+  display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:6px 10px;
+  font-size:clamp(12px,1.37cqw,17px);line-height:1.2
+}
+.loopMonitor,.loopActions>div,.loopPorts [role=group]{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.loopMonitor{gap:1em;text-align:center;justify-content:space-evenly}
+.loopMonitor span{font-size:.9em;color:#a3c4ca}
+.loopMonitor strong{display:block;font:600 1.75em/1.1 var(--f-num);color:#f1faf8}
+.loopMonitor div:first-child strong{font-size:2.25em;color:#80ffd3}
+.loopMonitor div:first-child{padding-right:.85em;border-right:1px solid #42605f}
+.loopPorts,.loopActions{display:grid;gap:4px}
+.loopPorts{border-inline:1px solid #395355;padding-inline:10px;min-width:0}
+.loopPorts [role=group]>span{min-width:6.8em;display:flex;justify-content:space-between;align-items:center;margin-right:4px}
+.loopPorts strong{font:600 1.16em var(--f-num);color:#84ecc7}
+.loopPorts [data-live=offDil]{color:#85dcff}
+.loopActions>div{justify-content:space-between}
+.loopFeeds button{font:inherit;letter-spacing:0;min-height:2.05em;padding:4px .5em;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:4px}
 .loopFeeds button[aria-pressed=true]{background:#17463f;color:#a0ffdf;border-color:#68c8ac}
+.loopFeeds button[data-feed][aria-pressed=true]::before{content:"✓ ";font-weight:bold}
+.loopFeeds button[data-sp][aria-pressed=true]{box-shadow:inset 0 -2px #68c8ac}
 .loopFeeds button:is(.panelHover,:hover):enabled{border-color:#ffe29e;color:#ffe29e}
-.loopFeeds button:disabled{opacity:.55}
-.loopFeeds .loopReadings{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;width:100%;color:#c2dcd7;font-variant-numeric:tabular-nums}
-.loopFeeds .loopReadings b{letter-spacing:.02em;color:#efcc8c}
-.loopFeeds #loopFlush{border-color:#856944;color:#ffd898}
-.packTitle [data-live=controller]{font-variant-numeric:tabular-nums;color:#a5ddf1}
-.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 108px + var(--rail)))}
+.loopFeeds button:disabled{opacity:.56}
+.loopFeeds #loopFlush{border-color:#856944;color:#ffd898;min-width:6.8em}
+.packTop [data-live]{font:500 clamp(12px,1.05vw,17px) var(--f-sans);letter-spacing:0;color:#a4c7cd}
+.packTop [data-live=controller]{color:#84ecc7}
+.packTop [data-live=bailout]{color:#ffd68c;margin-left:auto}
+.packTop [data-live=bailout]+.packDiscard{margin-left:5px;white-space:nowrap}
+.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 166px + var(--rail)))}
+@container (max-width:960px){
+  .packModal .loopFeeds{font-size:12px;gap:6px;padding:5px}
+  .loopMonitor{gap:.55em}
+  .loopPorts{padding-inline:5px}
+  .loopFeeds button{padding:4px}
+}
+@container (min-width:481px) and (max-width:783px){
+  .packModal .loopFeeds{grid-template-columns:auto 1fr}
+  .loopPorts{border-right:none;padding-right:0}
+  .loopPorts [role=group]>span{min-width:6em}
+  .loopMonitor{gap:.4em}
+  .loopActions{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  .loopActions>div{gap:6px}
+}
+@container (max-width:480px){
+  .packModal .loopFeeds{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  .loopFeeds button{min-height:30px}
+  .loopPorts [role=group]{width:100%;gap:3px}
+  .loopPorts [role=group]>span{min-width:5em;flex-direction:column;align-items:start;margin-right:0}
+  .loopPorts button{padding-inline:3px}
+  .loopActions{border-top:1px solid #395355;padding-top:6px}
+}
+@media(max-width:900px){
+  .packTop:has([data-live=controller]){flex-wrap:wrap}
+  .packTop [data-live=bailout]{margin-left:0}
+  .packTitle [data-live=loopGas]{display:block;margin:3px 0 0}
+  .packTop:has([data-live=controller]) .packTitle{flex:1}
+  .packTop [data-live=bailout]+.packDiscard{margin-left:auto}
+  .loopPrep small{margin-left:0}
+}
+@media(max-width:680px){
+  .packTop [data-live=bailout]{order:4;flex-basis:100%}
+  .packTop:has([data-live=controller]) .packDiscard{font-size:0}
+  .packTop:has([data-live=controller]) .packDiscard::after{content:'丢弃';font-size:12px}
+  .kitTray .loopPrep{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px}
+  .kitTray .loopPrep span{grid-column:1/-1;grid-row:2}
+  .kitTray .loopPrep label:nth-of-type(2){grid-column:1/-1;grid-row:3}
+  .kitTray .loopPrep small{grid-column:1/-1;grid-row:4;padding-right:92px}
+  .kitTray .loopPrep [data-bail]{grid-column:2;grid-row:4;justify-self:end}
+}
+@media(min-width:940px) and (min-height:536px){
+  .kitTray #packBox .pack:has(.loopPrep) .packLayout{max-width:max(524px,calc(150dvh - 424px))}
+  .kitTray #packBox .pack:has(.loopPrep){margin-top:4px}
+}
+@media(min-width:681px) and (max-width:1100px){
+  .kitTray .loopPrep{justify-content:space-between;gap:4px;font-size:12px}
+  .loopPrep small{margin-left:0}
+  .loopPrep span{display:none}
+}
 @media(max-height:520px){
-  .packModal .loopFeeds{gap:4px 8px;margin-bottom:3px;padding-bottom:4px}
-  .loopFeeds button{padding:3px 5px;min-height:27px}
-  .loopFeeds small{display:none}
+  .packModal .loopFeeds{margin-bottom:3px}
   .packModal:has(.loopFeeds) .piBadge{white-space:nowrap;left:1px;top:1px;font-size:8px;background:#263938}
   .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"] .piLabel{font-size:9px;letter-spacing:0}
   .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"]{padding-inline:1px}
@@ -618,7 +695,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   #panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{inset:3% 4%;padding:2%}
   .kitTray #packBox .supplyCtl button{min-width:36px;min-height:34px}
   .kitTray .packMenuTitle h2{font-size:16px}
-  .kitTray .loopSetup small{flex-basis:100%}
+  .kitTray .loopSetup small{white-space:normal}
 }
 
 .kitJump{display:none}

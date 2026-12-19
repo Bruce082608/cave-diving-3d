@@ -95,18 +95,31 @@ const Coop = (() => {
     if (ready.has(room.me)) ready.delete(room.me); else ready.add(room.me);
     broadcast({type:'ready',yes:ready.has(room.me)}); changed();
   }
+  // 房主的单机洞穴生成记录和存档地图。地图太大时只带洞穴，不写回存档。
+  function hostMap() {
+    if (!game.world.gen) return {};
+    const map=CoopMap.pack();
+    if (!map) toast('存档地图太大，本次远征不带入已探索地图');
+    return map ? {gen:game.world.gen,map} : {gen:game.world.gen};
+  }
+  // 向所有在线玩家发组队邀请，冷却由服务器把关
+  function invite() {
+    if (net.web && room && !trip && !leaving) net.invite();
+  }
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
-    if (net.web) return net.launch(game.world.seed,game.difficulty);
+    if (net.web) return net.launch(game.world.seed,game.difficulty,hostMap());
     net.meta?.({run:true})?.catch?.(()=>{});
-    const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id};
+    const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id,...hostMap()};
     broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket) {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     flushSave(); reloadingForSlots=true;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump()}));
+    // 房主记下出发时的存档位，远征中把全队地图写回这里
+    const owner=room.host===room.me && config.gen && config.map && game.world.gen ? {slot:game.slot,seed:game.world.seed} : null;
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     location.reload();
   }
   async function prepare() {
@@ -137,8 +150,11 @@ const Coop = (() => {
     if (!roomsReady()) return;
     CoopChat.mount(api);
     CoopTeam.mount(api);
+    // 网页版常驻在线：计入在线人数，接收全服邀请
+    if (net.web) { CoopInvite.mount(api); net.presence?.(); }
     online=true;
     if (status.error) CoopUI.error(status.error);
+    else if (!trip && net.web) CoopInvite.resume();
     if (trip) {
       game.diffChosen=true;
       // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
@@ -152,6 +168,7 @@ const Coop = (() => {
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
       loaded.add(room.me); hostAt=now(); CoopUI.open();
       terrain=fingerprint(game.world);
+      CoopMap.baseline();
     }
     setInterval(tick,65);
   }
@@ -165,7 +182,12 @@ const Coop = (() => {
   }
   async function leave() {
     if (leaving || !room) return;
-    if (trip && started && !detached) broadcast({type:'pose',p:{...sample(),bye:true}});
+    if (trip && started && !detached) {
+      // 走之前把没交的测绘交给队友，房主写回存档
+      survey(); if (outbox.length) broadcast({type:'survey',...outbox.shift()});
+      saveMap();
+      broadcast({type:'pose',p:{...sample(),bye:true}});
+    }
     leaving=true;
     if (roomsReady()) {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
@@ -310,6 +332,8 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='lobby') return CoopUI.lobby(e);
+    if (e.type==='invite') return CoopInvite.receive(e);
+    if (e.type==='invited') return CoopUI.invited(e);
     if (e.type==='closed') return disconnect(e.reason);
     if (e.type==='error') return CoopUI.error(e.message);
     if (e.type==='room') return setRoom(e.room);
@@ -331,7 +355,7 @@ const Coop = (() => {
       return;
     }
     if (m.type==='ready' && host()) {
-      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined}});
+      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined,owner:undefined}});
       else send(from,{type:'busy'});
       return;
     }
@@ -359,6 +383,7 @@ const Coop = (() => {
       case 'rope': appendLine(from,m); break;
       case 'glow': if (R.vector(m.p) && R.vector(m.f)) spawnGlow(new THREE.Vector3(...m.p),new THREE.Vector3(...m.f)); break;
       case 'permit': if (owner) permission(m); break;
+      case 'survey': heardSurvey(from,m); break;
     }
   }
   // The host issues a cumulative budget of extra simulated minutes. A lost packet cannot apply a step twice.
@@ -425,6 +450,12 @@ const Coop = (() => {
       const flow=siltFlowCtx();
       p.flow=[...flow.v.toArray(),flow.kick,flow.dpv,flow.tight].map(v=>Math.round(v*100)/100);
     }
+    if (outbox.length && time-surveyAt>1200) {
+      surveyAt=time;
+      const m=outbox.shift();
+      broadcast({type:'survey',...m});
+      if (m.more && !outbox.length) survey();
+    }
     const mud=DiverWash.flush();
     if (mud.length && p.state==='diving') p.mud=mud;
     peers.set(room.me,p); broadcast({type:'pose',p});
@@ -455,6 +486,21 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
+  // 回到岸上（出水或遇难）才把这一潜的测绘交给全队，一秒多发一包，免得超出服务器流量限制
+  const outbox=[];
+  let surveyAt=0;
+  function survey() {
+    if (!trip || !started || detached) return;
+    const m=CoopMap.collect();
+    if (m) outbox.push(m);
+  }
+  function heardSurvey(from,m) {
+    const got=CoopMap.merge(m);
+    if (!got || (!got.cells && !got.places)) return;
+    CoopChat.system(`${nameOf(room,from)} 的测绘并入了地图`+(got.places?`，新增 ${got.places} 处地点`:''));
+    saveMap();
+  }
+  const saveMap=()=>!!trip?.owner && started && CoopMap.save(trip.owner);
   function webLine(msg) {
     if (!msg || !Number.isSafeInteger(msg.id) || typeof msg.from!=='string') return;
     CoopChat.add({id:'r'+msg.id,from:msg.from,name:msg.name,text:msg.text,at:msg.at});
@@ -477,7 +523,8 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,exchange,render,lineUpdate,updateVote,budget,release,chat,browse,
+  const api={prepare,finishBoot,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,updateVote,budget,release,chat,browse,survey,saveMap,
+    get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },

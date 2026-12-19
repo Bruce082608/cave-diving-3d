@@ -1966,21 +1966,98 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 .packModal .packTop{flex:none;gap:10px;margin-bottom:8px;padding-bottom:8px}
 .packModal .packBody{flex:1;container-type:size;overscroll-behavior:contain}
-.packModal .loopFeeds{padding:0 0 6px;border-bottom:1px solid #294147;gap:5px 14px}
-.loopFeeds [role=group]{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
-.loopFeeds button{font:inherit;letter-spacing:0;min-height:30px;padding:4px 8px;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:5px}
+.loopSetup{
+  background:linear-gradient(100deg,#10302f,#091b21 55%,#0d2226);border:1px solid #325054;
+  border-left:3px solid #73e7bd;border-radius:5px;font-variant-numeric:tabular-nums
+}
+.kitTray .loopDanger{color:#ff8879!important}
+.kitTray .loopCaution{color:#ffca72!important}
+.kitTray .loopPrep{padding:4px 9px;gap:5px 1.1%;font-size:clamp(12px,1.1cqw,16px)}
+.loopPrep label,.loopPrep span,.loopPrep small{white-space:nowrap}
+.loopPrep b{font:700 1.28em var(--f-num)}
+.loopPrep label select{appearance:auto;padding:4px 5px;background:#07161b;border-color:#497175;cursor:pointer;color:#ecfffa}
+.loopPrep select:hover,.loopPrep select:focus{border-color:#83e7d2}
+.loopPrep small{margin-left:auto;font-size:.94em}
+.loopPrep button[data-bail]{padding:5px 9px;font-size:inherit;color:#ffda8a;letter-spacing:0;border-color:#897143;background:#362d1e}
+.packModal .loopFeeds{
+  display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:6px 10px;
+  font-size:clamp(12px,1.37cqw,17px);line-height:1.2
+}
+.loopMonitor,.loopActions>div,.loopPorts [role=group]{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.loopMonitor{gap:1em;text-align:center;justify-content:space-evenly}
+.loopMonitor span{font-size:.9em;color:#a3c4ca}
+.loopMonitor strong{display:block;font:600 1.75em/1.1 var(--f-num);color:#f1faf8}
+.loopMonitor div:first-child strong{font-size:2.25em;color:#80ffd3}
+.loopMonitor div:first-child{padding-right:.85em;border-right:1px solid #42605f}
+.loopPorts,.loopActions{display:grid;gap:4px}
+.loopPorts{border-inline:1px solid #395355;padding-inline:10px;min-width:0}
+.loopPorts [role=group]>span{min-width:6.8em;display:flex;justify-content:space-between;align-items:center;margin-right:4px}
+.loopPorts strong{font:600 1.16em var(--f-num);color:#84ecc7}
+.loopPorts [data-live=offDil]{color:#85dcff}
+.loopActions>div{justify-content:space-between}
+.loopFeeds button{font:inherit;letter-spacing:0;min-height:2.05em;padding:4px .5em;background:#122328;color:#c1dbdf;border:1px solid #36535a;border-radius:4px}
 .loopFeeds button[aria-pressed=true]{background:#17463f;color:#a0ffdf;border-color:#68c8ac}
+.loopFeeds button[data-feed][aria-pressed=true]::before{content:"✓ ";font-weight:bold}
+.loopFeeds button[data-sp][aria-pressed=true]{box-shadow:inset 0 -2px #68c8ac}
 .loopFeeds button:is(.panelHover,:hover):enabled{border-color:#ffe29e;color:#ffe29e}
-.loopFeeds button:disabled{opacity:.55}
-.loopFeeds .loopReadings{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;width:100%;color:#c2dcd7;font-variant-numeric:tabular-nums}
-.loopFeeds .loopReadings b{letter-spacing:.02em;color:#efcc8c}
-.loopFeeds #loopFlush{border-color:#856944;color:#ffd898}
-.packTitle [data-live=controller]{font-variant-numeric:tabular-nums;color:#a5ddf1}
-.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 108px + var(--rail)))}
+.loopFeeds button:disabled{opacity:.56}
+.loopFeeds #loopFlush{border-color:#856944;color:#ffd898;min-width:6.8em}
+.packTop [data-live]{font:500 clamp(12px,1.05vw,17px) var(--f-sans);letter-spacing:0;color:#a4c7cd}
+.packTop [data-live=controller]{color:#84ecc7}
+.packTop [data-live=bailout]{color:#ffd68c;margin-left:auto}
+.packTop [data-live=bailout]+.packDiscard{margin-left:5px;white-space:nowrap}
+.packModal .loopFeeds + .packLayout{min-height:0;max-width:max(454px,calc(198cqh - 166px + var(--rail)))}
+@container (max-width:960px){
+  .packModal .loopFeeds{font-size:12px;gap:6px;padding:5px}
+  .loopMonitor{gap:.55em}
+  .loopPorts{padding-inline:5px}
+  .loopFeeds button{padding:4px}
+}
+@container (min-width:481px) and (max-width:783px){
+  .packModal .loopFeeds{grid-template-columns:auto 1fr}
+  .loopPorts{border-right:none;padding-right:0}
+  .loopPorts [role=group]>span{min-width:6em}
+  .loopMonitor{gap:.4em}
+  .loopActions{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap}
+  .loopActions>div{gap:6px}
+}
+@container (max-width:480px){
+  .packModal .loopFeeds{display:flex;flex-direction:column;align-items:stretch;gap:8px}
+  .loopFeeds button{min-height:30px}
+  .loopPorts [role=group]{width:100%;gap:3px}
+  .loopPorts [role=group]>span{min-width:5em;flex-direction:column;align-items:start;margin-right:0}
+  .loopPorts button{padding-inline:3px}
+  .loopActions{border-top:1px solid #395355;padding-top:6px}
+}
+@media(max-width:900px){
+  .packTop:has([data-live=controller]){flex-wrap:wrap}
+  .packTop [data-live=bailout]{margin-left:0}
+  .packTitle [data-live=loopGas]{display:block;margin:3px 0 0}
+  .packTop:has([data-live=controller]) .packTitle{flex:1}
+  .packTop [data-live=bailout]+.packDiscard{margin-left:auto}
+  .loopPrep small{margin-left:0}
+}
+@media(max-width:680px){
+  .packTop [data-live=bailout]{order:4;flex-basis:100%}
+  .packTop:has([data-live=controller]) .packDiscard{font-size:0}
+  .packTop:has([data-live=controller]) .packDiscard::after{content:'丢弃';font-size:12px}
+  .kitTray .loopPrep{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px}
+  .kitTray .loopPrep span{grid-column:1/-1;grid-row:2}
+  .kitTray .loopPrep label:nth-of-type(2){grid-column:1/-1;grid-row:3}
+  .kitTray .loopPrep small{grid-column:1/-1;grid-row:4;padding-right:92px}
+  .kitTray .loopPrep [data-bail]{grid-column:2;grid-row:4;justify-self:end}
+}
+@media(min-width:940px) and (min-height:536px){
+  .kitTray #packBox .pack:has(.loopPrep) .packLayout{max-width:max(524px,calc(150dvh - 424px))}
+  .kitTray #packBox .pack:has(.loopPrep){margin-top:4px}
+}
+@media(min-width:681px) and (max-width:1100px){
+  .kitTray .loopPrep{justify-content:space-between;gap:4px;font-size:12px}
+  .loopPrep small{margin-left:0}
+  .loopPrep span{display:none}
+}
 @media(max-height:520px){
-  .packModal .loopFeeds{gap:4px 8px;margin-bottom:3px;padding-bottom:4px}
-  .loopFeeds button{padding:3px 5px;min-height:27px}
-  .loopFeeds small{display:none}
+  .packModal .loopFeeds{margin-bottom:3px}
   .packModal:has(.loopFeeds) .piBadge{white-space:nowrap;left:1px;top:1px;font-size:8px;background:#263938}
   .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"] .piLabel{font-size:9px;letter-spacing:0}
   .packModal:has(.loopFeeds) .packItem[data-h="2"][data-w="1"]{padding-inline:1px}
@@ -2451,7 +2528,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   #panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{inset:3% 4%;padding:2%}
   .kitTray #packBox .supplyCtl button{min-width:36px;min-height:34px}
   .kitTray .packMenuTitle h2{font-size:16px}
-  .kitTray .loopSetup small{flex-basis:100%}
+  .kitTray .loopSetup small{white-space:normal}
 }
 
 .kitJump{display:none}
@@ -3943,15 +4020,34 @@ function addRoomPrimitive(prims, n, seed) {
   prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, relief, phase, 1, n.fk, 0);
 }
 
+// shared：false 为单机；true 为不带房主存档的联机；数组为房主单机生成时记下的打乱结果。
 function generateWorld(seed, W, shared = false) {
-  const rnd = mulberry32(seed * 7919 + 13);
+  const raw = mulberry32(seed * 7919 + 13);
+  let draws = 0;
+  const rnd = () => { draws++; return raw(); };
+  const gen = [], replay = Array.isArray(shared) ? shared : null;
+  const put = (list, order) => { const out = order.map(i => list[i]); list.splice(0, list.length, ...out); return list; };
+  const isPerm = (p, n) => Array.isArray(p) && p.length === n && new Set(p).size === n && p.every(i => Number.isInteger(i) && i >= 0 && i < n);
   function shuffle(list) {
-    // 旧存档保留原随机序列。联机不能让各浏览器的排序算法决定随机数消耗量。
-    if (!shared) return list.sort(() => rnd() - .5);
+    // 联机复现房主的单机洞穴：照抄排列，并消耗同样多的随机数
+    const g = replay?.[gen.length];
+    if (g && isPerm(g.p, list.length) && Number.isInteger(g.n) && g.n >= 0 && g.n < 1e5) {
+      for (let i = 0; i < g.n; i++) rnd();
+      gen.push(g);
+      return put(list, g.p);
+    }
+    // 旧存档保留浏览器排序的随机序列，并记下结果。比较函数不看元素，给下标排序和给原数组排序结果相同。
+    if (!shared) {
+      const before = draws, order = list.map((_, i) => i).sort(() => rnd() - .5);
+      gen.push({ p: order, n: draws - before });
+      return put(list, order);
+    }
+    // 不带房主存档的联机不能让各浏览器的排序算法决定随机数消耗量。
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
+    gen.push(null);
     return list;
   }
   const R = (a, b) => a + (b - a) * rnd();
@@ -4615,7 +4711,7 @@ function generateWorld(seed, W, shared = false) {
   }
   const lowY = hiddenAbyss ? Math.min(-165, hiddenAbyss.y - hiddenAbyss.ry - 12) : Math.max(minY - 12, -165);
   const bounds = [minX - 10, lowY, minZ - 10, maxX + 10, 56, maxZ + 10];
-  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, hiddenAbyss, prims: P, bounds };
+  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, hiddenAbyss, prims: P, bounds, gen: shared === false ? gen : null };
 }
 
 // ---------- 极限地形：只够一个人挤过去的窄洞、藏在窄洞后的密室、通往百米深处的针眼 ----------
@@ -16603,7 +16699,7 @@ const UI = {
     g.fillStyle = d.cns > 70 ? (blink ? BAD : WARN) : DIM;
     g.fillText(cnsStr, W - 16, 107);
     const cw = g.measureText(cnsStr).width + 12;
-    g.fillStyle = d.po2 > 1.4 ? ((d.po2 > 1.6 && blink) ? BAD : WARN) : DIM;
+    g.fillStyle = d.po2 < .16 || d.po2 > 1.6 ? (blink ? BAD : WARN) : d.po2 > 1.4 ? WARN : DIM;
     g.fillText('PO₂ ' + d.po2.toFixed(2), W - 16 - cw, 107, 128 - cw);
     // 极深氮醉时的轻微读数重影幻视
     const narcLv = d.narc || 0;
@@ -16758,15 +16854,21 @@ const UI = {
         g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
       };
       g.textAlign='center'; g.textBaseline='middle';
-      line('CCR  ·  SP '+(l.sp || CCR.defaultSP),37,12,mint);
-      line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':CCR.diluent(l).label),57,14,d.alarm?red:mint);
-      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'O₂',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
-        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure],[2,'吸收剂',l.scrub,CCR.lifetime]]) {
-        const y=79+i*24, f=value/max;
-        line(name+'   '+(i===2?CCR.scrubText(l):Math.round(value)+' bar'),y,13);
-        g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);
-        g.fillStyle=f<.15?red:f<.3?gold:mint; g.fillRect(40,y+9,110*f,3);
+      const po2=d.po2, target=(l.sp || CCR.defaultSP).toFixed(2);
+      line('CCR   SP '+target,30,12,'#85dcff');
+      line('PO₂ '+po2.toFixed(2),51,22,po2<.16 || po2>1.6?red:po2>1.4?gold:mint);
+      line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':'稀释 '+CCR.diluent(l).label),71,12,d.alarm?red:l.flushLeft?gold:'#c2dbdf');
+      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'氧气',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
+        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure]]) {
+        const y=90+i*23, col=value<15?red:value<50?gold:i?'#85dcff':mint;
+        g.fillStyle=col; g.font='600 13px '+J;
+        g.textAlign='left'; g.fillText(name,36,y);
+        g.textAlign='right'; g.fillText(Math.round(value)+' bar',154,y);
+        g.fillStyle='#244346'; g.fillRect(36,y+9,118,3);
+        g.fillStyle=col; g.fillRect(36,y+9,118*clamp(value/max,0,1),3);
       }
+      g.textAlign='center';
+      line('吸收罐 '+CCR.scrubText(l),137,12,l.scrub<=27?red:l.scrub<=54?gold:'#deefec');
       line(d.bailout?'应急 OC · '+Math.floor(d.bailoutL)+' L':'无合适应急瓶',154,11,d.bailout?mint:gold);
       return;
     }
@@ -17845,11 +17947,11 @@ const Help = (() => {
         <li><b>比适用深度深</b>：氮醉、碳醉加重得更快</li>
         <li><b>比适用深度浅</b>：三混气含氧太少，会慢慢缺氧，<b>没有任何气饿感</b></li>
         <li>电脑顶部的气体名闪烁 = 当前气体不适合，按 ${kb('swap')} 换气</li>
-        <li>CCR 按目标氧分压补氧。越深，回路含氧比例通常越低，电脑会逐段重算氮、氦负荷。浅水受环境压力限制，深水还要留意稀释气本身的含氧量</li>
+        <li>CCR 按目标氧分压补氧。<b>PO₂</b> 是回路当前氧分压，<b>SP</b> 是目标值，单位均为 bar。腕表 DIL 是稀释气，C1、C2、C3 对应背包里的三枚模拟氧探头。偏差探头以黄色和叹号标出。越深，回路含氧比例通常越低，电脑会逐段重算氮、氦负荷。浅水受环境压力限制，深水还要留意稀释气本身的含氧量</li>
         <li>氧气和吸收剂随体力消耗。下降补稀释气，上浮自动泄压。手动给浮力背心充气、冲洗回路、漏气也会消耗稀释气。冲洗会短暂改变氧分压，无法修复硬件。休闲换稀释瓶时余量足够会自动冲洗</li>
         <li>仪表的 g/L 是气体密度，按 0°C、1 个标准大气压的参考值随压力估算。超过 5.2 和 6.2 时分别标黄、标红。密度越高，剧烈游动越容易积累 CO₂</li>
         <li>应急 OC 只统计当前深度可直接吸的侧挂余量。外接会消耗这份储备。吸收罐在休闲按当前负荷、正常按近期平均负荷估算，完全拟真只显示累计时间</li>
-        <li>打开背包，在 <b>CCR 供氧</b> 选纯氧瓶，在 <b>稀释</b> 选空气或三混瓶。外接与开放式共用瓶内余气。卸下外瓶会接回机内对应气瓶。外接无法修复进水、供氧故障或失效的吸收剂</li>
+        <li>打开背包，在 <b>供氧</b> 选纯氧瓶，在 <b>稀释</b> 选空气或三混瓶。外接与开放式共用瓶内余气。卸下外瓶会接回机内对应气瓶。外接无法修复进水、供氧故障或失效的吸收剂</li>
         <li>绿灯正常，黄灯检查余量，红灯检查回路。撞击可能造成漏气或进水。完全拟真模式可在背包调目标氧分压，腕表显示三枚探头读数和累计使用时间</li>
         <li>另带适合沿途深度的应急瓶。按 ${kb('swap')} 转开放式，点击主机可恢复正常回路。回路损坏后无法复用</li>
       </ul>
@@ -18682,38 +18784,58 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   const bar = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
   const line = '#285058', mid = 'center', right = 'right';
   const deco = d.ceil > .05 || d.plan.firstStop > 0;
+  const l = p.loop;
+  const poColor = d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : mint;
   const gasColor = p.bar < 50 ? red : p.bar <= p.turn ? gold : mint;
   const mins = m => m >= 99 ? '99+' : Math.max(0, Math.floor(m)) + '′';
   g.textBaseline = 'alphabetic';
   bar(0, 0, 624, 384, '#020c11');
   bar(0, 0, 624, 44, '#0e3039');
   // 顶栏固定五列，长混合气名称和三位心率不会挤占时刻。
-  text((d.ccrOn ? 'CCR ' : '') + d.gas.mix, 14, 31, 24, d.gasBad ? red : d.gas.color, 'left', 148);
+  const mix = l ? 'CCR  DIL '+d.gas.mix.replace(/^TX /,'') : (tanks?.[0]?.loop?'OC ':'')+d.gas.mix;
+  text(mix, 14, 31, 24, d.gasBad ? red : d.gas.color, 'left', 148);
   text(d.lift == null ? 'DIVE' : 'BCD ' + (d.lift >= 0 ? '+' : '') + d.lift.toFixed(1) + ' L', 242, 31, 22, dim, mid, 144);
   text('♥ ' + Math.round(d.heart), 400, 31, 24, d.heart >= 125 ? red : '#ff9692', right, 78);
   text(d.temp.toFixed(1) + '°C', 486, 31, 22, white, right, 78);
   text('时刻', 498, 30, 19, dim, 'left', 38);
   text(clockHHMM(d.clockMinutes), 610, 31, 25, blue, right, 70);
-  bar(218, 54, 2, 135, line); bar(421, 54, 2, 135, line);
-  text('深度  m', 112, 76, 23, blue, mid);
-  text(p.loop?(p.loop.offO2?'外接氧气  bar':'氧气  bar'):'瓶压  bar', 320, 76, 23, gasColor, mid);
-  text('已潜时长', 522, 76, 23, blue, mid);
-  text(d.depth.toFixed(1), 112, 150, 80, white, mid, 188);
+  const y = l ? 122 : 150, sub = l ? 151 : 184;
+  for (const x of [218,421]) bar(x, 54, 2, sub - 49, line);
+  text('深度  m', 112, l ? 69 : 76, 23, blue, mid);
+  text(l ? '回路 PO₂  bar' : '瓶压  bar', 320, l ? 69 : 76, 23, l ? poColor : gasColor, mid);
+  text('已潜时长', 522, l ? 69 : 76, 23, blue, mid);
+  text(d.depth.toFixed(1), 112, y, l ? 64 : 80, white, mid, 188);
   if (d.narc > .95 && blink) {
     g.globalAlpha = Math.min(.32, (d.narc - .95) * .42);
-    text((d.depth + .9).toFixed(1), 117, 148, 80, '#dcabff', mid, 188);
+    text((d.depth + .9).toFixed(1), 117, y - 2, l ? 64 : 80, '#dcabff', mid, 188);
     g.globalAlpha = 1;
   }
-  text(Math.round(Math.max(0, p.bar)), 320, 150, 80, gasColor, mid, 183);
-  text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, 145, 62, white, mid, 178);
-  text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, 184, 23, dim, mid, 196);
-  text(p.loop?(p.loop.offDil?'外接稀释 ':'稀释 ')+Math.round(CCR.diluentBar(p.loop))+' bar':p.name + '  约 ' + mins(p.remainMin), 320, 184, 23, dim, mid, 188);
-  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, 184, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
-  // 瓶压色带与返程刻度
-  const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
-  bar(14, 202, 596, 10, '#16323b');
-  bar(14, 202, px(p.bar) - 14, 10, gasColor);
-  bar(px(50) - 2, 199, 4, 16, '#ff6454'); if (!p.loop) bar(px(p.turn) - 2, 197, 4, 20, gold);
+  if (l) {
+    text(d.po2.toFixed(2), 320, y, 64, poColor, mid);
+    text('目标 SP ' + d.gas.target.toFixed(2), 320, sub, 23, blue, mid);
+  } else {
+    text(Math.round(Math.max(0, p.bar)), 320, y, 80, gasColor, mid, 183);
+    text(p.name + '  约 ' + mins(p.remainMin), 320, sub, 23, dim, mid, 188);
+  }
+  text(Math.floor(d.diveTime / 60) + ':' + String(Math.floor(d.diveTime % 60)).padStart(2, '0'), 522, l ? y : 145, 62, white, mid, 178);
+  text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, sub, 23, dim, mid, 196);
+  text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, sub, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
+  if (l) {
+    // 三路模拟探头独立显示。第三路的偏差来自游戏故障状态。
+    CCR.cells(l,d.po2).forEach((v,i)=>{
+      const x=8+i*204, fault=i===2 && l.sensor;
+      bar(x,161,200,54,fault?'#47301a':'#0d282e');
+      text('C'+(i+1),x+12,196,25,fault?gold:dim);
+      text(v.toFixed(2),x+112,204,44,fault?gold:poColor===mint?white:poColor,mid,118);
+      if (fault) text('!',x+188,202,37,gold,right);
+    });
+  } else {
+    const px = v => 14 + 596 * clamp(v / p.startBar, 0, 1);
+    bar(14, 202, 596, 10, '#16323b');
+    bar(14, 202, px(p.bar) - 14, 10, gasColor);
+    bar(px(50) - 2, 199, 4, 16, '#ff6454');
+    bar(px(p.turn) - 2, 197, 4, 20, gold);
+  }
   if (deco) {
     text('停留', 14, 260, 25, gold);
     text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
@@ -18722,29 +18844,39 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   } else {
     text('免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
-    text(p.loop?'稀释 '+CCR.diluent(p.loop).label:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, gold, 'left', 180);
+    text(l?'稀释气 '+d.gas.range:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, l?(d.gasBad?red:dim):gold, 'left', 180);
     const motor=game.diver?.dpvHeld ? game.diver : null;
     const status=motor?.dpvSnag>.4 && !motor.dpvFault?'贴绳减速':motor?.driveStatus;
     text(motor ? 'DPV '+status : 'GF ' + Math.round(GF_LO * 100) + '/' + Math.round(GF_HI * 100), 610, 260, 24,
       motor?.dpvFault?red:motor && (motor.dpvSnag>.4 || motor.dpvStrikes || motor.dpvBat<=25)?gold:dim,right,175);
   }
   bar(14, 278, 596, 2, line);
-  text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : white);
-  text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
-  // 状态与适用深度分列，不挤占顶栏的浮力读数。指南示例不显示实时快进状态。
-  const ff = d.ffStatus && wristMode();
-  if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
-  const cells=p.loop && wristMode() ? CCR.cells(p.loop,d.po2).map(v=>v.toFixed(2)).join('  ') : '';
-  const rho=densityAt(d.gas,d.depth);
-  if (!ff) text(densityLabel(d.gas,d.depth),393,315,20,rho>6.2?red:rho>5.2?gold:dim,mid,136);
-  text(cells || d.gas.range,610,315,cells?20:24,p.loop?.sensor || d.gasBad?red:dim,right,145);
+  const ff = d.ffStatus && wristMode(), rho = densityAt(d.gas,d.depth);
+  const densityColor = rho>6.2?red:rho>5.2?gold:dim;
   bar(0, 332, 624, 52, '#0c242d');
-  if (p.loop) {
-    const l=p.loop, real=wristMode();
-    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:p.bailout?mint:gold,'left',174);
-    text('吸收罐 '+CCR.scrubText(l),310,368,23,l.scrub<27?red:l.scrub<54?gold:white,mid,203);
-    text('SP '+CCR.mix(l,d.depth).target.toFixed(2),610,368,25,blue,right);
-  } else if (tanks?.length > 1) {
+  if (l) {
+    const pressure=(x,label,value,external,color)=>{
+      const width=209;
+      const c=value<15?red:value<50?gold:color;
+      text((external?'外接':'')+label,x,311,22,c,'left',88);
+      text(Math.round(value)+' bar',x+width,312,29,c,right,114);
+      bar(x,320,width,5,line);
+      bar(x,320,width*clamp(value/(external?STAGE_BAR:CCR.pressure),0,1),5,c);
+    };
+    pressure(14,'氧气',p.bar,l.offO2,mint);
+    pressure(249,'稀释',CCR.diluentBar(l),l.offDil,blue);
+    text('CNS '+Math.round(d.cns)+'%',610,315,26,d.cns>70?red:white,right,137);
+    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:l.flushLeft||!p.bailout?gold:mint,'left',187);
+    text('吸收罐 '+CCR.scrubText(l),316,368,23,l.scrub<=27?red:l.scrub<=54?gold:white,mid,205);
+    text(ff?d.ffStatus:densityLabel(d.gas,d.depth),610,368,24,ff?(warp?mint:gold):densityColor,right,178);
+    return;
+  }
+  text('PO₂ ' + d.po2.toFixed(2), 14, 315, 27, poColor===mint?white:poColor);
+  text('CNS ' + Math.round(d.cns) + '%', 173, 315, 27, d.cns > 70 ? red : white, 'left', 144);
+  if (ff) text(d.ffStatus, 404, 314, 20, warp ? mint : gold, mid, 158);
+  else text(densityLabel(d.gas,d.depth),393,315,20,densityColor,mid,136);
+  text(d.gas.range,610,315,24,d.gasBad?red:dim,right,145);
+  if (tanks?.length > 1) {
     const w = 610 / tanks.length;
     tanks.forEach((t, i) => {
       const x = 7 + w * i, active = t.name === p.name;
@@ -20043,10 +20175,12 @@ const DiveGuide = {
       case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
-          ? ['左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
+          ? [game.diver.ccrOn?'左边看深度，中间看回路氧分压':'左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
           : ['抬起左腕', '按住 ' + key('鼠标左键', '看表') + ' 查看潜水电脑', true];
         return [IS_TOUCH ? '看左上角的深度' : '看左下角的深度', '大数字是水深，单位是米。', false, 'computer'];
-      case 4: if (casualDive()) return ['手动换气，记住回程', IS_TOUCH
+      case 4:
+        if (game.diver.ccrOn) return ['检查回路和应急瓶', '比较 PO₂ 和目标 SP，检查氧气、稀释气和吸收罐。OC 只统计当前深度可用的应急气量。',false,wristMode()?null:'pressure'];
+        if (casualDive()) return ['手动换气，记住回程', IS_TOUCH
           ? '点 <kbd>换气</kbd> 切换气瓶，点 <kbd>返航</kbd> 沿已知水路返回，无需减压。'
           : key(K('swap'),'换气')+' 换气。'+key(K('homeNav'),'返回出口')+' 沿已知水路返航，无需减压。',false,'pressure'];
         return wristMode()
@@ -20083,8 +20217,9 @@ const DiveGuide = {
     if (face==='pressure' && game.diver.ccrOn && !wristMode()) {
       $('guideTitle').textContent='CCR · 回路与应急气源';
       rows=[
-        ['O₂ 与稀释气','显示当前供气瓶。下降补稀释气，上浮自动泄压。',[20,37,60,21]],
-        ['吸收剂','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[20,60,60,13]],
+        ['回路氧分压','PO₂ 是当前值，SP 是目标值，单位都是 bar。浅水或冲洗时两者可能不同。',[21,10,58,24]],
+        ['氧气与稀释气','两行瓶压对应当前接入的气源，外接时会标明。',[16,42,68,24]],
+        ['吸收罐','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[21,67,58,10]],
         ['应急瓶','仅表示当前深度有可切换的侧挂瓶，撤离所需气量另算。',[29,76,42,11]]
       ];
       note='背包顶部可接纯氧瓶供氧，接空气或三混瓶作稀释气。按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。';
@@ -20095,7 +20230,15 @@ const DiveGuide = {
         ['瓶压', '中间是当前气瓶的余压，黄线标出返程压力。', [35,12,33,44]],
         ['减压停留', '示例中下一站在 6 米，需停留 2 分钟。', [1,56,45,16]],
       ];
-      rows = [sample[this.step]];
+      if (game.diver.ccrOn) {
+        sample[0][2]=[1,1,98,39];
+        if (face==='pressure') $('guideTitle').textContent='CCR · 氧分压与供气';
+      }
+      rows = game.diver.ccrOn && face==='pressure' ? [
+        ['回路 PO₂ 和目标 SP','中间的大数字是当前氧分压，下方是控制器目标。',[35,12,32,29]],
+        ['三枚氧探头','C1、C2、C3 是各自的读数。示例中第三枚出现偏差，标黄并显示叹号。',[1,42,98,14]],
+        ['两路瓶压','绿色和蓝色分别标出氧气和稀释气。底部显示报警和吸收罐累计时间。',[1,73,73,26]]
+      ] : [sample[this.step]];
       note = IS_TOUCH ? '按住「看表」查看实际读数。' : '按住鼠标左键查看实际读数。';
     }
     $('guideInstrumentCaption').textContent = wristMode() ? '左腕电脑示例' : face === 'deco' ? '减压停留示例' : '当前读数';
@@ -20123,7 +20266,16 @@ const DiveGuide = {
       const sample = { ...display, gas:GASES.air, ccrOn:false, gasBad:false, narc:0, co2:0, depth:6, maxDepth:28,
         diveTime:900, temp:20, heart:78, po2:.34, cns:4, ascRate:0, violation:0, ndl:32,
         ceil:this.step === 2 ? 5.1 : 0, plan:{ firstStop:this.step === 2 ? 6 : 0, firstTime:2, tts:5 } };
-      drawWristFace(ctx, { computer:sample, pressure:{bar:180, startBar:START_BAR, turn:START_BAR*2/3, remainMin:38, name:'主背瓶'} }, false);
+      if (pressure.loop) {
+        // 教学示例独立于玩家的回路，避免故障演示改动真实潜水数据。
+        const loop=CCR.create('air');
+        Object.assign(loop,{sensor:this.readout.face==='pressure',minutes:15,bar:180,dilBar:145});
+        const gas=CCR.mix(loop,sample.depth);
+        drawWristFace(ctx,{computer:{...sample,ccrOn:true,gas,po2:gas.po2},
+          pressure:{loop,bar:loop.bar,alarm:loop.sensor?'氧传感器偏差':'',bailout:true,bailoutL:1800}},false);
+      } else {
+        drawWristFace(ctx,{computer:sample,pressure:{bar:180,startBar:START_BAR,turn:START_BAR*2/3,remainMin:38,name:'主背瓶'}},false);
+      }
     } else UI.drawComputer(display, blink, ctx);
   },
   sync() {
@@ -22677,9 +22829,10 @@ const RestClock = (() => {
 
   return { open, close, get isOpen() { return !!modal?.open; } };
 })();
-// The static HTML stays offline on file://. HTTP players connect only when joining a room or browsing the lobby.
+// The static HTML stays offline on file://. 网页版打开后挂一条常驻连接：统计在线人数、接收全服邀请，开着大厅时也用它收房间列表。
+// 进房间另开一条连接。
 function browserRooms() {
-  let socket, room, callback, lobby, lobbyRetry;
+  let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   const address=()=>{
     const url=new URL('/coop', location.href);
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
@@ -22716,28 +22869,34 @@ function browserRooms() {
       };
     });
   }
-  // 大厅用单独的连接持续接收公开房间列表。断线后每 2 秒重连一次，直到关闭大厅。
-  function browse(on) {
-    clearTimeout(lobbyRetry);
-    if (!on) {
-      const ws=lobby; lobby=null;
-      if (ws) { ws.onclose=null; ws.close(); }
-      return;
-    }
-    if (lobby) return;
-    const ws=lobby=new WebSocket(address());
-    ws.onopen=()=>ws.send(JSON.stringify({type:'browse'}));
+  // 常驻连接断线后重连：开着大厅时每 2 秒一次，否则逐次加长到 1 分钟
+  function presence() {
+    clearTimeout(hubRetry);
+    if (hub) return;
+    const ws=hub=new WebSocket(address());
+    ws.onopen=()=>{
+      hubDelay=2000;
+      ws.send(JSON.stringify({type:'hello'}));
+      if (watching) ws.send(JSON.stringify({type:'browse'}));
+    };
     ws.onmessage=({data})=>{
-      if (lobby!==ws) return;
-      const e=JSON.parse(data);
-      if (e.type==='lobby') callback?.(e);
+      if (hub!==ws) return;
+      let e;
+      try { e=JSON.parse(data); } catch { return; }
+      if (e && (e.type==='lobby' || e.type==='invite')) callback?.(e);
     };
     ws.onclose=()=>{
-      if (lobby!==ws) return;
-      lobby=null;
-      callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
-      lobbyRetry=setTimeout(()=>browse(true),2000);
+      if (hub!==ws) return;
+      hub=null;
+      if (watching) callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
+      hubRetry=setTimeout(presence,watching?2000:hubDelay);
+      hubDelay=Math.min(hubDelay*2,60000);
     };
+  }
+  function browse(on) {
+    watching=!!on;
+    if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:watching?'browse':'unbrowse'}));
+    else if (watching && !hub) presence();
   }
   return {
     web:true,
@@ -22755,10 +22914,12 @@ function browserRooms() {
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
       return connect({type:'join',code,name});
     },
-    browse,
+    browse,presence,
+    invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
     ready:yes=>write({type:'ready',yes}),
-    launch:(seed,difficulty)=>write({type:'launch',seed,difficulty}),
+    // extra：房主单机洞穴的生成记录和存档地图
+    launch:(seed,difficulty,extra)=>write({type:'launch',seed,difficulty,...extra}),
     send:(to,data)=>write({type:'packet',to,data}),
     leave() {
       write({type:'leave'});
@@ -23097,6 +23258,280 @@ const CoopCollision = (() => {
   }
   return { sweep };
 })();
+// 全服组队邀请弹窗（仅网页版）。一次只弹一张，最多再排两张，到时自动收起。
+// 已在房间或远征里不弹；过场、载入、其他对话框打开时先压着，结束后再弹。
+// 菜单里点「加入」直接进房；其他时候存档后刷新页面再进房，水下要先确认，按下潜中断处理。
+const CoopInvite = (() => {
+  const KEY='coop.invite.v1', SNOOZE=5*60000, CODE=/^[A-HJ-NP-Z2-9]{8}$/;
+  let api, card, shown=null, confirming=false, queue=[];
+  const snoozed=new Map();
+  function mount(session) {
+    api=session;
+    const style=document.createElement('style');
+    style.textContent=`
+    #inviteCard{position:fixed;z-index:39;left:50%;top:calc(86px + env(safe-area-inset-top));transform:translateX(-50%);
+      width:min(372px,calc(100vw - 32px));box-sizing:border-box;padding:14px 16px 12px;color:var(--line);
+      background:linear-gradient(160deg,#0c2b2df5,#04161af7);border:1px solid #6fb9a98c;border-radius:7px;
+      box-shadow:0 14px 44px #000b;font:14px/1.55 var(--f-sans);overflow:hidden;animation:inviteIn .28s ease-out}
+    #inviteCard.inDialog{position:absolute;top:30%}
+    /* 暂停、菜单、出水报告、遇难这些整屏界面中间有卡片，邀请靠右上角 */
+    #inviteCard.corner:not(.inDialog){left:auto;right:calc(16px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));transform:none}
+    @keyframes inviteIn{from{opacity:0;translate:0 -10px}to{opacity:1;translate:0 0}}
+    #inviteCard header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:4px}
+    #inviteCard header b{font:600 16px/1.4 var(--f-serif);letter-spacing:.12em;color:#8ee5cd}
+    #inviteCard header span{font:13px var(--f-num);color:var(--silt)}
+    #inviteCard p{margin:0;overflow-wrap:anywhere}
+    #inviteCard .meta{font-size:12.5px;color:var(--silt);margin-top:2px}
+    #inviteCard .warn{margin-top:8px;padding:7px 9px;border-left:2px solid #ffbb90;background:#ffbb9014;color:#ffd5b8;font-size:12.5px}
+    #inviteCard .hint{margin-top:6px;font-size:12.5px;color:#ffcf80}
+    #inviteCard .acts{display:flex;gap:8px;margin-top:10px}
+    #inviteCard .acts button{flex:1 1 0;margin:0;min-height:38px;padding:6px 10px;font-size:14px;border-radius:4px}
+    #inviteCard i{position:absolute;left:0;bottom:0;height:2px;background:#46e0cd;transform-origin:left;animation:inviteLeft linear forwards}
+    @keyframes inviteLeft{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+    #inviteCard [hidden]{display:none}
+    @media(max-height:520px){#inviteCard{top:calc(10px + env(safe-area-inset-top));padding:10px 14px 9px}#inviteCard .acts{margin-top:7px}#inviteCard .acts button{min-height:34px}}`;
+    document.head.append(style);
+    card=document.createElement('section');
+    card.id='inviteCard'; card.hidden=true;
+    card.setAttribute('role','alertdialog'); card.setAttribute('aria-labelledby','inviteTitle'); card.setAttribute('aria-describedby','inviteText');
+    card.innerHTML=`<header><b id="inviteTitle">组队邀请</b><span></span></header>
+      <p id="inviteText"></p><p class="meta"></p><p class="warn" hidden></p><p class="hint" hidden>按 Esc 暂停后选择</p>
+      <div class="acts"><button type="button" class="primary" data-act="join">加入</button><button type="button" data-act="skip">忽略</button></div><i></i>`;
+    card.addEventListener('pointerdown',e=>e.stopPropagation());
+    card.addEventListener('keydown',e=>e.stopPropagation());
+    card.addEventListener('click',e=>{
+      const act=e.target.closest('button')?.dataset.act;
+      if (act==='join') join(); else if (act==='skip') skip();
+    });
+    setInterval(tick,500);
+  }
+  function receive(e) {
+    if (!card || !e?.room || typeof e.room.id!=='string' || !CODE.test(e.room.id) || api.room || api.trip) return;
+    const time=Date.now(), id=e.room.id;
+    if ((snoozed.get(id)||0)>time) return;
+    const ttl=Number.isFinite(e.ttl)?clamp(e.ttl,5000,60000):45000;
+    const inv={id,ttl,until:time+ttl,name:CoopChat.clean(e.room.name,16)||'好友远征',host:CoopChat.clean(e.room.host,12),
+      from:CoopChat.clean(e.from,12)||'潜水员',count:clamp(Math.round(+e.room.count)||1,1,4),diff:DIFFICULTIES[e.room.diff]?.name||'正常'};
+    // 同一房间的新邀请替换旧的
+    queue=queue.filter(q=>q.id!==id);
+    if (shown?.id===id) { shown=inv; confirming=false; render(); return; }
+    queue.push(inv);
+    if (queue.length>2) queue.shift();
+    tick();
+  }
+  // 'drop'：已进房间或远征，清空；true：暂时压着
+  function blocked() {
+    if (api.room || api.trip) return 'drop';
+    if (['loading','entering','exiting','dying'].includes(game.state) || cine) return true;
+    for (const d of document.querySelectorAll('dialog[open]')) if (d.id!=='coopDialog') return true;
+    return false;
+  }
+  function tick() {
+    if (!card) return;
+    const time=Date.now(), hold=blocked();
+    if (hold==='drop') { queue=[]; shown=null; }
+    if (shown && shown.until<=time) { shown=null; confirming=false; }
+    queue=queue.filter(q=>q.until>time);
+    if (!shown && !hold && queue.length) { shown=queue.shift(); confirming=false; render(); }
+    const visible=!!shown && !hold;
+    if (!visible) { if (!card.hidden) card.hidden=true; return; }
+    // 联机面板打开时放进面板里，才能点到
+    const dialog=$('coopDialog'), host=dialog?.open?dialog:document.body;
+    if (card.parentNode!==host || card.hidden) { host.append(card); card.classList.toggle('inDialog',host!==document.body); card.hidden=false; }
+    card.querySelector('header span').textContent=`${Math.ceil((shown.until-time)/1000)} 秒`;
+    card.querySelector('.hint').hidden=!document.pointerLockElement;
+    card.classList.toggle('corner',game.paused || !['diving','shore'].includes(game.state));
+  }
+  function render() {
+    if (!shown) return;
+    card.querySelector('#inviteText').textContent=`${shown.from} 邀请你加入「${shown.name}」`;
+    card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/4 人`;
+    const warn=card.querySelector('.warn');
+    warn.hidden=!confirming;
+    warn.textContent='你正在水下。加入后这一潜会中断，结果和直接关掉页面相同，探索和布线都会保存。';
+    card.querySelector('[data-act=join]').textContent=confirming?'确认加入':'加入';
+    const bar=card.querySelector('i');
+    bar.style.animation='none'; void bar.offsetWidth;
+    bar.style.animation=`inviteLeft ${Math.max(0,shown.until-Date.now())}ms linear forwards`;
+    tick();
+  }
+  function skip() {
+    if (!shown) return;
+    snoozed.set(shown.id,Date.now()+SNOOZE);
+    shown=null; confirming=false; tick();
+  }
+  function join() {
+    if (!shown || blocked()) return;
+    const id=shown.id;
+    if (game.state==='diving' && !game.observer && !confirming) { confirming=true; render(); return; }
+    shown=null; queue=[]; confirming=false; card.hidden=true;
+    if (game.state==='menu' && !game.observer) return CoopUI.join(id);
+    // 刷新前 pagehide 照常存档；水下的存档会记为下潜中断
+    try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); } catch { return; }
+    if (document.pointerLockElement) document.exitPointerLock();
+    location.reload();
+  }
+  // 刷新回到菜单后接着进房
+  function resume() {
+    let pending=null;
+    try { pending=JSON.parse(sessionStorage.getItem(KEY)); sessionStorage.removeItem(KEY); } catch {}
+    if (pending && typeof pending.id==='string' && CODE.test(pending.id) && Date.now()-pending.at<120000) CoopUI.join(pending.id);
+  }
+  return {mount,receive,resume};
+})();
+// 联机远征沿用房主存档里的地图：出发时房主把探索格、发现的地点和窄洞、走过的轨迹、铺好的绳打包进出发配置，
+// 全队按房主的单机洞穴生成同一张图。水下各自测绘，回到岸上（出水或遇难）才把这一潜的测绘交给全队，
+// 免得地图实时暴露队友的位置。房主把全队的测绘写回自己的存档，客机的个人存档不动。
+const CoopMap = (() => {
+  const BUDGET = 300 * 1024, PACKET = 96 * 1024;
+  const r2 = v => Math.round(v * 100) / 100;
+  const ints = (a, max) => Array.isArray(a) && a.length <= max && a.every(Number.isSafeInteger);
+  // 点列按固定精度取整后逐点差分（轨迹 0.1 m，绳 0.01 m，与单机存档精度相同）
+  function packPts(pts, scale) {
+    const out = [];
+    let px = 0, py = 0, pz = 0;
+    for (const p of pts) {
+      const x = Math.round(p[0] * scale), y = Math.round(p[1] * scale), z = Math.round(p[2] * scale);
+      out.push(x - px, y - py, z - pz); px = x; py = y; pz = z;
+    }
+    return out;
+  }
+  function unpackPts(a, scale) {
+    if (!ints(a, 60000) || a.length % 3 || a.length < 6) return null;
+    const out = [];
+    let x = 0, y = 0, z = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      x += a[i]; y += a[i + 1]; z += a[i + 2];
+      if (Math.abs(x) > 2e6 || Math.abs(y) > 2e6 || Math.abs(z) > 2e6) return null;
+      out.push(x / scale, y / scale, z / scale);
+    }
+    return out;
+  }
+  // 整数集合排序后差分
+  function packInts(list) {
+    const s = [...list].sort((a, b) => a - b);
+    return s.map((v, i) => i ? v - s[i - 1] : v);
+  }
+  function unpackInts(a, max) {
+    if (!ints(a, max)) return [];
+    let v = 0;
+    return a.map(d => v += d).filter(k => Math.abs(k) < 2 ** 27);
+  }
+  const flat = l => l.pts.map(p => [p.x, p.y, p.z]);
+
+  // 房主出发时打包当前存档的地图。轨迹从最近的往前塞，超出上限就舍弃更早的；绳和探索格放不下则不带地图。
+  function pack() {
+    if (!game.explore || !game.world) return null;
+    const map = {
+      v: 1, cells: packInts(game.explore.cells.keys()), disc: [...game.discovered], sq: [...game.discSq],
+      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
+    };
+    let size = JSON.stringify(map).length;
+    if (size > BUDGET) return null;
+    for (let i = game.trails.length - 1; i >= Math.max(0, game.trails.length - 60); i--) {
+      const t = game.trails[i];
+      if (t.length < 2) continue;
+      const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
+      if (size + add > BUDGET) break;
+      map.trails.unshift(enc); size += add;
+    }
+    return map;
+  }
+  // 载入时把出发配置里的地图换成存档恢复代码认识的格式
+  function boot(trip) {
+    const save = { seed: trip.seed, difficulty: trip.difficulty };
+    const m = trip.gen && trip.map;
+    if (!m || m.v !== 1) return save;
+    const disc = ints(m.disc, 4096) ? m.disc.filter(i => i >= 0) : [];
+    Object.assign(save, {
+      cells: unpackInts(m.cells, 400000),
+      discSq: ints(m.sq, 4096) ? m.sq.filter(i => i >= 0) : [],
+      laid: (Array.isArray(m.laid) ? m.laid.slice(0, 600) : []).map(a => unpackPts(a, 100)).filter(Boolean),
+      trails: (Array.isArray(m.trails) ? m.trails.slice(-60) : []).map(a => unpackPts(a, 10)).filter(Boolean),
+    });
+    // 地点编号要等洞穴生成后才能核对
+    Object.defineProperty(save, 'discovered', { get: () => disc.filter(i => i < game.world.nodes.length) });
+    return save;
+  }
+
+  // 已在全队地图里的内容。开局时就是房主的地图，之后加上每次汇总。
+  let known = null, base = null;
+  function baseline() {
+    known = { cells: new Set(game.explore.cells.keys()), disc: new Set(game.discovered), sq: new Set(game.discSq) };
+    for (const t of game.trails) { t.shared = true; t.fromHost = true; }
+  }
+  // 本人还没交给全队的测绘，一次最多凑一包；剩下的下次再交
+  function collect() {
+    if (!known || !game.explore) return null;
+    const cells = [];
+    for (const k of game.explore.cells.keys()) if (!known.cells.has(k) && cells.length < 16000) cells.push(k);
+    const disc = [...game.discovered].filter(i => !known.disc.has(i)), sq = [...game.discSq].filter(i => !known.sq.has(i));
+    const m = { cells: packInts(cells), disc, sq, trails: [] };
+    let size = JSON.stringify(m).length;
+    const sent = [];
+    for (const t of game.trails) {
+      if (t.shared || t.length < 2) continue;
+      const enc = packPts(t, 10), add = JSON.stringify(enc).length + 1;
+      if (size + add > PACKET && sent.length) break;
+      m.trails.push(enc); sent.push(t); size += add;
+    }
+    if (!cells.length && !disc.length && !sq.length && !sent.length) return null;
+    for (const k of cells) known.cells.add(k);
+    for (const i of disc) known.disc.add(i);
+    for (const i of sq) known.sq.add(i);
+    for (const t of sent) t.shared = true;
+    m.more = cells.length >= 16000 || game.trails.some(t => !t.shared && t.length > 1);
+    return m;
+  }
+  // 合并队友交来的测绘，返回新增的格数和地点数
+  function merge(m) {
+    if (!known || !m || typeof m !== 'object') return null;
+    let cells = 0, places = 0;
+    for (const k of unpackInts(m.cells, 20000)) if (!known.cells.has(k)) { known.cells.add(k); game.explore.addCell(k); cells++; }
+    if (ints(m.disc, 512)) for (const i of m.disc) if (i >= 0 && i < game.world.nodes.length && !game.discovered.has(i)) {
+      game.discovered.add(i); known.disc.add(i); if (game.world.nodes[i].name) places++;
+    }
+    if (ints(m.sq, 512)) for (const i of m.sq) if (game.world.squeezes.some(s => s.id === i) && !game.discSq.has(i)) { game.discSq.add(i); known.sq.add(i); places++; }
+    if (Array.isArray(m.trails)) for (const a of m.trails.slice(0, 60)) {
+      const f = unpackPts(a, 10);
+      if (!f) continue;
+      const t = [];
+      for (let i = 0; i < f.length; i += 3) t.push([f[i], f[i + 1], f[i + 2]]);
+      t.shared = true;
+      game.trails.unshift(t);
+    }
+    return { cells, places };
+  }
+
+  // 房主把全队地图写回出发时的存档位，只改地图相关字段；出发后存档换过就不写。
+  function save(owner) {
+    if (!owner || !known || !game.explore || game.world?.seed !== owner.seed) return false;
+    try {
+      const slots = loadAllSlots(), s = slots[owner.slot];
+      if (!s || s.seed !== owner.seed) return false;
+      if (!base) base = { trails: Array.isArray(s.trails) ? s.trails : [] };
+      const cells = new Set(s.cells || []);
+      for (const k of game.explore.cells.keys()) cells.add(k);
+      s.cells = [...cells];
+      s.discovered = [...new Set([...(s.discovered || []), ...game.discovered])];
+      s.discSq = [...new Set([...(s.discSq || []), ...game.discSq])];
+      const w = game.world;
+      s.exploreFrac = Math.max(s.exploreFrac || 0, +game.explore.frac.toFixed(4));
+      s.namedTotal = w.nodes.filter(n => n.name).length;
+      s.discoveredNamed = s.discovered.filter(i => w.nodes[i]?.name).length;
+      const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
+      s.trails = [...base.trails, ...fresh].slice(-60);
+      s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
+      s.updatedAt = Date.now();
+      saveAllSlots(slots);
+      return true;
+    } catch (e) {
+      console.warn('房主存档写入失败：', e);
+      return false;
+    }
+  }
+  return { pack, boot, baseline, collect, merge, save, packPts, unpackPts };
+})();
 // 纯房间规则，不依赖 DOM 或 WebGL。只由当前房主串行裁决。
 const CoopRules = (() => {
   const vector = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 20000);
@@ -23268,18 +23703,31 @@ const Coop = (() => {
     if (ready.has(room.me)) ready.delete(room.me); else ready.add(room.me);
     broadcast({type:'ready',yes:ready.has(room.me)}); changed();
   }
+  // 房主的单机洞穴生成记录和存档地图。地图太大时只带洞穴，不写回存档。
+  function hostMap() {
+    if (!game.world.gen) return {};
+    const map=CoopMap.pack();
+    if (!map) toast('存档地图太大，本次远征不带入已探索地图');
+    return map ? {gen:game.world.gen,map} : {gen:game.world.gen};
+  }
+  // 向所有在线玩家发组队邀请，冷却由服务器把关
+  function invite() {
+    if (net.web && room && !trip && !leaving) net.invite();
+  }
   function launch() {
     if (!host() || trip || ids().length<2 || !ids().every(id=>ready.has(id))) return;
-    if (net.web) return net.launch(game.world.seed,game.difficulty);
+    if (net.web) return net.launch(game.world.seed,game.difficulty,hostMap());
     net.meta?.({run:true})?.catch?.(()=>{});
-    const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id};
+    const config={run:crypto.randomUUID(),seed:game.world.seed,difficulty:game.difficulty,ids:ids(),room:room.id,...hostMap()};
     broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket) {
     if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     flushSave(); reloadingForSlots=true;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump()}));
+    // 房主记下出发时的存档位，远征中把全队地图写回这里
+    const owner=room.host===room.me && config.gen && config.map && game.world.gen ? {slot:game.slot,seed:game.world.seed} : null;
+    sessionStorage.setItem(key,JSON.stringify({...config,ticket,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     location.reload();
   }
   async function prepare() {
@@ -23310,8 +23758,11 @@ const Coop = (() => {
     if (!roomsReady()) return;
     CoopChat.mount(api);
     CoopTeam.mount(api);
+    // 网页版常驻在线：计入在线人数，接收全服邀请
+    if (net.web) { CoopInvite.mount(api); net.presence?.(); }
     online=true;
     if (status.error) CoopUI.error(status.error);
+    else if (!trip && net.web) CoopInvite.resume();
     if (trip) {
       game.diffChosen=true;
       // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
@@ -23325,6 +23776,7 @@ const Coop = (() => {
       if (current?.room) setRoom(current.room); else return disconnect('房间已关闭');
       loaded.add(room.me); hostAt=now(); CoopUI.open();
       terrain=fingerprint(game.world);
+      CoopMap.baseline();
     }
     setInterval(tick,65);
   }
@@ -23338,7 +23790,12 @@ const Coop = (() => {
   }
   async function leave() {
     if (leaving || !room) return;
-    if (trip && started && !detached) broadcast({type:'pose',p:{...sample(),bye:true}});
+    if (trip && started && !detached) {
+      // 走之前把没交的测绘交给队友，房主写回存档
+      survey(); if (outbox.length) broadcast({type:'survey',...outbox.shift()});
+      saveMap();
+      broadcast({type:'pose',p:{...sample(),bye:true}});
+    }
     leaving=true;
     if (roomsReady()) {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
@@ -23483,6 +23940,8 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='lobby') return CoopUI.lobby(e);
+    if (e.type==='invite') return CoopInvite.receive(e);
+    if (e.type==='invited') return CoopUI.invited(e);
     if (e.type==='closed') return disconnect(e.reason);
     if (e.type==='error') return CoopUI.error(e.message);
     if (e.type==='room') return setRoom(e.room);
@@ -23504,7 +23963,7 @@ const Coop = (() => {
       return;
     }
     if (m.type==='ready' && host()) {
-      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined}});
+      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined,owner:undefined}});
       else send(from,{type:'busy'});
       return;
     }
@@ -23532,6 +23991,7 @@ const Coop = (() => {
       case 'rope': appendLine(from,m); break;
       case 'glow': if (R.vector(m.p) && R.vector(m.f)) spawnGlow(new THREE.Vector3(...m.p),new THREE.Vector3(...m.f)); break;
       case 'permit': if (owner) permission(m); break;
+      case 'survey': heardSurvey(from,m); break;
     }
   }
   // The host issues a cumulative budget of extra simulated minutes. A lost packet cannot apply a step twice.
@@ -23598,6 +24058,12 @@ const Coop = (() => {
       const flow=siltFlowCtx();
       p.flow=[...flow.v.toArray(),flow.kick,flow.dpv,flow.tight].map(v=>Math.round(v*100)/100);
     }
+    if (outbox.length && time-surveyAt>1200) {
+      surveyAt=time;
+      const m=outbox.shift();
+      broadcast({type:'survey',...m});
+      if (m.more && !outbox.length) survey();
+    }
     const mud=DiverWash.flush();
     if (mud.length && p.state==='diving') p.mud=mud;
     peers.set(room.me,p); broadcast({type:'pose',p});
@@ -23628,6 +24094,21 @@ const Coop = (() => {
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
     RemoteDivers.update(dt,list);
   }
+  // 回到岸上（出水或遇难）才把这一潜的测绘交给全队，一秒多发一包，免得超出服务器流量限制
+  const outbox=[];
+  let surveyAt=0;
+  function survey() {
+    if (!trip || !started || detached) return;
+    const m=CoopMap.collect();
+    if (m) outbox.push(m);
+  }
+  function heardSurvey(from,m) {
+    const got=CoopMap.merge(m);
+    if (!got || (!got.cells && !got.places)) return;
+    CoopChat.system(`${nameOf(room,from)} 的测绘并入了地图`+(got.places?`，新增 ${got.places} 处地点`:''));
+    saveMap();
+  }
+  const saveMap=()=>!!trip?.owner && started && CoopMap.save(trip.owner);
   function webLine(msg) {
     if (!msg || !Number.isSafeInteger(msg.id) || typeof msg.from!=='string') return;
     CoopChat.add({id:'r'+msg.id,from:msg.from,name:msg.name,text:msg.text,at:msg.at});
@@ -23650,7 +24131,8 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={prepare,finishBoot,connect,leave,toggleReady,launch,request,exchange,render,lineUpdate,updateVote,budget,release,chat,browse,
+  const api={prepare,finishBoot,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,updateVote,budget,release,chat,browse,survey,saveMap,
+    get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     glow:(p,f)=>broadcast({type:'glow',p:p.toArray(),f:f.toArray()}),
     hold:()=>{ if (started && !game.paused && game.state==='diving') held=true; },
@@ -24062,6 +24544,8 @@ const CoopTrade=(()=>{
 // 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
   let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true;
+  // 网页版：服务器上的在线人数（含自己），以及本房间全服邀请的冷却
+  let online=null, inviteUntil=0, inviteRoom='', inviteTimer=0, inviteState='';
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
   const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
   const roomsReady=()=>status?.roomsReady===true;
@@ -24134,7 +24618,7 @@ const CoopUI = (() => {
     #coopRoom{display:flex;flex-direction:column;gap:10px;margin-top:12px;flex:1 1 auto}
     #coopDialog .roomBar{display:flex;align-items:center;gap:10px}
     #coopDialog .roomBar .deck{margin:0;flex:1 1 auto}
-    #coopDialog .roomBar #coopCopy{flex:0 0 auto;padding-inline:20px}
+    #coopDialog .roomBar #coopCopy,#coopDialog .roomBar #coopInvite{flex:0 0 auto;padding-inline:20px}
     #coopDialog .roomCols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;flex:1 1 auto;min-height:0}
     #coopChatSlot{display:flex;flex-direction:column;min-height:190px}
     #coopDialog .roomSide{display:flex;flex-direction:column;min-height:0;overflow:auto}
@@ -24232,16 +24716,16 @@ const CoopUI = (() => {
           <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
-            <div class="deck"><button id="coopLan" class="primary">创建房间</button></div>
+            <div class="deck"><button id="coopLan" class="primary">创建房间</button><button id="coopCreateInvite" type="button" hidden>建房并邀请在线玩家</button></div>
             <p id="coopHint"></p></form>
           <form id="coopJoinForm" class="lobbyCard"><h3>凭加入码加入</h3>
             <div class="deck"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></div>
             <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
         </div></div>
-      <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div></div>
+      <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button><button id="coopInvite" type="button" hidden>邀请在线玩家</button></div></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -24265,12 +24749,15 @@ const CoopUI = (() => {
     const visibility=on=>{
       isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
       $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
-      $('coopHint').textContent=on?(info.web?'公开房间会出现在大厅里，任何人都能直接加入。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopHint').textContent=on?(info.web?'公开房间会出现在大厅里，任何人都能直接加入；也可以一键邀请所有在线玩家。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopCreateInvite').hidden=!(info.web && on);
     };
     visibility(isPublic);
     $('coopPublic').onclick=()=>visibility(true); $('coopPrivate').onclick=()=>visibility(false);
     $('coopCreateForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect()); };
     $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
+    $('coopCreateInvite').onclick=()=>run(async()=>{ await api.connect(); if (api.room) sendInvite(); });
+    $('coopInvite').onclick=sendInvite;
     $('lobbyFilter').oninput=()=>{ lobbySig=''; renderLobby(); };
     $('lobbyList').onclick=e=>{
       const b=e.target.closest('button[data-code]');
@@ -24306,7 +24793,8 @@ const CoopUI = (() => {
     const dialog=$('coopLeave'), room=api.room;
     if (!room || dialog.open) return;
     const handoff=room.host===room.me && room.members.length>1;
-    $('leaveNote').textContent='离开后无法重新加入本局。'+(handoff?'队友将接任房主，继续远征。':
+    const map=api.owner?'目前汇总的探索地图会写回你的存档，之后队友的测绘不再计入。':api.started?'你还没交出的测绘会先交给队友。':'';
+    $('leaveNote').textContent='离开后无法重新加入本局。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
   }
@@ -24354,11 +24842,13 @@ const CoopUI = (() => {
     const r=api.room;
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
-    api.browse(!r);
+    for (const id of ['coopLan','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    // 网页版在房间里也继续收大厅消息，用来显示在线人数
+    api.browse(!r || !!status.web);
+    liveBits();
     CoopChat.sync();
     if (!r) {
-      $('coopTitle').textContent='好友远征'; $('coopSub').textContent='联机大厅'; $('coopCount').textContent='2–4 人';
+      $('coopTitle').textContent='好友远征'; $('coopCount').textContent='2–4 人';
       renderLobby();
       return;
     }
@@ -24366,7 +24856,6 @@ const CoopUI = (() => {
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
     $('coopId').closest('.roomBar').hidden=waiting;
     $('coopTitle').textContent=waiting?'集结中 · 等待载入':r.name||'好友远征';
-    $('coopSub').textContent=waiting?(r.name||''):(r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'');
     $('coopCount').textContent=`${members.length}/4 人`;
     const colors=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
     $('coopSeats').replaceChildren(...Array.from({length:4},(_,i)=>{
@@ -24382,10 +24871,55 @@ const CoopUI = (() => {
     $('coopGo').disabled=members.length<2 || !members.every(m=>api.ready.has(m.id));
     $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?`洞穴 #${game.world.seed} · ${DIFF().name} · 至少两人且全员准备后出发`:'准备完成后，等待房主出发。';
   }
+  // 副标题和邀请按钮随在线人数、冷却变化，单独刷新，不重建座位和列表
+  function liveBits() {
+    if (!modal?.open || !roomsReady()) return;
+    const r=api.room, count=status.web && online!==null ? ` · 在线 ${online} 人` : '';
+    $('coopSub').textContent=!r?'联机大厅'+count:api.waiting?(r.name||''):
+      (r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'')+count;
+    const b=$('coopInvite');
+    b.hidden=!status.web || !r || api.waiting || r.public!==true;
+    if (b.hidden) return;
+    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=4;
+    b.disabled=busy || full || left>0;
+    b.textContent=full?'房间已满':left<=0?'邀请在线玩家':inviteState==='pending'?'正在邀请…':
+      inviteState==='sent'?`已邀请 · ${left} 秒`:`稍候 · ${left} 秒`;
+    b.title='向所有在线玩家发组队邀请，同一房间每分钟一次';
+    if (left>0 && !inviteTimer) inviteTimer=setInterval(()=>{
+      if (!modal.open || Date.now()>=inviteUntil) { clearInterval(inviteTimer); inviteTimer=0; if (!modal.open) return; }
+      liveBits();
+    },1000);
+  }
+  function sendInvite() {
+    const r=api.room;
+    if (!r || !status.web) return;
+    $('coopError').textContent='';
+    // 等服务器回话前先锁 3 秒，免得连点
+    inviteRoom=r.id; inviteUntil=Math.max(inviteUntil,Date.now()+3000); inviteState='pending';
+    api.invite(); liveBits();
+  }
+  // 服务器回话：发出后全队共用冷却，并写进聊天；被拒时只告诉点按钮的人
+  function invited(e) {
+    const r=api.room;
+    if (!r) return;
+    inviteRoom=r.id;
+    inviteUntil=Number.isFinite(e.wait)?Date.now()+clamp(e.wait,0,120000):0;
+    inviteState=typeof e.error==='string'?'wait':'sent';
+    if (typeof e.error==='string') { $('coopError').textContent=e.error; liveBits(); return; }
+    const count=Number.isSafeInteger(e.count)?e.count:0, who=typeof e.name==='string'?CoopChat.clean(e.name,12):'队友';
+    CoopChat.system(count?`${who} 向 ${count} 位在线玩家发出了组队邀请`:`${who} 发出了组队邀请，目前没有其他在线玩家`);
+    liveBits();
+  }
+  function join(code) {
+    open();
+    run(()=>api.connect(code));
+  }
   // 大厅列表：可加入的排在前面，已出发的只显示数量。列表没变时不重建节点，免得打断点击。
   function lobby(e) {
     lobbyRooms=Array.isArray(e.rooms)?e.rooms.filter(r=>r && typeof r.id==='string'):[];
     lobbyError=typeof e.error==='string'?e.error:'';
+    online=Number.isSafeInteger(e.online)&&e.online>=0?e.online:lobbyError?null:online;
+    liveBits();
     renderLobby();
   }
   function renderLobby() {
@@ -24431,7 +24965,7 @@ const CoopUI = (() => {
       (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 可异层陪等 · 按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,nick,roomMeta};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,invited,join,nick,roomMeta};
 })();
 function shadeDiver(shader) {
   shader.uniforms.dpvLabel={value:dpvRig.userData.stencil};
@@ -26105,7 +26639,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -26391,7 +26925,8 @@ function serializeCorpse(cp) {
   };
 }
 function writeSave() {
-  if (game.coop) return;
+  // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
+  if (game.coop) { game.coop.saveMap(); return; }
   if (game.observer || !game.world || !game.explore) return;
   const d = game.diver, w = game.world;
   const namedTotal = w.nodes.filter(n => n.name).length;
@@ -26553,14 +27088,15 @@ function warmDiveFrame() {
 async function boot() {
   resize();
   await Coop.prepare();
-  const save = game.coop ? {seed: Coop.trip.seed, difficulty: Coop.trip.difficulty} : loadSave();
+  const save = game.coop ? CoopMap.boot(Coop.trip) : loadSave();
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
   const musicP = decodeMusic().catch(e => console.warn(e));
   prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
-  const world = generateWorld(seed, W, !!game.coop);
+  // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
+  const world = generateWorld(seed, W, game.coop ? (Array.isArray(Coop.trip.gen) ? Coop.trip.gen : true) : false);
   // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
   world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
   WF.setup(world.prims, world.seed, world.bounds);
@@ -27465,6 +28001,7 @@ function endDive(save = true) {
   game.maxDepthEver = Math.max(game.maxDepthEver || 0, d.maxDepth);
   stopDiveAudio();
   if (document.pointerLockElement) document.exitPointerLock();
+  game.coop?.survey();
   writeSave();
 }
 
@@ -27736,6 +28273,7 @@ function showDeath() {
   const corpse = leaveCorpse(game.deathCause);
   d.T = Deco.tissues(); d.cns = 0;
   game.pendingRest = 'rest';
+  game.coop?.survey();
   writeSave();
   showDeathReport(corpse);
 }
@@ -29624,7 +30162,7 @@ function readDiveInstruments(d) {
       narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
     },
     tanks: d.tanks,
-    pressure: { loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:d.bailoutL, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
+    pressure: { po2:d.po2, loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:d.bailoutL, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
   };
 }
 
@@ -30065,12 +30603,13 @@ function renderPack(el) {
   const totalL = preview.tanks.filter(t=>!t.loop).reduce((sum,t) => sum + t.L * t.bar, 0);
   el.innerHTML = `<div class="pack">
     ${game.loadoutTrimmed ? `<p class="note">原配置超出 ${PACK_CAP} 格，已重新摆放装备。可从下方补给列表调整。</p>` : ''}
-    ${preview.loop ? `<div class="loopSetup">
-      <b>CCR</b><label>稀释气 <select data-loop="diluent">${Object.entries(CCR.presets).map(([k,v])=>`<option value="${k}" ${preview.loop.gas===k?'selected':''}>${v.label} · ≤${v.max} m</option>`).join('')}</select></label>
-      ${casualDive()?'目标 PO₂ '+CCR.defaultSP:`<label>目标 PO₂ <select data-loop="setpoint">${setpointOptions(preview.loop)}</select></label>`}
-      <span>吸收剂 180′</span>
+    ${preview.loop ? `<div class="loopSetup loopPrep">
+      <b>CCR</b>
+      <label>稀释气 <select data-loop="diluent">${Object.entries(CCR.presets).map(([k,v])=>`<option value="${k}" ${preview.loop.gas===k?'selected':''}>${v.label} · ≤${v.max} m</option>`).join('')}</select></label>
+      <label>目标氧分压 SP ${casualDive()?CCR.defaultSP+' bar':`<select data-loop="setpoint">${setpointOptions(preview.loop)}</select>`}</label>
+      <span>吸收罐 · 标称 ${CCR.lifetime} 分钟</span>
+      <small class="${nTanks?'':'loopDanger'}">${nTanks?'应急瓶 × '+nTanks+' · 核对返程气量':'未携带应急瓶'}</small>
       <button class="sm" data-bail>配齐应急气</button>
-      <small>${!nTanks?'⚠ 未带开放式气瓶':'按路线核对撤离余量'}</small>
     </div>`:''}
     <div class="packLayout">
       ${rigHTML(preview, el.id)}
@@ -30207,7 +30746,7 @@ function usePackItem(item) {
 }
 
 function setpointOptions(l) {
-  return CCR.setpoints.map(v=>`<option value="${v}" ${v===l.sp?'selected':''}>${v || CCR.defaultSP+' 默认'}</option>`).join('');
+  return CCR.setpoints.map(v=>`<option value="${v}" ${v===l.sp?'selected':''}>${(v||CCR.defaultSP).toFixed(2)} bar${v?"":" · 默认"}</option>`).join('');
 }
 function loopAdvice(d) {
   const l=d.loop, port=l.starved || (d.bar>0 && CCR.diluentBar(l)<15)?'offDil':'offO2';
@@ -30217,21 +30756,38 @@ function loopAdvice(d) {
   const bailout=d.bestTankFor(d.depth)>=0?(IS_TOUCH?'换气':K('swap'))+' 转开放式':'无合适应急瓶';
   return canFeed?'背包接'+(port==='offDil'?'稀释气':'纯氧')+' · '+bailout:bailout;
 }
-function loopReading(d) {
-  if (!d.ccrOn) return '开放式 · '+(CCR.failure(d.loop) || (d.loop.leak?'回路漏气':'回路待用'));
-  const g=d.gasDef;
-  return d.loopAlarm || 'PO₂ '+g.po2.toFixed(2)+' · 含氧 '+Math.round(g.fO2*100)+'% · '+densityLabel(g,d.depth);
-}
-function loopSupplies(d) {
-  const l=d.loop, gas=CCR.mix(l,d.depth);
-  const cells=wristMode() || l.sensor ? ' · 探头 '+CCR.cells(l,gas.po2).map(v=>v.toFixed(2)).join(' / '):'';
-  return '吸收罐 '+CCR.scrubText(l)+cells;
-}
-function bailoutReading(d) {
-  return '应急 OC · 当前深度 '+Math.floor(d.bailoutL)+' L';
-}
-function flushLabel(d) {
-  return d.loop.flushLeft?'回路补氧中':'冲洗 −'+Math.ceil(CCR.flushCost(d.depth))+' L';
+// 回路数据只在循环呼吸时有效。切到 OC 后保留接法，但不显示假想的回路氧分压。
+function updateLoopPanel(ov,d) {
+  const l=d.loop, g=d.ccrOn?d.gasDef:null;
+  const put=(key,text,danger=false,caution=false)=>{
+    const el=ov.querySelector(`[data-live="${key}"]`);
+    if (!el) return;
+    if (el.textContent!==text) el.textContent=text;
+    el.classList.toggle('loopDanger',danger);
+    el.classList.toggle('loopCaution',!danger && caution);
+  };
+  const fault=d.loopAlarm || CCR.failure(l) || (l.leak?'回路漏气':'');
+  const unsafe=!!g && (g.po2<.16 || g.po2>1.6);
+  let state=g?'循环中':'回路待用';
+  if (fault) state=fault;
+  else if (unsafe) state=g.po2<.16?'氧分压过低':'氧分压过高';
+  else if (g && l.flushLeft) state='冲洗 · 补氧中';
+  else if (g && g.po2<g.target-.005) state='浅水限压';
+  else if (g && g.po2>g.target+.005) state='稀释气含氧偏高';
+  put('controller',(g?'CCR':'开放式 OC')+' · '+state,!!fault || unsafe,!!g && state!=='循环中');
+  put('loopGas',g?(l.offDil?'稀释 '+g.mix+' · ':'')+'含氧 '+Math.round(g.fO2*100)+'% · '+densityLabel(g,d.depth):'');
+  put('loopValue',g?g.po2.toFixed(2):'—',unsafe,!!g && g.po2>1.4);
+  if (g) CCR.cells(l,g.po2).forEach((v,i)=>put('cell'+i,v.toFixed(2),false,i===2 && l.sensor));
+  for (const [port,value] of [['offO2',CCR.oxygenBar(l)],['offDil',CCR.diluentBar(l)]])
+    put(port,Math.round(value)+' bar',value<15,value<50);
+  put('supplies','吸收罐 '+CCR.scrubText(l),l.scrub<=27,l.scrub<=54);
+  put('bailout',d.bailoutL>0?'本深度 OC '+Math.floor(d.bailoutL)+' L':'本深度无可用 OC',!d.bailoutL);
+  const flush=ov.querySelector('#loopFlush');
+  if (flush) {
+    const cost=CCR.flushCost(d.depth), short=CCR.diluentBar(l)*(l.offDil?.L || l.L)<cost;
+    flush.disabled=!g || !!CCR.failure(l) || l.leak || !!l.flushLeft || short;
+    put('flush',l.flushLeft?'补氧中':short?'稀释气不足':'冲洗 −'+Math.ceil(cost)+' L');
+  }
 }
 function loopPanel(d) {
   const l=d.loop;
@@ -30239,19 +30795,26 @@ function loopPanel(d) {
     const options=d.tanks.map((t,i)=>{
       if (i && !CCR.compatible(port,t)) return '';
       const selected=i ? l[port]===t : !l[port];
-      const name=i?t.name:'机内'+(port==='offDil'?CCR.presets[l.gas].label:'');
+      const name=i?'外接 '+t.name:'机内'+(port==='offDil'?' '+CCR.presets[l.gas].label:'');
       const reason=CCR.feedBlock(l,port,i?t:null,d.depth);
       return `<button data-feed="${port}" value="${i}" aria-pressed="${selected}" ${reason?'disabled':''}>${name}${reason?' · '+reason:''}</button>`;
     }).join('');
-    return `<div role="group" aria-label="${label}">${label}${options}</div>`;
+    return `<div role="group" aria-label="${label}"><span>${label} <strong data-live="${port}"></strong></span>${options}</div>`;
   };
+  const sp=(l.sp || CCR.defaultSP).toFixed(2);
   return `<div class="loopSetup loopFeeds">
-    <b>CCR</b>${source('offO2','供氧')}${source('offDil','稀释')}
-    ${wristMode()?`<div id="loopControl" role="group" aria-label="目标氧分压">SP${CCR.setpoints.map(v=>
-      `<button data-sp="${v}" aria-pressed="${l.sp===v}" ${!d.ccrOn || CCR.failure(l)?'disabled':''}>${v||CCR.defaultSP}</button>`).join('')}</div>`:''}
-    ${casualDive()?'<small>接入稀释瓶时自动辅助冲洗</small>':`<button id="loopFlush" data-live="flush">${flushLabel(d)}</button>`}
-    <div class="loopReadings"><span data-live="supplies">${loopSupplies(d)}</span>
-    <b data-live="bailout" data-tip="只计当前深度可直接呼吸的侧挂余气，外接共用。撤离全程需求请在岸站核算">${bailoutReading(d)}</b></div>
+    <div class="loopMonitor">
+      <div><span>回路 PO₂ · bar</span><strong data-live="loopValue"></strong></div>
+      ${d.ccrOn ? [0,1,2].map(i=>`<div><span>探头 ${i+1}${i===2 && l.sensor?' !':''}</span><strong data-live="cell${i}"></strong></div>`).join('') :
+        '<span>回路已停用</span>'}
+    </div>
+    <div class="loopPorts">${source('offO2','供氧')}${source('offDil','稀释')}</div>
+    <div class="loopActions">
+      ${wristMode()?`<div id="loopControl" role="group" aria-label="目标氧分压">目标 SP${CCR.setpoints.map(v=>
+        `<button data-sp="${v}" aria-pressed="${l.sp===v}" ${!d.ccrOn || CCR.failure(l)?'disabled':''}>${(v||CCR.defaultSP).toFixed(2)}</button>`).join('')}</div>`:
+        `<span>目标 SP　${sp} bar</span>`}
+      <div><span data-live="supplies"></span>${casualDive()?'<small>换稀释气自动冲洗</small>':'<button id="loopFlush" data-live="flush"></button>'}</div>
+    </div>
   </div>`;
 }
 function toggleCCR() {
@@ -30294,7 +30857,7 @@ function renderDivePack(soft = false) {
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
     d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + d.dpvFault + '#' + d.dpvStrikes + '#' + !!d.tow + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
   const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
-    +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop) : '';
+    +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop)+'#'+d.loop.sensor : '';
   if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
     // 只原地刷新数字和进度条，避免打断点击或拖动
     QuickBar.update(ov.querySelector('.quickBar'), d);
@@ -30314,10 +30877,7 @@ function renderDivePack(soft = false) {
       el.style.width = clamp(pct,0,100) + '%';
       el.className = rigLevel(pct);
     };
-    if (d.loop) {
-      update('controller',loopReading(d)); update('supplies',loopSupplies(d));
-      update('bailout',bailoutReading(d)); update('flush',flushLabel(d));
-    }
+    if (d.loop) updateLoopPanel(ov,d);
     if (d.loop) update('dil','稀释 '+Math.round(d.loop.dilBar)+' bar');
     meter('back', d.tanks[0].bar / (d.loop?CCR.pressure:START_BAR) * 100);
     update('pri-bat', Math.round(L.bat[0]) + '%');
@@ -30352,7 +30912,8 @@ function renderDivePack(soft = false) {
   const scrollTop = ov.querySelector('.packBody')?.scrollTop || 0;
   ov.innerHTML = `<div class="packModal"><div class="kitTray">
     <div class="packTop">
-      <div class="packTitle">潜水装备${d.loop?`<small data-live="controller">${loopReading(d)}</small>`:''}</div>
+      <div class="packTitle">潜水装备${d.loop?`<small data-live="controller"></small><small data-live="loopGas"></small>`:''}</div>
+      ${d.loop?'<span data-live="bailout" data-tip="当前深度能直接呼吸的侧挂余气，外接会共用。撤离全程需求请在岸站核算"></span>':''}
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
@@ -30376,9 +30937,9 @@ function renderDivePack(soft = false) {
     if (!d.untangle()) return UI.toast('先停止游动，等速度降下来','warn');
     UI.toast('已解缠，恢复低速'); renderDivePack();
   };
+  if (d.loop) updateLoopPanel(ov,d);
   const flush=ov.querySelector('#loopFlush');
   if (flush) {
-    flush.disabled=!d.ccrOn || !!CCR.failure(d.loop) || d.loop.leak;
     flush.onclick=()=>{
       if (d.loop.flushLeft) return;
       if (!CCR.flush(d.loop,d.depth)) return UI.toast('无法冲洗 · 检查稀释气余量或回路故障','warn');

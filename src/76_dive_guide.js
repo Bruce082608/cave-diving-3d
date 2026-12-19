@@ -134,10 +134,12 @@ const DiveGuide = {
       case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
-          ? ['左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
+          ? [game.diver.ccrOn?'左边看深度，中间看回路氧分压':'左边看深度，中间看瓶压', '看完松开 ' + key('鼠标左键', '看表') + ' 放下手腕', true]
           : ['抬起左腕', '按住 ' + key('鼠标左键', '看表') + ' 查看潜水电脑', true];
         return [IS_TOUCH ? '看左上角的深度' : '看左下角的深度', '大数字是水深，单位是米。', false, 'computer'];
-      case 4: if (casualDive()) return ['手动换气，记住回程', IS_TOUCH
+      case 4:
+        if (game.diver.ccrOn) return ['检查回路和应急瓶', '比较 PO₂ 和目标 SP，检查氧气、稀释气和吸收罐。OC 只统计当前深度可用的应急气量。',false,wristMode()?null:'pressure'];
+        if (casualDive()) return ['手动换气，记住回程', IS_TOUCH
           ? '点 <kbd>换气</kbd> 切换气瓶，点 <kbd>返航</kbd> 沿已知水路返回，无需减压。'
           : key(K('swap'),'换气')+' 换气。'+key(K('homeNav'),'返回出口')+' 沿已知水路返航，无需减压。',false,'pressure'];
         return wristMode()
@@ -174,8 +176,9 @@ const DiveGuide = {
     if (face==='pressure' && game.diver.ccrOn && !wristMode()) {
       $('guideTitle').textContent='CCR · 回路与应急气源';
       rows=[
-        ['O₂ 与稀释气','显示当前供气瓶。下降补稀释气，上浮自动泄压。',[20,37,60,21]],
-        ['吸收剂','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[20,60,60,13]],
+        ['回路氧分压','PO₂ 是当前值，SP 是目标值，单位都是 bar。浅水或冲洗时两者可能不同。',[21,10,58,24]],
+        ['氧气与稀释气','两行瓶压对应当前接入的气源，外接时会标明。',[16,42,68,24]],
+        ['吸收罐','剩余时间按游戏分钟估算。剧烈运动会缩短寿命。',[21,67,58,10]],
         ['应急瓶','仅表示当前深度有可切换的侧挂瓶，撤离所需气量另算。',[29,76,42,11]]
       ];
       note='背包顶部可接纯氧瓶供氧，接空气或三混瓶作稀释气。按 '+(IS_TOUCH?'换气':K('swap'))+' 切至开放式。';
@@ -186,7 +189,15 @@ const DiveGuide = {
         ['瓶压', '中间是当前气瓶的余压，黄线标出返程压力。', [35,12,33,44]],
         ['减压停留', '示例中下一站在 6 米，需停留 2 分钟。', [1,56,45,16]],
       ];
-      rows = [sample[this.step]];
+      if (game.diver.ccrOn) {
+        sample[0][2]=[1,1,98,39];
+        if (face==='pressure') $('guideTitle').textContent='CCR · 氧分压与供气';
+      }
+      rows = game.diver.ccrOn && face==='pressure' ? [
+        ['回路 PO₂ 和目标 SP','中间的大数字是当前氧分压，下方是控制器目标。',[35,12,32,29]],
+        ['三枚氧探头','C1、C2、C3 是各自的读数。示例中第三枚出现偏差，标黄并显示叹号。',[1,42,98,14]],
+        ['两路瓶压','绿色和蓝色分别标出氧气和稀释气。底部显示报警和吸收罐累计时间。',[1,73,73,26]]
+      ] : [sample[this.step]];
       note = IS_TOUCH ? '按住「看表」查看实际读数。' : '按住鼠标左键查看实际读数。';
     }
     $('guideInstrumentCaption').textContent = wristMode() ? '左腕电脑示例' : face === 'deco' ? '减压停留示例' : '当前读数';
@@ -214,7 +225,16 @@ const DiveGuide = {
       const sample = { ...display, gas:GASES.air, ccrOn:false, gasBad:false, narc:0, co2:0, depth:6, maxDepth:28,
         diveTime:900, temp:20, heart:78, po2:.34, cns:4, ascRate:0, violation:0, ndl:32,
         ceil:this.step === 2 ? 5.1 : 0, plan:{ firstStop:this.step === 2 ? 6 : 0, firstTime:2, tts:5 } };
-      drawWristFace(ctx, { computer:sample, pressure:{bar:180, startBar:START_BAR, turn:START_BAR*2/3, remainMin:38, name:'主背瓶'} }, false);
+      if (pressure.loop) {
+        // 教学示例独立于玩家的回路，避免故障演示改动真实潜水数据。
+        const loop=CCR.create('air');
+        Object.assign(loop,{sensor:this.readout.face==='pressure',minutes:15,bar:180,dilBar:145});
+        const gas=CCR.mix(loop,sample.depth);
+        drawWristFace(ctx,{computer:{...sample,ccrOn:true,gas,po2:gas.po2},
+          pressure:{loop,bar:loop.bar,alarm:loop.sensor?'氧传感器偏差':'',bailout:true,bailoutL:1800}},false);
+      } else {
+        drawWristFace(ctx,{computer:sample,pressure:{bar:180,startBar:START_BAR,turn:START_BAR*2/3,remainMin:38,name:'主背瓶'}},false);
+      }
     } else UI.drawComputer(display, blink, ctx);
   },
   sync() {

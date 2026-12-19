@@ -38,8 +38,23 @@ async function run(browser, url) {
     return page
   }))
   const [host, guest] = pages
+  // 第三个网页在单人下潜，用来收全服组队邀请
+  const solo = four ? null : await soloDiver(browser,url,loaded,errors)
   try {
     if(four) await host.evaluate(()=>__dbg.setDifficulty('casual',true))
+    // 大厅显示服务器上的在线人数，单人下潜中的网页也算
+    await host.waitForFunction(n=>document.querySelector('#coopSub').textContent===`联机大厅 · 在线 ${n} 人`,{timeout:8000},pages.length+(solo?1:0))
+    // 房主存档里先有一些探索：一处地点、一条轨迹和一条铺好的绳，远征里全队都要看得到
+    const hostMap = await host.evaluate(()=>{
+      const w=__G.world, n=w.nodes.find(n=>n.name && n.type!=='cenote' && !__G.discovered.has(n.id))
+      __G.explore.mark(n.x,n.y,n.z)
+      __G.discovered.add(n.id)
+      __G.trails.push([[0,-2,0],[n.x/2,n.y/2,n.z/2],[n.x,n.y,n.z]])
+      const laid=w.tunnels[0].pts.slice(0,6).map(p=>new __dbg.THREE.Vector3(p.x,p.y+.4,p.z).multiplyScalar(100).round().divideScalar(100))
+      __G.lines.push({pts:laid,exitAtStart:true,permanent:false})
+      dispatchEvent(new Event('pagehide'))
+      return {key:__G.explore.key(n.x,n.y,n.z),node:n.id,laid:laid.map(p=>p.toArray()),slot:__G.slot}
+    })
     await host.type('#coopNick','房主阿澄')
     await host.type('#coopRoomName','测试远征')
     await host.click('#coopPublic')
@@ -48,6 +63,7 @@ async function run(browser, url) {
     const code = await host.$eval('#coopId', e => e.value)
     assert.match(code, /^[A-Z2-9]{8}$/)
     const said = (p,text) => p.waitForFunction(text=>[...document.querySelectorAll('#chatLog li')].some(li=>li.textContent.includes(text)),{timeout:5000},text)
+    if(solo) await testInvite(host,guest,solo,code,said,loaded)
     for(const member of pages.slice(1)){
       if(member===guest){
         // 公开房间会出现在持续刷新的大厅列表里，点一下就能加入
@@ -79,6 +95,12 @@ async function run(browser, url) {
       assert.equal(await p.evaluate(() => __G.world.seed),2617)
     }))
     console.log('At shore, poses received',pages.length)
+    for (const p of pages) assert(await p.evaluate(m=>__G.explore.cells.has(m.key) && __G.discovered.has(m.node) &&
+      __G.trails.some(t=>t.length===3 && t[2][1]<0) && __G.lines.some(l=>!l.permanent && l.pts.length===m.laid.length &&
+        l.pts.every((q,i)=>q.distanceTo(new __dbg.THREE.Vector3(...m.laid[i]))<.006)),hostMap), '队员应看到房主存档的地图')
+    assert.deepEqual(await host.evaluate(()=>__G.coop.owner),{slot:hostMap.slot,seed:2617})
+    assert.equal(await guest.evaluate(()=>__G.coop.owner),null)
+    console.log('Host save map shared with the team')
     // 出发刷新后保留房间里的聊天；回车打字时移动键不生效，发送后收起
     await said(guest,'先在平台集合')
     const spot=await host.evaluate(()=>__G.diver.pos.toArray())
@@ -271,7 +293,7 @@ async function run(browser, url) {
       const {WF}=__dbg
       for (const n of __G.world.nodes) {
         if(n.y>-12 || n.y< -65 || n.type==='cenote' || Math.hypot(n.x,n.z)<40) continue
-        if(WF.field(n.x,n.y,n.z)>6 && [-7,-4,0,4,7].every(z=>WF.field(n.x,n.y,n.z+z)>2))
+        if(WF.field(n.x,n.y,n.z)>4 && [-7,-4,0,4,7].every(z=>WF.field(n.x,n.y,n.z+z)>2))
           return [n.x,n.y,n.z]
       }
     })
@@ -453,6 +475,8 @@ async function run(browser, url) {
     await loaded(guest)
     assert(await guest.$eval('#updateLog',d=>!d.open))
     assert(await guest.evaluate(() => __G.state==='menu' && !__G.coop && __G.world.seed===3061))
+    // 客机的个人存档不受远征影响
+    assert(await guest.evaluate(()=>__G.explore.cells.size<200 && __G.lines.every(l=>l.permanent)))
     assert.deepEqual(errors,[])
     console.log('PASS: dock trunk, two divers, new host and personal save restored')
   } catch (e) {
@@ -460,6 +484,64 @@ async function run(browser, url) {
       [window.__G?.state,document.querySelector('#coopTitle')?.textContent,document.querySelector('#coopError')?.textContent]))
     throw e
   }
+}
+async function soloDiver(browser,url,loaded,errors){
+  const page=await (await browser.createBrowserContext()).newPage()
+  page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })
+  await page.setViewport({width:1280,height:720})
+  await page.goto(url+'?debug&seed=5000',{waitUntil:'domcontentloaded',timeout:90000})
+  await loaded(page)
+  await page.click('#notesClose')
+  await page.evaluate(()=>{ __dbg.setDifficulty('normal',true); __dbg.Dock.enter(0,false) })
+  await page.waitForFunction(()=>__G.state==='shore' && !__dbg.Dock.busy,{timeout:30000})
+  await page.evaluate(()=>{
+    const {shore:s,Dock}=__dbg
+    __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
+    __G.diver.pos.y=s.stand.y
+    Dock.update(0)
+    document.querySelector('#dockUse').click()
+    if(__G.state!=='entering') throw Error('入水失败 '+__G.state)
+    __dbg.beginDiving()
+    const a=s.drop
+    __dbg.tp(a.x,-8,a.z)
+  })
+  await page.waitForFunction(()=>__G.state==='diving' && __G.diver.pos.y<-1.2,{timeout:10000})
+  return page
+}
+// 一键邀请：大厅里的队员弹在联机面板里，单人下潜中的玩家弹在游戏画面上；水下加入先确认，存档后刷新进房
+async function testInvite(host,guest,solo,code,said,loaded){
+  const card='#inviteCard:not([hidden])'
+  await host.waitForSelector('#coopInvite:not([hidden]):enabled')
+  await host.click('#coopInvite')
+  await said(host,'房主阿澄 向 2 位在线玩家发出了组队邀请')
+  assert.match(await host.$eval('#coopInvite',b=>b.disabled+' '+b.textContent),/^true 已邀请 · \d+ 秒$/)
+  for(const p of [guest,solo]){
+    await p.waitForSelector(card,{timeout:5000})
+    assert.deepEqual(await p.$eval('#inviteCard',c=>[c.querySelector('#inviteText').textContent,c.querySelector('.meta').textContent]),
+      ['房主阿澄 邀请你加入「测试远征」','房主 房主阿澄 · 正常 · 1/4 人'])
+  }
+  assert(await guest.$eval('#inviteCard',c=>c.parentNode.id==='coopDialog'),'大厅里的邀请要放进联机面板')
+  if(process.env.CAVE_SHOTS){ await new Promise(r=>setTimeout(r,500)); await guest.screenshot({path:process.env.CAVE_SHOTS+'invite_lobby.png'}); await solo.screenshot({path:process.env.CAVE_SHOTS+'invite_dive.png'}) }
+  // 忽略：收起，人还在大厅
+  await guest.click('#inviteCard [data-act=skip]')
+  await guest.waitForSelector('#inviteCard',{hidden:true})
+  assert(await guest.evaluate(()=>!__dbg.Coop.room))
+  // 水下：先提示按下潜中断处理，确认后存档、刷新、进房
+  await solo.click('#inviteCard [data-act=join]')
+  assert.deepEqual(await solo.$eval('#inviteCard',c=>[c.querySelector('.warn').hidden,c.querySelector('[data-act=join]').textContent]),[false,'确认加入'])
+  assert.equal(await solo.evaluate(()=>__G.state),'diving')
+  const slot=await solo.evaluate(()=>__G.slot)
+  await Promise.all([solo.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}),solo.click('#inviteCard [data-act=join]')])
+  await loaded(solo)
+  await solo.waitForSelector('#coopReady',{visible:true,timeout:15000})
+  assert.equal(await solo.$eval('#coopId',e=>e.value),code)
+  assert(await solo.evaluate(slot=>__G.state==='menu' && JSON.parse(localStorage.getItem('wuguang_cave_slots_v3'))[slot].inWater===true,slot),'水下加入按下潜中断存档')
+  await host.waitForFunction(()=>__dbg.Coop.room?.members.length===2)
+  await solo.click('#coopBack')
+  await solo.waitForSelector('#coopLobby',{visible:true})
+  await host.waitForFunction(()=>__dbg.Coop.room?.members.length===1)
+  await solo.browserContext().close()
+  console.log('Invite: online count, lobby ignore, in-dive confirm, save, reload and join verified')
 }
 // 主灯默认是鼠标中键（第 16 期起），调试模式下无需锁定指针
 async function lamp(p) {
@@ -493,9 +575,25 @@ async function testReturn(host,guest,capture) {
     return st.netKey
   })
   await guest.waitForFunction(k=>!__G.coop.pending && __G.diver.tanks.some(t=>t.netKey===k),{timeout:5000},key)
+  // 客机水下测绘只在出水后交给全队，房主写回存档
+  const survey=await guest.evaluate(()=>{
+    const p=__G.world.tunnels.at(-1).pts.at(-1), k=__G.explore.key(p.x,p.y,p.z)
+    __G.explore.mark(p.x,p.y,p.z)
+    return k
+  })
+  assert(!await host.evaluate(k=>__G.explore.cells.has(k),survey))
+  await new Promise(r=>setTimeout(r,1500))
+  assert(!await host.evaluate(k=>__G.explore.cells.has(k),survey), '水下测绘不应实时共享')
   await guest.evaluate(()=>{const c=__G.world.cenotes[0];__dbg.tp(c.x,-.4,c.z)})
   await guest.keyboard.press('f')
   await guest.waitForFunction(()=>{__dbg.cineSkip();return __G.state==='surface'},{timeout:8000})
+  await host.waitForFunction(k=>__G.explore.cells.has(k) && [...document.querySelectorAll('#chatLog li')].some(li=>li.textContent.includes('测绘并入了地图')) &&
+    JSON.parse(localStorage.getItem('wuguang_cave_slots_v3'))[__G.coop.owner.slot].cells.includes(k),{timeout:8000},survey)
+  assert(await host.evaluate(()=>{
+    const s=JSON.parse(localStorage.getItem('wuguang_cave_slots_v3'))[__G.coop.owner.slot]
+    return s.seed===2617 && s.laid.length>=1 && s.trails.some(t=>t.length===9)
+  }))
+  console.log('Surfaced survey merged and written to the host save')
   const finishRest=async()=>{
     await guest.waitForSelector('#restClock[open]')
     assert(await guest.evaluate(()=>__G.state==='shore' && !__dbg.Dock.walking() &&

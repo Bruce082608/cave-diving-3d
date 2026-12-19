@@ -2,6 +2,8 @@
 // 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
   let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true;
+  // 网页版：服务器上的在线人数（含自己），以及本房间全服邀请的冷却
+  let online=null, inviteUntil=0, inviteRoom='', inviteTimer=0, inviteState='';
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
   const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
   const roomsReady=()=>status?.roomsReady===true;
@@ -74,7 +76,7 @@ const CoopUI = (() => {
     #coopRoom{display:flex;flex-direction:column;gap:10px;margin-top:12px;flex:1 1 auto}
     #coopDialog .roomBar{display:flex;align-items:center;gap:10px}
     #coopDialog .roomBar .deck{margin:0;flex:1 1 auto}
-    #coopDialog .roomBar #coopCopy{flex:0 0 auto;padding-inline:20px}
+    #coopDialog .roomBar #coopCopy,#coopDialog .roomBar #coopInvite{flex:0 0 auto;padding-inline:20px}
     #coopDialog .roomCols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;flex:1 1 auto;min-height:0}
     #coopChatSlot{display:flex;flex-direction:column;min-height:190px}
     #coopDialog .roomSide{display:flex;flex-direction:column;min-height:0;overflow:auto}
@@ -172,16 +174,16 @@ const CoopUI = (() => {
           <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
-            <div class="deck"><button id="coopLan" class="primary">创建房间</button></div>
+            <div class="deck"><button id="coopLan" class="primary">创建房间</button><button id="coopCreateInvite" type="button" hidden>建房并邀请在线玩家</button></div>
             <p id="coopHint"></p></form>
           <form id="coopJoinForm" class="lobbyCard"><h3>凭加入码加入</h3>
             <div class="deck"><input id="coopCode" aria-label="局域网加入码" autocomplete="off" maxlength="128" required placeholder="粘贴完整加入码"><button id="coopJoin">加入</button></div>
             <p id="coopJoinHint">私密房间不在大厅里显示，向房主要加入码。</p></form>
         </div></div>
-      <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button></div></div>
+      <div id="coopRoom"><div class="roomBar"><div class="deck"><input id="coopId" aria-label="我的加入码" readonly><button id="coopCopy">复制加入码</button><button id="coopInvite" type="button" hidden>邀请在线玩家</button></div></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴与难度。可各自出水、补给后再次下潜。合作进度仅保留到本局结束，不覆盖个人存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>使用房主的洞穴、难度和房主存档里已探索的地图。可各自出水、补给后再次下潜。每次回到岸上，这一潜的测绘会交给全队，并写回房主的存档。队员的个人存档不受影响。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度先完成可陪等。水下全员按住${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进，松开即停。岸上队员无需参与。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -205,12 +207,15 @@ const CoopUI = (() => {
     const visibility=on=>{
       isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
       $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
-      $('coopHint').textContent=on?(info.web?'公开房间会出现在大厅里，任何人都能直接加入。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopHint').textContent=on?(info.web?'公开房间会出现在大厅里，任何人都能直接加入；也可以一键邀请所有在线玩家。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopCreateInvite').hidden=!(info.web && on);
     };
     visibility(isPublic);
     $('coopPublic').onclick=()=>visibility(true); $('coopPrivate').onclick=()=>visibility(false);
     $('coopCreateForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect()); };
     $('coopJoinForm').onsubmit=e=>{ e.preventDefault(); run(()=>api.connect($('coopCode').value)); };
+    $('coopCreateInvite').onclick=()=>run(async()=>{ await api.connect(); if (api.room) sendInvite(); });
+    $('coopInvite').onclick=sendInvite;
     $('lobbyFilter').oninput=()=>{ lobbySig=''; renderLobby(); };
     $('lobbyList').onclick=e=>{
       const b=e.target.closest('button[data-code]');
@@ -246,7 +251,8 @@ const CoopUI = (() => {
     const dialog=$('coopLeave'), room=api.room;
     if (!room || dialog.open) return;
     const handoff=room.host===room.me && room.members.length>1;
-    $('leaveNote').textContent='离开后无法重新加入本局。'+(handoff?'队友将接任房主，继续远征。':
+    const map=api.owner?'目前汇总的探索地图会写回你的存档，之后队友的测绘不再计入。':api.started?'你还没交出的测绘会先交给队友。':'';
+    $('leaveNote').textContent='离开后无法重新加入本局。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     dialog.showModal();
   }
@@ -294,11 +300,13 @@ const CoopUI = (() => {
     const r=api.room;
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
-    api.browse(!r);
+    for (const id of ['coopLan','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    // 网页版在房间里也继续收大厅消息，用来显示在线人数
+    api.browse(!r || !!status.web);
+    liveBits();
     CoopChat.sync();
     if (!r) {
-      $('coopTitle').textContent='好友远征'; $('coopSub').textContent='联机大厅'; $('coopCount').textContent='2–4 人';
+      $('coopTitle').textContent='好友远征'; $('coopCount').textContent='2–4 人';
       renderLobby();
       return;
     }
@@ -306,7 +314,6 @@ const CoopUI = (() => {
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
     $('coopId').closest('.roomBar').hidden=waiting;
     $('coopTitle').textContent=waiting?'集结中 · 等待载入':r.name||'好友远征';
-    $('coopSub').textContent=waiting?(r.name||''):(r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'');
     $('coopCount').textContent=`${members.length}/4 人`;
     const colors=['#ffb83e','#46e0cd','#ff7150','#89aaff'];
     $('coopSeats').replaceChildren(...Array.from({length:4},(_,i)=>{
@@ -322,10 +329,55 @@ const CoopUI = (() => {
     $('coopGo').disabled=members.length<2 || !members.every(m=>api.ready.has(m.id));
     $('coopInfo').textContent=waiting?`洞穴 #${api.trip.seed} · 载入完成后自动前往岸站`:owner?`洞穴 #${game.world.seed} · ${DIFF().name} · 至少两人且全员准备后出发`:'准备完成后，等待房主出发。';
   }
+  // 副标题和邀请按钮随在线人数、冷却变化，单独刷新，不重建座位和列表
+  function liveBits() {
+    if (!modal?.open || !roomsReady()) return;
+    const r=api.room, count=status.web && online!==null ? ` · 在线 ${online} 人` : '';
+    $('coopSub').textContent=!r?'联机大厅'+count:api.waiting?(r.name||''):
+      (r.public===false?'私密房间':r.public?'公开房间':'')+(r.diff&&DIFFICULTIES[r.diff]?' · '+DIFFICULTIES[r.diff].name:'')+count;
+    const b=$('coopInvite');
+    b.hidden=!status.web || !r || api.waiting || r.public!==true;
+    if (b.hidden) return;
+    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=4;
+    b.disabled=busy || full || left>0;
+    b.textContent=full?'房间已满':left<=0?'邀请在线玩家':inviteState==='pending'?'正在邀请…':
+      inviteState==='sent'?`已邀请 · ${left} 秒`:`稍候 · ${left} 秒`;
+    b.title='向所有在线玩家发组队邀请，同一房间每分钟一次';
+    if (left>0 && !inviteTimer) inviteTimer=setInterval(()=>{
+      if (!modal.open || Date.now()>=inviteUntil) { clearInterval(inviteTimer); inviteTimer=0; if (!modal.open) return; }
+      liveBits();
+    },1000);
+  }
+  function sendInvite() {
+    const r=api.room;
+    if (!r || !status.web) return;
+    $('coopError').textContent='';
+    // 等服务器回话前先锁 3 秒，免得连点
+    inviteRoom=r.id; inviteUntil=Math.max(inviteUntil,Date.now()+3000); inviteState='pending';
+    api.invite(); liveBits();
+  }
+  // 服务器回话：发出后全队共用冷却，并写进聊天；被拒时只告诉点按钮的人
+  function invited(e) {
+    const r=api.room;
+    if (!r) return;
+    inviteRoom=r.id;
+    inviteUntil=Number.isFinite(e.wait)?Date.now()+clamp(e.wait,0,120000):0;
+    inviteState=typeof e.error==='string'?'wait':'sent';
+    if (typeof e.error==='string') { $('coopError').textContent=e.error; liveBits(); return; }
+    const count=Number.isSafeInteger(e.count)?e.count:0, who=typeof e.name==='string'?CoopChat.clean(e.name,12):'队友';
+    CoopChat.system(count?`${who} 向 ${count} 位在线玩家发出了组队邀请`:`${who} 发出了组队邀请，目前没有其他在线玩家`);
+    liveBits();
+  }
+  function join(code) {
+    open();
+    run(()=>api.connect(code));
+  }
   // 大厅列表：可加入的排在前面，已出发的只显示数量。列表没变时不重建节点，免得打断点击。
   function lobby(e) {
     lobbyRooms=Array.isArray(e.rooms)?e.rooms.filter(r=>r && typeof r.id==='string'):[];
     lobbyError=typeof e.error==='string'?e.error:'';
+    online=Number.isSafeInteger(e.online)&&e.online>=0?e.online:lobbyError?null:online;
+    liveBits();
     renderLobby();
   }
   function renderLobby() {
@@ -371,5 +423,5 @@ const CoopUI = (() => {
       (decoFF.on?`减压快进 · 松开 ${K('deco')} 停止`:`减压快进 ${votes}/${size} · 可异层陪等 · 按住 ${K('deco')}`):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,nick,roomMeta};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,invited,join,nick,roomMeta};
 })();

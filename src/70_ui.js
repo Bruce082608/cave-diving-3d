@@ -190,7 +190,7 @@ const UI = {
     g.fillStyle = d.cns > 70 ? (blink ? BAD : WARN) : DIM;
     g.fillText(cnsStr, W - 16, 107);
     const cw = g.measureText(cnsStr).width + 12;
-    g.fillStyle = d.po2 > 1.4 ? ((d.po2 > 1.6 && blink) ? BAD : WARN) : DIM;
+    g.fillStyle = d.po2 < .16 || d.po2 > 1.6 ? (blink ? BAD : WARN) : d.po2 > 1.4 ? WARN : DIM;
     g.fillText('PO₂ ' + d.po2.toFixed(2), W - 16 - cw, 107, 128 - cw);
     // 极深氮醉时的轻微读数重影幻视
     const narcLv = d.narc || 0;
@@ -345,15 +345,21 @@ const UI = {
         g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
       };
       g.textAlign='center'; g.textBaseline='middle';
-      line('CCR  ·  SP '+(l.sp || CCR.defaultSP),37,12,mint);
-      line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':CCR.diluent(l).label),57,14,d.alarm?red:mint);
-      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'O₂',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
-        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure],[2,'吸收剂',l.scrub,CCR.lifetime]]) {
-        const y=79+i*24, f=value/max;
-        line(name+'   '+(i===2?CCR.scrubText(l):Math.round(value)+' bar'),y,13);
-        g.fillStyle='#244346'; g.fillRect(40,y+9,110,3);
-        g.fillStyle=f<.15?red:f<.3?gold:mint; g.fillRect(40,y+9,110*f,3);
+      const po2=d.po2, target=(l.sp || CCR.defaultSP).toFixed(2);
+      line('CCR   SP '+target,30,12,'#85dcff');
+      line('PO₂ '+po2.toFixed(2),51,22,po2<.16 || po2>1.6?red:po2>1.4?gold:mint);
+      line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':'稀释 '+CCR.diluent(l).label),71,12,d.alarm?red:l.flushLeft?gold:'#c2dbdf');
+      for (const [i,name,value,max] of [[0,l.offO2?'外接氧':'氧气',CCR.oxygenBar(l),l.offO2?STAGE_BAR:CCR.pressure],
+        [1,l.offDil?'外接稀释':'稀释',CCR.diluentBar(l),l.offDil?STAGE_BAR:CCR.pressure]]) {
+        const y=90+i*23, col=value<15?red:value<50?gold:i?'#85dcff':mint;
+        g.fillStyle=col; g.font='600 13px '+J;
+        g.textAlign='left'; g.fillText(name,36,y);
+        g.textAlign='right'; g.fillText(Math.round(value)+' bar',154,y);
+        g.fillStyle='#244346'; g.fillRect(36,y+9,118,3);
+        g.fillStyle=col; g.fillRect(36,y+9,118*clamp(value/max,0,1),3);
       }
+      g.textAlign='center';
+      line('吸收罐 '+CCR.scrubText(l),137,12,l.scrub<=27?red:l.scrub<=54?gold:'#deefec');
       line(d.bailout?'应急 OC · '+Math.floor(d.bailoutL)+' L':'无合适应急瓶',154,11,d.bailout?mint:gold);
       return;
     }

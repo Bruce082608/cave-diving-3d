@@ -99,15 +99,34 @@ function addRoomPrimitive(prims, n, seed) {
   prims.push(1, n.x, n.y, n.z, n.rx, n.ry, n.rz, relief, phase, 1, n.fk, 0);
 }
 
+// shared：false 为单机；true 为不带房主存档的联机；数组为房主单机生成时记下的打乱结果。
 function generateWorld(seed, W, shared = false) {
-  const rnd = mulberry32(seed * 7919 + 13);
+  const raw = mulberry32(seed * 7919 + 13);
+  let draws = 0;
+  const rnd = () => { draws++; return raw(); };
+  const gen = [], replay = Array.isArray(shared) ? shared : null;
+  const put = (list, order) => { const out = order.map(i => list[i]); list.splice(0, list.length, ...out); return list; };
+  const isPerm = (p, n) => Array.isArray(p) && p.length === n && new Set(p).size === n && p.every(i => Number.isInteger(i) && i >= 0 && i < n);
   function shuffle(list) {
-    // 旧存档保留原随机序列。联机不能让各浏览器的排序算法决定随机数消耗量。
-    if (!shared) return list.sort(() => rnd() - .5);
+    // 联机复现房主的单机洞穴：照抄排列，并消耗同样多的随机数
+    const g = replay?.[gen.length];
+    if (g && isPerm(g.p, list.length) && Number.isInteger(g.n) && g.n >= 0 && g.n < 1e5) {
+      for (let i = 0; i < g.n; i++) rnd();
+      gen.push(g);
+      return put(list, g.p);
+    }
+    // 旧存档保留浏览器排序的随机序列，并记下结果。比较函数不看元素，给下标排序和给原数组排序结果相同。
+    if (!shared) {
+      const before = draws, order = list.map((_, i) => i).sort(() => rnd() - .5);
+      gen.push({ p: order, n: draws - before });
+      return put(list, order);
+    }
+    // 不带房主存档的联机不能让各浏览器的排序算法决定随机数消耗量。
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
       [list[i], list[j]] = [list[j], list[i]];
     }
+    gen.push(null);
     return list;
   }
   const R = (a, b) => a + (b - a) * rnd();
@@ -771,7 +790,7 @@ function generateWorld(seed, W, shared = false) {
   }
   const lowY = hiddenAbyss ? Math.min(-165, hiddenAbyss.y - hiddenAbyss.ry - 12) : Math.max(minY - 12, -165);
   const bounds = [minX - 10, lowY, minZ - 10, maxX + 10, 56, maxZ + 10];
-  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, hiddenAbyss, prims: P, bounds };
+  return { seed, cenotes, nodes, edges, tunnels, bypasses, spurs, squeezes, hiddenAbyss, prims: P, bounds, gen: shared === false ? gen : null };
 }
 
 // ---------- 极限地形：只够一个人挤过去的窄洞、藏在窄洞后的密室、通往百米深处的针眼 ----------
