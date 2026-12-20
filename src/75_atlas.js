@@ -142,10 +142,8 @@ class DiveAtlas {
         this.sample('fluorite',c,.47*c.scale);
       }
     }
-    if(abyssFish?.mesh.visible) abyssFish.fish.forEach((f,i)=>{
-      abyssFish.mesh.getMatrixAt(i,this.matrix);
-      this.body('giant',f,this.matrix,-3.6,3.86,1.04);
-    });
+    if(abyssFish?.mesh.visible) for(const f of abyssFish.fish)
+      this.body('giant',f,f.matrix,-3.6,3.86,1.04);
     // 洞厅必须照到本厅岩面，游进大厅本身不算发现。
     for(const n of game.world.nodes){
       const id=ATLAS_HALLS.get(n.name);

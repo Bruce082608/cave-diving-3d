@@ -102,7 +102,12 @@ const Coop = (() => {
     if (code===undefined) {
       const plan=choice(), world=hostMap(plan);
       selected=plan;
-      r=await roomCall('create',{...CoopUI.roomMeta(),world});
+      const meta=CoopUI.roomMeta();
+      r=await roomCall('create',{...meta,world});
+      if (r && r.capacity!==meta.capacity) {
+        await roomCall('leave');
+        throw Error('房间服务尚未支持人数上限，请更新后重试');
+      }
       if (r && !r.plan?.locked) {
         await roomCall('leave');
         throw Error('房间服务尚未更新，无法锁定存档地图，请更新后重试');
@@ -141,9 +146,10 @@ const Coop = (() => {
     return {seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked};
   }
   // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
-  const receiptKey='coop.results.v1';
-  function receipts() {
-    try { return JSON.parse(localStorage.getItem(receiptKey)||'{}')||{}; } catch { return {}; }
+  // 分开存放，避免仍开着的旧版标签页把新房的凭证交给旧进程并误删。
+  const receiptKey='coop.results.v2', legacyKey='coop.results.v1';
+  function receipts(storage=receiptKey) {
+    try { return JSON.parse(localStorage.getItem(storage)||'{}')||{}; } catch { return {}; }
   }
   function remember(e) {
     if (!selected || !net.web) return;
@@ -155,17 +161,19 @@ const Coop = (() => {
   function checkResults() {
     if (trip || reloadingForSlots) return;
     for (const [key,item] of Object.entries(receipts())) net.result(key,item.code);
+    net.legacyResults(Object.entries(receipts(legacyKey)),e=>receiveResult(e,legacyKey));
   }
-  function receiveResult(e) {
+  function receiveResult(e,storage=receiptKey) {
     if (trip || reloadingForSlots || !net.web) return;
-    const list=receipts(), item=list[e.key];
+    const list=receipts(storage), item=list[e.key];
     if (!item) return;
     try {
       if (e.map && e.seed===item.seed && CoopMap.settle(item,e.map))
         UI.showToast('远征测绘已保存到存档 0'+(item.slot+1),'',4500);
       delete list[e.key];
-      localStorage.setItem(receiptKey,JSON.stringify(list));
-      net.result(e.key,item.code,true);
+      localStorage.setItem(storage,JSON.stringify(list));
+      if (storage===receiptKey) net.result(e.key,item.code,true);
+      return true;
     } catch (err) { console.warn('远征结算失败',err); warnSave(); }
   }
   // 向所有在线玩家发组队邀请，冷却由服务器把关
@@ -183,7 +191,7 @@ const Coop = (() => {
     broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket,reconnect) {
-    if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
+    if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>(room.capacity||4) || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     // 局域网每个节点都保留建房快照，即使房主在载入期间更换也以它为准。
     if (!net.web && room.plan?.locked) {
@@ -534,7 +542,11 @@ const Coop = (() => {
       return;
     }
     if (m.type==='ready' && host()) {
-      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined,owner:undefined}});
+      // 局域网补位沿用房间内锁定的地图，只向新队员发送本次远征的编号与座位。
+      if (!net.web && trip.ids.includes(from)) {
+        const {run,seed,difficulty,ids}=trip;
+        send(from,{type:'launch',config:{run,seed,difficulty,ids,refill:started}});
+      }
       else send(from,{type:'busy'});
       return;
     }

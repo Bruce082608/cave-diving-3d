@@ -62,7 +62,9 @@ class LanRoom {
     const target = code && parse(code)
     this.key = target ? target.key : token()
     this.name = nameOf(meta?.name, this.me)
-    this.meta = { name: clean(meta?.room, 16) || this.name + '的远征', public: meta?.public === true,
+    const capacity = meta.capacity === undefined ? 4 : meta.capacity
+    if (![2,3,4].includes(capacity)) throw Error('人数上限应为 2、3 或 4 人')
+    this.meta = { capacity, name: clean(meta?.room, 16) || this.name + '的远征', public: meta?.public === true,
       diff: difficulties.has(meta?.difficulty) ? meta.difficulty : 'normal', run: false }
     if (!target && meta.world) {
       const {seed,difficulty,setup,markers,gen,map}=meta.world
@@ -116,7 +118,15 @@ class LanRoom {
       if (!id) {
         if (msg.key !== this.key || !idOK(msg.id) || msg.id === this.me || !portOK(msg.port) || this.guests.has(msg.id)) return socket.destroy()
         const existing = this.roster.find(p => p.id === msg.id)
-        if (!existing && this.roster.length >= 4) return socket.end('{"full":true}\n')
+        if (!existing && this.roster.length >= this.meta.capacity) return socket.end('{"full":true}\n')
+        // 保留原队员的座位，载入期间只接受掉线重连。
+        const slots = this.meta.slots
+        if (slots && !slots.includes(msg.id)) {
+          if (!this.meta.started) return socket.end('{"loading":true}\n')
+          const vacant = slots.findIndex(old => !this.roster.some(p => p.id === old))
+          if (vacant < 0) slots.push(msg.id)
+          else slots[vacant] = msg.id
+        }
         id = msg.id
         socket.ready = true
         this.guests.set(id, socket)
@@ -138,20 +148,22 @@ class LanRoom {
       const timer = setTimeout(() => socket.destroy(), timeout)
       socket.on('connect', () => write(socket, { key: this.key, id: this.me, port: this.port, name: this.name }))
       this.watch(socket, msg => {
-        if (msg.full) {
-          reject(Error('房间已满'))
+        if (msg.full || msg.loading) {
+          reject(Error(msg.full ? '房间已满' : '队伍正在载入，请到达岸站后再加入'))
           return socket.destroy()
         }
         if (Array.isArray(msg.roster)) {
-          const list = msg.roster
-          if (list.length < 2 || list.length > 4 || list[0].id === this.me || (target.id && list[0].id !== target.id) ||
+          const list = msg.roster, meta = msg.meta || {}
+          const capacity = meta.capacity ?? 4, slots = meta.run ? meta.slots || list.map(p => p.id) : undefined
+          if (![2,3,4].includes(capacity) || (slots && (!Array.isArray(slots) || slots.length > capacity ||
+              !slots.every(idOK) || new Set(slots).size !== slots.length || !list.every(p => slots.includes(p.id))))) return socket.destroy()
+          if (list.length < 2 || list.length > capacity || list[0].id === this.me || (target.id && list[0].id !== target.id) ||
               !list.some(p => p.id === this.me) || !list.every(p => idOK(p.id) && local(p.ip) && portOK(p.port)) ||
               new Set(list.map(p => p.id)).size !== list.length) return socket.destroy()
           clearTimeout(timer)
           socket.ready = true
           this.roster = list.map(p => ({ id: p.id, ip: p.ip, port: p.port, name: nameOf(p.name, p.id) }))
-          const meta = msg.meta || {}
-          this.meta = { name: clean(meta.name, 16) || this.roster[0].name + '的远征', public: meta.public === true,
+          this.meta = { capacity, slots, started: meta.started === true, name: clean(meta.name, 16) || this.roster[0].name + '的远征', public: meta.public === true,
             diff: difficulties.has(meta.diff) ? meta.diff : 'normal', run: meta.run === true, plan: meta.plan }
           resolve(this.publish())
         } else if (socket.ready) this.route(msg.from, this.me, msg.data)
@@ -169,7 +181,7 @@ class LanRoom {
     const id = `${first.ip}:${first.port}-${this.key}`
     const members = this.roster.map(p => ({ id: p.id, name: p.name }))
     const { name, diff } = this.meta
-    this.room = { id, me: this.me, host: first.id, members, name, public: this.meta.public, diff, plan:this.meta.plan }
+    this.room = { id, me: this.me, host: first.id, members, name, capacity:this.meta.capacity, slots:this.meta.slots?.slice(), public: this.meta.public, diff, plan:this.meta.plan }
     for (const socket of this.guests.values()) write(socket, { roster: this.roster, meta: this.meta })
     if (first.id === this.me && this.meta.public) this.beacon()
     else this.quiet()
@@ -179,9 +191,13 @@ class LanRoom {
 
   // The page marks the room as departed. Guests keep the flag for a later host migration.
   setMeta(meta) {
-    if (!this.room || this.room.host!==this.me || this.meta.run) return
-    if (meta?.run === true) this.meta.run = true
-    else return
+    if (!this.room || this.room.host!==this.me) return
+    if (meta?.run === true && !this.meta.run) {
+      this.meta.run = true
+      this.meta.slots = this.roster.map(p => p.id)
+    } else if (meta?.started === true && this.meta.run && !this.meta.started) {
+      this.meta.started = true
+    } else return
     this.publish()
   }
 
@@ -200,9 +216,10 @@ class LanRoom {
     const room = this.room, udp = this.udp
     if (!room || !udp || room.host !== this.me) return
     const count = room.members.length
-    const state = this.meta.run ? 'run' : count >= 4 ? 'full' : 'open'
+    const { capacity, run, started } = this.meta
+    const state = count >= capacity ? 'full' : run ? started ? 'refill' : 'run' : 'open'
     const data = Buffer.from(JSON.stringify({ cave: 'lobby-v1', id: room.id, name: this.meta.name,
-      host: room.members[0].name, count, diff: this.meta.diff, state }))
+      host: room.members[0].name, count, capacity, diff: this.meta.diff, state }))
     for (const target of [GROUP, ...broadcasts()]) {
       try { udp.send(data, LOBBY_PORT, target, () => {}) } catch { /* socket closed */ }
     }
@@ -306,14 +323,15 @@ class LanLobby {
     if (m?.cave !== 'lobby-v1' || typeof m.id !== 'string') return
     try { parse(m.id) } catch { return }
     const fresh = !this.rooms.has(m.id)
+    const capacity = [2,3,4].includes(m.capacity) ? m.capacity : 4
     this.rooms.set(m.id, { id: m.id, name: clean(m.name, 16) || '局域网房间', host: clean(m.host, 12) || '潜水员',
-      count: Math.min(4, Math.max(1, Math.trunc(m.count) || 1)), diff: difficulties.has(m.diff) ? m.diff : 'normal',
-      state: ['open', 'full', 'run'].includes(m.state) ? m.state : 'open', at: Date.now() })
+      capacity, count: Math.min(capacity, Math.max(1, Math.trunc(m.count) || 1)), diff: difficulties.has(m.diff) ? m.diff : 'normal',
+      state: ['open', 'refill', 'full', 'run'].includes(m.state) ? m.state : 'open', at: Date.now() })
     if (fresh) this.flush()
   }
 
   flush() {
-    const now = Date.now(), order = { open: 0, full: 1, run: 2 }
+    const now = Date.now(), order = { open: 0, refill: 1, full: 2, run: 3 }
     for (const [id, r] of this.rooms) if (now - r.at > 3500) this.rooms.delete(id)
     const rooms = [...this.rooms.values()].sort((a, b) => order[a.state] - order[b.state] || b.count - a.count)
     this.emit({ type: 'lobby', rooms, total: rooms.length })

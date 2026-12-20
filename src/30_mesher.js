@@ -61,24 +61,35 @@ function planChunks(world, h, N) {
         ex.push(fb[q], fb[q + 1], fb[q + 2], fb[q + 3], fb[q + 4], fb[q + 5]);
     // 巨型洞厅的腹地大多只有水或岩石，先用稀疏采样跳过没有表面的区块。
     const pre = world.hiddenAbyss && c[1] + span < world.hiddenAbyss.mouth.y - 8 ? 4 : 0;
-    jobs.push({ o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre });
+    jobs.push({ coarse: true, o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre });
   }
   return { jobs, nFine: fine.size };
 }
-const runJob = (W, c) => W.meshChunk(c.o[0], c.o[1], c.o[2], c.n[0], c.n[1], c.n[2], c.h, c.ex, c.pre);
+function runJob(W, job) {
+  const {o,n,h,ex,pre}=job;
+  const water=job.coarse ? new Uint8Array(343) : null;
+  const m=W.meshChunk(...o,...n,h,ex,pre,water);
+  // 以整数米为局部原点，按世界坐标舍入到 1/1024 米。相邻块的公共顶点保持一致。
+  if (m) {
+    const center=o.map((v,i)=>Math.round(v+n[i]*h*.5));
+    const local=new Int16Array(m.pos.length);
+    for(let i=0;i<local.length;i++) local[i]=Math.round((m.pos[i]-center[i%3])*1024);
+    m.center=center;
+    m.pos=local;
+  }
+  return { job, water, ...m };
+}
 
-async function meshWorld(world, h, N, onProgress) {
-  const { jobs: chunks, nFine } = planChunks(world, h, N);
-  console.log(`网格任务：${chunks.length} 块（其中窄洞精细块 ${nFine}）`);
+async function generateChunks(world, chunks, onProgress) {
   const results = [];
   let done = 0;
   const nW = clamp((navigator.hardwareConcurrency || 4) - 1, 1, MOBILE_RENDER ? 4 : 12);
   const src = `const W=(${WORLD_CODE.toString()})();
+${runJob.toString()}
 onmessage=(e)=>{const d=e.data;
  if(d.type==='init'){W.setup(d.prims,d.seed,d.bounds);postMessage({type:'ready'});return;}
- const out=[],tr=[];
- for(const c of d.chunks){const m=W.meshChunk(c.o[0],c.o[1],c.o[2],c.n[0],c.n[1],c.n[2],c.h,c.ex,c.pre);
-  if(m){out.push({c:c.o,pos:m.pos,nor:m.nor,col:m.col,idx:m.idx});tr.push(m.pos.buffer,m.nor.buffer,m.col.buffer,m.idx.buffer);}}
+ const out=d.chunks.map(c=>runJob(W,c)), tr=[];
+ for(const m of out) for(const v of Object.values(m)) if(ArrayBuffer.isView(v)) tr.push(v.buffer);
  postMessage({type:'done',out,n:d.chunks.length},tr);};`;
   const workers = [];
   let url, initTimeout;
@@ -137,8 +148,7 @@ onmessage=(e)=>{const d=e.data;
   W.setup(world.prims, world.seed, world.bounds);
   let last = performance.now();
   for (const c of chunks) {
-    const m = runJob(W, c);
-    if (m) results.push({ c: c.o, pos: m.pos, nor: m.nor, col: m.col, idx: m.idx });
+    results.push(runJob(W, c));
     done++;
     if (performance.now() - last > (MOBILE_RENDER ? 24 : 60)) { onProgress(done / chunks.length); await nextFrame(); last = performance.now(); }
   }
@@ -146,22 +156,230 @@ onmessage=(e)=>{const d=e.data;
   return results;
 }
 
+// 一份记录包含整张图，事务失败不会留下半张图。缓存最多两份，与存档分开。
+async function meshCache(key, data) {
+  let timer;
+  const operation = new Promise((resolve, reject) => {
+    const req = indexedDB.open('cave-mesh', 1);
+    let expired = false;
+    timer = setTimeout(() => { expired = true; reject(new Error('缓存超时')); }, 4000);
+    req.onupgradeneeded = () => req.result.createObjectStore('maps');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (expired) { db.close(); return; }
+      try {
+        const tx = db.transaction('maps', data ? 'readwrite' : 'readonly');
+        const maps = tx.objectStore('maps');
+        tx.onabort = () => reject(tx.error);
+        if (!data) {
+          const get = maps.get(key);
+          tx.oncomplete = () => resolve(get.result);
+        } else {
+          const keys = maps.getAllKeys();
+          keys.onsuccess = () => {
+            for (const old of keys.result.filter(k => k !== key).slice(0,-1)) maps.delete(old);
+          };
+          maps.put(data, key);
+          tx.oncomplete = () => resolve(true);
+        }
+      } catch (e) { reject(e); }
+      finally { db.close(); }
+    };
+  });
+  try { return await operation; }
+  catch (e) { console.warn('网格缓存不可用', e); }
+  finally { clearTimeout(timer); }
+}
+
+async function meshWorld(world,h,N,onProgress) {
+  const {jobs,nFine}=planChunks(world,h,N);
+  // 同种子可能有不同联机生成记录。核对实际几何输入，网格算法或格式变化时递增版本。
+  const key=JSON.stringify([4, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
+  const cached=await meshCache(key);
+  if (cached?.prims instanceof Float32Array && cached.prims.length===world.prims.length &&
+      world.prims.every((v,i)=>v===cached.prims[i]) && Array.isArray(cached.rows) &&
+      cached.rows.length===jobs.length && cached.rows.every(r=>r?.job?.o?.length===3 &&
+        (!r.job.coarse || (r.water instanceof Uint8Array && r.water.length===343)) &&
+        (!r.pos || (r.center?.length===3 && r.pos instanceof Int16Array && r.nor instanceof Int8Array &&
+          r.col instanceof Uint8Array && r.pos.length===r.nor.length && r.pos.length===r.col.length &&
+          (r.idx instanceof Uint16Array || r.idx instanceof Uint32Array) && r.idx.length%3===0)))) {
+    console.log('网格缓存命中',world.seed);
+    onProgress(1);
+    return cached.rows;
+  }
+  console.log(`网格任务：${jobs.length} 块（其中窄洞精细块 ${nFine}）`);
+  const rows=await generateChunks(world,jobs,onProgress);
+  meshCache(key,{prims:world.prims,rows});
+  return rows;
+}
+
+// 渲染后卸掉静态洞壁的数组。布绳只查询少量局部块，按原任务精确恢复，不用远景索引。
+// 保留最近上传或查询过的少数块，避免连续试探同一岩壁时重复采样。
+const rayChunks = new Map();
+function rememberChunk(m,pos,idx) {
+  rayChunks.delete(m);
+  const world=new Float32Array(pos.length);
+  for(let i=0;i<pos.length;i+=3) {
+    world[i]=m.position.x+pos[i]/1024;
+    world[i+1]=m.position.y+pos[i+1]/1024;
+    world[i+2]=m.position.z+pos[i+2]/1024;
+  }
+  rayChunks.set(m,{pos:world,idx});
+  if (rayChunks.size>24) rayChunks.delete(rayChunks.keys().next().value);
+}
+function rayData(m) {
+  const g=m.fineGeo || m.geometry;
+  const old=rayChunks.get(m);
+  if (old) return old;
+  const r=g.attributes.position.array && g.index.array ?
+    {pos:g.attributes.position.array,idx:g.index.array} : runJob(WF,m.chunkJob);
+  rememberChunk(m,r.pos,r.idx);
+  return rayChunks.get(m);
+}
+function releaseAttribute() { this.array=null; }
 function buildChunkMeshes(results, material, group) {
   const meshes = [];
   let tris = 0;
   for (const r of results) {
+    if (!r.pos) continue;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(r.col, 3));
-    g.setIndex(new THREE.BufferAttribute(r.idx, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(r.pos,3));
+    g.setAttribute('normal', new THREE.BufferAttribute(r.nor,3,true).onUpload(releaseAttribute));
+    g.setAttribute('color', new THREE.BufferAttribute(r.col,3,true).onUpload(releaseAttribute));
+    g.setIndex(new THREE.BufferAttribute(r.idx,1).onUpload(releaseAttribute));
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material);
-    m.matrixAutoUpdate = false;
-    m.castShadow = true; m.receiveShadow = true;
+    const m=new THREE.Mesh(g,material);
+    m.position.fromArray(r.center);
+    m.scale.setScalar(1/1024);
+    m.updateMatrix();
+    m.matrixWorld.copy(m.matrix);
+    m.worldSphere=g.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+    m.chunkJob=r.job;
+    m.fineGeo=g;
+    if (r.far) {
+      const far=m.farGeo=new THREE.BufferGeometry();
+      far.attributes={...g.attributes};
+      far.boundingSphere=g.boundingSphere;
+      far.setIndex(new THREE.BufferAttribute(r.far,1).onUpload(releaseAttribute));
+    }
+    g.attributes.position.onUpload(function(){
+      if (g.index.array) rememberChunk(m,this.array,g.index.array);
+      this.array=null;
+    });
+    m.matrixAutoUpdate=false; m.matrixWorldAutoUpdate=false;
+    m.castShadow=m.receiveShadow=true;
     group.add(m);
     meshes.push(m);
-    tris += r.idx.length / 3;
+    tris+=r.idx.length/3;
   }
-  return { meshes, tris };
+  // WebGL 上下文恢复后，three.js 会重新上传可见块。其余块等重新进入视野时再还原。
+  canvas.addEventListener('webglcontextrestored',()=>{
+    for (const m of meshes) {
+      if (!m.fineGeo.attributes.position.array) {
+        m.restoreChunk=true;
+        if (m.visible) restoreChunk(m);
+      }
+    }
+    cullTimer=0;
+    shadowLast.dirty=true;
+  });
+  return {meshes,tris};
+}
+function restoreChunk(m) {
+  const r=runJob(WF,m.chunkJob), g=m.fineGeo;
+  g.attributes.position.array=r.pos;
+  g.attributes.normal.array=r.nor;
+  g.attributes.color.array=r.col;
+  g.index.array=r.idx;
+  if (m.farGeo) m.farGeo.index.array=r.far;
+  m.restoreChunk=false;
+}
+
+// 直视线沿每条坐标轴只会向一个方向前进。按这个条件遍历相通的水格，
+// 允许多余的折线，避免用稀疏射线误删细小的洞口。只在相机换格时重新遍历。
+class CaveVisibility {
+  constructor(world,rows) {
+    this.h=world.voxel*4;
+    this.origin=new THREE.Vector3().fromArray(world.bounds);
+    this.cells=new Map();
+    this.items=[];
+    this.stamp=0;
+    // 编号从 1 起，0 表示实心。用连续数组保存格子和访问标记，避免每格一个对象和列表。
+    let count=0;
+    for(const {water} of rows) if(water) for(const bit of water) count+=bit;
+    this.xyz=new Int16Array((count+1)*3);
+    this.visited=new Uint32Array(count+1);
+    this.queue=new Uint32Array(count);
+    this.here=new THREE.Vector3();
+    for (const {job,water} of rows) if (water) {
+      const o=job.o.map((v,i)=>Math.round((v-world.bounds[i])/this.h));
+      for(let i=0;i<343;i++) if(water[i]) {
+        const x=o[0]+i%7,y=o[1]+Math.floor(i/7)%7,z=o[2]+Math.floor(i/49);
+        const id=this.cells.size+1;
+        this.cells.set(this.key(x,y,z),id);
+        this.xyz[id*3]=x; this.xyz[id*3+1]=y; this.xyz[id*3+2]=z;
+      }
+    }
+  }
+  key(x,y,z) { return x+1024*y+1048576*z; }
+  grid(v) { return v.sub(this.origin).divideScalar(this.h).floor(); }
+  add(mesh) {
+    const box=new THREE.Box3().setFromObject(mesh);
+    if (box.isEmpty()) return;
+    const sphere=box.getBoundingSphere(new THREE.Sphere());
+    // 也登记到邻近水格，覆盖表面插值、运动和阴影边缘。
+    box.expandByScalar(this.h*.65);
+    const a=this.grid(box.min), b=this.grid(box.max);
+    const ids=[];
+    for(let z=a.z;z<=b.z;z++) for(let y=a.y;y<=b.y;y++) for(let x=a.x;x<=b.x;x++) {
+      const cell=this.cells.get(this.key(x,y,z));
+      if(cell) ids.push(cell);
+    }
+    this.items.push({mesh,sphere,ids:new Uint32Array(ids),stamp:0});
+  }
+  update(p,observer,detailScale) {
+    const {x,y,z}=this.grid(this.here.copy(p));
+    const start=observer || p.y>=0 ? null : this.cells.get(this.key(x,y,z));
+    if (start && this.last!==start) {
+      const stamp=++this.stamp, {queue,visited,xyz}=this;
+      let tail=0;
+      const enqueue=(i,j,k)=>{
+        const cell=this.cells.get(this.key(i,j,k));
+        if (!cell || visited[cell]===stamp) return;
+        visited[cell]=stamp;
+        queue[tail++]=cell;
+      };
+      enqueue(x,y,z);
+      const max2=(130/this.h+2)**2;
+      for(let n=0;n<tail;n++) {
+        const offset=queue[n]*3, i=xyz[offset],j=xyz[offset+1],k=xyz[offset+2];
+        if((i-x)**2+(j-y)**2+(k-z)**2>max2) continue;
+        if(i>=x) enqueue(i+1,j,k);
+        if(i<=x) enqueue(i-1,j,k);
+        if(j>=y) enqueue(i,j+1,k);
+        if(j<=y) enqueue(i,j-1,k);
+        if(k>=z) enqueue(i,j,k+1);
+        if(k<=z) enqueue(i,j,k-1);
+      }
+      for(const item of this.items) {
+        const ids=item.ids;
+        for(let i=0;i<ids.length;i++) if(visited[ids[i]]===stamp) { item.stamp=stamp; break; }
+      }
+    }
+    this.last=start;
+    for(const item of this.items) {
+      const m=item.mesh,s=item.sphere,d=s.center.distanceTo(p)-s.radius;
+      const show=d<120 && (d<12 || !start || !item.ids.length || item.stamp===this.stamp);
+      if(m.visible!==show) { m.visible=show; shadowLast.dirty=true; }
+      if(!show) continue;
+      if(m.restoreChunk) restoreChunk(m);
+      if(m.prepareKarst) m.prepareKarst();
+      if(m.farGeo) {
+        const limit=38*detailScale+(m.geometry===m.fineGeo?4:0);
+        const g=d>limit ? m.farGeo : m.fineGeo;
+        if(m.geometry!==g) { m.geometry=g; shadowLast.dirty=true; }
+      }
+    }
+  }
 }

@@ -85,7 +85,9 @@ async function main(){
     await swipe(mobile,box.x+90,Math.min(312,box.y+95),-85)
     assert(await mobile.$eval('#lobbyList',e=>e.scrollTop>0),'卡片区域应能上下滑动')
     assert(await mobile.evaluate(()=>!__dbg.Coop.room))
-    await swipe(mobile,99,295,-220)
+    // 在列表左边的面板留白滑动，避免因设备像素比或滚动条宽度变化而滑到内层列表。
+    const left=await mobile.$eval('#coopFace',el=>el.getBoundingClientRect().left)
+    await swipe(mobile,(left+box.x)/2,295,-220)
     assert(await mobile.$eval('#coopFace',el=>el.scrollTop>0 && el.scrollWidth<=el.clientWidth),'联机大厅可滚动且无横向溢出')
     await shot(mobile,'touch-bottom')
     console.log('Touch swipe on cards and dialog verified')

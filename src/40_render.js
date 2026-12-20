@@ -3,6 +3,7 @@
 // =====================================================================
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: MOBILE_RENDER ? 'low-power' : 'high-performance', stencil: false });
+applyRecommendedQuality(renderer.getContext());
 // 每根棒占一个浮点像素，数量变化无需重新编译场景材质。
 function glowTexture(rows=1) {
   const t=new THREE.DataTexture(new Float32Array(256*rows*4),256,rows,THREE.RGBAFormat,THREE.FloatType);
@@ -24,6 +25,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = true;
 
 const scene = new THREE.Scene();
+// 场景根和世界组从不移动。关掉它们的自动矩阵，免得每帧连带重算上千个静态物体的世界矩阵；
+// 会动的物体仍各自更新（matrixAutoUpdate 默认开）。
+scene.matrixAutoUpdate = false;
 scene.background = new THREE.Color(0, 0, 0);
 const camera = new THREE.PerspectiveCamera(SETTINGS.fov, 16 / 9, 0.05, 160);
 camera.rotation.order = 'YXZ';
@@ -118,6 +122,10 @@ const U = {
   uDockLights: { value: emptyDockLights },
   uCamDay: { value: 0 },
   uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
+  // 灯头近光、光斑反弹光（位置 + 强度）与手电外圈散光（内外锥余弦），只在材质里按漫反射计算
+  uSpill: { value: new THREE.Vector4() }, uSpillCol: { value: new THREE.Vector3() },
+  uBounce: { value: new THREE.Vector4() }, uBounceCol: { value: new THREE.Vector3() },
+  uCorona: { value: new THREE.Vector4(0.73, 0.97, 0, 0) }, uCoronaCol: { value: new THREE.Vector3() },
   // 同局最多三名队友。单人时计数恒为零，不采样远端光柱。
   uPeerCount: {value:0},
   uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
@@ -207,6 +215,7 @@ uniform float uAbyssDark;
 uniform vec4 uFall;
 uniform vec4 uFluorite[3];
 uniform float uSiltScat; uniform float uTurb;
+uniform vec4 uSpill, uBounce, uCorona; uniform vec3 uSpillCol, uBounceCol, uCoronaCol;
 ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform int uPeerCount;
@@ -309,6 +318,76 @@ vec3 cdDayDir(vec3 p){
   return normalize(vec3(cc.x - p.x, max(6.0, -p.y) * 1.5 + 4.0, cc.y - p.z));
 }
 float cdIGN(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// 手电外圈散光、灯头近光、光斑反弹光：只补漫反射，按 three.js 同样的距离与光锥衰减。
+float cdAuxAtt(float d, float cutoff, float decay){
+  float k = clamp(1. - pow(d / cutoff, 4.), 0., 1.);
+  return k * k / max(pow(d, decay), .01);
+}
+vec3 cdAuxLight(vec3 p, vec3 n){
+  vec3 sum = vec3(0.);
+  if (uCoronaCol.r + uCoronaCol.g + uCoronaCol.b > 0.) {
+    vec3 l = uLPos - p; float d = length(l); l /= max(d, 1e-4);
+    float cone = smoothstep(uCorona.x, uCorona.y, -dot(l, uLDir));
+    sum += uCoronaCol * (cone * cdAuxAtt(d, 45., 1.7) * max(dot(n, l), 0.) * exp(-uBeamLoss * max(d - 2., 0.)));
+  }
+  if (uSpill.w > 0.) {
+    vec3 l = uSpill.xyz - p; float d = length(l);
+    sum += uSpillCol * (uSpill.w * cdAuxAtt(d, 8., 2.) * max(dot(n, l), 0.) / max(d, 1e-4));
+  }
+  if (uBounce.w > 0.) {
+    vec3 l = uBounce.xyz - p; float d = length(l);
+    sum += uBounceCol * (uBounce.w * cdAuxAtt(d, 18., 2.) * max(dot(n, l), 0.) / max(d, 1e-4));
+  }
+  return sum;
+}
+float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
+vec3 cdWater(vec3 col, vec3 wp, float worldDay){
+  vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
+  if (ro.y > 0.0) {
+    // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
+    float aird = dist;
+    if (wp.y < 0.0) {
+      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
+      col *= exp(-uAbsorb * wd) * 0.7;
+      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
+    }
+    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
+  }
+  col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
+  float day = mix(uCamDay, worldDay, 0.65);
+  vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
+  float f = 1.0 - exp(-dist * uFogDen);
+  if (uFlood > 0.0) {
+    float hall=uHall*(1.-smoothstep(60.,92.,dist));
+    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
+    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
+    f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
+  }
+  col = mix(col, fogC, f);
+  // 从裂隙开始，远景须在区块裁剪距离之前融进同一片水体散射。
+  if (uAbyssDark > 0.0) {
+    col *= 1.0 - smoothstep(mix(75.0, 11.0, uAbyssDark), mix(100.0, CD_ABYSS_HORIZON, uAbyssDark), dist);
+  }
+  // 视线上的光束、荧光棒与日光散射在后期按深度图补上（见 Post 的散射步骤）。
+  return col;
+}
+vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
+float cdCaustic(vec2 p, float t){
+  vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
+  vec2 i = q; float c = 1.0; float inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float tt = t * 0.5 * (1.0 - (3.5 / float(n + 1)));
+    i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(q.x / (sin(i.x + tt) / inten), q.y / (cos(i.y + tt) / inten)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(max(c, 1e-4), 1.4);
+  return clamp(pow(abs(c), 8.0), 0.0, 20.0);
+}
+`;
+
+// 视线上的体积散射：只在后期的半分辨率散射步骤里用到，材质着色器因此短得多。
+const SCATTER_GLSL = /* glsl */`
 // 光线与圆锥（手电光束）的解析交区间
 vec2 cdCone(vec3 O, vec3 rd, vec3 v, float c2, float tMax){
   float dv = dot(rd, v), Ov = dot(O, v), Od = dot(O, rd), OO = dot(O, O);
@@ -370,7 +449,7 @@ vec3 cdSunShafts(vec3 ro, vec3 rd, float tMax){
   float startT = max(0., (-b-halfRange)/a);
   endT = min(endT, (-b+halfRange)/a);
   if (endT <= startT) return vec3(0.);
-  const int steps = 16 - CD_LOW * 8;
+  const int steps = CD_SHAFT_N;
   float ds = (endT-startT)/float(steps);
   float jitter = cdIGN();
   vec3 sum = vec3(0.);
@@ -458,53 +537,10 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   }
   return acc + cdSunShafts(ro, rd, tMax);
 }
-float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
-vec3 cdWater(vec3 col, vec3 wp, float worldDay){
-  vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
-  if (ro.y > 0.0) {
-    // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
-    float aird = dist;
-    if (wp.y < 0.0) {
-      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
-      col *= exp(-uAbsorb * wd) * 0.7;
-      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
-    }
-    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
-  }
-  col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
-  float day = mix(uCamDay, worldDay, 0.65);
-  vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
-  float f = 1.0 - exp(-dist * uFogDen);
-  if (uFlood > 0.0) {
-    float hall=uHall*(1.-smoothstep(60.,92.,dist));
-    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
-    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
-    f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
-  }
-  col = mix(col, fogC, f);
-  // 从裂隙开始，远景须在区块裁剪距离之前融进同一片水体散射。
-  if (uAbyssDark > 0.0) {
-    col *= 1.0 - smoothstep(mix(75.0, 11.0, uAbyssDark), mix(100.0, CD_ABYSS_HORIZON, uAbyssDark), dist);
-  }
-  col += cdScatter(ro, rd, min(dist, cdScatterRange()));
-  return col;
-}
-vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
-float cdCaustic(vec2 p, float t){
-  vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
-  vec2 i = q; float c = 1.0; float inten = 0.005;
-  for (int n = 0; n < 4; n++) {
-    float tt = t * 0.5 * (1.0 - (3.5 / float(n + 1)));
-    i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
-    c += 1.0 / length(vec2(q.x / (sin(i.x + tt) / inten), q.y / (cos(i.y + tt) / inten)));
-  }
-  c /= 4.0;
-  c = 1.17 - pow(max(c, 1e-4), 1.4);
-  return clamp(pow(abs(c), 8.0), 0.0, 20.0);
-}
 `;
 
-const DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
+const DEFINES = () => ({ CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
+const SCAT_DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_SHAFT_N: Q().shafts, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
 
 // 给 MeshStandardMaterial 打补丁：水体雾/散射、日光、可选三平面岩石纹理
 function patchMaterial(mat, opts = {}) {
@@ -585,6 +621,9 @@ function patchMaterial(mat, opts = {}) {
         `$&
         directLight.color *= exp(-uBeamLoss * max(length(spotLight.position - geometryPosition) - 2.0, 0.0));`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #ifndef CD_HAND
+        reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * cdAuxLight(vCdW, normalize((vec4(normal, 0.0) * viewMatrix).xyz));
+        #endif
         #ifdef CD_HAND
         {
           // 手和推进器离光源极近，真实灯光会过曝成一团白：改为水中回散射微光 + 金属质感高光 + 附近荧光棒补光
@@ -698,37 +737,12 @@ function waterShader(params) {
   }));
 }
 
-function buildAbyssBackdrop() {
-  const material = waterShader({
-    depthWrite: false,
-    uniforms: { uInvProjection: { value: camera.projectionMatrixInverse } },
-    vertexShader: `
-      uniform mat4 uInvProjection;
-      varying vec3 vViewRay;
-      void main(){
-        vViewRay = (uInvProjection * vec4(position.xy, 1.0, 1.0)).xyz;
-        gl_Position = vec4(position.xy, 1.0, 1.0);
-      }`,
-    fragmentShader: `
-      varying vec3 vViewRay;
-      void main(){
-        vec3 rd = normalize((vec4(vViewRay, 0.0) * viewMatrix).xyz);
-        gl_FragColor = vec4(cdScatter(cameraPosition, rd, cdScatterRange()), 1.0);
-      }`,
-  });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  backdrop.frustumCulled = false;
-  backdrop.renderOrder = 10; // 只给不透明场景留下的空像素补上同一束水体散射
-  backdrop.visible = false;
-  ALL_PATCHED.push(material);
-  return backdrop;
-}
-
 const ALL_PATCHED = [];
 function refreshQualityDefines() {
-  const defines = DEFINES();
   const apply = (m) => {
-    if (m?.defines?.CD_SCAT_N != null && (m.defines.CD_SCAT_N !== defines.CD_SCAT_N || m.defines.CD_LOW !== defines.CD_LOW)) {
+    if (m?.defines?.CD_LOW == null) return;
+    const defines = m.defines.CD_SCAT_N != null ? SCAT_DEFINES() : DEFINES();
+    if (Object.keys(defines).some(k => m.defines[k] !== defines[k])) {
       Object.assign(m.defines, defines);
       m.needsUpdate = true;
     }
@@ -744,14 +758,30 @@ flashlight.shadow.mapSize.set(Q().shadow || 512, Q().shadow || 512);
 flashlight.shadow.camera.near = 0.25; flashlight.shadow.camera.far = 42;
 flashlight.shadow.bias = -0.0004; flashlight.shadow.normalBias = 0.05;
 scene.add(flashlight); scene.add(flashlight.target);
+// 下面三盏辅助灯不放进场景：参数照旧由主循环设置，每帧写进 uniform，由材质只补一份漫反射，
+// 省掉三次完整的逐像素灯光计算。灯头近光：
 const spill = new THREE.PointLight(0xfff0dd, 0, 8, 2);
-scene.add(spill);
 // 反弹光：主光斑照亮周围岩壁
 const bounce = new THREE.PointLight(0xffeedd, 0, 18, 2);
-scene.add(bounce);
-// 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕）
+// 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕），与手电同位置同方向
 const corona = new THREE.SpotLight(0xfff0e0, 0, 45, 0.75, 0.9, 1.7);
-scene.add(corona); scene.add(corona.target);
+function syncAuxLights() {
+  const sp = spill.position, bp = bounce.position;
+  U.uSpill.value.set(sp.x, sp.y, sp.z, spill.intensity); U.uSpillCol.value.set(spill.color.r, spill.color.g, spill.color.b);
+  U.uBounce.value.set(bp.x, bp.y, bp.z, bounce.intensity); U.uBounceCol.value.set(bounce.color.r, bounce.color.g, bounce.color.b);
+  U.uCorona.value.set(Math.cos(corona.angle), Math.cos(corona.angle * (1 - corona.penumbra)), 0, 0);
+  U.uCoronaCol.value.set(corona.color.r, corona.color.g, corona.color.b).multiplyScalar(corona.intensity);
+}
+// 投影的都是静止岩石：灯的位置、朝向、光锥没变，投影物也没换时，沿用上一帧的阴影图。
+const shadowLast = { pos: new THREE.Vector3(1e9, 0, 0), aim: new THREE.Vector3(), angle: -1, dirty: true };
+function flashShadowDue() {
+  if (!flashlight.castShadow || flashlight.intensity <= 0) { shadowLast.dirty = true; return false; }
+  const aim = flashlight.target.position;
+  const due = shadowLast.dirty || !flashlight.shadow.map || flashlight.angle !== shadowLast.angle ||
+    shadowLast.pos.distanceToSquared(flashlight.position) > 1e-8 || shadowLast.aim.distanceToSquared(aim) > 1e-8;
+  if (due) { shadowLast.pos.copy(flashlight.position); shadowLast.aim.copy(aim); shadowLast.angle = flashlight.angle; shadowLast.dirty = false; }
+  return due;
+}
 
 // 主角左手与古德曼主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 
@@ -767,8 +797,20 @@ class Post {
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.mBright = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uThr: { value: 1.1 } },
-      fragmentShader: 'uniform sampler2D tIn; uniform float uThr; varying vec2 vUv; void main(){ vec3 c = texture2D(tIn, vUv).rgb; c = vec3(c.r > 0.0 && c.r < 1e4 ? c.r : 0.0, c.g > 0.0 && c.g < 1e4 ? c.g : 0.0, c.b > 0.0 && c.b < 1e4 ? c.b : 0.0); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(min(c * k, vec3(40.0)), 1.0); }' });
+    // 半分辨率的水体散射与泥沙层，在测光、泛光和合成时叠到场景上。
+    // 装备那一遍清过深度，深度图里只剩第一人称装备：那些像素不叠（原本也没有水体散射和泥沙）。
+    this.ov = { tScat: { value: null }, tSilt: { value: null }, tDepth: { value: null },
+      uScatOn: { value: 0 }, uSiltOn: { value: 0 }, uGear: { value: 0 } };
+    const OVERLAY = `uniform sampler2D tScat, tSilt, tDepth; uniform float uScatOn, uSiltOn, uGear;
+      vec3 cdOverlay(vec3 c, vec2 uv){
+        if (uGear > .5 && texture2D(tDepth, uv).r < 1.) return c;
+        if (uScatOn > .5) c += texture2D(tScat, uv).rgb;
+        if (uSiltOn > .5) { vec4 s = texture2D(tSilt, uv); c = c * (1. - s.a) + s.rgb; }
+        return c;
+      }
+`;
+    this.mBright = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: Object.assign({ tIn: { value: null }, uThr: { value: 1.1 } }, this.ov),
+      fragmentShader: OVERLAY + 'uniform sampler2D tIn; uniform float uThr; varying vec2 vUv; void main(){ vec3 c = cdOverlay(texture2D(tIn, vUv).rgb, vUv); c = vec3(c.r > 0.0 && c.r < 1e4 ? c.r : 0.0, c.g > 0.0 && c.g < 1e4 ? c.g : 0.0, c.b > 0.0 && c.b < 1e4 ? c.b : 0.0); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(min(c * k, vec3(40.0)), 1.0); }' });
     this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } },
       fragmentShader: `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
         void main(){ vec3 s = texture2D(tIn, vUv).rgb * 0.227027;
@@ -786,14 +828,14 @@ class Post {
         }` });
     this.mComp = new THREE.ShaderMaterial({
       vertexShader: vs,
-      uniforms: {
+      uniforms: Object.assign({
         tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
         uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
         uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
-      },
-      fragmentShader: /* glsl */`
+      }, this.ov),
+      fragmentShader: OVERLAY + /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
         uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
@@ -867,6 +909,7 @@ class Post {
             acc += texture2D(tScene, clamp(uv + vec2(-diag.x, diag.y), 0.001, 0.999)).rgb * 0.09;
             col = acc;
           }
+          col = cdOverlay(col, uv);
           col = vec3(
             col.r >= 0.0 && col.r < 1e4 ? col.r : 0.0,
             col.g >= 0.0 && col.g < 1e4 ? col.g : 0.0,
@@ -935,14 +978,14 @@ class Post {
     // 眼睛适应（纯 GPU，无读回）：测画面中央 60% 区域的对数平均亮度（曝光前的场景线性值），
     // 得到“按亮度应有的曝光”，再按瞳孔收缩/放大的速度平滑，存进 1×1 小图（ping-pong），合成时直接取用
     this.mAdapt = new THREE.ShaderMaterial({ vertexShader: vs,
-      uniforms: { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 }, uKey: { value: 0.095 } },
-      fragmentShader: `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
+      uniforms: Object.assign({ tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 }, uKey: { value: 0.095 } }, this.ov),
+      fragmentShader: OVERLAY + `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
         float decE(vec4 c){ return exp2((c.r + c.g / 255.0) * 10.0 - 6.0); }
         void main(){
           float s = 0.0;
           for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++) {
             vec2 uv = 0.2 + 0.6 * (vec2(float(i), float(j)) + 0.5) / 8.0;
-            float lum = dot(texture2D(tIn, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lum = dot(cdOverlay(texture2D(tIn, uv).rgb, uv), vec3(0.2126, 0.7152, 0.0722));
             s += log2(max(lum > 0.0 && lum < 1e4 ? lum : 0.0, 1.0 / 16384.0));
           }
           float m = clamp(uKey / exp2(s / 64.0), 0.05, 3.6);
@@ -953,38 +996,100 @@ class Post {
           float v = clamp((log2(e) + 6.0) / 10.0, 0.0, 1.0) * 255.0;
           gl_FragColor = vec4(floor(v) / 255.0, fract(v), 0.0, 1.0);
         }` });
+    // 视线上的手电光束、队友光柱、荧光棒与日光光柱：半分辨率，每个像素沿视线积分到深度图里的可见表面。
+    this.mScat = waterShader({ vertexShader: vs,
+      uniforms: { tDepth: this.ov.tDepth, uInvVP: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() } },
+      fragmentShader: SCATTER_GLSL + `
+        uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCamPos; varying vec2 vUv;
+        void main(){
+          float z = texture2D(tDepth, vUv).r;
+          vec4 h = uInvVP * vec4(vUv * 2. - 1., z * 2. - 1., 1.);
+          vec3 d = h.xyz / h.w - uCamPos;
+          float dist = length(d), range = cdScatterRange();
+          gl_FragColor = vec4(cdScatter(uCamPos, d / max(dist, 1e-4), z < 1. ? min(dist, range) : range), 1.);
+        }` });
+    Object.assign(this.mScat.defines, SCAT_DEFINES());
+    ALL_PATCHED.push(this.mScat);
+    // 边缘平滑（FXAA 式）：只沿亮度对比明显的几何边缘做一次方向混合，颗粒噪点在其后加上。
+    this.mFxaa = new THREE.ShaderMaterial({ vertexShader: vs,
+      uniforms: { tIn: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uGrain: { value: 0 }, uFade: { value: 0 } },
+      fragmentShader: /* glsl */`
+        uniform sampler2D tIn; uniform vec2 uRes; uniform float uTime, uGrain, uFade; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+        void main(){
+          vec2 px = 1.0 / uRes;
+          vec3 col = texture2D(tIn, vUv).rgb;
+          float lNW = luma(texture2D(tIn, vUv + vec2(-1.0, -1.0) * px).rgb), lNE = luma(texture2D(tIn, vUv + vec2(1.0, -1.0) * px).rgb);
+          float lSW = luma(texture2D(tIn, vUv + vec2(-1.0, 1.0) * px).rgb), lSE = luma(texture2D(tIn, vUv + vec2(1.0, 1.0) * px).rgb);
+          float lM = luma(col);
+          float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+          if (lMax - lMin > max(0.0312, lMax * 0.125)) {
+            vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+            float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+            dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), -8.0, 8.0) * px;
+            vec3 a = 0.5 * (texture2D(tIn, vUv - dir / 6.0).rgb + texture2D(tIn, vUv + dir / 6.0).rgb);
+            vec3 b = a * 0.5 + 0.25 * (texture2D(tIn, vUv - dir * 0.5).rgb + texture2D(tIn, vUv + dir * 0.5).rgb);
+            float lb = luma(b);
+            col = lb < lMin || lb > lMax ? a : b;
+          }
+          col += (hash(vUv * uRes + fract(uTime * 7.13) * 91.7) - 0.5) * uGrain * (1.0 - uFade);
+          gl_FragColor = vec4(max(col, 0.0), 1.0);
+        }` });
+    this.siltScene = new THREE.Scene();
+    this.siltScene.matrixAutoUpdate = false; this.siltScene.matrixWorldAutoUpdate = false;
+    this.silt = null;     // 泥沙团块（45_decor Silt.points），由主程序登记；在单独一层（layer 2）半分辨率绘制
+    this.warm = false;    // 预热：强制走一遍散射和泥沙步骤，让着色器在载入时编译
+    this.clearCol = new THREE.Color();
     const eOpt = { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.eyeRT = [new THREE.WebGLRenderTarget(1, 1, eOpt), new THREE.WebGLRenderTarget(1, 1, eOpt)];
     this.eyeI = 0;
     this.eyeDt = 0;
     this.rt = {};
-    for (const m of [this.mBright, this.mBlur, this.mBloomLow, this.mAdapt, this.mComp]) {
+    // 第一人称装备单独用一个场景对象渲染（只借用相机子树）。three.js 按场景记灯光状态：
+    // 若与世界共用同一场景，装备这一遍没有灯，灯光状态每帧在「有灯 / 无灯」之间来回跳，
+    // 所有材质每帧都要重新匹配一次着色器程序。
+    this.gearScene = new THREE.Scene();
+    this.gearScene.matrixAutoUpdate = false;
+    // 相机及其子树在同帧的世界通道已更新，装备通道只需按另一层提交绘制。
+    this.gearScene.matrixWorldAutoUpdate = false;
+    for (const m of [this.mBright, this.mBlur, this.mBloomLow, this.mAdapt, this.mComp, this.mScat, this.mFxaa]) {
       m.depthTest = false;
       m.depthWrite = false;
     }
   }
   setSize(w, h) {
-    const samples = Math.min(Q().msaa, renderer.capabilities.maxSamples || 0);
+    const aa = aaMode();
+    const samples = aa === 'msaa' ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
     const low = SETTINGS.quality === 'low';
-    if (w === this.w && h === this.h && samples === this.samples && low === this.low) return;
-    for (const target of Object.values(this.rt)) target.dispose();
+    if (w === this.w && h === this.h && samples === this.samples && low === this.low && aa === this.aa) return;
+    for (const target of Object.values(this.rt)) { target.depthTexture?.dispose(); target.dispose(); }
     // 部分手机 GPU 不能渲染到半浮点纹理：退回 8 位（高光会被截断，但能正常运行）
     if (this.hdr == null) this.hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const opt = { type, depthBuffer: false, stencilBuffer: false };
+    const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.rt = {};
-    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples, depthBuffer: true, stencilBuffer: false });
+    // 深度图供散射、泥沙遮挡和装备遮罩读取。多重采样时 three.js 会把深度一并解析到这张图里。
+    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples, depthBuffer: true, stencilBuffer: false,
+      depthTexture: new THREE.DepthTexture(w, h) });
+    this.rt.scat = new THREE.WebGLRenderTarget(hw, hh, opt);
+    if (adaptive.level>=5) this.rt.scat.setSize(Math.max(1,w>>2),Math.max(1,h>>2));
+    this.rt.silt = new THREE.WebGLRenderTarget(hw, hh, opt);
     this.rt.q1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), opt);
     this.rt.q2 = this.rt.q1.clone();
     if (!low) {
-      this.rt.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), opt);
+      this.rt.half = new THREE.WebGLRenderTarget(hw, hh, opt);
       this.rt.e1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), opt);
       this.rt.e2 = this.rt.e1.clone();
     }
+    if (aa === 'fxaa') this.rt.ldr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false });
+    this.ov.tScat.value = this.rt.scat.texture; this.ov.tSilt.value = this.rt.silt.texture;
     this.w = w; this.h = h;
-    this.samples = samples; this.low = low;
+    this.samples = samples; this.low = low; this.aa = aa;
     this.mComp.uniforms.uRes.value.set(w, h);
     this.mComp.uniforms.uAspect.value = camera.aspect;
+    this.mFxaa.uniforms.uRes.value.set(w, h);
   }
   pass(mat, target) {
     this.quad.material = mat;
@@ -994,22 +1099,51 @@ class Post {
   render(sc, cam, dt = 0) {
     U.uPxScale.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / Math.max(1, this.h);
     if (typeof syncRopeOrder === 'function') syncRopeOrder(cam.position.y);
+    syncAuxLights();
     renderer.setRenderTarget(this.rt.scene);
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
-    renderer.shadowMap.needsUpdate = flashlight.castShadow && flashlight.intensity > 0;
+    renderer.shadowMap.needsUpdate = flashShadowDue();
     cam.layers.set(0);
     renderer.render(sc, cam);
     renderer.autoClear = false;
+    const ov = this.ov;
+    ov.tDepth.value = this.rt.scene.depthTexture;
+    // 装备那一遍会清掉深度：散射和泥沙要在它之前读世界的深度。
+    ov.uScatOn.value = cam.position.y <= 0 || this.warm ? 1 : 0;
+    if (ov.uScatOn.value) {
+      const su = this.mScat.uniforms;
+      su.uInvVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+      su.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
+      this.pass(this.mScat, this.rt.scat);
+    }
+    const silt = this.silt;
+    ov.uSiltOn.value = silt && (silt.visible || this.warm) ? 1 : 0;
+    if (ov.uSiltOn.value) {
+      const su = silt.material.uniforms, holder = this.siltScene, shown = silt.visible;
+      su.tDepth.value = this.rt.scene.depthTexture;
+      su.uInvSize.value.set(1 / this.rt.silt.width, 1 / this.rt.silt.height);
+      su.uNF.value.set(cam.near, cam.far);
+      renderer.setRenderTarget(this.rt.silt);
+      renderer.getClearColor(this.clearCol); const clearA = renderer.getClearAlpha();
+      renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(this.clearCol, clearA);
+      holder.children.length = 0; holder.children.push(silt);
+      silt.visible = true; cam.layers.set(2);
+      renderer.render(holder, cam);
+      cam.layers.set(0); silt.visible = shown;
+      holder.children.length = 0;
+      renderer.setRenderTarget(this.rt.scene);
+    }
+    ov.uGear.value = 0;
     if (handLight.visible || dpvRig.visible || SwimStroke.visible || Wrist.visible) {
-      const prevBg = sc.background;
-      sc.background = null;
-      worldGroup.visible = false;
+      const gear = this.gearScene;
+      gear.children.length = 0; gear.children.push(cam);   // 只遍历相机子树，不改相机的父节点
       cam.layers.set(1);
+      renderer.setRenderTarget(this.rt.scene);
       renderer.clearDepth();
-      renderer.render(sc, cam);
+      renderer.render(gear, cam);
       cam.layers.set(0);
-      worldGroup.visible = true;
-      sc.background = prevBg;
+      gear.children.length = 0;
+      ov.uGear.value = 1;
     }
     const c = this.mComp.uniforms;
     const a = this.mAdapt.uniforms;
@@ -1041,49 +1175,66 @@ class Post {
     c.tScene.value = this.rt.scene.texture; c.tB1.value = this.rt.q2.texture;
     c.tB2.value = this.low ? null : this.rt.e2.texture; c.uWideBloom.value = this.low ? 0 : 1;
     c.tEye.value = c.uEyeOn.value ? this.eyeRT[this.eyeI].texture : null;
-    this.pass(this.mComp, null);
+    if (this.rt.ldr) {
+      // 先合成到 8 位缓冲，再做边缘平滑；颗粒噪点留到平滑之后，不被当成边缘。
+      const f = this.mFxaa.uniforms, grain = c.uGrain.value;
+      c.uGrain.value = 0;
+      this.pass(this.mComp, this.rt.ldr);
+      c.uGrain.value = grain;
+      f.tIn.value = this.rt.ldr.texture; f.uGrain.value = grain; f.uFade.value = c.uFade.value; f.uTime.value = c.uTime.value;
+      this.pass(this.mFxaa, null);
+    } else this.pass(this.mComp, null);
     renderer.autoClear = true;
   }
 }
 const post = new Post();
-// 只看实际绘制帧间隔，不用经过物理步长截断的 dt。降档快、恢复慢，避免频繁重建渲染目标。
-const dynamicResolution = {
-  scale: 1, elapsed: 0, frames: 0, stable: 0, cooldown: 0,
-  reset() {
-    this.elapsed = this.frames = this.stable = this.cooldown = 0;
+// 按实际提交游戏帧的时间判断，排除切后台、暂停和单次长卡顿。恢复比降级慢，避免临界帧率抖动。
+const adaptive = {
+  level:0, seconds:0, frames:0, good:0, cooldown:0,
+  get detail(){ return this.level>=6 ? .62 : 1; },
+  sample(dt,fps) {
+    if(!SETTINGS.adaptive || !dt || dt>.5) return;
+    if(this.cooldown>0) { this.cooldown-=dt; return; }
+    this.seconds+=dt;
+    this.frames++;
+    if(this.seconds<2) return;
+    const ratio=this.frames/(this.seconds*fps);
+    this.seconds=this.frames=0;
+    if(ratio<.82) {
+      this.good=0;
+      if(this.level<6) this.apply(this.level===3 && !Q().shadow ? 5 : this.level+1);
+    } else if(ratio>.96 && this.level>0) {
+      if(++this.good>=4) this.apply(this.level===5 && !Q().shadow ? 3 : this.level-1);
+    } else this.good=0;
   },
-  sample(ms, target, muddy, active) {
-    let next = this.scale;
-    if (!active) {
-      this.reset();
-      next = 1;
-    } else {
-      if (ms <= 0 || ms > 500) { this.reset(); return; }
-      if (this.cooldown > 0) { this.cooldown -= ms; return; }
-      this.elapsed += ms;
-      this.frames++;
-      if (this.elapsed < (muddy ? 420 : 850) || this.frames < 4) return;
-      const ratio = 1000 * this.frames / (this.elapsed * target);
-      this.stable = ratio >= .965 ? this.stable + this.elapsed : 0;
-      this.elapsed = this.frames = 0;
-      if (ratio < .87) next = Math.max(.6, this.scale - (muddy && ratio < .72 ? .2 : .1));
-      else if (this.stable >= 3000) next = Math.min(1, this.scale + .1);
+  apply(level) {
+    this.level=level;
+    this.seconds=this.frames=this.good=0;
+    this.cooldown=1;
+    const size=Q().shadow;
+    flashlight.castShadow=renderer.shadowMap.enabled=!!size && level<4;
+    if(flashlight.shadow.map && flashlight.shadow.map.width!==size) {
+      flashlight.shadow.map.dispose();
+      flashlight.shadow.map=null;
     }
-    next = Math.round(next * 10) / 10;
-    if (next === this.scale) return;
-    this.scale = next;
-    this.stable = 0;
-    this.cooldown = 350;
+    if(size) flashlight.shadow.mapSize.set(size,size);
+    shadowLast.dirty=true;
+    cullTimer=0;
     resize();
-  },
+    const shift=level>=5 ? 2 : 1;
+    post.rt.scat.setSize(Math.max(1,post.w>>shift),Math.max(1,post.h>>shift));
+    requestGameFrame();
+  }
 };
 function resize() {
   const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
-  let s = Q().scale;
-  const maxPx = MOBILE_RENDER ? (SETTINGS.quality === 'high' ? 900000 : SETTINGS.quality === 'medium' ? 600000 : 360000) : 4.2e6;
-  if (MOBILE_RENDER) s *= Math.min(1.25, window.devicePixelRatio || 1);
+  const q = Q(), dpr = window.devicePixelRatio || 1;
+  let s = q.scale;
+  const maxPx = MOBILE_RENDER ? q.mobilePx : q.dpr ? 8.3e6 : 4.2e6;
+  if (q.dpr) s *= Math.min(2, dpr);
+  else if (MOBILE_RENDER) s *= Math.min(1.25, dpr);
   s = Math.min(s, Math.sqrt(maxPx / (vw * vh)), renderer.capabilities.maxTextureSize / Math.max(vw, vh));
-  s *= dynamicResolution.scale;
+  s *= [1,.86,.73,.62][Math.min(3,adaptive.level)];
   const w = Math.max(1, Math.floor(vw * s)), h = Math.max(1, Math.floor(vh * s));
   if (w !== post.w || h !== post.h) renderer.setSize(w, h, false);
   canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';

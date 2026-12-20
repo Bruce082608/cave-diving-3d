@@ -2740,7 +2740,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 #updateLog article p{white-space:pre-line}
 body.touch #updateLog :is(article,nav),body.touch #updateLog :is(article,nav) *{touch-action:pan-y}
 body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-select:text}
-#updateLog nav b{font:italic 1.6em Georgia,serif}
+#updateLog nav b{font:italic 1.6em Georgia,serif;white-space:nowrap;flex:none}
 #updateLog nav time{display:block;color:#4f574b;font-weight:400;margin-top:.18em}
 #updateLog nav i{margin-left:auto;font:1.55em Georgia,serif}
 #updateLog nav [aria-current=page]{color:var(--rust);background:linear-gradient(100deg,#bc62231a,transparent)}
@@ -3298,9 +3298,14 @@ const nextFrame = () => new Promise(r => setTimeout(r, 0));
 
 // ---------- 设置（本地保存） ----------
 const SETTINGS_KEY = 'wuguang_cave_settings_v1';
+const SAVED_SETTINGS = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
 const SETTINGS = Object.assign({
-  quality: 'high',        // low / medium / high
+  quality: 'high',        // low / medium / high / ultra / extreme
+  qualityAuto: true,      // 玩家没有亲自选过画质时，每次启动按硬件推荐
+  qualityV2: true,
+  adaptive: true,        // 仅按持续帧耗时临时调整，不覆盖画质档位
   fps: 'auto',           // auto / 30 / 60
+  aa: 'auto',            // 抗锯齿：auto（跟随画质）/ off / fxaa / msaa
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
@@ -3315,8 +3320,13 @@ const SETTINGS = Object.assign({
   observeNoclip: true,    // 自由观察模式：穿墙（无碰撞）
   observeFlood: false,    // 自由观察模式：全局照明（整个洞穴均匀照亮）
   fov: 75,
-}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+}, SAVED_SETTINGS || {});
 if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
+// 2026-12-20 画质改为五档：旧版桌面默认「高」，存着「高」或没存画质的老玩家改为按硬件推荐；
+// 选过「低」「中」的保持原样。之后玩家在设置里亲自选的档位一直保留。
+if (SAVED_SETTINGS && !SAVED_SETTINGS.qualityV2) {
+  SETTINGS.qualityAuto = !SAVED_SETTINGS.quality || SAVED_SETTINGS.quality === 'high';
+}
 // 2026-12-16 起正常模式默认关闭自动回正；老设置迁移一次，之后以玩家的选择为准
 if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
@@ -3347,16 +3357,97 @@ const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
   : SETTINGS.controls === 'touch' ? true : SETTINGS.controls === 'kbm' ? false
   : TOUCH_DEVICE;
 const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
-if (MOBILE_RENDER && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
 // 操作提示里的按键名：触屏时换成按钮名
 // 传动作 id（见 11_keys.js），按玩家当前键位显示；触屏时换成按钮名
 const K = (k) => keyName(k);
+// 五档画质。游戏运行中不会自动改分辨率或档位，全部由玩家在设置里选择。
+//   scale 渲染分辨率倍数，dpr 按屏幕像素密度渲染（极致），scatterN 手电光锥积分段数，shafts 日光光柱步数，
+//   shadow 手电阴影贴图边长（0 关），msaa 多重采样抗锯齿，fxaa 边缘平滑（便宜的后期抗锯齿），voxel 洞壁网格边长（米，越小越细），
+//   geo 钟乳石等模型细分（0 低 / 1 中 / 2 高），mobilePx 触屏设备的渲染像素上限，splat 泥沙流场更新间隔（秒）
 const QUALITY = {
-  low:    { scale: 0.6,  scatterN: 2,  shadow: 0,    msaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400 },
-  medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },
-  high:   { scale: 1.0,  scatterN: 10, shadow: 2048, msaa: 4, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200 },
+  low:     { label: '低',   scale: 0.6, scatterN: 2,  shafts: 4,  shadow: 0,    msaa: 0, fxaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400, geo: 0, mobilePx: 360000,  splat: 1 / 30 },
+  medium:  { label: '中',   scale: 0.8, scatterN: 4,  shafts: 6,  shadow: 512,  msaa: 0, fxaa: 1, particles: 2400, voxel: 1.0,  silt: 600, grains: 2800, geo: 1, mobilePx: 600000,  splat: 1 / 30 },
+  high:    { label: '高',   scale: 1.0, scatterN: 6,  shafts: 8,  shadow: 1024, msaa: 0, fxaa: 1, particles: 3600, voxel: 0.9,  silt: 700, grains: 4200, geo: 2, mobilePx: 900000,  splat: 0 },
+  ultra:   { label: '超高', scale: 1.0, scatterN: 10, shafts: 12, shadow: 2048, msaa: 4, fxaa: 0, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200, geo: 2, mobilePx: 1300000, splat: 0 },
+  extreme: { label: '极致', scale: 1.0, dpr: true, scatterN: 14, shafts: 16, shadow: 4096, msaa: 4, fxaa: 0, particles: 6000, voxel: 0.8, silt: 900, grains: 6400, geo: 2, mobilePx: 2000000, splat: 0 },
 };
+const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra', 'extreme'];
 const Q = () => QUALITY[SETTINGS.quality] || QUALITY.high;
+// 抗锯齿可单独选；「跟随画质」时超高、极致用 4× 多重采样，中、高用边缘平滑，低档不做。
+const AA_LABEL = { off: '关闭', fxaa: '边缘平滑', msaa: '4× 多重采样' };
+function aaFor(tier) { const q = QUALITY[tier] || QUALITY.high; return q.msaa ? 'msaa' : q.fxaa ? 'fxaa' : 'off'; }
+function aaMode() { return AA_LABEL[SETTINGS.aa] ? SETTINGS.aa : aaFor(SETTINGS.quality); }
+
+// 按显卡型号推荐默认画质。只决定没亲自选过画质的玩家的默认档，游戏中不再自动调整。
+function recommendQuality(gl) {
+  let name = '';
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  } catch (e) { /* 部分浏览器不给显卡名 */ }
+  const n = name.toLowerCase().replace(/\(tm\)|\(r\)|®|™/g, '');
+  const num = (re) => { const m = n.match(re); return m ? parseInt(m[1], 10) : 0; };
+  const lower = (tier, max) => QUALITY_ORDER.indexOf(tier) > QUALITY_ORDER.indexOf(max) ? max : tier;
+  const mobileGpu = /adreno|mali|powervr|apple gpu|immortalis|xclipse|maleoon|videocore|tegra/.test(n);
+  let tier;
+  if (/swiftshader|llvmpipe|softpipe|basic render|\bwarp\b|software/.test(n)) tier = 'low';
+  else if (mobileGpu || (MOBILE_RENDER && !/nvidia|geforce|radeon|intel|apple m\d/.test(n))) {
+    const adreno = num(/adreno\D*(\d{3})/), mali = num(/mali-g(\d+)/);
+    if (adreno) tier = adreno >= 740 ? 'high' : adreno >= 650 ? 'medium' : 'low';
+    else if (/immortalis/.test(n)) tier = 'high';
+    else if (mali) tier = mali >= 710 ? 'high' : (mali >= 610 || (mali >= 68 && mali < 100 && mali !== 71 && mali !== 72)) ? 'medium' : 'low';
+    else if (/apple gpu|xclipse|maleoon/.test(n)) tier = 'medium';
+    else tier = 'low';
+  } else if (/nvidia|geforce|quadro|rtx|gtx/.test(n)) {
+    const rtx = num(/rtx\s*(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), model = rtx % 100, gen = Math.floor(rtx / 1000);
+    if (rtx) {
+      if (gen >= 5) tier = model >= 60 ? 'extreme' : 'ultra';
+      else if (gen === 4) tier = model >= 70 ? 'extreme' : 'ultra';
+      else if (gen === 3) tier = model >= 80 ? 'extreme' : model >= 60 ? 'ultra' : 'high';
+      else tier = model >= 70 ? 'ultra' : model >= 60 ? 'high' : 'medium';
+      if (/laptop|max-q|mobile/.test(n)) tier = lower(tier, 'ultra');
+    } else if (gtx) {
+      if (gtx >= 1600) tier = gtx >= 1660 ? 'high' : 'medium';
+      else if (gtx >= 1000) tier = gtx % 1000 >= 60 ? 'high' : 'medium';
+      else tier = gtx % 100 >= 70 ? 'medium' : 'low';
+    } else if (/\bmx\s*\d|\bgt\s*\d|nvs/.test(n)) tier = 'low';
+    else if (/rtx a\d|quadro rtx/.test(n)) tier = 'ultra';
+    else tier = 'high';
+  } else if (/radeon|amd/.test(n)) {
+    const rx4 = num(/rx\s*(\d{4})/), rx3 = num(/rx\s*(\d{3})\b/), apu = num(/radeon\s*(\d{3})m\b/);
+    if (rx4) {
+      const gen = Math.floor(rx4 / 1000), model = rx4 % 1000;
+      if (gen >= 9) tier = model >= 70 ? 'extreme' : 'ultra';
+      else if (gen === 7) tier = model >= 800 ? 'extreme' : 'ultra';
+      else if (gen === 6) tier = model >= 800 ? 'extreme' : model >= 600 ? 'ultra' : 'medium';
+      else tier = model >= 700 ? 'ultra' : model >= 600 ? 'high' : 'medium';
+    } else if (rx3) tier = rx3 % 100 >= 70 ? 'high' : 'medium';
+    else if (/vega\s*(56|64)|radeon vii/.test(n)) tier = 'high';
+    else if (/8060s|8050s/.test(n)) tier = 'ultra';
+    else if (apu) tier = apu >= 680 ? 'medium' : 'low';
+    else if (/radeon pro/.test(n)) tier = 'high';
+    else tier = 'low';   // 「AMD Radeon Graphics」「Vega 8」等核显
+  } else if (/intel/.test(n)) {
+    const arc = num(/arc\s*[ab](\d{3})/);
+    if (arc) tier = arc >= 500 ? 'ultra' : 'high';
+    else if (/arc|iris xe/.test(n)) tier = 'medium';
+    else tier = 'low';   // HD / UHD / Iris Plus
+  } else if (/apple m(\d)/.test(n)) {
+    const gen = num(/apple m(\d)/);
+    tier = /max|ultra/.test(n) ? 'extreme' : /pro/.test(n) ? 'ultra' : gen >= 3 ? 'high' : 'medium';
+  } else tier = 'medium';
+  // 内存或线程很少的设备，几何与泥沙模拟也吃不消
+  const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+  if (mem && mem <= 4) tier = lower(tier, MOBILE_RENDER ? 'low' : 'medium');
+  if (cores && cores <= 4) tier = lower(tier, 'medium');
+  if (MOBILE_RENDER) tier = lower(tier, 'high');
+  return { tier, gpu: name };
+}
+let HW_QUALITY = { tier: MOBILE_RENDER ? 'low' : 'high', gpu: '' };
+function applyRecommendedQuality(gl) {
+  HW_QUALITY = recommendQuality(gl);
+  if (SETTINGS.qualityAuto || !QUALITY[SETTINGS.quality]) SETTINGS.quality = HW_QUALITY.tier;
+}
 
 // ---------- 背景音乐（内嵌 MP3；解码失败时自动改用合成音乐） ----------
 // 四段切自《The Rescue》原声里的两首曲子：
@@ -3918,7 +4009,7 @@ function WORLD_CODE() {
 
   // nx/ny/nz：各轴格数（相邻块之间重叠一格，无缝拼接）
   // ex：粗网格块里要挖掉的盒子（那里改由精细网格负责）；pre：先隔 pre 格粗采样，确定全是岩石/全是水就跳过
-  function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre) {
+  function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre, water) {
     const SX = NX + 2, SY = NY + 2, SZ = NZ + 2, SXY = SX * SY;
     if (pre) {
       const thr = pre * h * 1.35;
@@ -3930,7 +4021,7 @@ function WORLD_CODE() {
             if (v > thr) hi = true; else if (v < -thr) lo = true; else { amb = true; break; }
             if (lo && hi) { amb = true; break; }
           }
-      if (!amb) return null;
+      if (!amb) { if (water && hi) water.fill(1); return null; }
     }
     const vals = new Float32Array(SX * SY * SZ);
     let anyPos = false, anyNeg = false;
@@ -3938,6 +4029,18 @@ function WORLD_CODE() {
       const v = field(ox + i * h, oy + j * h, oz + k * h);
       vals[i + SX * j + SXY * k] = v;
       if (v > 0) anyPos = true; else anyNeg = true;
+    }
+    // 复用采样场。每 4³ 格合成一个连通单元，含边界和一圈容差，保留细洞入口。
+    if (water) {
+      if (!anyNeg) water.fill(1);
+      else for (let z=0;z<7;z++) for (let y=0;y<7;y++) for (let x=0;x<7;x++) {
+        scan: for (let k=z*4;k<=z*4+5;k++) for (let j=y*4;j<=y*4+5;j++) {
+          let q=x*4+SX*j+SXY*k;
+          for (let i=0;i<=5;i++) if (vals[q+i] > -h) {
+            water[x+7*y+49*z]=1; break scan;
+          }
+        }
+      }
     }
     if (!anyPos || !anyNeg) return null;
     const CX = NX + 1, CY = NY + 1, CZ = NZ + 1, CXY = CX * CY;
@@ -3998,14 +4101,15 @@ function WORLD_CODE() {
       }
     }
     if (idx.length === 0) return null;
+    // 远景只换索引。块交界的一圈顶点（包括细分后的中点）不合并。
     refineRooms(pos,idx,h);
     const nv = pos.length / 3;
-    const P32 = new Float32Array(pos), NOR = new Float32Array(nv * 3), COL = new Float32Array(nv * 3);
+    const P32 = new Float32Array(pos), NOR = new Int8Array(nv * 3), COL = new Uint8Array(nv * 3);
     const g = [0, 0, 0];
     for (let v = 0; v < nv; v++) {
       const x = P32[v * 3], y = P32[v * 3 + 1], z = P32[v * 3 + 2];
       grad(x, y, z, g);
-      NOR[v * 3] = g[0]; NOR[v * 3 + 1] = g[1]; NOR[v * 3 + 2] = g[2];
+      NOR[v * 3] = Math.round(g[0] * 127); NOR[v * 3 + 1] = Math.round(g[1] * 127); NOR[v * 3 + 2] = Math.round(g[2] * 127);
       // 环境光遮蔽（沿法线采样场值）
       const d1 = field(x + g[0] * 0.9, y + g[1] * 0.9, z + g[2] * 0.9);
       const d2 = field(x + g[0] * 2.6, y + g[1] * 2.6, z + g[2] * 2.6);
@@ -4037,10 +4141,30 @@ function WORLD_CODE() {
           cr = cr * (1 - gr) + tr * gr; cg = cg * (1 - gr) + tg2 * gr; cb = cb * (1 - gr) + tb2 * gr;
         }
       }
-      COL[v * 3] = cr * ao; COL[v * 3 + 1] = cg * ao; COL[v * 3 + 2] = cb * ao;
+      COL[v * 3] = Math.round(cr * ao * 255); COL[v * 3 + 1] = Math.round(cg * ao * 255); COL[v * 3 + 2] = Math.round(cb * ao * 255);
     }
     const IDX = nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx);
-    return { pos: P32, nor: NOR, col: COL, idx: IDX };
+    let far = null;
+    if (water && !ex && nv > 128) {
+      const map = new Map(), ids = new Uint32Array(nv);
+      for (let v=0;v<nv;v++) {
+        ids[v]=v;
+        const x=(P32[3*v]-ox)/h, y=(P32[3*v+1]-oy)/h, z=(P32[3*v+2]-oz)/h;
+        if (Math.min(x,y,z,NX+1-x,NY+1-y,NZ+1-z)<1.4) continue;
+        // 只合并朝向相近的顶点，保留薄岩壁的两面。
+        const key=Math.floor(x/2)+32*Math.floor(y/2)+1024*Math.floor(z/2);
+        const a=map.get(key);
+        if (a===undefined) map.set(key,v);
+        else if (NOR[3*a]*NOR[3*v]+NOR[3*a+1]*NOR[3*v+1]+NOR[3*a+2]*NOR[3*v+2]>11500) ids[v]=a;
+      }
+      const reduced=[];
+      for (let i=0;i<idx.length;i+=3) {
+        const a=ids[idx[i]], b=ids[idx[i+1]], c=ids[idx[i+2]];
+        if (a!==b && a!==c && b!==c) reduced.push(a,b,c);
+      }
+      if (reduced.length && reduced.length<idx.length*.8) far=new IDX.constructor(reduced);
+    }
+    return { pos: P32, nor: NOR, col: COL, idx: IDX, far };
   }
 
   return { setup, field, baseField, grad, meshChunk, N3, seedNoise };
@@ -5537,24 +5661,35 @@ function planChunks(world, h, N) {
         ex.push(fb[q], fb[q + 1], fb[q + 2], fb[q + 3], fb[q + 4], fb[q + 5]);
     // 巨型洞厅的腹地大多只有水或岩石，先用稀疏采样跳过没有表面的区块。
     const pre = world.hiddenAbyss && c[1] + span < world.hiddenAbyss.mouth.y - 8 ? 4 : 0;
-    jobs.push({ o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre });
+    jobs.push({ coarse: true, o: c, n: [N, N, N], h, ex: ex.length ? new Float32Array(ex) : null, pre });
   }
   return { jobs, nFine: fine.size };
 }
-const runJob = (W, c) => W.meshChunk(c.o[0], c.o[1], c.o[2], c.n[0], c.n[1], c.n[2], c.h, c.ex, c.pre);
+function runJob(W, job) {
+  const {o,n,h,ex,pre}=job;
+  const water=job.coarse ? new Uint8Array(343) : null;
+  const m=W.meshChunk(...o,...n,h,ex,pre,water);
+  // 以整数米为局部原点，按世界坐标舍入到 1/1024 米。相邻块的公共顶点保持一致。
+  if (m) {
+    const center=o.map((v,i)=>Math.round(v+n[i]*h*.5));
+    const local=new Int16Array(m.pos.length);
+    for(let i=0;i<local.length;i++) local[i]=Math.round((m.pos[i]-center[i%3])*1024);
+    m.center=center;
+    m.pos=local;
+  }
+  return { job, water, ...m };
+}
 
-async function meshWorld(world, h, N, onProgress) {
-  const { jobs: chunks, nFine } = planChunks(world, h, N);
-  console.log(`网格任务：${chunks.length} 块（其中窄洞精细块 ${nFine}）`);
+async function generateChunks(world, chunks, onProgress) {
   const results = [];
   let done = 0;
   const nW = clamp((navigator.hardwareConcurrency || 4) - 1, 1, MOBILE_RENDER ? 4 : 12);
   const src = `const W=(${WORLD_CODE.toString()})();
+${runJob.toString()}
 onmessage=(e)=>{const d=e.data;
  if(d.type==='init'){W.setup(d.prims,d.seed,d.bounds);postMessage({type:'ready'});return;}
- const out=[],tr=[];
- for(const c of d.chunks){const m=W.meshChunk(c.o[0],c.o[1],c.o[2],c.n[0],c.n[1],c.n[2],c.h,c.ex,c.pre);
-  if(m){out.push({c:c.o,pos:m.pos,nor:m.nor,col:m.col,idx:m.idx});tr.push(m.pos.buffer,m.nor.buffer,m.col.buffer,m.idx.buffer);}}
+ const out=d.chunks.map(c=>runJob(W,c)), tr=[];
+ for(const m of out) for(const v of Object.values(m)) if(ArrayBuffer.isView(v)) tr.push(v.buffer);
  postMessage({type:'done',out,n:d.chunks.length},tr);};`;
   const workers = [];
   let url, initTimeout;
@@ -5613,8 +5748,7 @@ onmessage=(e)=>{const d=e.data;
   W.setup(world.prims, world.seed, world.bounds);
   let last = performance.now();
   for (const c of chunks) {
-    const m = runJob(W, c);
-    if (m) results.push({ c: c.o, pos: m.pos, nor: m.nor, col: m.col, idx: m.idx });
+    results.push(runJob(W, c));
     done++;
     if (performance.now() - last > (MOBILE_RENDER ? 24 : 60)) { onProgress(done / chunks.length); await nextFrame(); last = performance.now(); }
   }
@@ -5622,30 +5756,239 @@ onmessage=(e)=>{const d=e.data;
   return results;
 }
 
+// 一份记录包含整张图，事务失败不会留下半张图。缓存最多两份，与存档分开。
+async function meshCache(key, data) {
+  let timer;
+  const operation = new Promise((resolve, reject) => {
+    const req = indexedDB.open('cave-mesh', 1);
+    let expired = false;
+    timer = setTimeout(() => { expired = true; reject(new Error('缓存超时')); }, 4000);
+    req.onupgradeneeded = () => req.result.createObjectStore('maps');
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      if (expired) { db.close(); return; }
+      try {
+        const tx = db.transaction('maps', data ? 'readwrite' : 'readonly');
+        const maps = tx.objectStore('maps');
+        tx.onabort = () => reject(tx.error);
+        if (!data) {
+          const get = maps.get(key);
+          tx.oncomplete = () => resolve(get.result);
+        } else {
+          const keys = maps.getAllKeys();
+          keys.onsuccess = () => {
+            for (const old of keys.result.filter(k => k !== key).slice(0,-1)) maps.delete(old);
+          };
+          maps.put(data, key);
+          tx.oncomplete = () => resolve(true);
+        }
+      } catch (e) { reject(e); }
+      finally { db.close(); }
+    };
+  });
+  try { return await operation; }
+  catch (e) { console.warn('网格缓存不可用', e); }
+  finally { clearTimeout(timer); }
+}
+
+async function meshWorld(world,h,N,onProgress) {
+  const {jobs,nFine}=planChunks(world,h,N);
+  // 同种子可能有不同联机生成记录。核对实际几何输入，网格算法或格式变化时递增版本。
+  const key=JSON.stringify([4, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
+  const cached=await meshCache(key);
+  if (cached?.prims instanceof Float32Array && cached.prims.length===world.prims.length &&
+      world.prims.every((v,i)=>v===cached.prims[i]) && Array.isArray(cached.rows) &&
+      cached.rows.length===jobs.length && cached.rows.every(r=>r?.job?.o?.length===3 &&
+        (!r.job.coarse || (r.water instanceof Uint8Array && r.water.length===343)) &&
+        (!r.pos || (r.center?.length===3 && r.pos instanceof Int16Array && r.nor instanceof Int8Array &&
+          r.col instanceof Uint8Array && r.pos.length===r.nor.length && r.pos.length===r.col.length &&
+          (r.idx instanceof Uint16Array || r.idx instanceof Uint32Array) && r.idx.length%3===0)))) {
+    console.log('网格缓存命中',world.seed);
+    onProgress(1);
+    return cached.rows;
+  }
+  console.log(`网格任务：${jobs.length} 块（其中窄洞精细块 ${nFine}）`);
+  const rows=await generateChunks(world,jobs,onProgress);
+  meshCache(key,{prims:world.prims,rows});
+  return rows;
+}
+
+// 渲染后卸掉静态洞壁的数组。布绳只查询少量局部块，按原任务精确恢复，不用远景索引。
+// 保留最近上传或查询过的少数块，避免连续试探同一岩壁时重复采样。
+const rayChunks = new Map();
+function rememberChunk(m,pos,idx) {
+  rayChunks.delete(m);
+  const world=new Float32Array(pos.length);
+  for(let i=0;i<pos.length;i+=3) {
+    world[i]=m.position.x+pos[i]/1024;
+    world[i+1]=m.position.y+pos[i+1]/1024;
+    world[i+2]=m.position.z+pos[i+2]/1024;
+  }
+  rayChunks.set(m,{pos:world,idx});
+  if (rayChunks.size>24) rayChunks.delete(rayChunks.keys().next().value);
+}
+function rayData(m) {
+  const g=m.fineGeo || m.geometry;
+  const old=rayChunks.get(m);
+  if (old) return old;
+  const r=g.attributes.position.array && g.index.array ?
+    {pos:g.attributes.position.array,idx:g.index.array} : runJob(WF,m.chunkJob);
+  rememberChunk(m,r.pos,r.idx);
+  return rayChunks.get(m);
+}
+function releaseAttribute() { this.array=null; }
 function buildChunkMeshes(results, material, group) {
   const meshes = [];
   let tris = 0;
   for (const r of results) {
+    if (!r.pos) continue;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(r.pos, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(r.nor, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(r.col, 3));
-    g.setIndex(new THREE.BufferAttribute(r.idx, 1));
+    g.setAttribute('position', new THREE.BufferAttribute(r.pos,3));
+    g.setAttribute('normal', new THREE.BufferAttribute(r.nor,3,true).onUpload(releaseAttribute));
+    g.setAttribute('color', new THREE.BufferAttribute(r.col,3,true).onUpload(releaseAttribute));
+    g.setIndex(new THREE.BufferAttribute(r.idx,1).onUpload(releaseAttribute));
     g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, material);
-    m.matrixAutoUpdate = false;
-    m.castShadow = true; m.receiveShadow = true;
+    const m=new THREE.Mesh(g,material);
+    m.position.fromArray(r.center);
+    m.scale.setScalar(1/1024);
+    m.updateMatrix();
+    m.matrixWorld.copy(m.matrix);
+    m.worldSphere=g.boundingSphere.clone().applyMatrix4(m.matrixWorld);
+    m.chunkJob=r.job;
+    m.fineGeo=g;
+    if (r.far) {
+      const far=m.farGeo=new THREE.BufferGeometry();
+      far.attributes={...g.attributes};
+      far.boundingSphere=g.boundingSphere;
+      far.setIndex(new THREE.BufferAttribute(r.far,1).onUpload(releaseAttribute));
+    }
+    g.attributes.position.onUpload(function(){
+      if (g.index.array) rememberChunk(m,this.array,g.index.array);
+      this.array=null;
+    });
+    m.matrixAutoUpdate=false; m.matrixWorldAutoUpdate=false;
+    m.castShadow=m.receiveShadow=true;
     group.add(m);
     meshes.push(m);
-    tris += r.idx.length / 3;
+    tris+=r.idx.length/3;
   }
-  return { meshes, tris };
+  // WebGL 上下文恢复后，three.js 会重新上传可见块。其余块等重新进入视野时再还原。
+  canvas.addEventListener('webglcontextrestored',()=>{
+    for (const m of meshes) {
+      if (!m.fineGeo.attributes.position.array) {
+        m.restoreChunk=true;
+        if (m.visible) restoreChunk(m);
+      }
+    }
+    cullTimer=0;
+    shadowLast.dirty=true;
+  });
+  return {meshes,tris};
+}
+function restoreChunk(m) {
+  const r=runJob(WF,m.chunkJob), g=m.fineGeo;
+  g.attributes.position.array=r.pos;
+  g.attributes.normal.array=r.nor;
+  g.attributes.color.array=r.col;
+  g.index.array=r.idx;
+  if (m.farGeo) m.farGeo.index.array=r.far;
+  m.restoreChunk=false;
+}
+
+// 直视线沿每条坐标轴只会向一个方向前进。按这个条件遍历相通的水格，
+// 允许多余的折线，避免用稀疏射线误删细小的洞口。只在相机换格时重新遍历。
+class CaveVisibility {
+  constructor(world,rows) {
+    this.h=world.voxel*4;
+    this.origin=new THREE.Vector3().fromArray(world.bounds);
+    this.cells=new Map();
+    this.items=[];
+    this.stamp=0;
+    // 编号从 1 起，0 表示实心。用连续数组保存格子和访问标记，避免每格一个对象和列表。
+    let count=0;
+    for(const {water} of rows) if(water) for(const bit of water) count+=bit;
+    this.xyz=new Int16Array((count+1)*3);
+    this.visited=new Uint32Array(count+1);
+    this.queue=new Uint32Array(count);
+    this.here=new THREE.Vector3();
+    for (const {job,water} of rows) if (water) {
+      const o=job.o.map((v,i)=>Math.round((v-world.bounds[i])/this.h));
+      for(let i=0;i<343;i++) if(water[i]) {
+        const x=o[0]+i%7,y=o[1]+Math.floor(i/7)%7,z=o[2]+Math.floor(i/49);
+        const id=this.cells.size+1;
+        this.cells.set(this.key(x,y,z),id);
+        this.xyz[id*3]=x; this.xyz[id*3+1]=y; this.xyz[id*3+2]=z;
+      }
+    }
+  }
+  key(x,y,z) { return x+1024*y+1048576*z; }
+  grid(v) { return v.sub(this.origin).divideScalar(this.h).floor(); }
+  add(mesh) {
+    const box=new THREE.Box3().setFromObject(mesh);
+    if (box.isEmpty()) return;
+    const sphere=box.getBoundingSphere(new THREE.Sphere());
+    // 也登记到邻近水格，覆盖表面插值、运动和阴影边缘。
+    box.expandByScalar(this.h*.65);
+    const a=this.grid(box.min), b=this.grid(box.max);
+    const ids=[];
+    for(let z=a.z;z<=b.z;z++) for(let y=a.y;y<=b.y;y++) for(let x=a.x;x<=b.x;x++) {
+      const cell=this.cells.get(this.key(x,y,z));
+      if(cell) ids.push(cell);
+    }
+    this.items.push({mesh,sphere,ids:new Uint32Array(ids),stamp:0});
+  }
+  update(p,observer,detailScale) {
+    const {x,y,z}=this.grid(this.here.copy(p));
+    const start=observer || p.y>=0 ? null : this.cells.get(this.key(x,y,z));
+    if (start && this.last!==start) {
+      const stamp=++this.stamp, {queue,visited,xyz}=this;
+      let tail=0;
+      const enqueue=(i,j,k)=>{
+        const cell=this.cells.get(this.key(i,j,k));
+        if (!cell || visited[cell]===stamp) return;
+        visited[cell]=stamp;
+        queue[tail++]=cell;
+      };
+      enqueue(x,y,z);
+      const max2=(130/this.h+2)**2;
+      for(let n=0;n<tail;n++) {
+        const offset=queue[n]*3, i=xyz[offset],j=xyz[offset+1],k=xyz[offset+2];
+        if((i-x)**2+(j-y)**2+(k-z)**2>max2) continue;
+        if(i>=x) enqueue(i+1,j,k);
+        if(i<=x) enqueue(i-1,j,k);
+        if(j>=y) enqueue(i,j+1,k);
+        if(j<=y) enqueue(i,j-1,k);
+        if(k>=z) enqueue(i,j,k+1);
+        if(k<=z) enqueue(i,j,k-1);
+      }
+      for(const item of this.items) {
+        const ids=item.ids;
+        for(let i=0;i<ids.length;i++) if(visited[ids[i]]===stamp) { item.stamp=stamp; break; }
+      }
+    }
+    this.last=start;
+    for(const item of this.items) {
+      const m=item.mesh,s=item.sphere,d=s.center.distanceTo(p)-s.radius;
+      const show=d<120 && (d<12 || !start || !item.ids.length || item.stamp===this.stamp);
+      if(m.visible!==show) { m.visible=show; shadowLast.dirty=true; }
+      if(!show) continue;
+      if(m.restoreChunk) restoreChunk(m);
+      if(m.prepareKarst) m.prepareKarst();
+      if(m.farGeo) {
+        const limit=38*detailScale+(m.geometry===m.fineGeo?4:0);
+        const g=d>limit ? m.farGeo : m.fineGeo;
+        if(m.geometry!==g) { m.geometry=g; shadowLast.dirty=true; }
+      }
+    }
+  }
 }
 // =====================================================================
 //  渲染：渲染器、程序纹理、水体着色（吸收/雾/手电体积散射/日光/焦散）、后期
 // =====================================================================
 const canvas = $('gl');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: MOBILE_RENDER ? 'low-power' : 'high-performance', stencil: false });
+applyRecommendedQuality(renderer.getContext());
 // 每根棒占一个浮点像素，数量变化无需重新编译场景材质。
 function glowTexture(rows=1) {
   const t=new THREE.DataTexture(new Float32Array(256*rows*4),256,rows,THREE.RGBAFormat,THREE.FloatType);
@@ -5667,6 +6010,9 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.info.autoReset = true;
 
 const scene = new THREE.Scene();
+// 场景根和世界组从不移动。关掉它们的自动矩阵，免得每帧连带重算上千个静态物体的世界矩阵；
+// 会动的物体仍各自更新（matrixAutoUpdate 默认开）。
+scene.matrixAutoUpdate = false;
 scene.background = new THREE.Color(0, 0, 0);
 const camera = new THREE.PerspectiveCamera(SETTINGS.fov, 16 / 9, 0.05, 160);
 camera.rotation.order = 'YXZ';
@@ -5761,6 +6107,10 @@ const U = {
   uDockLights: { value: emptyDockLights },
   uCamDay: { value: 0 },
   uBeamLoss: { value: 0 },  // 无天光水域中，手电到物体的额外光程损耗
+  // 灯头近光、光斑反弹光（位置 + 强度）与手电外圈散光（内外锥余弦），只在材质里按漫反射计算
+  uSpill: { value: new THREE.Vector4() }, uSpillCol: { value: new THREE.Vector3() },
+  uBounce: { value: new THREE.Vector4() }, uBounceCol: { value: new THREE.Vector3() },
+  uCorona: { value: new THREE.Vector4(0.73, 0.97, 0, 0) }, uCoronaCol: { value: new THREE.Vector3() },
   // 同局最多三名队友。单人时计数恒为零，不采样远端光柱。
   uPeerCount: {value:0},
   uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
@@ -5850,6 +6200,7 @@ uniform float uAbyssDark;
 uniform vec4 uFall;
 uniform vec4 uFluorite[3];
 uniform float uSiltScat; uniform float uTurb;
+uniform vec4 uSpill, uBounce, uCorona; uniform vec3 uSpillCol, uBounceCol, uCoronaCol;
 ${SILT_LIGHT_GLSL}
 const float CD_ABYSS_HORIZON = 36.0;
 uniform int uPeerCount;
@@ -5952,6 +6303,76 @@ vec3 cdDayDir(vec3 p){
   return normalize(vec3(cc.x - p.x, max(6.0, -p.y) * 1.5 + 4.0, cc.y - p.z));
 }
 float cdIGN(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+// 手电外圈散光、灯头近光、光斑反弹光：只补漫反射，按 three.js 同样的距离与光锥衰减。
+float cdAuxAtt(float d, float cutoff, float decay){
+  float k = clamp(1. - pow(d / cutoff, 4.), 0., 1.);
+  return k * k / max(pow(d, decay), .01);
+}
+vec3 cdAuxLight(vec3 p, vec3 n){
+  vec3 sum = vec3(0.);
+  if (uCoronaCol.r + uCoronaCol.g + uCoronaCol.b > 0.) {
+    vec3 l = uLPos - p; float d = length(l); l /= max(d, 1e-4);
+    float cone = smoothstep(uCorona.x, uCorona.y, -dot(l, uLDir));
+    sum += uCoronaCol * (cone * cdAuxAtt(d, 45., 1.7) * max(dot(n, l), 0.) * exp(-uBeamLoss * max(d - 2., 0.)));
+  }
+  if (uSpill.w > 0.) {
+    vec3 l = uSpill.xyz - p; float d = length(l);
+    sum += uSpillCol * (uSpill.w * cdAuxAtt(d, 8., 2.) * max(dot(n, l), 0.) / max(d, 1e-4));
+  }
+  if (uBounce.w > 0.) {
+    vec3 l = uBounce.xyz - p; float d = length(l);
+    sum += uBounceCol * (uBounce.w * cdAuxAtt(d, 18., 2.) * max(dot(n, l), 0.) / max(d, 1e-4));
+  }
+  return sum;
+}
+float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
+vec3 cdWater(vec3 col, vec3 wp, float worldDay){
+  vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
+  if (ro.y > 0.0) {
+    // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
+    float aird = dist;
+    if (wp.y < 0.0) {
+      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
+      col *= exp(-uAbsorb * wd) * 0.7;
+      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
+    }
+    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
+  }
+  col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
+  float day = mix(uCamDay, worldDay, 0.65);
+  vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
+  float f = 1.0 - exp(-dist * uFogDen);
+  if (uFlood > 0.0) {
+    float hall=uHall*(1.-smoothstep(60.,92.,dist));
+    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
+    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
+    f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
+  }
+  col = mix(col, fogC, f);
+  // 从裂隙开始，远景须在区块裁剪距离之前融进同一片水体散射。
+  if (uAbyssDark > 0.0) {
+    col *= 1.0 - smoothstep(mix(75.0, 11.0, uAbyssDark), mix(100.0, CD_ABYSS_HORIZON, uAbyssDark), dist);
+  }
+  // 视线上的光束、荧光棒与日光散射在后期按深度图补上（见 Post 的散射步骤）。
+  return col;
+}
+vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
+float cdCaustic(vec2 p, float t){
+  vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
+  vec2 i = q; float c = 1.0; float inten = 0.005;
+  for (int n = 0; n < 4; n++) {
+    float tt = t * 0.5 * (1.0 - (3.5 / float(n + 1)));
+    i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
+    c += 1.0 / length(vec2(q.x / (sin(i.x + tt) / inten), q.y / (cos(i.y + tt) / inten)));
+  }
+  c /= 4.0;
+  c = 1.17 - pow(max(c, 1e-4), 1.4);
+  return clamp(pow(abs(c), 8.0), 0.0, 20.0);
+}
+`;
+
+// 视线上的体积散射：只在后期的半分辨率散射步骤里用到，材质着色器因此短得多。
+const SCATTER_GLSL = /* glsl */`
 // 光线与圆锥（手电光束）的解析交区间
 vec2 cdCone(vec3 O, vec3 rd, vec3 v, float c2, float tMax){
   float dv = dot(rd, v), Ov = dot(O, v), Od = dot(O, rd), OO = dot(O, O);
@@ -6013,7 +6434,7 @@ vec3 cdSunShafts(vec3 ro, vec3 rd, float tMax){
   float startT = max(0., (-b-halfRange)/a);
   endT = min(endT, (-b+halfRange)/a);
   if (endT <= startT) return vec3(0.);
-  const int steps = 16 - CD_LOW * 8;
+  const int steps = CD_SHAFT_N;
   float ds = (endT-startT)/float(steps);
   float jitter = cdIGN();
   vec3 sum = vec3(0.);
@@ -6101,53 +6522,10 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   }
   return acc + cdSunShafts(ro, rd, tMax);
 }
-float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
-vec3 cdWater(vec3 col, vec3 wp, float worldDay){
-  vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
-  if (ro.y > 0.0) {
-    // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
-    float aird = dist;
-    if (wp.y < 0.0) {
-      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
-      col *= exp(-uAbsorb * wd) * 0.7;
-      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
-    }
-    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
-  }
-  col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
-  float day = mix(uCamDay, worldDay, 0.65);
-  vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
-  float f = 1.0 - exp(-dist * uFogDen);
-  if (uFlood > 0.0) {
-    float hall=uHall*(1.-smoothstep(60.,92.,dist));
-    fogC = mix(fogC, max(fogC, mix(CD_FLOOD_FOG,vec3(.006,.034,.071),hall)), uFlood);
-    f = max(f, (1.-exp(-dist*.043))*hall*uFlood);
-    f = max(f, smoothstep(CD_FLOOD_FAR - 26.0, CD_FLOOD_FAR, dist) * uFlood);
-  }
-  col = mix(col, fogC, f);
-  // 从裂隙开始，远景须在区块裁剪距离之前融进同一片水体散射。
-  if (uAbyssDark > 0.0) {
-    col *= 1.0 - smoothstep(mix(75.0, 11.0, uAbyssDark), mix(100.0, CD_ABYSS_HORIZON, uAbyssDark), dist);
-  }
-  col += cdScatter(ro, rd, min(dist, cdScatterRange()));
-  return col;
-}
-vec3 cdWater(vec3 col, vec3 wp){ return cdWater(col, wp, cdDay(wp)); }
-float cdCaustic(vec2 p, float t){
-  vec2 q = mod(p * 0.42, 6.2831853) - 250.0;
-  vec2 i = q; float c = 1.0; float inten = 0.005;
-  for (int n = 0; n < 4; n++) {
-    float tt = t * 0.5 * (1.0 - (3.5 / float(n + 1)));
-    i = q + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
-    c += 1.0 / length(vec2(q.x / (sin(i.x + tt) / inten), q.y / (cos(i.y + tt) / inten)));
-  }
-  c /= 4.0;
-  c = 1.17 - pow(max(c, 1e-4), 1.4);
-  return clamp(pow(abs(c), 8.0), 0.0, 20.0);
-}
 `;
 
-const DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
+const DEFINES = () => ({ CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
+const SCAT_DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_SHAFT_N: Q().shafts, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
 
 // 给 MeshStandardMaterial 打补丁：水体雾/散射、日光、可选三平面岩石纹理
 function patchMaterial(mat, opts = {}) {
@@ -6228,6 +6606,9 @@ function patchMaterial(mat, opts = {}) {
         `$&
         directLight.color *= exp(-uBeamLoss * max(length(spotLight.position - geometryPosition) - 2.0, 0.0));`))
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #ifndef CD_HAND
+        reflectedLight.directDiffuse += BRDF_Lambert(material.diffuseColor) * cdAuxLight(vCdW, normalize((vec4(normal, 0.0) * viewMatrix).xyz));
+        #endif
         #ifdef CD_HAND
         {
           // 手和推进器离光源极近，真实灯光会过曝成一团白：改为水中回散射微光 + 金属质感高光 + 附近荧光棒补光
@@ -6341,37 +6722,12 @@ function waterShader(params) {
   }));
 }
 
-function buildAbyssBackdrop() {
-  const material = waterShader({
-    depthWrite: false,
-    uniforms: { uInvProjection: { value: camera.projectionMatrixInverse } },
-    vertexShader: `
-      uniform mat4 uInvProjection;
-      varying vec3 vViewRay;
-      void main(){
-        vViewRay = (uInvProjection * vec4(position.xy, 1.0, 1.0)).xyz;
-        gl_Position = vec4(position.xy, 1.0, 1.0);
-      }`,
-    fragmentShader: `
-      varying vec3 vViewRay;
-      void main(){
-        vec3 rd = normalize((vec4(vViewRay, 0.0) * viewMatrix).xyz);
-        gl_FragColor = vec4(cdScatter(cameraPosition, rd, cdScatterRange()), 1.0);
-      }`,
-  });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
-  backdrop.frustumCulled = false;
-  backdrop.renderOrder = 10; // 只给不透明场景留下的空像素补上同一束水体散射
-  backdrop.visible = false;
-  ALL_PATCHED.push(material);
-  return backdrop;
-}
-
 const ALL_PATCHED = [];
 function refreshQualityDefines() {
-  const defines = DEFINES();
   const apply = (m) => {
-    if (m?.defines?.CD_SCAT_N != null && (m.defines.CD_SCAT_N !== defines.CD_SCAT_N || m.defines.CD_LOW !== defines.CD_LOW)) {
+    if (m?.defines?.CD_LOW == null) return;
+    const defines = m.defines.CD_SCAT_N != null ? SCAT_DEFINES() : DEFINES();
+    if (Object.keys(defines).some(k => m.defines[k] !== defines[k])) {
       Object.assign(m.defines, defines);
       m.needsUpdate = true;
     }
@@ -6387,14 +6743,30 @@ flashlight.shadow.mapSize.set(Q().shadow || 512, Q().shadow || 512);
 flashlight.shadow.camera.near = 0.25; flashlight.shadow.camera.far = 42;
 flashlight.shadow.bias = -0.0004; flashlight.shadow.normalBias = 0.05;
 scene.add(flashlight); scene.add(flashlight.target);
+// 下面三盏辅助灯不放进场景：参数照旧由主循环设置，每帧写进 uniform，由材质只补一份漫反射，
+// 省掉三次完整的逐像素灯光计算。灯头近光：
 const spill = new THREE.PointLight(0xfff0dd, 0, 8, 2);
-scene.add(spill);
 // 反弹光：主光斑照亮周围岩壁
 const bounce = new THREE.PointLight(0xffeedd, 0, 18, 2);
-scene.add(bounce);
-// 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕）
+// 外围散光（真实潜水灯在主光斑外有一圈较暗的宽光晕），与手电同位置同方向
 const corona = new THREE.SpotLight(0xfff0e0, 0, 45, 0.75, 0.9, 1.7);
-scene.add(corona); scene.add(corona.target);
+function syncAuxLights() {
+  const sp = spill.position, bp = bounce.position;
+  U.uSpill.value.set(sp.x, sp.y, sp.z, spill.intensity); U.uSpillCol.value.set(spill.color.r, spill.color.g, spill.color.b);
+  U.uBounce.value.set(bp.x, bp.y, bp.z, bounce.intensity); U.uBounceCol.value.set(bounce.color.r, bounce.color.g, bounce.color.b);
+  U.uCorona.value.set(Math.cos(corona.angle), Math.cos(corona.angle * (1 - corona.penumbra)), 0, 0);
+  U.uCoronaCol.value.set(corona.color.r, corona.color.g, corona.color.b).multiplyScalar(corona.intensity);
+}
+// 投影的都是静止岩石：灯的位置、朝向、光锥没变，投影物也没换时，沿用上一帧的阴影图。
+const shadowLast = { pos: new THREE.Vector3(1e9, 0, 0), aim: new THREE.Vector3(), angle: -1, dirty: true };
+function flashShadowDue() {
+  if (!flashlight.castShadow || flashlight.intensity <= 0) { shadowLast.dirty = true; return false; }
+  const aim = flashlight.target.position;
+  const due = shadowLast.dirty || !flashlight.shadow.map || flashlight.angle !== shadowLast.angle ||
+    shadowLast.pos.distanceToSquared(flashlight.position) > 1e-8 || shadowLast.aim.distanceToSquared(aim) > 1e-8;
+  if (due) { shadowLast.pos.copy(flashlight.position); shadowLast.aim.copy(aim); shadowLast.angle = flashlight.angle; shadowLast.dirty = false; }
+  return due;
+}
 
 // 主角左手与古德曼主灯模型 handLight 由 41_diver_hands.js 创建并挂载至 camera
 
@@ -6410,8 +6782,20 @@ class Post {
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
     const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
-    this.mBright = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uThr: { value: 1.1 } },
-      fragmentShader: 'uniform sampler2D tIn; uniform float uThr; varying vec2 vUv; void main(){ vec3 c = texture2D(tIn, vUv).rgb; c = vec3(c.r > 0.0 && c.r < 1e4 ? c.r : 0.0, c.g > 0.0 && c.g < 1e4 ? c.g : 0.0, c.b > 0.0 && c.b < 1e4 ? c.b : 0.0); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(min(c * k, vec3(40.0)), 1.0); }' });
+    // 半分辨率的水体散射与泥沙层，在测光、泛光和合成时叠到场景上。
+    // 装备那一遍清过深度，深度图里只剩第一人称装备：那些像素不叠（原本也没有水体散射和泥沙）。
+    this.ov = { tScat: { value: null }, tSilt: { value: null }, tDepth: { value: null },
+      uScatOn: { value: 0 }, uSiltOn: { value: 0 }, uGear: { value: 0 } };
+    const OVERLAY = `uniform sampler2D tScat, tSilt, tDepth; uniform float uScatOn, uSiltOn, uGear;
+      vec3 cdOverlay(vec3 c, vec2 uv){
+        if (uGear > .5 && texture2D(tDepth, uv).r < 1.) return c;
+        if (uScatOn > .5) c += texture2D(tScat, uv).rgb;
+        if (uSiltOn > .5) { vec4 s = texture2D(tSilt, uv); c = c * (1. - s.a) + s.rgb; }
+        return c;
+      }
+`;
+    this.mBright = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: Object.assign({ tIn: { value: null }, uThr: { value: 1.1 } }, this.ov),
+      fragmentShader: OVERLAY + 'uniform sampler2D tIn; uniform float uThr; varying vec2 vUv; void main(){ vec3 c = cdOverlay(texture2D(tIn, vUv).rgb, vUv); c = vec3(c.r > 0.0 && c.r < 1e4 ? c.r : 0.0, c.g > 0.0 && c.g < 1e4 ? c.g : 0.0, c.b > 0.0 && c.b < 1e4 ? c.b : 0.0); float l = max(c.r, max(c.g, c.b)); float k = max(l - uThr, 0.0) / max(l, 1e-4); gl_FragColor = vec4(min(c * k, vec3(40.0)), 1.0); }' });
     this.mBlur = new THREE.ShaderMaterial({ vertexShader: vs, uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } },
       fragmentShader: `uniform sampler2D tIn; uniform vec2 uDir; varying vec2 vUv;
         void main(){ vec3 s = texture2D(tIn, vUv).rgb * 0.227027;
@@ -6429,14 +6813,14 @@ class Post {
         }` });
     this.mComp = new THREE.ShaderMaterial({
       vertexShader: vs,
-      uniforms: {
+      uniforms: Object.assign({
         tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
         uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
         uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
-      },
-      fragmentShader: /* glsl */`
+      }, this.ov),
+      fragmentShader: OVERLAY + /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
         uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
@@ -6510,6 +6894,7 @@ class Post {
             acc += texture2D(tScene, clamp(uv + vec2(-diag.x, diag.y), 0.001, 0.999)).rgb * 0.09;
             col = acc;
           }
+          col = cdOverlay(col, uv);
           col = vec3(
             col.r >= 0.0 && col.r < 1e4 ? col.r : 0.0,
             col.g >= 0.0 && col.g < 1e4 ? col.g : 0.0,
@@ -6578,14 +6963,14 @@ class Post {
     // 眼睛适应（纯 GPU，无读回）：测画面中央 60% 区域的对数平均亮度（曝光前的场景线性值），
     // 得到“按亮度应有的曝光”，再按瞳孔收缩/放大的速度平滑，存进 1×1 小图（ping-pong），合成时直接取用
     this.mAdapt = new THREE.ShaderMaterial({ vertexShader: vs,
-      uniforms: { tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 }, uKey: { value: 0.095 } },
-      fragmentShader: `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
+      uniforms: Object.assign({ tIn: { value: null }, tPrev: { value: null }, uDt: { value: 0.016 }, uReset: { value: 1 }, uKey: { value: 0.095 } }, this.ov),
+      fragmentShader: OVERLAY + `uniform sampler2D tIn, tPrev; uniform float uDt, uOn, uReset, uKey; varying vec2 vUv;
         float decE(vec4 c){ return exp2((c.r + c.g / 255.0) * 10.0 - 6.0); }
         void main(){
           float s = 0.0;
           for (int i = 0; i < 8; i++) for (int j = 0; j < 8; j++) {
             vec2 uv = 0.2 + 0.6 * (vec2(float(i), float(j)) + 0.5) / 8.0;
-            float lum = dot(texture2D(tIn, uv).rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lum = dot(cdOverlay(texture2D(tIn, uv).rgb, uv), vec3(0.2126, 0.7152, 0.0722));
             s += log2(max(lum > 0.0 && lum < 1e4 ? lum : 0.0, 1.0 / 16384.0));
           }
           float m = clamp(uKey / exp2(s / 64.0), 0.05, 3.6);
@@ -6596,38 +6981,100 @@ class Post {
           float v = clamp((log2(e) + 6.0) / 10.0, 0.0, 1.0) * 255.0;
           gl_FragColor = vec4(floor(v) / 255.0, fract(v), 0.0, 1.0);
         }` });
+    // 视线上的手电光束、队友光柱、荧光棒与日光光柱：半分辨率，每个像素沿视线积分到深度图里的可见表面。
+    this.mScat = waterShader({ vertexShader: vs,
+      uniforms: { tDepth: this.ov.tDepth, uInvVP: { value: new THREE.Matrix4() }, uCamPos: { value: new THREE.Vector3() } },
+      fragmentShader: SCATTER_GLSL + `
+        uniform sampler2D tDepth; uniform mat4 uInvVP; uniform vec3 uCamPos; varying vec2 vUv;
+        void main(){
+          float z = texture2D(tDepth, vUv).r;
+          vec4 h = uInvVP * vec4(vUv * 2. - 1., z * 2. - 1., 1.);
+          vec3 d = h.xyz / h.w - uCamPos;
+          float dist = length(d), range = cdScatterRange();
+          gl_FragColor = vec4(cdScatter(uCamPos, d / max(dist, 1e-4), z < 1. ? min(dist, range) : range), 1.);
+        }` });
+    Object.assign(this.mScat.defines, SCAT_DEFINES());
+    ALL_PATCHED.push(this.mScat);
+    // 边缘平滑（FXAA 式）：只沿亮度对比明显的几何边缘做一次方向混合，颗粒噪点在其后加上。
+    this.mFxaa = new THREE.ShaderMaterial({ vertexShader: vs,
+      uniforms: { tIn: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uGrain: { value: 0 }, uFade: { value: 0 } },
+      fragmentShader: /* glsl */`
+        uniform sampler2D tIn; uniform vec2 uRes; uniform float uTime, uGrain, uFade; varying vec2 vUv;
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        float luma(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+        void main(){
+          vec2 px = 1.0 / uRes;
+          vec3 col = texture2D(tIn, vUv).rgb;
+          float lNW = luma(texture2D(tIn, vUv + vec2(-1.0, -1.0) * px).rgb), lNE = luma(texture2D(tIn, vUv + vec2(1.0, -1.0) * px).rgb);
+          float lSW = luma(texture2D(tIn, vUv + vec2(-1.0, 1.0) * px).rgb), lSE = luma(texture2D(tIn, vUv + vec2(1.0, 1.0) * px).rgb);
+          float lM = luma(col);
+          float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+          if (lMax - lMin > max(0.0312, lMax * 0.125)) {
+            vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+            float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+            dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + reduce), -8.0, 8.0) * px;
+            vec3 a = 0.5 * (texture2D(tIn, vUv - dir / 6.0).rgb + texture2D(tIn, vUv + dir / 6.0).rgb);
+            vec3 b = a * 0.5 + 0.25 * (texture2D(tIn, vUv - dir * 0.5).rgb + texture2D(tIn, vUv + dir * 0.5).rgb);
+            float lb = luma(b);
+            col = lb < lMin || lb > lMax ? a : b;
+          }
+          col += (hash(vUv * uRes + fract(uTime * 7.13) * 91.7) - 0.5) * uGrain * (1.0 - uFade);
+          gl_FragColor = vec4(max(col, 0.0), 1.0);
+        }` });
+    this.siltScene = new THREE.Scene();
+    this.siltScene.matrixAutoUpdate = false; this.siltScene.matrixWorldAutoUpdate = false;
+    this.silt = null;     // 泥沙团块（45_decor Silt.points），由主程序登记；在单独一层（layer 2）半分辨率绘制
+    this.warm = false;    // 预热：强制走一遍散射和泥沙步骤，让着色器在载入时编译
+    this.clearCol = new THREE.Color();
     const eOpt = { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.eyeRT = [new THREE.WebGLRenderTarget(1, 1, eOpt), new THREE.WebGLRenderTarget(1, 1, eOpt)];
     this.eyeI = 0;
     this.eyeDt = 0;
     this.rt = {};
-    for (const m of [this.mBright, this.mBlur, this.mBloomLow, this.mAdapt, this.mComp]) {
+    // 第一人称装备单独用一个场景对象渲染（只借用相机子树）。three.js 按场景记灯光状态：
+    // 若与世界共用同一场景，装备这一遍没有灯，灯光状态每帧在「有灯 / 无灯」之间来回跳，
+    // 所有材质每帧都要重新匹配一次着色器程序。
+    this.gearScene = new THREE.Scene();
+    this.gearScene.matrixAutoUpdate = false;
+    // 相机及其子树在同帧的世界通道已更新，装备通道只需按另一层提交绘制。
+    this.gearScene.matrixWorldAutoUpdate = false;
+    for (const m of [this.mBright, this.mBlur, this.mBloomLow, this.mAdapt, this.mComp, this.mScat, this.mFxaa]) {
       m.depthTest = false;
       m.depthWrite = false;
     }
   }
   setSize(w, h) {
-    const samples = Math.min(Q().msaa, renderer.capabilities.maxSamples || 0);
+    const aa = aaMode();
+    const samples = aa === 'msaa' ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
     const low = SETTINGS.quality === 'low';
-    if (w === this.w && h === this.h && samples === this.samples && low === this.low) return;
-    for (const target of Object.values(this.rt)) target.dispose();
+    if (w === this.w && h === this.h && samples === this.samples && low === this.low && aa === this.aa) return;
+    for (const target of Object.values(this.rt)) { target.depthTexture?.dispose(); target.dispose(); }
     // 部分手机 GPU 不能渲染到半浮点纹理：退回 8 位（高光会被截断，但能正常运行）
     if (this.hdr == null) this.hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
     const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     const opt = { type, depthBuffer: false, stencilBuffer: false };
+    const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
     this.rt = {};
-    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples, depthBuffer: true, stencilBuffer: false });
+    // 深度图供散射、泥沙遮挡和装备遮罩读取。多重采样时 three.js 会把深度一并解析到这张图里。
+    this.rt.scene = new THREE.WebGLRenderTarget(w, h, { type, samples, depthBuffer: true, stencilBuffer: false,
+      depthTexture: new THREE.DepthTexture(w, h) });
+    this.rt.scat = new THREE.WebGLRenderTarget(hw, hh, opt);
+    if (adaptive.level>=5) this.rt.scat.setSize(Math.max(1,w>>2),Math.max(1,h>>2));
+    this.rt.silt = new THREE.WebGLRenderTarget(hw, hh, opt);
     this.rt.q1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), opt);
     this.rt.q2 = this.rt.q1.clone();
     if (!low) {
-      this.rt.half = new THREE.WebGLRenderTarget(Math.max(1, w >> 1), Math.max(1, h >> 1), opt);
+      this.rt.half = new THREE.WebGLRenderTarget(hw, hh, opt);
       this.rt.e1 = new THREE.WebGLRenderTarget(Math.max(1, w >> 3), Math.max(1, h >> 3), opt);
       this.rt.e2 = this.rt.e1.clone();
     }
+    if (aa === 'fxaa') this.rt.ldr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false, stencilBuffer: false });
+    this.ov.tScat.value = this.rt.scat.texture; this.ov.tSilt.value = this.rt.silt.texture;
     this.w = w; this.h = h;
-    this.samples = samples; this.low = low;
+    this.samples = samples; this.low = low; this.aa = aa;
     this.mComp.uniforms.uRes.value.set(w, h);
     this.mComp.uniforms.uAspect.value = camera.aspect;
+    this.mFxaa.uniforms.uRes.value.set(w, h);
   }
   pass(mat, target) {
     this.quad.material = mat;
@@ -6637,22 +7084,51 @@ class Post {
   render(sc, cam, dt = 0) {
     U.uPxScale.value = (2 * Math.tan(cam.fov * Math.PI / 360)) / Math.max(1, this.h);
     if (typeof syncRopeOrder === 'function') syncRopeOrder(cam.position.y);
+    syncAuxLights();
     renderer.setRenderTarget(this.rt.scene);
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
-    renderer.shadowMap.needsUpdate = flashlight.castShadow && flashlight.intensity > 0;
+    renderer.shadowMap.needsUpdate = flashShadowDue();
     cam.layers.set(0);
     renderer.render(sc, cam);
     renderer.autoClear = false;
+    const ov = this.ov;
+    ov.tDepth.value = this.rt.scene.depthTexture;
+    // 装备那一遍会清掉深度：散射和泥沙要在它之前读世界的深度。
+    ov.uScatOn.value = cam.position.y <= 0 || this.warm ? 1 : 0;
+    if (ov.uScatOn.value) {
+      const su = this.mScat.uniforms;
+      su.uInvVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
+      su.uCamPos.value.setFromMatrixPosition(cam.matrixWorld);
+      this.pass(this.mScat, this.rt.scat);
+    }
+    const silt = this.silt;
+    ov.uSiltOn.value = silt && (silt.visible || this.warm) ? 1 : 0;
+    if (ov.uSiltOn.value) {
+      const su = silt.material.uniforms, holder = this.siltScene, shown = silt.visible;
+      su.tDepth.value = this.rt.scene.depthTexture;
+      su.uInvSize.value.set(1 / this.rt.silt.width, 1 / this.rt.silt.height);
+      su.uNF.value.set(cam.near, cam.far);
+      renderer.setRenderTarget(this.rt.silt);
+      renderer.getClearColor(this.clearCol); const clearA = renderer.getClearAlpha();
+      renderer.setClearColor(0x000000, 0); renderer.clear(true, false, false); renderer.setClearColor(this.clearCol, clearA);
+      holder.children.length = 0; holder.children.push(silt);
+      silt.visible = true; cam.layers.set(2);
+      renderer.render(holder, cam);
+      cam.layers.set(0); silt.visible = shown;
+      holder.children.length = 0;
+      renderer.setRenderTarget(this.rt.scene);
+    }
+    ov.uGear.value = 0;
     if (handLight.visible || dpvRig.visible || SwimStroke.visible || Wrist.visible) {
-      const prevBg = sc.background;
-      sc.background = null;
-      worldGroup.visible = false;
+      const gear = this.gearScene;
+      gear.children.length = 0; gear.children.push(cam);   // 只遍历相机子树，不改相机的父节点
       cam.layers.set(1);
+      renderer.setRenderTarget(this.rt.scene);
       renderer.clearDepth();
-      renderer.render(sc, cam);
+      renderer.render(gear, cam);
       cam.layers.set(0);
-      worldGroup.visible = true;
-      sc.background = prevBg;
+      gear.children.length = 0;
+      ov.uGear.value = 1;
     }
     const c = this.mComp.uniforms;
     const a = this.mAdapt.uniforms;
@@ -6684,49 +7160,66 @@ class Post {
     c.tScene.value = this.rt.scene.texture; c.tB1.value = this.rt.q2.texture;
     c.tB2.value = this.low ? null : this.rt.e2.texture; c.uWideBloom.value = this.low ? 0 : 1;
     c.tEye.value = c.uEyeOn.value ? this.eyeRT[this.eyeI].texture : null;
-    this.pass(this.mComp, null);
+    if (this.rt.ldr) {
+      // 先合成到 8 位缓冲，再做边缘平滑；颗粒噪点留到平滑之后，不被当成边缘。
+      const f = this.mFxaa.uniforms, grain = c.uGrain.value;
+      c.uGrain.value = 0;
+      this.pass(this.mComp, this.rt.ldr);
+      c.uGrain.value = grain;
+      f.tIn.value = this.rt.ldr.texture; f.uGrain.value = grain; f.uFade.value = c.uFade.value; f.uTime.value = c.uTime.value;
+      this.pass(this.mFxaa, null);
+    } else this.pass(this.mComp, null);
     renderer.autoClear = true;
   }
 }
 const post = new Post();
-// 只看实际绘制帧间隔，不用经过物理步长截断的 dt。降档快、恢复慢，避免频繁重建渲染目标。
-const dynamicResolution = {
-  scale: 1, elapsed: 0, frames: 0, stable: 0, cooldown: 0,
-  reset() {
-    this.elapsed = this.frames = this.stable = this.cooldown = 0;
+// 按实际提交游戏帧的时间判断，排除切后台、暂停和单次长卡顿。恢复比降级慢，避免临界帧率抖动。
+const adaptive = {
+  level:0, seconds:0, frames:0, good:0, cooldown:0,
+  get detail(){ return this.level>=6 ? .62 : 1; },
+  sample(dt,fps) {
+    if(!SETTINGS.adaptive || !dt || dt>.5) return;
+    if(this.cooldown>0) { this.cooldown-=dt; return; }
+    this.seconds+=dt;
+    this.frames++;
+    if(this.seconds<2) return;
+    const ratio=this.frames/(this.seconds*fps);
+    this.seconds=this.frames=0;
+    if(ratio<.82) {
+      this.good=0;
+      if(this.level<6) this.apply(this.level===3 && !Q().shadow ? 5 : this.level+1);
+    } else if(ratio>.96 && this.level>0) {
+      if(++this.good>=4) this.apply(this.level===5 && !Q().shadow ? 3 : this.level-1);
+    } else this.good=0;
   },
-  sample(ms, target, muddy, active) {
-    let next = this.scale;
-    if (!active) {
-      this.reset();
-      next = 1;
-    } else {
-      if (ms <= 0 || ms > 500) { this.reset(); return; }
-      if (this.cooldown > 0) { this.cooldown -= ms; return; }
-      this.elapsed += ms;
-      this.frames++;
-      if (this.elapsed < (muddy ? 420 : 850) || this.frames < 4) return;
-      const ratio = 1000 * this.frames / (this.elapsed * target);
-      this.stable = ratio >= .965 ? this.stable + this.elapsed : 0;
-      this.elapsed = this.frames = 0;
-      if (ratio < .87) next = Math.max(.6, this.scale - (muddy && ratio < .72 ? .2 : .1));
-      else if (this.stable >= 3000) next = Math.min(1, this.scale + .1);
+  apply(level) {
+    this.level=level;
+    this.seconds=this.frames=this.good=0;
+    this.cooldown=1;
+    const size=Q().shadow;
+    flashlight.castShadow=renderer.shadowMap.enabled=!!size && level<4;
+    if(flashlight.shadow.map && flashlight.shadow.map.width!==size) {
+      flashlight.shadow.map.dispose();
+      flashlight.shadow.map=null;
     }
-    next = Math.round(next * 10) / 10;
-    if (next === this.scale) return;
-    this.scale = next;
-    this.stable = 0;
-    this.cooldown = 350;
+    if(size) flashlight.shadow.mapSize.set(size,size);
+    shadowLast.dirty=true;
+    cullTimer=0;
     resize();
-  },
+    const shift=level>=5 ? 2 : 1;
+    post.rt.scat.setSize(Math.max(1,post.w>>shift),Math.max(1,post.h>>shift));
+    requestGameFrame();
+  }
 };
 function resize() {
   const vw = Math.max(1, innerWidth), vh = Math.max(1, innerHeight);
-  let s = Q().scale;
-  const maxPx = MOBILE_RENDER ? (SETTINGS.quality === 'high' ? 900000 : SETTINGS.quality === 'medium' ? 600000 : 360000) : 4.2e6;
-  if (MOBILE_RENDER) s *= Math.min(1.25, window.devicePixelRatio || 1);
+  const q = Q(), dpr = window.devicePixelRatio || 1;
+  let s = q.scale;
+  const maxPx = MOBILE_RENDER ? q.mobilePx : q.dpr ? 8.3e6 : 4.2e6;
+  if (q.dpr) s *= Math.min(2, dpr);
+  else if (MOBILE_RENDER) s *= Math.min(1.25, dpr);
   s = Math.min(s, Math.sqrt(maxPx / (vw * vh)), renderer.capabilities.maxTextureSize / Math.max(vw, vh));
-  s *= dynamicResolution.scale;
+  s *= [1,.86,.73,.62][Math.min(3,adaptive.level)];
   const w = Math.max(1, Math.floor(vw * s)), h = Math.max(1, Math.floor(vh * s));
   if (w !== post.w || h !== post.h) renderer.setSize(w, h, false);
   canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
@@ -8584,7 +9077,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   // 贴近水底或前方岩壁时，推进器轻微向胸前收紧并微抬，避免物理上插入泥沙/岩壁
   let wantTuck = 0;
   if (typeof WF !== 'undefined' && WF.field && game.state === 'diving') {
-    camera.updateMatrixWorld(false);
+    camera.updateWorldMatrix(true,false);  // 只取镜头姿态，稍后随世界一起更新装备子树
     _dpvLocalHead.set(0, -0.34, -0.92).applyMatrix4(camera.matrixWorld);
     const fNose = WF.field(_dpvLocalHead.x, _dpvLocalHead.y, _dpvLocalHead.z);
     _dpvLocalHead.set(0, -0.44, -0.58).applyMatrix4(camera.matrixWorld);
@@ -8763,9 +9256,10 @@ function buildFishRemains(n, bed, clear, low, seed) {
   return null;
 }
 // 滴水形成的钟乳群按裂缝成排生长。形状库只生成一次，摆放和碰撞不依赖画质。
-function flowstoneGeometry(seed, pendant, low) {
+// detail：0 低 / 1 中 / 2 高。中档约为高档三角形的四成，轮廓与碰撞不变。
+function flowstoneGeometry(seed, pendant, detail) {
   const rnd=mulberry32(seed), phase=rnd()*6.28, {sin,cos}=Math;
-  const sides=low?14:40, rows=low?16:46, geo=new KarstMesh();
+  const sides=[14,24,40][detail], rows=[16,28,46][detail], geo=new KarstMesh();
   const flutes=5+Math.floor(5*rnd()), tilt=rnd()*.17-.085;
   const color=pendant?[.92,.88,.77]:[.87,.79,.64];
   const rings=pendant?3:4+Math.floor(4*rnd());
@@ -8787,8 +9281,8 @@ function flowstoneGeometry(seed, pendant, low) {
   for(let j=0;j<shoots;j++){
     const a=phase+j*2.4, d=.64+.38*rnd(), length=.21+rnd()*.54;
     const width=(pendant?.09:.2)+rnd()*.23;
-    const n=low?6:14;
-    geo.strip(n,low?5:11,(i,k,u)=>{
+    const n=[6,10,14][detail];
+    geo.strip(n,[5,8,11][detail],(i,k,u)=>{
       const t=i/n, y=-.09+t*(length+.09);
       const rib=.086*sin(5*u+a)+.076*cos(y*43+sin(u*3));
       const radius=width*(1+rib)*(pendant?(1-t)**.66:Math.sqrt(1-t**3));
@@ -8804,24 +9298,53 @@ function flowstoneGeometry(seed, pendant, low) {
   g.setAttribute('color',new THREE.Float32BufferAttribute(geo.rgb,3));
   g.setIndex(geo.index);
   g.computeVertexNormals();
+  compactNormals(g);
   return g;
 }
 
-function buildFlowstones(world,group,clear,low) {
+// 每根石头按自身粗细和到相机的距离选细分：近处高模，中距中模，远处低模。
+// 只有近、中两档进手电阴影；石头越粗，换模距离越远。换模带 1.5 米回差，来回游动时不闪。
+const FLOW_LOD={sets:[],changed:false,view:new THREE.Frustum(),matrix:new THREE.Matrix4()};
+// 检测细长石柱的包围盒，避免一根石头入镜就把整个厅的高模画进屏幕和阴影图。
+function stoneIn(frustum,s) {
+  for (const p of frustum.planes) {
+    const n=p.normal;
+    if (n.x*s.x+n.y*s.y+n.z*s.z+p.constant <
+        -(Math.abs(n.x)+Math.abs(n.z))*s.width-Math.abs(n.y)*s.height) return false;
+  }
+  return true;
+}
+function updateFlowstoneLod(cam,scale){
+  camera.updateWorldMatrix(true,false);
+  const {view,matrix}=FLOW_LOD;
+  view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+  let beam=null;
+  if(flashlight.castShadow && flashlight.intensity>0) {
+    flashlight.updateWorldMatrix(true,false);
+    flashlight.target.updateWorldMatrix(true,false);
+    flashlight.shadow.updateMatrices(flashlight);
+    beam=flashlight.shadow.getFrustum();
+  }
+  for(const set of FLOW_LOD.sets) if(set.assign(cam,scale,view,beam)) FLOW_LOD.changed=true;
+}
+function buildFlowstones(world,group,clear,detail) {
+  if (typeof detail === 'boolean') detail = detail ? 0 : 2;
   const mat=patchMaterial(new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.59,side:THREE.DoubleSide
   }),{tri:true,silt:.07});
   mat.defines.CD_FLOWSTONE='';
   ALL_PATCHED.push(mat);
-  const forms=Array.from({length:8},(_,i)=>flowstoneGeometry(i*117+39,i<4,low));
-  const distant=low?forms:Array.from({length:8},(_,i)=>flowstoneGeometry(i*117+39,i<4,true));
+  // 由近及远的细分档；band 0/1/2 = 近/中/远 映射到其中一档。
+  const tiers=[detail,...(detail>1?[1]:[]),...(detail>0?[0]:[])];
+  const shapes=tiers.map(t=>Array.from({length:8},(_,i)=>flowstoneGeometry(i*117+39,i<4,t)));
+  const tierOf=[[0,0,0],[0,0,1],[0,1,2]][tiers.length-1];
   const V=THREE.Vector3, pose=new THREE.Object3D();
   let total=0;
   for(const n of world.nodes){
     if(!n.formation) continue;
     const hall=n.type==='hall', small=n.type==='grotto';
     const rnd=mulberry32(world.seed^Math.imul(n.id+1,0x391da));
-    const batches=forms.map(()=>[]);
+    const stones=[], perForm=new Array(8).fill(0);
     const center=new V(n.x,n.y,n.z);
     const phase=rnd()*6.28, runs=hall?28:small?3:9;
     for(let k=0;k<runs;k++){
@@ -8850,45 +9373,108 @@ function buildFlowstones(world,group,clear,low) {
         pose.rotation.y=rnd()*6.28;
         pose.scale.set(rad,len+.12,rad*(.81+rnd()*.45));
         pose.updateMatrix();
-        const slot=(hanging?0:4)+Math.floor(rnd()*4);
-        batches[slot].push({matrix:pose.matrix.clone(),tint});
+        const form=(hanging?0:4)+Math.floor(rnd()*4);
+        // 距离按石体中段计算，长石帘的上下两端不会差出一档。
+        const mid=y-dir*len*.53;
+        stones.push({form,matrix:pose.matrix.clone(),tint,x,y:mid,z,width:rad*2.8+.12,height:len*.65+.25,near:12+10*rad,mid:25+20*rad,band:2});
+        perForm[form]++;
         if(rad>.075){
-          const mid=y-dir*len*.53, id=hanging?'tite':'mite';
+          const id=hanging?'tite':'mite';
           Colliders.add(x,y,z,x,mid,z,rad*.83,id);
           Colliders.add(x,mid,z,x,tip.y+dir*rad*.42,z,rad*(hanging?.33:.51),id);
         }
         total++;
       }
     }
-    // 整厅共用一次距离判断。近景保留主脊与伴生细管，远景降低截面分段数。
-    const lod=new THREE.LOD();
-    lod.position.copy(center);
-    function level(shapes, distance){
-      const layer=new THREE.Group();
-      batches.forEach((items,i)=>{
-        if(!items.length) return;
-        const mesh=new THREE.InstancedMesh(shapes[i],mat,items.length);
-        items.forEach(({matrix,tint},j)=>{mesh.setMatrixAt(j,matrix);mesh.setColorAt(j,tint);});
-        mesh.name=(i<4?'钟乳石帘/':'流石笋群/')+n.name;
-        mesh.castShadow=mesh.receiveShadow=true;
-        mesh.computeBoundingSphere();
-        layer.add(mesh);
-      });
-      lod.addLevel(layer,distance,.08);
-    }
-    level(forms,0);
-    if(!low) level(distant,Math.max(n.rx,n.ry,n.rz)+6);
-    group.add(lod);
+    if(!stones.length) continue;
+    const root=new THREE.Group();
+    root.position.copy(center);
+    const meshes=tiers.map((_,ti)=>perForm.map((count,form)=>{
+      if(!count) return null;
+      const mesh=new THREE.InstancedMesh(shapes[ti][form],mat,count);
+      mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(count*3),3);
+      mesh.name=(form<4?'钟乳石帘/':'流石笋群/')+n.name;
+      // 远处一档不投影；只有一档（低画质）时本来就不开阴影。
+      mesh.castShadow=ti<tiers.length-1;
+      mesh.userData.lodShadow=true;
+      // 需要投影的实例排在最前，阴影通道只绘制这一段。
+      mesh.onBeforeShadow=()=>{ mesh.mainCount=mesh.count; mesh.count=mesh.shadowCount; };
+      mesh.onAfterShadow=()=>{ mesh.count=mesh.mainCount; };
+      mesh.receiveShadow=true;
+      root.add(mesh);
+      return mesh;
+    }));
+    const fill=()=>{
+      for(const row of meshes) for(const m of row) if(m) m.count=m.shadowCount=0;
+      for(const cast of [true,false]) for(const s of stones){
+        if(s.hidden || !!s.cast!==cast) continue;
+        const m=meshes[tierOf[s.band]][s.form];
+        m.setMatrixAt(m.count,s.matrix); m.setColorAt(m.count,s.tint); m.count++;
+        if(cast) m.shadowCount++;
+      }
+      for(const row of meshes) for(const m of row) if(m){
+        m.visible=m.count>0;
+        m.castShadow=m.shadowCount>0;
+        if(!m.count) continue;
+        m.instanceMatrix.needsUpdate=true; m.instanceColor.needsUpdate=true;
+        m.computeBoundingSphere();
+      }
+    };
+    const set={assign(cam,scale,view,beam){
+      if(!root.visible) return false;
+      let changed=false;
+      for(const s of stones){
+        const d=Math.sqrt((s.x-cam.x)**2+(s.y-cam.y)**2+(s.z-cam.z)**2);
+        const b=d<s.near*scale+(s.band===0?1.5:0)?0:d<s.mid*scale+(s.band<2?1.5:0)?1:2;
+        const cast=!!beam && tierOf[b]<tiers.length-1 && stoneIn(beam,s);
+        const hidden=!cast && !stoneIn(view,s);
+        if(hidden!==s.hidden || cast!==s.cast || (!hidden && tierOf[b]!==tierOf[s.band])) changed=true;
+        s.band=b; s.cast=cast; s.hidden=hidden;
+      }
+      if(changed) fill();
+      return changed;
+    }};
+    fill();
+    FLOW_LOD.sets.push(set);
+    // 石群不再移动，只换各档实例：算一次世界矩阵，之后每帧跳过。
+    root.updateMatrixWorld(true);
+    root.traverse(o=>{ o.matrixAutoUpdate=false; });
+    group.add(root);
   }
   return total;
 }
+function compactNormals(geo) {
+  const a=geo.attributes.normal;
+  if (!a || !(a.array instanceof Float32Array)) return;
+  const out=new Int8Array(a.array.length);
+  for(let i=0;i<out.length;i++) out[i]=Math.round(a.array[i]*127);
+  geo.setAttribute('normal',new THREE.BufferAttribute(out,3,true));
+}
+
 // 以洞室为单位合并静态地貌。环从下到上排列，石幔用开放截面。
 class KarstMesh {
-  constructor() {
+  constructor(defer=false) {
+    if (defer) {
+      this.strips=[];
+      this.box=new THREE.Box3();
+      this.vertices=this.indices=0;
+    }
     this.pos = []; this.rgb = []; this.index = [];
   }
   strip(rows, sides, sample, closed = true) {
     const n = closed ? sides : sides + 1;
+    // 静态地标先保存截面参数。碰撞和摆放仍在生成时完成，不为隔壁洞厅常驻大数组。
+    if (this.strips) {
+      this.strips.push({rows,sides,sample,closed});
+      this.vertices+=n*(rows+1);
+      this.indices+=rows*sides*6;
+      const step=Math.max(1,Math.floor(sides/12));
+      for(let i=0;i<=rows;i+=Math.max(1,Math.floor(rows/8))) {
+        for(let j=0;j<n;j+=step) this.box.expandByPoint(sample(i,j,j*2*Math.PI/sides)[0]);
+        this.box.expandByPoint(sample(i,n-1,(n-1)*2*Math.PI/sides)[0]);
+      }
+      return;
+    }
     for (let i = 0; i <= rows; i++) for (let j = 0; j < n; j++) {
       const [p, color, value] = sample(i, j, j * 2 * Math.PI / sides);
       const k = this.pos.length / 3;
@@ -8976,7 +9562,56 @@ class KarstMesh {
       return [p,[.95,.69,.4],.8+.24*rib];
     });
   }
+  // 在进入可见范围时直接写最终缓冲，避免临时 JS 数组及其复制。
+  prepare(geo) {
+    const pos=new Float32Array(this.vertices*3), rgb=new Uint8Array(pos.length);
+    const idx=this.vertices<65536 ? new Uint16Array(this.indices) : new Uint32Array(this.indices);
+    let k=0, q=0;
+    for (const {rows,sides,sample,closed} of this.strips) {
+      const n=closed?sides:sides+1;
+      for(let i=0;i<=rows;i++) for(let j=0;j<n;j++,k++) {
+        const [p,c,v]=sample(i,j,j*2*Math.PI/sides);
+        p.toArray(pos,3*k);
+        for(let t=0;t<3;t++) rgb[3*k+t]=clamp(Math.round(c[t]*v*127.5),0,255);
+        if(i && j<sides) {
+          const next=j+1<n?k+1:k+1-n;
+          idx[q++]=k-n; idx[q++]=k; idx[q++]=next-n;
+          idx[q++]=next-n; idx[q++]=k; idx[q++]=next;
+        }
+      }
+    }
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(rgb,3,true));
+    geo.setIndex(new THREE.BufferAttribute(idx,1));
+    geo.deleteAttribute('normal');
+    geo.computeVertexNormals();
+    compactNormals(geo);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    for(const a of [...Object.values(geo.attributes),geo.index]) a.onUpload(releaseAttribute);
+  }
   flush(group, material, name) {
+    if(this.strips) {
+      if(!this.vertices) return;
+      const geo=new THREE.BufferGeometry(), mesh=new THREE.Mesh(geo,material);
+      geo.boundingBox=this.box.expandByScalar(3);
+      geo.boundingSphere=geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+      // 编译时保留顶点色的布局，第一次可见时才分配网格。
+      geo.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(0),3,true));
+      mesh.name=name;
+      mesh.matrixAutoUpdate=false;
+      mesh.castShadow=mesh.receiveShadow=true;
+      const prepare=()=>{ this.prepare(geo); mesh.prepareKarst=null; };
+      mesh.prepareKarst=prepare;
+      canvas.addEventListener('webglcontextrestored',()=>{
+        if (geo.attributes.position && !geo.attributes.position.array) {
+          mesh.prepareKarst=prepare;
+          if(mesh.visible) prepare();
+        }
+      });
+      group.add(mesh);
+      return;
+    }
     if (!this.index.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(this.pos,3));
@@ -9013,12 +9648,16 @@ function karstClearance(world, lines, laid = []) {
   };
 }
 
-function buildKarst(world, group, clear, low) {
+function buildKarst(world, group, clear, detail) {
+  if (typeof detail === 'boolean') detail = detail ? 0 : 2;
+  const low = detail === 0;
   const V = THREE.Vector3;
   const rockMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),{tri:true,silt:.12});
   const gemMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.23,metalness:.14,flatShading:true}));
   const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
   ALL_PATCHED.push(boneMat);
+  // 顶点色用 [0,2] 范围保留高光晶尖。
+  rockMat.color.setScalar(2); gemMat.color.setScalar(2);
   ALL_PATCHED.push(rockMat,gemMat);
   const capsule = (a,b,r,id) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r,id);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
@@ -9030,7 +9669,7 @@ function buildKarst(world, group, clear, low) {
     const random = mulberry32(world.seed ^ Math.imul(seed+1,0x6ac1e53));
     const R = (a,b) => a + random()*(b-a);
     const kind = pocket ? ['fossil','pool','crystal','drape'][Math.floor(random()*4)] : n.formation;
-    const stone = new KarstMesh(), gems = new KarstMesh();
+    const stone = new KarstMesh(true), gems = new KarstMesh(true);
     const phase = R(0,6.28), extent = Math.min(n.rx,n.rz);
     const at = (angle,r) => new V(n.x+Math.cos(angle)*r*n.rx,n.y,n.z+Math.sin(angle)*r*n.rz);
     const bed = (p,dir=-1) => {
@@ -9051,7 +9690,7 @@ function buildKarst(world, group, clear, low) {
       }
       // 碰撞与摆放在各画质下相同，细分只用于绘制褶边。
       const curve = new THREE.CatmullRomCurve3(anchors);
-      stone.curtain(curve.getPoints(low?48:120),normal,length,a);
+      stone.curtain(curve.getPoints([48,80,120][detail]),normal,length,a);
       for (let j=0;j<=12;j++) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);
@@ -9211,6 +9850,7 @@ function colonyGeometry(mesh) {
   g.setAttribute('color',new THREE.Float32BufferAttribute(mesh.rgb,3));
   g.setIndex(mesh.index);
   g.computeVertexNormals();
+  compactNormals(g);
   return g;
 }
 
@@ -9361,7 +10001,7 @@ class WallLife {
     this.sites=[];
     this.low=low;
     // 网格来自并发 worker，先按位置排序，避免完成顺序改变生长点。
-    const rocks=chunks.map(m=>m.geometry).sort((a,b)=>{
+    const rocks=chunks.map(m=>({attributes:m.geometry.attributes,matrix:m.matrixWorld,boundingSphere:m.worldSphere||m.geometry.boundingSphere})).sort((a,b)=>{
       const p=a.boundingSphere.center,q=b.boundingSphere.center;
       return p.x-q.x||p.z-q.z||p.y-q.y;
     });
@@ -9373,9 +10013,11 @@ class WallLife {
       const size=n.type==='hall'?116:n.type==='grotto'?2:8;
       const sites=[],p=new THREE.Vector3(),normal=p.clone();
       for(let j=0;j<size*55 && sites.length<size && near.length;j++){
-        const {position:pos,normal:nor}=near[Math.floor(rnd()*near.length)].attributes;
+        const rock=near[Math.floor(rnd()*near.length)];
+        const {position:pos,normal:nor}=rock.attributes;
         const idx=Math.floor(rnd()*pos.count);
         p.fromBufferAttribute(pos,idx);
+        if (rock.matrix) p.applyMatrix4(rock.matrix);
         const r2=((p.x-n.x)/n.rx)**2+((p.y-n.y)/n.ry)**2+((p.z-n.z)/n.rz)**2;
         if(r2>1.29||p.y>-.8) continue;
         normal.fromBufferAttribute(nor,idx).normalize();
@@ -9411,13 +10053,13 @@ class WallLife {
       }
     }
   }
-  update(camera,time) {
+  update(camera,time,view) {
     this.time.value=time;
     for(const m of this.batches) m.count=0;
     const fine2=this.low?8:30;
     for(const site of this.sites){
       const d2=site.p.distanceToSquared(camera);
-      if(d2>24**2) continue;
+      if(d2>24**2 || (view && view.planes.some(plane=>plane.distanceToPoint(site.p)<-2))) continue;
       const i=site.variant+(d2<fine2?4:0);
       if(site.sponge){
         const m=this.batches[i];
@@ -9996,10 +10638,10 @@ function karstVariants(low) {
 function buildDecor(world, rockMat, specMat, group, lines, laid) {
   const rnd = mulberry32(world.seed + 99);
   const R = (a, b) => a + (b - a) * rnd();
-  const low = SETTINGS.quality === 'low';
+  const detail = Q().geo, low = detail === 0;
   const geos = karstVariants(low);
   const clear = karstClearance(world,lines,laid);
-  const landmarks = buildKarst(world,group,clear,low) + buildFlowstones(world,group,clear,low);
+  const landmarks = buildKarst(world,group,clear,detail) + buildFlowstones(world,group,clear,detail);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
   const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
@@ -10374,12 +11016,12 @@ function rayChunkMeshes(origin, dir, maxD, meshes) {
   const z0 = Math.min(oz, oz + dz * maxD) - 0.03, z1 = Math.max(oz, oz + dz * maxD) + 0.03;
   let bestT = maxD, bnx = 0, bny = 1, bnz = 0;
   for (let mi = 0; mi < meshes.length; mi++) {
-    const g = meshes[mi].geometry, bs = g.boundingSphere;
+    const bs = meshes[mi].worldSphere || meshes[mi].geometry.boundingSphere;
     if (!bs) continue;
     const cx = bs.center.x - mx, cy = bs.center.y - my, cz = bs.center.z - mz;
     const rr = bs.radius + half;
     if (cx * cx + cy * cy + cz * cz > rr * rr) continue;
-    const pos = g.attributes.position.array, idx = g.index.array;
+    const {pos,idx} = rayData(meshes[mi]);
     for (let i = 0; i < idx.length; i += 3) {
       const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
       const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2];
@@ -11085,19 +11727,25 @@ class Silt {
     g.setAttribute('aRB', new THREE.InstancedBufferAttribute(this.rb, 2));
     g.instanceCount = 0;
     this.geo = g;
+    // 团块在后期的半分辨率缓冲里单独绘制（Post.silt）：按预乘透明度叠加，再整体盖到场景上。
+    // 那张缓冲没有深度，改为读场景深度图自行遮挡，离岩面 0.35 m 内渐隐，不再在岩面上切出硬边。
     this.mat = waterShader({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uPx: { value: 1 }, uTanHalf: { value: 0.75 } },
+      transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uPx: { value: 1 }, uTanHalf: { value: 0.75 }, tDepth: { value: null },
+        uInvSize: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(0.05, 160) } },
       // 面向相机的实例化公告板 + 逐像素打光：硬件按三角形裁剪，杜绝 GL_POINTS 出屏整团闪灭
       vertexShader: `
         attribute vec3 aCenter; attribute float aSize; attribute float aAlpha; attribute float aSeed; attribute vec2 aRB;
         uniform vec4 uCen[6]; uniform vec3 uDayCol; ${GLOW_GLSL}
-        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
+        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil; varying float vViewZ;
         ${DAYLIGHT_GLSL}
         void main(){
           vUv = position.xy;
           vec4 mvCenter = viewMatrix * vec4(aCenter, 1.0);
           float depth = -mvCenter.z;
+          vViewZ = depth;
           float dist = length(aCenter - cameraPosition);
           // 靠近相机近裁剪面时平滑淡出，避免侧方或近处泥团跨过 near 平面突然闪烁
           float nearFade = smoothstep(0.28, 1.15, depth) * smoothstep(0.25, 0.95, dist);
@@ -11125,7 +11773,8 @@ class Silt {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
-        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
+        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil; varying float vViewZ;
+        uniform sampler2D tDepth; uniform vec2 uInvSize, uNF;
         void main(){
           vec2 c = vUv;
           float r = length(c);
@@ -11135,6 +11784,10 @@ class Silt {
                   + sin((c.x + c.y) * 17.0 + vSeed * 7.0 + b * 1.3) * 0.08
                   + cos((c.x * 13.0 - c.y * 15.0) + vSeed * 31.0 - b * 1.1) * 0.06;
           float a = smoothstep(0.48, 0.03, r + n * 0.45) * smoothstep(0.50, 0.36, r) * vA;
+          if (a < 0.004) discard;
+          float zs = texture2D(tDepth, gl_FragCoord.xy * uInvSize).r;
+          float sceneZ = uNF.x * uNF.y / (uNF.y - zs * (uNF.y - uNF.x));
+          a *= clamp((sceneZ - vViewZ) / 0.35, 0.0, 1.0);
           if (a < 0.004) discard;
           // 直接使用插值后的精确世界坐标，分别计算手电直射光与环境日光/水体雾散射
           vec3 P = vW;
@@ -11152,11 +11805,12 @@ class Silt {
           float f = 1.0 - exp(-dc * max(uFogDen, 0.03));
           ambCol = max(mix(ambCol, max(ambCol, fogC), f * .85), fogC * .55);
           vec3 col = cdLitSand(flashCol, ambCol, sp);
-          gl_FragColor = vec4(col, a * 0.34);
+          gl_FragColor = vec4(col * (a * 0.34), a * 0.34);
         }`,
     });
     this.points = new THREE.Mesh(g, this.mat);
     this.points.frustumCulled = false; this.points.renderOrder = 10;
+    this.points.layers.set(2);
     this.p = [];
     this._order = [];
     this.vis = 0;
@@ -11444,7 +12098,7 @@ class Silt {
     this.grains.visible = hasGrains;
     if (hasGrains) {
       this._sdt += dt;
-      const interval = MOBILE_RENDER ? 1 / 15 : SETTINGS.quality === 'high' ? 0 : 1 / 30;
+      const interval = MOBILE_RENDER ? 1 / 15 : Q().splat;
       if (!this.gridActive || this._sdt >= interval - 0.001) {
         this._splat(this._sdt, cam);
         this.gridActive = true; this._sdt = 0;
@@ -13199,7 +13853,7 @@ class AbyssFish {
     this.pose = new THREE.Object3D();
     this.dir = new THREE.Vector3();
   }
-  update(dt, camera, active) {
+  update(dt, camera, active, view) {
     const r = this.room, p = camera.position;
     this.mesh.visible = p.y < r.mouth.y + 15 && p.y > r.floorY - 5
       && Math.hypot(p.x - r.x, p.z - r.z) < Math.max(r.rx, r.rz) + 15;
@@ -13210,7 +13864,9 @@ class AbyssFish {
     if (active) this.t += dt;
     this.mat.uniforms.uSwimTime.value = this.t;
     let nearest = null, distSq = Infinity;
-    this.fish.forEach((f, i) => {
+    const phase=this.mesh.geometry.attributes.aPhase;
+    this.mesh.count=0;
+    this.fish.forEach(f => {
       const a = f.phase + this.t * f.speed;
       f.pos.set(r.x + Math.cos(a) * f.rx, r.y + f.y + Math.sin(2 * a + f.phase) * 2.5, r.z + Math.sin(a) * f.rz);
       this.dir.set(-Math.sin(a) * f.rx, Math.cos(2 * a + f.phase) * 5, Math.cos(a) * f.rz).multiplyScalar(f.speed).normalize();
@@ -13219,11 +13875,16 @@ class AbyssFish {
       this.pose.position.copy(f.pos);
       this.pose.scale.setScalar(f.size);
       this.pose.updateMatrix();
-      this.mesh.setMatrixAt(i, this.pose.matrix);
+      // 图鉴和叫声仍按每条鱼的实际姿态判定，只有入镜的鱼才占绘制实例。
+      (f.matrix ||= new THREE.Matrix4()).copy(this.pose.matrix);
+      if (!view || !view.planes.some(plane=>plane.distanceToPoint(f.pos)<-10*f.size)) {
+        phase.setX(this.mesh.count,f.phase);
+        this.mesh.setMatrixAt(this.mesh.count++,this.pose.matrix);
+      }
       const d = p.distanceToSquared(f.pos);
       if (d < distSq) { distSq = d; nearest = f; }
     });
-    this.mesh.instanceMatrix.needsUpdate = true;
+    if(this.mesh.count) phase.needsUpdate=this.mesh.instanceMatrix.needsUpdate=true;
     if (!active || !inHiddenAbyss(r, p)) return;
     this.callIn -= dt;
     if (this.callIn <= 0) {
@@ -13509,7 +14170,7 @@ class CatfishSchool {
     }
     Object.assign(f,next);
   }
-  update(dt,p,diver,mesh,pose,color) {
+  update(dt,p,diver,mesh,pose,color,view) {
     mesh.count=0;
     for(const f of this.fish){
       const d=f.pos.distanceTo(p);
@@ -13557,6 +14218,7 @@ class CatfishSchool {
       pose.position.copy(f.pos);
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
+      if(view && view.planes.some(plane=>plane.distanceToPoint(pose.position)<-2*f.size)) continue;
       mesh.setMatrixAt(mesh.count,pose.matrix);
       mesh.setColorAt(mesh.count++,color.setRGB(f.beat,.05,smooth(.3,3,f.speed)));
     }
@@ -14186,12 +14848,12 @@ class DeepLife {
     this.halos.setMatrixAt(i,m);
     this.halos.setColorAt(i,this.color.copy(color).multiplyScalar(intensity));
   }
-  update(dt,p,listener,diver) {
+  update(dt,p,listener,diver,view) {
     const lights=U.uFluorite.value;
     for(const light of lights) light.w=0;
     this.group.visible=p.y<-3;
     if(!this.group.visible) return;
-    this.catfish.update(dt,p,diver,this.cats,this.pose,this.color);
+    this.catfish.update(dt,p,diver,this.cats,this.pose,this.color,view);
     if(p.y>=-45){
       this.group.visible=this.cats.count>0;
       this.stones.count=this.halos.count=this.fish.count=0;
@@ -14241,6 +14903,7 @@ class DeepLife {
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
       (f.matrix ||= new THREE.Matrix4()).copy(pose.matrix);
+      if(view && view.planes.some(plane=>plane.distanceToPoint(pose.position)<-2*f.size)) continue;
       fish.setMatrixAt(fish.count,pose.matrix);
       // 录音在后半段达到峰值，按实际播放时长控制张口和收颌。
       const progress=f.callDuration ? (this.time-f.callAt)/f.callDuration : 1;
@@ -14964,14 +15627,20 @@ function musicDecoder() {
   return musicDecodeCtx;
 }
 async function decodeMusicTrack(k) {
-  if (typeof MUSIC_DATA === 'undefined' || !MUSIC_DATA[k]) return null;
+  const url = typeof MUSIC_URLS !== 'undefined' && MUSIC_URLS[k];
+  if (!url && !MUSIC_DATA[k]) return null;
   const ctx = musicDecoder(); if (!ctx) return null;
   try {
-    const ab = b64ToArrayBuffer(MUSIC_DATA[k]);
+    let ab;
+    if (url) {
+      const res = await fetch(url);
+      if (!res.ok) throw Error('HTTP '+res.status);
+      ab = await res.arrayBuffer();
+    } else ab = b64ToArrayBuffer(MUSIC_DATA[k]);
     return await new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
   } catch (e) { console.warn('音乐解码失败：', k, e); return null; }
 }
-// 平静 / 紧张 / 死亡在加载阶段解码；自由观察模式的曲目只在进入该模式时解码（离开后释放，省内存）
+// 两版均预解码短音效。网页在需要播放时才取音乐，网络请求不会阻塞启动。
 async function decodeMusic() {
   const decodeCalls = async keys => (await Promise.all(keys.map(decodeMusicTrack))).filter(Boolean);
   [hallBuffer, anglerBuffers, abyssBuffers] = await Promise.all([
@@ -14979,10 +15648,21 @@ async function decodeMusic() {
     decodeCalls(['angler1', 'angler2', 'angler3']),
     decodeCalls(['abyss1', 'abyss2', 'abyss3', 'abyss4']),
   ]);
+  if (typeof MUSIC_URLS !== 'undefined') return;
   for (const k of ['calm', 'tense', 'death']) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
+}
+const musicPending = new Map();
+function requestMusic(k) {
+  if (typeof MUSIC_URLS === 'undefined' || MUSIC_BUF[k] || musicPending.has(k) ||
+      SETTINGS.musicSource === 'synth' || !SETTINGS.music || !SETTINGS.master) return;
+  musicPending.set(k, decodeMusicTrack(k).then(b=>{
+    if (b) { MUSIC_BUF[k]=b; audio.musicSys?.refreshSource(); }
+    else setTimeout(()=>musicPending.delete(k),30000);
+  }));
 }
 let freeMusicP = null, freeMusicFailed = false;
 function ensureFreeMusic() {
+  if (!SETTINGS.music || !SETTINGS.master) return;
   if (MUSIC_BUF.free || freeMusicFailed) return Promise.resolve(MUSIC_BUF.free || null);
   if (!freeMusicP) freeMusicP = decodeMusicTrack('free').then(b => { freeMusicP = null; if (b) MUSIC_BUF.free = b; else freeMusicFailed = true; return b; });
   return freeMusicP;
@@ -15024,7 +15704,7 @@ class MusicSystem {
     const on = SETTINGS.musicSource !== 'synth';
     for (const k of ['calm', 'tense', 'death']) this.useFile[k] = on && !!MUSIC_BUF[k];
     const n = Object.values(this.useFile).filter(Boolean).length;
-    this.status = n === 3 ? '内置曲目' : n > 0 ? `内置曲目 ${n}/3（其余为合成）` : '程序合成';
+    this.status = on && typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : n === 3 ? '内置曲目' : n > 0 ? `内置曲目 ${n}/3（其余为合成）` : '程序合成';
   }
   get files() { return MUSIC_BUF; }
   applyVolume() { /* 音量由 au.music 总线控制 */ }
@@ -15129,6 +15809,7 @@ class MusicSystem {
   }
   updateMenu() {
     if (!this.menu) return;
+    requestMusic('calm');
     const now = this.ctx.currentTime;
     const file = SETTINGS.musicSource !== 'synth' && !!MUSIC_BUF.calm;
     if (file) {
@@ -15209,6 +15890,12 @@ class MusicSystem {
     const rate = tension > this.tension ? 1.1 : 0.35;
     this.tension = damp(this.tension, tension, rate, dt);
     const T = this.tension;
+    if (!this.dead) {
+      requestMusic('calm');
+      if (tension>.1 || T>.1) requestMusic('tense');
+      // 死亡音乐只有一次起播机会，入水时预取，避免结算时等待网络。
+      requestMusic('death');
+    }
     // 用明确的 S 形过渡区（0.38..0.72）在平静与紧张之间等功率交叉淡化
     const mix = smooth(0.38, 0.72, T);
     const calmW = this.dead ? 0 : Math.cos(mix * Math.PI / 2) * (active ? 1 : 0.6);
@@ -17723,7 +18410,7 @@ const UI = {
 
 function creditsHTML() {
   const t = MUSIC_TRACKS;
-  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
+  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
   return `<section class="album"><div class="stationCode">SIDE A  /  ORIGINAL SCORE</div>
     <h2>音乐与署名</h2><div class="cassette"></div>
     <strong>${t.author}</strong><div>${t.album}</div>
@@ -17733,18 +18420,22 @@ function creditsHTML() {
   <table>
   ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
-  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
+  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；网页版按需加载音乐，单文件版已内嵌音乐，可离线播放。设置里可改为程序合成音乐。<br>
   洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
-  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p></div></section>`;
+  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌。</p></div></section>`;
 }
 
+const QUALITY_HINT = { low: '最流畅', medium: '', high: '', ultra: '阴影/抗锯齿', extreme: '原生分辨率' };
 function settingsHTML() {
   const s = {...SETTINGS,...game.diveSetup};
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
   return `<div class="controls"><header class="stationHead"><h2>设置</h2><span class="stationCode">SYSTEM　 /　 03</span><button class="sm" id="setClose">返回</button></header>
   <div class="controlGrid"><section><h3>显示</h3>
-  <div class="row"><span>画质</span><select id="setQ">${opt('low', s.quality, '低（更流畅）')}${opt('medium', s.quality, '中')}${opt('high', s.quality, '高（体积光/阴影/抗锯齿）')}</select></div>
+  <div class="row"><span>画质</span><select id="setQ">${QUALITY_ORDER.map(id => opt(id, s.quality,
+    QUALITY[id].label + (QUALITY_HINT[id] ? '（' + QUALITY_HINT[id] + '）' : '') + (id === HW_QUALITY.tier ? ' · 推荐' : ''))).join('')}</select></div>
+  <div class="row"><span>抗锯齿</span><select id="setAA">${opt('auto', s.aa, '跟随画质（' + AA_LABEL[aaFor(s.quality)] + '）')}${opt('off', s.aa, '关闭')}${opt('fxaa', s.aa, '边缘平滑（几乎不耗性能）')}${opt('msaa', s.aa, '4× 多重采样（更清晰，耗显卡）')}</select></div>
   <div class="row"><span>帧率上限</span><select id="setFps">${opt('auto', s.fps, MOBILE_RENDER ? '自动（30 帧）' : '自动（跟随屏幕）')}${opt('30', s.fps, '30 帧（省电）')}${opt('60', s.fps, '60 帧（流畅）')}</select></div>
+  <label class="row"><span>自适应画质</span><input type="checkbox" id="setAdaptive" ${s.adaptive ? 'checked' : ''}></label>
   <div class="row"><span>视野 FOV</span><input type="range" id="setFov" min="60" max="95" step="1" value="${s.fov}"></div>
   <h3>操作</h3><div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
@@ -17761,7 +18452,7 @@ function settingsHTML() {
   <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
   ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
   <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
-  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
+  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效（洞壁与钟乳石的细分、粒子数量在载入时生成）。游戏中不会自动调低画质或分辨率。</p></div>`;
 }
 
 // ---------- 自定义键位（设置页与「操作与潜水知识」共用） ----------
@@ -17909,18 +18600,16 @@ function openPanel(html, onClose, prop = '') {
       };
     };
     bind('setQ', 'quality', String, () => {
-      resize();
+      SETTINGS.qualityAuto = false; saveSettings();   // 亲自选过，之后不再按硬件改
+      adaptive.apply(0);
       refreshQualityDefines();
-      const size = Q().shadow;
-      flashlight.castShadow = renderer.shadowMap.enabled = size > 0;
-      if (flashlight.shadow.map && flashlight.shadow.map.width !== size) {
-        flashlight.shadow.map.dispose();
-        flashlight.shadow.map = null;
-      }
-      if (size) flashlight.shadow.mapSize.set(size, size);
+      const aaAuto = $('setAA')?.options[0];
+      if (aaAuto) aaAuto.textContent = '跟随画质（' + AA_LABEL[aaFor(SETTINGS.quality)] + '）';
       requestGameFrame();
     });
-    bind('setFps', 'fps', String, resetFrameTiming);
+    bind('setAA', 'aa', String, () => { resize(); requestGameFrame(); });
+    bind('setAdaptive','adaptive',Boolean,()=>adaptive.apply(0));
+    bind('setFps', 'fps', String, () => { resetFrameTiming(); adaptive.apply(0); });
     bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); requestGameFrame(); });
     bind('setSens', 'sens', Number, resetDesktopLook);
     bind('setInv', 'invertY', Boolean, resetDesktopLook);
@@ -20219,10 +20908,8 @@ class DiveAtlas {
         this.sample('fluorite',c,.47*c.scale);
       }
     }
-    if(abyssFish?.mesh.visible) abyssFish.fish.forEach((f,i)=>{
-      abyssFish.mesh.getMatrixAt(i,this.matrix);
-      this.body('giant',f,this.matrix,-3.6,3.86,1.04);
-    });
+    if(abyssFish?.mesh.visible) for(const f of abyssFish.fish)
+      this.body('giant',f,f.matrix,-3.6,3.86,1.04);
     // 洞厅必须照到本厅岩面，游进大厅本身不算发现。
     for(const n of game.world.nodes){
       const id=ATLAS_HALLS.get(n.name);
@@ -23133,10 +23820,10 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='30';
-  const address=()=>{
+  let relayVersion='36';
+  const address=(version=relayVersion)=>{
     const url=new URL('/coop', location.href);
-    if (relayVersion) url.searchParams.set('client',relayVersion);
+    if (version) url.searchParams.set('client',version);
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
     return url;
   };
@@ -23237,6 +23924,24 @@ function browserRooms() {
       hubDelay=Math.min(hubDelay*2,60000);
     };
   }
+  // 旧进程持有的结算只能向旧进程领取。短连接只收本批凭证的回执，不转发旧大厅通知。
+  function legacyResults(entries,receive) {
+    if (!entries.length) return;
+    const ws=new WebSocket(address('28')), pending=new Map(entries);
+    const timer=setTimeout(()=>ws.close(),6000);
+    ws.onclose=()=>clearTimeout(timer);
+    ws.onopen=()=>{
+      ws.send(JSON.stringify({type:'hello'}));
+      for (const [key,item] of entries) ws.send(JSON.stringify({type:'result',key,code:item.code}));
+    };
+    ws.onmessage=({data})=>{
+      let e;
+      try { e=JSON.parse(data); } catch { return; }
+      if (e?.type!=='result' || !pending.delete(e.key)) return;
+      if (receive(e) && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'received',key:e.key}));
+      if (!pending.size) ws.close();
+    };
+  }
   function browse(on) {
     watching=!!on;
     if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:watching?'browse':'unbrowse'}));
@@ -23254,14 +23959,14 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,world:meta.world});
+      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
       code=code.toUpperCase().replace(/[\s-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
       return connect({type:'join',recover:true,code,name});
     },
-    browse,presence,
+    browse,presence,legacyResults,
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
     result:(key,code,received=false)=>{
@@ -23663,7 +24368,8 @@ const CoopInvite = (() => {
     if ((snoozed.get(id)||0)>time) return;
     const ttl=Number.isFinite(e.ttl)?clamp(e.ttl,5000,60000):45000;
     const inv={id,ttl,until:time+ttl,name:CoopChat.clean(e.room.name,16)||'好友远征',host:CoopChat.clean(e.room.host,12),
-      from:CoopChat.clean(e.from,12)||'潜水员',count:clamp(Math.round(+e.room.count)||1,1,4),diff:DIFFICULTIES[e.room.diff]?.name||'正常'};
+      from:CoopChat.clean(e.from,12)||'潜水员',count:clamp(Math.round(+e.room.count)||1,1,4),
+      capacity:[2,3,4].includes(e.room.capacity)?e.room.capacity:4,diff:DIFFICULTIES[e.room.diff]?.name||'正常'};
     // 同一房间的新邀请替换旧的
     queue=queue.filter(q=>q.id!==id);
     if (shown?.id===id) { shown=inv; confirming=false; render(); return; }
@@ -23697,7 +24403,7 @@ const CoopInvite = (() => {
   function render() {
     if (!shown) return;
     card.querySelector('#inviteText').textContent=`${shown.from} 邀请你加入「${shown.name}」`;
-    card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/4 人`;
+    card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/${shown.capacity} 人`;
     const warn=card.querySelector('.warn');
     warn.hidden=!confirming;
     warn.textContent='你正在水下。加入后这一潜会中断，结果和直接关掉页面相同，探索和布线都会保存。';
@@ -24308,7 +25014,12 @@ const Coop = (() => {
     if (code===undefined) {
       const plan=choice(), world=hostMap(plan);
       selected=plan;
-      r=await roomCall('create',{...CoopUI.roomMeta(),world});
+      const meta=CoopUI.roomMeta();
+      r=await roomCall('create',{...meta,world});
+      if (r && r.capacity!==meta.capacity) {
+        await roomCall('leave');
+        throw Error('房间服务尚未支持人数上限，请更新后重试');
+      }
       if (r && !r.plan?.locked) {
         await roomCall('leave');
         throw Error('房间服务尚未更新，无法锁定存档地图，请更新后重试');
@@ -24347,9 +25058,10 @@ const Coop = (() => {
     return {seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked};
   }
   // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
-  const receiptKey='coop.results.v1';
-  function receipts() {
-    try { return JSON.parse(localStorage.getItem(receiptKey)||'{}')||{}; } catch { return {}; }
+  // 分开存放，避免仍开着的旧版标签页把新房的凭证交给旧进程并误删。
+  const receiptKey='coop.results.v2', legacyKey='coop.results.v1';
+  function receipts(storage=receiptKey) {
+    try { return JSON.parse(localStorage.getItem(storage)||'{}')||{}; } catch { return {}; }
   }
   function remember(e) {
     if (!selected || !net.web) return;
@@ -24361,17 +25073,19 @@ const Coop = (() => {
   function checkResults() {
     if (trip || reloadingForSlots) return;
     for (const [key,item] of Object.entries(receipts())) net.result(key,item.code);
+    net.legacyResults(Object.entries(receipts(legacyKey)),e=>receiveResult(e,legacyKey));
   }
-  function receiveResult(e) {
+  function receiveResult(e,storage=receiptKey) {
     if (trip || reloadingForSlots || !net.web) return;
-    const list=receipts(), item=list[e.key];
+    const list=receipts(storage), item=list[e.key];
     if (!item) return;
     try {
       if (e.map && e.seed===item.seed && CoopMap.settle(item,e.map))
         UI.showToast('远征测绘已保存到存档 0'+(item.slot+1),'',4500);
       delete list[e.key];
-      localStorage.setItem(receiptKey,JSON.stringify(list));
-      net.result(e.key,item.code,true);
+      localStorage.setItem(storage,JSON.stringify(list));
+      if (storage===receiptKey) net.result(e.key,item.code,true);
+      return true;
     } catch (err) { console.warn('远征结算失败',err); warnSave(); }
   }
   // 向所有在线玩家发组队邀请，冷却由服务器把关
@@ -24389,7 +25103,7 @@ const Coop = (() => {
     broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket,reconnect) {
-    if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>4 || !config.ids.includes(room.me) ||
+    if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>(room.capacity||4) || !config.ids.includes(room.me) ||
         !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     // 局域网每个节点都保留建房快照，即使房主在载入期间更换也以它为准。
     if (!net.web && room.plan?.locked) {
@@ -24740,7 +25454,11 @@ const Coop = (() => {
       return;
     }
     if (m.type==='ready' && host()) {
-      if (trip.ids.includes(from) && !started) send(from,{type:'launch',config:{...trip,loadout:undefined,loadoutGrid:undefined,owner:undefined}});
+      // 局域网补位沿用房间内锁定的地图，只向新队员发送本次远征的编号与座位。
+      if (!net.web && trip.ids.includes(from)) {
+        const {run,seed,difficulty,ids}=trip;
+        send(from,{type:'launch',config:{run,seed,difficulty,ids,refill:started}});
+      }
       else send(from,{type:'busy'});
       return;
     }
@@ -25069,7 +25787,7 @@ const CoopTeam = (() => {
     if (!show || time-drawn<240) return;
     drawn=time;
     const present=rows.filter(o=>o.present).length;
-    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${rows.length} 人</b>`;
+    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${api.room.capacity||4} 人</b>`;
     for (const [id,until] of flashing) if (until<time) flashing.delete(id);
     const html=`<header><span>远征队伍</span>${head}</header>`+rows.map(o=>row(o,flashing.has(o.id))).join('');
     if (html===last) return;
@@ -25398,6 +26116,8 @@ const CoopUI = (() => {
     }
     #coopDialog .lobbyCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
     #coopDialog .lobbyCard{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;display:flex;flex-direction:column;gap:8px}
+    #coopCreateForm .createHead,#coopCreateForm .createHead label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+    #coopCapacity{color:var(--line);background:#07161a;border:1px solid var(--edge);border-radius:4px;padding:5px 8px;font:15px var(--f-num);cursor:pointer}
     #coopDialog .lobbyCard p{margin:0;font-size:12px;line-height:1.55}
     #coopDialog .lobbyCard .deck{margin:0}
     #coopDialog .seg{display:flex;flex:none;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
@@ -25555,7 +26275,10 @@ const CoopUI = (() => {
           <input id="lobbyFilter" type="search" aria-label="搜索房间" autocomplete="off" placeholder="搜索房间名或房主"></div>
           <ol id="lobbyList"></ol></section>
         <div class="lobbyCols">
-          <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
+          <form id="coopCreateForm" class="lobbyCard">
+            <div class="createHead"><h3>自建房间</h3><label>人数上限<select id="coopCapacity">
+              <option value="2">2 人</option><option value="3">3 人</option><option value="4" selected>4 人</option>
+            </select></label></div>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
             <div id="coopSource"><span id="coopSourceLabel"></span><button id="coopChoose" type="button">选择存档</button></div>
@@ -25595,7 +26318,7 @@ const CoopUI = (() => {
     const visibility=on=>{
       isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
       $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
-      $('coopHint').textContent=on?(info.web?'任何人都能从大厅加入。出发后仍可从岸站补到 4 人。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopHint').textContent=(on?(info.web?'任何人都能从大厅加入。':'同一局域网的玩家可从大厅加入。'):'私密房间只能凭加入码进入。')+'两人即可出发，到达岸站后有空位可加入。';
       $('coopCreateInvite').hidden=!(info.web && on);
     };
     visibility(isPublic);
@@ -25697,7 +26420,7 @@ const CoopUI = (() => {
       return [o.name+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
     const present=team.filter(o=>o.present).length;
-    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${team.length} 人`;
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${api.room.capacity||4} 人`;
     const key=title+JSON.stringify(rows);
     if (lastRoster===key) return;
     lastRoster=key;
@@ -25731,7 +26454,7 @@ const CoopUI = (() => {
     CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName','coopCapacity']) $(id).disabled=busy;
     // 网页版在房间里也继续收大厅消息，用来显示在线人数
     api.browse(!r || !!status.web);
     liveBits();
@@ -25744,8 +26467,8 @@ const CoopUI = (() => {
     const owner=r.me===r.host, members=r.members;
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
     $('coopTitle').textContent=r.name||'好友远征';
-    $('coopCount').textContent=`${members.length}/${r.slots?.length||4} 人`;
-    $('coopSeats').replaceChildren(...Array.from({length:r.slots?.length||4},(_,i)=>{
+    $('coopCount').textContent=`${members.length}/${r.capacity||4} 人`;
+    $('coopSeats').replaceChildren(...Array.from({length:r.capacity||4},(_,i)=>{
       const m=r.slots?members.find(m=>m.id===r.slots[i]):members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
       name.textContent=`0${i+1}　`+(m?m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
       // 座位色与潜水服色带一致
@@ -25768,7 +26491,7 @@ const CoopUI = (() => {
     const b=$('coopInvite');
     b.hidden=!status.web || !r || r.public!==true;
     if (b.hidden) return;
-    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=4;
+    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=(r.capacity||4);
     b.disabled=busy || api.reconnecting || full || left>0;
     b.textContent=full?'房间已满':left<=0?'邀请在线玩家':inviteState==='pending'?'正在邀请…':
       inviteState==='sent'?`已邀请 · ${left} 秒`:`稍候 · ${left} 秒`;
@@ -25848,7 +26571,7 @@ const CoopUI = (() => {
     if (api.started) $('coopLeave').close();
   }
   const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
-  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic});
+  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic,capacity:Number($('coopCapacity').value)});
   function error(text) {
     if (api.waiting && roomsReady()) {
       $('waitError').textContent=text;
@@ -27633,6 +28356,9 @@ const RemoteDivers = (() => {
   const lamp = new THREE.Vector3(0, .109, -.139);
   const range = 36, angle = .16;
   let darkAdapt=0;
+  // 全队只用一盏真实聚光灯照岩壁，给离自己最近、开着灯的队友；其余队友只画水中光柱。
+  // 场景灯数在载入时就固定（prepare），换人不会重新编译着色器；每多一盏灯，所有岩壁像素都要多算一次。
+  let sharedSpot=null, spotOwner=null;
 
   function suitMaterial(options) {
     const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false });
@@ -27707,8 +28433,10 @@ const RemoteDivers = (() => {
       new THREE.MeshBasicMaterial({color:0xc49937}));
     cord.visible=false; cord.name='TeamTow';
     root.add(model.mesh,contact,cord);
-    const spot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
-    scene.add(root, spot, spot.target);
+    // 每位队友只记下自己的灯参数，真实灯光由 sharedSpot 按距离分配。
+    const spot={position:new THREE.Vector3(),target:{position:new THREE.Vector3()},color:new THREE.Color(0xfff6e5),
+      angle,penumbra:.55,distance:range,intensity:0};
+    scene.add(root);
     return {cord,root,...model,material,lens,spot,contact,id:null,slot:-1};
   }
 
@@ -27915,6 +28643,10 @@ const RemoteDivers = (() => {
   function prepare(count) {
     DiverWash.prepare();
     while (pool.length < count) pool.push(makeDiver());
+    if (count > 0 && !sharedSpot) {
+      sharedSpot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
+      scene.add(sharedSpot, sharedSpot.target);
+    }
     for (const d of pool) {
       d.pitch=0; d.wet=1;
       pose(d, {slot:0, speed:0, dpv:true}, 1);
@@ -27939,12 +28671,36 @@ const RemoteDivers = (() => {
       const d = pool.find(a => a.id === p.id) || pool.find(a => a.id === null);
       if (d) draw(d, p, dt);
     }
+    assignSpot();
     DiverWash.update(dt);
   }
 
-  function clear() {
+  // 现任持灯者只有在别人近出四分之一以上时才让出，避免两人距离相近时灯光来回跳。
+  function assignSpot() {
+    if (!sharedSpot) return;
+    let best=null, bestD=Infinity, ownerD=Infinity;
     for (const d of pool) {
-      scene.remove(d.root, d.spot, d.spot.target);
+      if (d.id===null || !d.root.visible || d.spot.intensity<=0) continue;
+      const dist=d.spot.position.distanceTo(camera.position);
+      if (d===spotOwner) ownerD=dist;
+      if (dist<bestD) { bestD=dist; best=d; }
+    }
+    if (spotOwner && ownerD<Infinity && bestD>ownerD*.75) best=spotOwner;
+    spotOwner=best;
+    if (!best) { sharedSpot.intensity=0; return; }
+    const s=best.spot;
+    sharedSpot.position.copy(s.position);
+    sharedSpot.target.position.copy(s.target.position);
+    sharedSpot.color.copy(s.color);
+    sharedSpot.angle=s.angle; sharedSpot.penumbra=s.penumbra;
+    sharedSpot.distance=s.distance; sharedSpot.intensity=s.intensity;
+  }
+
+  function clear() {
+    if (sharedSpot) { scene.remove(sharedSpot, sharedSpot.target); sharedSpot.dispose(); sharedSpot=null; }
+    spotOwner=null;
+    for (const d of pool) {
+      scene.remove(d.root);
       d.mesh.skeleton.dispose();
       d.mesh.geometry.dispose();
       d.cord.geometry.dispose(); d.cord.material.dispose();
@@ -27956,7 +28712,6 @@ const RemoteDivers = (() => {
         mat.dispose();
       }
       d.lens.geometry.dispose();
-      d.spot.dispose();
     }
     pattern=null;
     pool.length = U.uPeerCount.value = 0; darkAdapt=0;
@@ -27965,7 +28720,7 @@ const RemoteDivers = (() => {
 
   return { prepare, update, clear, visibleState, motion, advance };
 })();
-const UPDATE_ARCHIVE = [{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -28375,8 +29130,8 @@ class Explore {
 
 // ---------- 加载 ----------
 let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, laidHwGroup, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
-const worldGroup = new THREE.Group(); scene.add(worldGroup);
-let chunkMeshes = [], abyssBackdrop, whaleFall;
+const worldGroup = new THREE.Group(); worldGroup.matrixAutoUpdate = false; scene.add(worldGroup);
+let chunkMeshes = [], shadowCasters = [], whaleFall, caveVisibility;
 const tags = [];
 const lineArrows = new Map();   // 永久引导绳 → 绳上的实物线箭头 [{ p, dir }]（完全拟真：只有摸到它才知道出口方向）
 const lineFeel = { t: 0, dir: null, line: null };
@@ -28384,11 +29139,25 @@ let warningSigns = [];
 
 // 装备单独用第 1 层渲染，灯光组合与洞穴不同。提前提交这套着色器，
 // 让驱动在生成网格时编译，避免第一次迈向跳台和举起推进器时同步等待。
+async function precompile(objects,cam,lights) {
+  try {
+    if (renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await renderer.compileAsync(objects,cam,lights);
+    } else {
+      await nextFrame();
+      renderer.compile(objects,cam,lights);
+    }
+  } catch(e) { console.warn('预编译失败，将在首次绘制时编译',e); }
+}
 function prepareDiveGraphics() {
   Wrist.reset();
   camera.layers.set(1);
-  try { renderer.compile(camera, camera, scene); }
-  finally { camera.layers.set(0); }
+  const gear=precompile(camera,camera,post.gearScene);
+  camera.layers.set(0);
+  const passes=new THREE.Scene();
+  for (const mat of [post.mBright,post.mBlur,post.mBloomLow,post.mAdapt,post.mComp,post.mScat,post.mFxaa])
+    passes.add(new THREE.Mesh(post.quad.geometry,mat));
+  const fx=precompile(passes,post.cam,passes);
 
   // 加载画面下预绘仪表，提前准备字体、画布和快捷栏图标。
   const readings = readDiveInstruments(game.diver);
@@ -28398,6 +29167,7 @@ function prepareDiveGraphics() {
   QuickBar.sync(true, game.diver);
   $('hud').inert = true;
   $('hud').classList.remove('hidden');
+  return Promise.all([gear,fx]);
 }
 
 function warmDiveFrame() {
@@ -28405,8 +29175,10 @@ function warmDiveFrame() {
   const eye = post.mComp.uniforms.uEyeOn;
   handLight.visible = dpvRig.visible = true;
   flashlight.intensity = eye.value = 1;
+  post.warm = true;
   try { post.render(scene, camera); }
   finally {
+    post.warm = false;
     handLight.visible = dpvRig.visible = false;
     flashlight.intensity = eye.value = 0;
     post.mAdapt.uniforms.uReset.value = 1;
@@ -28420,7 +29192,7 @@ async function boot() {
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
   const musicP = decodeMusic().catch(e => console.warn(e));
-  prepareDiveGraphics();
+  const graphics=prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
@@ -28440,12 +29212,22 @@ async function boot() {
   specMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2ebdf, roughness: 0.5, metalness: 0 }), { tri: true, silt: 0.15 });
   boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
   ALL_PATCHED.push(rockMat, specMat, boulderMat);
+  // 网格生成期间先编译岩壁和实例化岩石。材质组合与实际物体一致。
+  const samples=new THREE.Group(), sampleGeo=new THREE.BufferGeometry();
+  samples.add(new THREE.Mesh(sampleGeo,rockMat));
+  for(const mat of [specMat,boulderMat]) {
+    const sample=new THREE.InstancedMesh(sampleGeo,mat,1);
+    sample.setColorAt(0,new THREE.Color());
+    samples.add(sample);
+  }
+  const rocks=precompile(samples,camera,scene);
 
   setLoad('雕刻洞穴（并行生成网格）…', 0.1); await nextFrame();
   const t0 = performance.now();
   const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
   const built = buildChunkMeshes(results, rockMat, worldGroup);
   chunkMeshes = built.meshes;
+  caveVisibility=new CaveVisibility(world,results);
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
 
   setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
@@ -28453,19 +29235,30 @@ async function boot() {
   seatGuidelinesOnMesh(world, perm, chunkMeshes);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
+  collectShadowCasters();
+  // 此时只有静态岩体和石群，世界矩阵已由 collectShadowCasters 算好。
+  for(const child of worldGroup.children) {
+    child.matrixWorldAutoUpdate=false;
+    caveVisibility.add(child);
+  }
   wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
   for (const l of perm) LineIndex.addLine(l);
   permLineMesh = buildPermanentGuidelines(world, perm, chunkMeshes, worldGroup).group;
+  for(const child of permLineMesh.children) caveVisibility.add(child);
   laidLineMesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry([]), ropeMaterial(0xeaa630, 0.2)));
   laidLineMesh.frustumCulled = false; laidLineMesh.visible = false; worldGroup.add(laidLineMesh);
   laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
   reelLineMesh = createReelRopeMesh(laidLineMesh.material);
   worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
-  warningSigns = buildWarningSigns(world, worldGroup, boulderMat);
+  // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
+  // 所以警示牌支架单独一份同样的材质（着色器程序相同，不会多编译）。
+  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  ALL_PATCHED.push(signMat);
+  warningSigns = buildWarningSigns(world, worldGroup, signMat);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
     if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false }; game.lines.push(l); LineIndex.addLine(l); }
@@ -28476,6 +29269,7 @@ async function boot() {
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
+  post.silt = silt.points;
   fish = new Fish(world); scene.add(fish.mesh);
   if (world.hiddenAbyss) {
     abyssFish = new AbyssFish(world.hiddenAbyss, world.seed);
@@ -28483,16 +29277,23 @@ async function boot() {
     whaleFall = new WhaleFall(h,world.seed);
     scene.add(whaleFall.group);
     U.uFall.value.set(h.x-6*h.axisX,h.floorY+2,h.z-6*h.axisZ,-1);
-    abyssBackdrop = buildAbyssBackdrop();
-    scene.add(abyssFish.mesh, abyssBackdrop);
+    scene.add(abyssFish.mesh);   // 空像素上的水体散射由后期散射步骤按远景距离补上
   }
   // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
   deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
+  for (const shore of shores) {
+    shore.group.traverse(m=>{ if(m.geometry) compactNormals(m.geometry); });
+    caveVisibility.add(shore.group);
+  }
   buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
-  for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
+  // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
+  if (game.coop) RemoteDivers.prepare((Coop.room.capacity || 4) - 1);
+  const objects=new THREE.Group();
+  objects.children=scene.children.filter(o=>o!==camera && !o.isLight);
+  const worldPrograms=precompile(objects,camera,scene);
 
   // 存档恢复
   game.explore = new Explore(); game.explore.initSamples(world);
@@ -28538,9 +29339,9 @@ async function boot() {
   setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  // 公开远征出发后仍能补到四人，预热时就要备齐三名队友的模型和灯光。
-  if (game.coop) RemoteDivers.prepare(Coop.web && Coop.room.public ? 3 : Coop.trip.ids.length - 1);
-  try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
+  await Promise.all([graphics,rocks,worldPrograms]);
+  caveVisibility.update(camera.position,false,1);
+  await nextFrame();
   warmDiveFrame();
   if (game.coop) RemoteDivers.update(0, []);
   setLoad('完成', 1);
@@ -28691,6 +29492,20 @@ function buildArrowsAndTags(world, perm) {
   }
 }
 
+// 静止的投影岩体（洞壁区块、石幔晶簇、散石尖柱）记下世界空间包围球，供每 0.25 秒按灯距开关投影。
+// 流石按远近档自带开关，不在此列。
+const SHADOW_CAST_R = 25;
+function collectShadowCasters() {
+  shadowCasters = [];
+  worldGroup.updateMatrixWorld(true);
+  worldGroup.traverse(o => {
+    if (!o.isMesh || !o.castShadow || o.userData.lodShadow) return;
+    if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const sphere = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere;
+    if (!sphere) return;
+    shadowCasters.push({ mesh: o, center: sphere.center.clone().applyMatrix4(o.matrixWorld), radius: sphere.radius * o.matrixWorld.getMaxScaleOnAxis() });
+  });
+}
 function rebuildLaidLines() {
   const laid = game.lines.filter(l => !l.permanent);
   buildLaidGuidelines(laid, game.diver.reel.laying ? game.diver.reel.line : null, chunkMeshes, laidLineMesh, laidHwGroup);
@@ -28807,7 +29622,10 @@ function openDiveEntry(observing = false) {
 }
 function closeDiveEntry() {
   observationEntry = false;
-  $('entryModal').classList.add('hidden');
+  const modal = $('entryModal');
+  // 焦点留在已隐藏的「开始下潜」上时，紧接着按空格（跳过过场 / 上浮）松开会再点一次它，把人送回栈桥。
+  if (modal.contains(document.activeElement)) document.activeElement.blur();
+  modal.classList.add('hidden');
 }
 function fmtSaveTime(ts) {
   if (!ts) return '刚创建';
@@ -30341,17 +31159,18 @@ function loop(now) {
   frameRequest = 0;
   if (document.hidden || game.state === 'dead') return;
   if (gameplayPaused()) { post.render(scene, camera); return; }
-  const idleScene = MOBILE_RENDER && (game.state === 'menu' || game.state === 'surface');
-  const fps = idleScene ? 15 : SETTINGS.fps === '30' ? 30 : SETTINGS.fps === '60' ? 60 : MOBILE_RENDER ? 30 : 0;
+  // 主菜单与出水卡片只是背景：触屏 15 帧，电脑在「自动」帧率下 30 帧，省电也少发热。
+  const idleScene = game.state === 'menu' || game.state === 'surface';
+  const fps = idleScene ? (MOBILE_RENDER ? 15 : SETTINGS.fps === '60' ? 60 : 30)
+    : SETTINGS.fps === '30' ? 30 : SETTINGS.fps === '60' ? 60 : MOBILE_RENDER ? 30 : 0;
   if (!fps || now + 1 >= nextFrameAt) {
     const interval = fps ? 1000 / fps : 0;
     if (!nextFrameAt || now >= nextFrameAt + interval) nextFrameAt = now;
     nextFrameAt += interval;
-    dynamicResolution.sample(lastFrameAt ? now - lastFrameAt : 0, fps || 60, silt?.vis > .25,
-      game.state === 'diving' && !game.packOpen && !game.mapOpen);
     const elapsed = lastFrameAt ? (now - lastFrameAt) / 1000 : 0;
     const dt = lastFrameAt ? clamp(elapsed, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
     lastFrameAt = now;
+    if (!idleScene) adaptive.sample(elapsed, fps || 60);
     frame(dt, elapsed);
   }
   requestGameFrame();
@@ -30508,7 +31327,6 @@ function frame(dt, elapsed = dt) {
   // 全局照明下深渊也不再压暗
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
   U.uAbyssDark.value = abyssDark;
-  if (abyssBackdrop) abyssBackdrop.visible = abyssDark > 0;
   updateLightsAndWater(dt, dayC, abyssDark);
 
   // 粒子/气泡/淤泥/鱼
@@ -30524,29 +31342,35 @@ function frame(dt, elapsed = dt) {
   silt.gmat.uniforms.uPx.value = post.h;
   bubbles.update(dt);
   silt.update(dt, camP, game.state === 'diving' && !game.paused ? siltFlowCtx() : null);
-  wallLife.update(camP, silt.t);
-  const fishActive = game.state === 'diving' && !game.paused;
-  if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
-    fishActive && d.dpvThrust > .1);
-  if (abyssFish) abyssFish.update(dt, camera, fishActive);
-  if (whaleFall) {
-    whaleFall.update(fishActive ? dt : 0, camP, post.h);
-    U.uFall.value.w = whaleFall.wake.value;
-  }
-  deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null);
-  updateGlowsticks(dt);
-  if (!game.observer) updateCorpses(dt);
-
   // 区块距离剔除
   cullTimer -= dt;
   if (cullTimer <= 0) {
     cullTimer = 0.25;
-    const far = 120;
-    for (const m of chunkMeshes) {
-      const s = m.geometry.boundingSphere;
-      m.visible = s.center.distanceToSquared(camP) < (far + s.radius) ** 2;
+    caveVisibility.update(camP,game.observer,adaptive.detail);
+    // 手电阴影只让灯周围 25 米内的岩体投射；更远的只接收阴影，不再画进阴影图。
+    if (flashlight.intensity > 0) {
+      const lamp = flashlight.position;
+      for (const c of shadowCasters) {
+        const on = c.center.distanceTo(lamp) - c.radius < SHADOW_CAST_R;
+        if (c.mesh.castShadow !== on) { c.mesh.castShadow = on; shadowLast.dirty = true; }
+      }
     }
   }
+
+  updateFlowstoneLod(camP,adaptive.detail);
+  if (FLOW_LOD.changed) { FLOW_LOD.changed=false; shadowLast.dirty=true; }
+  wallLife.update(camP,silt.t,FLOW_LOD.view);
+  const fishActive = game.state === 'diving' && !game.paused;
+  if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
+    fishActive && d.dpvThrust > .1);
+  if (abyssFish) abyssFish.update(dt, camera, fishActive,FLOW_LOD.view);
+  if (whaleFall) {
+    whaleFall.update(fishActive ? dt : 0, camP, post.h);
+    U.uFall.value.w = whaleFall.wake.value;
+  }
+  deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null,FLOW_LOD.view);
+  updateGlowsticks(dt);
+  if (!game.observer) updateCorpses(dt);
 
   // 后期参数
   const pc = post.mComp.uniforms;
@@ -30748,15 +31572,13 @@ function readWarningSign(d) {
   return '';
 }
 const _signLook = new THREE.Vector3();
+// 每个像素只算离相机最近的几根荧光棒（照岩壁、水中光晕都按这个上限）。棒越多越卡的问题就此封顶；
+// 超出名额的远处棒在入选边界附近渐隐，排名变化时不会突然亮灭。
+const GLOW_LIT_MAX = 8, _glowNear = [];
 function updateGlowsticks(dt) {
   const sticks=game.glowsticks, now=Date.now();
   if (!sticks.length) return;
-  if (sticks.length > U.uGlow.value.image.data.length/4) {
-    U.uGlow.value.dispose();
-    U.uGlow.value=glowTexture(Math.ceil(sticks.length/256));
-  }
-  const data=U.uGlow.value.image.data;
-  let n=0;
+  const near=_glowNear; near.length=0;
   for (let i=sticks.length-1;i>=0;i--) {
     const g=sticks[i];
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
@@ -30774,8 +31596,22 @@ function updateGlowsticks(dt) {
     // 超出水下可见范围的棒仍独立计时，靠近时恢复局部照明。
     const dist2=g.pos.distanceToSquared(camera.position);
     if (dist2>=80*80) continue;
+    g.litD2=dist2;
+    near.push(g);
+  }
+  let cut=Infinity;
+  if (near.length>GLOW_LIT_MAX) {
+    near.sort((a,b)=>a.litD2-b.litD2);
+    cut=Math.sqrt(near[GLOW_LIT_MAX].litD2);
+    near.length=GLOW_LIT_MAX;
+  }
+  const data=U.uGlow.value.image.data;
+  let n=0;
+  for (const g of near) {
+    const w=1.65*g.strength*(1-smooth(60*60,80*80,g.litD2))*(cut<Infinity?1-smooth(cut*.75,cut+1e-3,Math.sqrt(g.litD2)):1);
+    if (w<=0) continue;
     g.pos.toArray(data,n*4);
-    data[n*4+3]=1.65*g.strength*(1-smooth(60*60,80*80,dist2));
+    data[n*4+3]=w;
     n++;
   }
   U.uGlowCount.value=n;
@@ -33293,14 +34129,14 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
+    adaptive, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
-    tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
+    tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };
 }
 

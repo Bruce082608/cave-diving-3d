@@ -697,14 +697,20 @@ function musicDecoder() {
   return musicDecodeCtx;
 }
 async function decodeMusicTrack(k) {
-  if (typeof MUSIC_DATA === 'undefined' || !MUSIC_DATA[k]) return null;
+  const url = typeof MUSIC_URLS !== 'undefined' && MUSIC_URLS[k];
+  if (!url && !MUSIC_DATA[k]) return null;
   const ctx = musicDecoder(); if (!ctx) return null;
   try {
-    const ab = b64ToArrayBuffer(MUSIC_DATA[k]);
+    let ab;
+    if (url) {
+      const res = await fetch(url);
+      if (!res.ok) throw Error('HTTP '+res.status);
+      ab = await res.arrayBuffer();
+    } else ab = b64ToArrayBuffer(MUSIC_DATA[k]);
     return await new Promise((res, rej) => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); });
   } catch (e) { console.warn('音乐解码失败：', k, e); return null; }
 }
-// 平静 / 紧张 / 死亡在加载阶段解码；自由观察模式的曲目只在进入该模式时解码（离开后释放，省内存）
+// 两版均预解码短音效。网页在需要播放时才取音乐，网络请求不会阻塞启动。
 async function decodeMusic() {
   const decodeCalls = async keys => (await Promise.all(keys.map(decodeMusicTrack))).filter(Boolean);
   [hallBuffer, anglerBuffers, abyssBuffers] = await Promise.all([
@@ -712,10 +718,21 @@ async function decodeMusic() {
     decodeCalls(['angler1', 'angler2', 'angler3']),
     decodeCalls(['abyss1', 'abyss2', 'abyss3', 'abyss4']),
   ]);
+  if (typeof MUSIC_URLS !== 'undefined') return;
   for (const k of ['calm', 'tense', 'death']) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
+}
+const musicPending = new Map();
+function requestMusic(k) {
+  if (typeof MUSIC_URLS === 'undefined' || MUSIC_BUF[k] || musicPending.has(k) ||
+      SETTINGS.musicSource === 'synth' || !SETTINGS.music || !SETTINGS.master) return;
+  musicPending.set(k, decodeMusicTrack(k).then(b=>{
+    if (b) { MUSIC_BUF[k]=b; audio.musicSys?.refreshSource(); }
+    else setTimeout(()=>musicPending.delete(k),30000);
+  }));
 }
 let freeMusicP = null, freeMusicFailed = false;
 function ensureFreeMusic() {
+  if (!SETTINGS.music || !SETTINGS.master) return;
   if (MUSIC_BUF.free || freeMusicFailed) return Promise.resolve(MUSIC_BUF.free || null);
   if (!freeMusicP) freeMusicP = decodeMusicTrack('free').then(b => { freeMusicP = null; if (b) MUSIC_BUF.free = b; else freeMusicFailed = true; return b; });
   return freeMusicP;
@@ -757,7 +774,7 @@ class MusicSystem {
     const on = SETTINGS.musicSource !== 'synth';
     for (const k of ['calm', 'tense', 'death']) this.useFile[k] = on && !!MUSIC_BUF[k];
     const n = Object.values(this.useFile).filter(Boolean).length;
-    this.status = n === 3 ? '内置曲目' : n > 0 ? `内置曲目 ${n}/3（其余为合成）` : '程序合成';
+    this.status = on && typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : n === 3 ? '内置曲目' : n > 0 ? `内置曲目 ${n}/3（其余为合成）` : '程序合成';
   }
   get files() { return MUSIC_BUF; }
   applyVolume() { /* 音量由 au.music 总线控制 */ }
@@ -862,6 +879,7 @@ class MusicSystem {
   }
   updateMenu() {
     if (!this.menu) return;
+    requestMusic('calm');
     const now = this.ctx.currentTime;
     const file = SETTINGS.musicSource !== 'synth' && !!MUSIC_BUF.calm;
     if (file) {
@@ -942,6 +960,12 @@ class MusicSystem {
     const rate = tension > this.tension ? 1.1 : 0.35;
     this.tension = damp(this.tension, tension, rate, dt);
     const T = this.tension;
+    if (!this.dead) {
+      requestMusic('calm');
+      if (tension>.1 || T>.1) requestMusic('tense');
+      // 死亡音乐只有一次起播机会，入水时预取，避免结算时等待网络。
+      requestMusic('death');
+    }
     // 用明确的 S 形过渡区（0.38..0.72）在平静与紧张之间等功率交叉淡化
     const mix = smooth(0.38, 0.72, T);
     const calmW = this.dead ? 0 : Math.cos(mix * Math.PI / 2) * (active ? 1 : 0.6);

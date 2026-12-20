@@ -6,6 +6,9 @@ const RemoteDivers = (() => {
   const lamp = new THREE.Vector3(0, .109, -.139);
   const range = 36, angle = .16;
   let darkAdapt=0;
+  // 全队只用一盏真实聚光灯照岩壁，给离自己最近、开着灯的队友；其余队友只画水中光柱。
+  // 场景灯数在载入时就固定（prepare），换人不会重新编译着色器；每多一盏灯，所有岩壁像素都要多算一次。
+  let sharedSpot=null, spotOwner=null;
 
   function suitMaterial(options) {
     const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false });
@@ -80,8 +83,10 @@ const RemoteDivers = (() => {
       new THREE.MeshBasicMaterial({color:0xc49937}));
     cord.visible=false; cord.name='TeamTow';
     root.add(model.mesh,contact,cord);
-    const spot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
-    scene.add(root, spot, spot.target);
+    // 每位队友只记下自己的灯参数，真实灯光由 sharedSpot 按距离分配。
+    const spot={position:new THREE.Vector3(),target:{position:new THREE.Vector3()},color:new THREE.Color(0xfff6e5),
+      angle,penumbra:.55,distance:range,intensity:0};
+    scene.add(root);
     return {cord,root,...model,material,lens,spot,contact,id:null,slot:-1};
   }
 
@@ -288,6 +293,10 @@ const RemoteDivers = (() => {
   function prepare(count) {
     DiverWash.prepare();
     while (pool.length < count) pool.push(makeDiver());
+    if (count > 0 && !sharedSpot) {
+      sharedSpot=new THREE.SpotLight(0xfff6e5,0,range,angle,.55,1.7);
+      scene.add(sharedSpot, sharedSpot.target);
+    }
     for (const d of pool) {
       d.pitch=0; d.wet=1;
       pose(d, {slot:0, speed:0, dpv:true}, 1);
@@ -312,12 +321,36 @@ const RemoteDivers = (() => {
       const d = pool.find(a => a.id === p.id) || pool.find(a => a.id === null);
       if (d) draw(d, p, dt);
     }
+    assignSpot();
     DiverWash.update(dt);
   }
 
-  function clear() {
+  // 现任持灯者只有在别人近出四分之一以上时才让出，避免两人距离相近时灯光来回跳。
+  function assignSpot() {
+    if (!sharedSpot) return;
+    let best=null, bestD=Infinity, ownerD=Infinity;
     for (const d of pool) {
-      scene.remove(d.root, d.spot, d.spot.target);
+      if (d.id===null || !d.root.visible || d.spot.intensity<=0) continue;
+      const dist=d.spot.position.distanceTo(camera.position);
+      if (d===spotOwner) ownerD=dist;
+      if (dist<bestD) { bestD=dist; best=d; }
+    }
+    if (spotOwner && ownerD<Infinity && bestD>ownerD*.75) best=spotOwner;
+    spotOwner=best;
+    if (!best) { sharedSpot.intensity=0; return; }
+    const s=best.spot;
+    sharedSpot.position.copy(s.position);
+    sharedSpot.target.position.copy(s.target.position);
+    sharedSpot.color.copy(s.color);
+    sharedSpot.angle=s.angle; sharedSpot.penumbra=s.penumbra;
+    sharedSpot.distance=s.distance; sharedSpot.intensity=s.intensity;
+  }
+
+  function clear() {
+    if (sharedSpot) { scene.remove(sharedSpot, sharedSpot.target); sharedSpot.dispose(); sharedSpot=null; }
+    spotOwner=null;
+    for (const d of pool) {
+      scene.remove(d.root);
       d.mesh.skeleton.dispose();
       d.mesh.geometry.dispose();
       d.cord.geometry.dispose(); d.cord.material.dispose();
@@ -329,7 +362,6 @@ const RemoteDivers = (() => {
         mat.dispose();
       }
       d.lens.geometry.dispose();
-      d.spot.dispose();
     }
     pattern=null;
     pool.length = U.uPeerCount.value = 0; darkAdapt=0;

@@ -4,10 +4,10 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='30';
-  const address=()=>{
+  let relayVersion='36';
+  const address=(version=relayVersion)=>{
     const url=new URL('/coop', location.href);
-    if (relayVersion) url.searchParams.set('client',relayVersion);
+    if (version) url.searchParams.set('client',version);
     url.protocol=location.protocol==='https:'?'wss:':'ws:';
     return url;
   };
@@ -108,6 +108,24 @@ function browserRooms() {
       hubDelay=Math.min(hubDelay*2,60000);
     };
   }
+  // 旧进程持有的结算只能向旧进程领取。短连接只收本批凭证的回执，不转发旧大厅通知。
+  function legacyResults(entries,receive) {
+    if (!entries.length) return;
+    const ws=new WebSocket(address('28')), pending=new Map(entries);
+    const timer=setTimeout(()=>ws.close(),6000);
+    ws.onclose=()=>clearTimeout(timer);
+    ws.onopen=()=>{
+      ws.send(JSON.stringify({type:'hello'}));
+      for (const [key,item] of entries) ws.send(JSON.stringify({type:'result',key,code:item.code}));
+    };
+    ws.onmessage=({data})=>{
+      let e;
+      try { e=JSON.parse(data); } catch { return; }
+      if (e?.type!=='result' || !pending.delete(e.key)) return;
+      if (receive(e) && ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify({type:'received',key:e.key}));
+      if (!pending.size) ws.close();
+    };
+  }
   function browse(on) {
     watching=!!on;
     if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:watching?'browse':'unbrowse'}));
@@ -125,14 +143,14 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,world:meta.world});
+      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
       code=code.toUpperCase().replace(/[\s-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
       return connect({type:'join',recover:true,code,name});
     },
-    browse,presence,
+    browse,presence,legacyResults,
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
     result:(key,code,received=false)=>{

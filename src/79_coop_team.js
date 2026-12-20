@@ -148,7 +148,7 @@ const CoopTeam = (() => {
     if (!show || time-drawn<240) return;
     drawn=time;
     const present=rows.filter(o=>o.present).length;
-    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${rows.length} 人</b>`;
+    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${api.room.capacity||4} 人</b>`;
     for (const [id,until] of flashing) if (until<time) flashing.delete(id);
     const html=`<header><span>远征队伍</span>${head}</header>`+rows.map(o=>row(o,flashing.has(o.id))).join('');
     if (html===last) return;

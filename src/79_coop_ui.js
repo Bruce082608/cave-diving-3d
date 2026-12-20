@@ -85,6 +85,8 @@ const CoopUI = (() => {
     }
     #coopDialog .lobbyCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
     #coopDialog .lobbyCard{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;display:flex;flex-direction:column;gap:8px}
+    #coopCreateForm .createHead,#coopCreateForm .createHead label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+    #coopCapacity{color:var(--line);background:#07161a;border:1px solid var(--edge);border-radius:4px;padding:5px 8px;font:15px var(--f-num);cursor:pointer}
     #coopDialog .lobbyCard p{margin:0;font-size:12px;line-height:1.55}
     #coopDialog .lobbyCard .deck{margin:0}
     #coopDialog .seg{display:flex;flex:none;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
@@ -242,7 +244,10 @@ const CoopUI = (() => {
           <input id="lobbyFilter" type="search" aria-label="搜索房间" autocomplete="off" placeholder="搜索房间名或房主"></div>
           <ol id="lobbyList"></ol></section>
         <div class="lobbyCols">
-          <form id="coopCreateForm" class="lobbyCard"><h3>自建房间</h3>
+          <form id="coopCreateForm" class="lobbyCard">
+            <div class="createHead"><h3>自建房间</h3><label>人数上限<select id="coopCapacity">
+              <option value="2">2 人</option><option value="3">3 人</option><option value="4" selected>4 人</option>
+            </select></label></div>
             <div class="deck"><input id="coopRoomName" maxlength="16" autocomplete="off" aria-label="房间名" placeholder="房间名（选填）">
               <div class="seg" role="group" aria-label="房间可见性"><button type="button" id="coopPublic">公开</button><button type="button" id="coopPrivate">私密</button></div></div>
             <div id="coopSource"><span id="coopSourceLabel"></span><button id="coopChoose" type="button">选择存档</button></div>
@@ -282,7 +287,7 @@ const CoopUI = (() => {
     const visibility=on=>{
       isPublic=on; store.set(PUBLIC_KEY,on?'1':'0');
       $('coopPublic').setAttribute('aria-pressed',on); $('coopPrivate').setAttribute('aria-pressed',!on);
-      $('coopHint').textContent=on?(info.web?'任何人都能从大厅加入。出发后仍可从岸站补到 4 人。':'公开房间会出现在同一局域网的大厅里。'):'私密房间不在大厅显示，只能凭加入码进入。';
+      $('coopHint').textContent=(on?(info.web?'任何人都能从大厅加入。':'同一局域网的玩家可从大厅加入。'):'私密房间只能凭加入码进入。')+'两人即可出发，到达岸站后有空位可加入。';
       $('coopCreateInvite').hidden=!(info.web && on);
     };
     visibility(isPublic);
@@ -384,7 +389,7 @@ const CoopUI = (() => {
       return [o.name+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
     const present=team.filter(o=>o.present).length;
-    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${team.length} 人`;
+    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${api.room.capacity||4} 人`;
     const key=title+JSON.stringify(rows);
     if (lastRoster===key) return;
     lastRoster=key;
@@ -418,7 +423,7 @@ const CoopUI = (() => {
     CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
     $('coopBack').textContent=r?'离开房间':'返回主菜单';
-    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName']) $(id).disabled=busy;
+    for (const id of ['coopLan','coopChoose','coopMarkers','coopCreateInvite','coopJoin','coopCode','coopBack','coopNick','coopRoomName','coopCapacity']) $(id).disabled=busy;
     // 网页版在房间里也继续收大厅消息，用来显示在线人数
     api.browse(!r || !!status.web);
     liveBits();
@@ -431,8 +436,8 @@ const CoopUI = (() => {
     const owner=r.me===r.host, members=r.members;
     if ($('coopId').value!==r.id) { $('coopId').value=r.id; $('coopCopy').textContent='复制加入码'; }
     $('coopTitle').textContent=r.name||'好友远征';
-    $('coopCount').textContent=`${members.length}/${r.slots?.length||4} 人`;
-    $('coopSeats').replaceChildren(...Array.from({length:r.slots?.length||4},(_,i)=>{
+    $('coopCount').textContent=`${members.length}/${r.capacity||4} 人`;
+    $('coopSeats').replaceChildren(...Array.from({length:r.capacity||4},(_,i)=>{
       const m=r.slots?members.find(m=>m.id===r.slots[i]):members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
       name.textContent=`0${i+1}　`+(m?m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
       // 座位色与潜水服色带一致
@@ -455,7 +460,7 @@ const CoopUI = (() => {
     const b=$('coopInvite');
     b.hidden=!status.web || !r || r.public!==true;
     if (b.hidden) return;
-    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=4;
+    const left=inviteRoom===r.id?Math.ceil((inviteUntil-Date.now())/1000):0, full=r.members.length>=(r.capacity||4);
     b.disabled=busy || api.reconnecting || full || left>0;
     b.textContent=full?'房间已满':left<=0?'邀请在线玩家':inviteState==='pending'?'正在邀请…':
       inviteState==='sent'?`已邀请 · ${left} 秒`:`稍候 · ${left} 秒`;
@@ -535,7 +540,7 @@ const CoopUI = (() => {
     if (api.started) $('coopLeave').close();
   }
   const nick=()=>CoopChat.clean($('coopNick')?.value||'',12);
-  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic});
+  const roomMeta=()=>({name:nick(),room:CoopChat.clean($('coopRoomName').value,16),public:isPublic,capacity:Number($('coopCapacity').value)});
   function error(text) {
     if (api.waiting && roomsReady()) {
       $('waitError').textContent=text;

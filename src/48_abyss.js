@@ -292,7 +292,7 @@ class AbyssFish {
     this.pose = new THREE.Object3D();
     this.dir = new THREE.Vector3();
   }
-  update(dt, camera, active) {
+  update(dt, camera, active, view) {
     const r = this.room, p = camera.position;
     this.mesh.visible = p.y < r.mouth.y + 15 && p.y > r.floorY - 5
       && Math.hypot(p.x - r.x, p.z - r.z) < Math.max(r.rx, r.rz) + 15;
@@ -303,7 +303,9 @@ class AbyssFish {
     if (active) this.t += dt;
     this.mat.uniforms.uSwimTime.value = this.t;
     let nearest = null, distSq = Infinity;
-    this.fish.forEach((f, i) => {
+    const phase=this.mesh.geometry.attributes.aPhase;
+    this.mesh.count=0;
+    this.fish.forEach(f => {
       const a = f.phase + this.t * f.speed;
       f.pos.set(r.x + Math.cos(a) * f.rx, r.y + f.y + Math.sin(2 * a + f.phase) * 2.5, r.z + Math.sin(a) * f.rz);
       this.dir.set(-Math.sin(a) * f.rx, Math.cos(2 * a + f.phase) * 5, Math.cos(a) * f.rz).multiplyScalar(f.speed).normalize();
@@ -312,11 +314,16 @@ class AbyssFish {
       this.pose.position.copy(f.pos);
       this.pose.scale.setScalar(f.size);
       this.pose.updateMatrix();
-      this.mesh.setMatrixAt(i, this.pose.matrix);
+      // 图鉴和叫声仍按每条鱼的实际姿态判定，只有入镜的鱼才占绘制实例。
+      (f.matrix ||= new THREE.Matrix4()).copy(this.pose.matrix);
+      if (!view || !view.planes.some(plane=>plane.distanceToPoint(f.pos)<-10*f.size)) {
+        phase.setX(this.mesh.count,f.phase);
+        this.mesh.setMatrixAt(this.mesh.count++,this.pose.matrix);
+      }
       const d = p.distanceToSquared(f.pos);
       if (d < distSq) { distSq = d; nearest = f; }
     });
-    this.mesh.instanceMatrix.needsUpdate = true;
+    if(this.mesh.count) phase.needsUpdate=this.mesh.instanceMatrix.needsUpdate=true;
     if (!active || !inHiddenAbyss(r, p)) return;
     this.callIn -= dt;
     if (this.callIn <= 0) {

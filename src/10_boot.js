@@ -55,9 +55,14 @@ const nextFrame = () => new Promise(r => setTimeout(r, 0));
 
 // ---------- 设置（本地保存） ----------
 const SETTINGS_KEY = 'wuguang_cave_settings_v1';
+const SAVED_SETTINGS = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
 const SETTINGS = Object.assign({
-  quality: 'high',        // low / medium / high
+  quality: 'high',        // low / medium / high / ultra / extreme
+  qualityAuto: true,      // 玩家没有亲自选过画质时，每次启动按硬件推荐
+  qualityV2: true,
+  adaptive: true,        // 仅按持续帧耗时临时调整，不覆盖画质档位
   fps: 'auto',           // auto / 30 / 60
+  aa: 'auto',            // 抗锯齿：auto（跟随画质）/ off / fxaa / msaa
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
@@ -72,8 +77,13 @@ const SETTINGS = Object.assign({
   observeNoclip: true,    // 自由观察模式：穿墙（无碰撞）
   observeFlood: false,    // 自由观察模式：全局照明（整个洞穴均匀照亮）
   fov: 75,
-}, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+}, SAVED_SETTINGS || {});
 if (SETTINGS.musicSource === 'online') SETTINGS.musicSource = 'file';
+// 2026-12-20 画质改为五档：旧版桌面默认「高」，存着「高」或没存画质的老玩家改为按硬件推荐；
+// 选过「低」「中」的保持原样。之后玩家在设置里亲自选的档位一直保留。
+if (SAVED_SETTINGS && !SAVED_SETTINGS.qualityV2) {
+  SETTINGS.qualityAuto = !SAVED_SETTINGS.quality || SAVED_SETTINGS.quality === 'high';
+}
 // 2026-12-16 起正常模式默认关闭自动回正；老设置迁移一次，之后以玩家的选择为准
 if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
@@ -104,16 +114,97 @@ const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
   : SETTINGS.controls === 'touch' ? true : SETTINGS.controls === 'kbm' ? false
   : TOUCH_DEVICE;
 const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
-if (MOBILE_RENDER && !localStorage.getItem(SETTINGS_KEY)) SETTINGS.quality = 'low';
 // 操作提示里的按键名：触屏时换成按钮名
 // 传动作 id（见 11_keys.js），按玩家当前键位显示；触屏时换成按钮名
 const K = (k) => keyName(k);
+// 五档画质。游戏运行中不会自动改分辨率或档位，全部由玩家在设置里选择。
+//   scale 渲染分辨率倍数，dpr 按屏幕像素密度渲染（极致），scatterN 手电光锥积分段数，shafts 日光光柱步数，
+//   shadow 手电阴影贴图边长（0 关），msaa 多重采样抗锯齿，fxaa 边缘平滑（便宜的后期抗锯齿），voxel 洞壁网格边长（米，越小越细），
+//   geo 钟乳石等模型细分（0 低 / 1 中 / 2 高），mobilePx 触屏设备的渲染像素上限，splat 泥沙流场更新间隔（秒）
 const QUALITY = {
-  low:    { scale: 0.6,  scatterN: 2,  shadow: 0,    msaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400 },
-  medium: { scale: 0.8,  scatterN: 6,  shadow: 1024, msaa: 0, particles: 3000, voxel: 1.0,  silt: 640, grains: 3400 },
-  high:   { scale: 1.0,  scatterN: 10, shadow: 2048, msaa: 4, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200 },
+  low:     { label: '低',   scale: 0.6, scatterN: 2,  shafts: 4,  shadow: 0,    msaa: 0, fxaa: 0, particles: 1200, voxel: 1.15, silt: 520, grains: 1400, geo: 0, mobilePx: 360000,  splat: 1 / 30 },
+  medium:  { label: '中',   scale: 0.8, scatterN: 4,  shafts: 6,  shadow: 512,  msaa: 0, fxaa: 1, particles: 2400, voxel: 1.0,  silt: 600, grains: 2800, geo: 1, mobilePx: 600000,  splat: 1 / 30 },
+  high:    { label: '高',   scale: 1.0, scatterN: 6,  shafts: 8,  shadow: 1024, msaa: 0, fxaa: 1, particles: 3600, voxel: 0.9,  silt: 700, grains: 4200, geo: 2, mobilePx: 900000,  splat: 0 },
+  ultra:   { label: '超高', scale: 1.0, scatterN: 10, shafts: 12, shadow: 2048, msaa: 4, fxaa: 0, particles: 4500, voxel: 0.9,  silt: 760, grains: 5200, geo: 2, mobilePx: 1300000, splat: 0 },
+  extreme: { label: '极致', scale: 1.0, dpr: true, scatterN: 14, shafts: 16, shadow: 4096, msaa: 4, fxaa: 0, particles: 6000, voxel: 0.8, silt: 900, grains: 6400, geo: 2, mobilePx: 2000000, splat: 0 },
 };
+const QUALITY_ORDER = ['low', 'medium', 'high', 'ultra', 'extreme'];
 const Q = () => QUALITY[SETTINGS.quality] || QUALITY.high;
+// 抗锯齿可单独选；「跟随画质」时超高、极致用 4× 多重采样，中、高用边缘平滑，低档不做。
+const AA_LABEL = { off: '关闭', fxaa: '边缘平滑', msaa: '4× 多重采样' };
+function aaFor(tier) { const q = QUALITY[tier] || QUALITY.high; return q.msaa ? 'msaa' : q.fxaa ? 'fxaa' : 'off'; }
+function aaMode() { return AA_LABEL[SETTINGS.aa] ? SETTINGS.aa : aaFor(SETTINGS.quality); }
+
+// 按显卡型号推荐默认画质。只决定没亲自选过画质的玩家的默认档，游戏中不再自动调整。
+function recommendQuality(gl) {
+  let name = '';
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    name = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+  } catch (e) { /* 部分浏览器不给显卡名 */ }
+  const n = name.toLowerCase().replace(/\(tm\)|\(r\)|®|™/g, '');
+  const num = (re) => { const m = n.match(re); return m ? parseInt(m[1], 10) : 0; };
+  const lower = (tier, max) => QUALITY_ORDER.indexOf(tier) > QUALITY_ORDER.indexOf(max) ? max : tier;
+  const mobileGpu = /adreno|mali|powervr|apple gpu|immortalis|xclipse|maleoon|videocore|tegra/.test(n);
+  let tier;
+  if (/swiftshader|llvmpipe|softpipe|basic render|\bwarp\b|software/.test(n)) tier = 'low';
+  else if (mobileGpu || (MOBILE_RENDER && !/nvidia|geforce|radeon|intel|apple m\d/.test(n))) {
+    const adreno = num(/adreno\D*(\d{3})/), mali = num(/mali-g(\d+)/);
+    if (adreno) tier = adreno >= 740 ? 'high' : adreno >= 650 ? 'medium' : 'low';
+    else if (/immortalis/.test(n)) tier = 'high';
+    else if (mali) tier = mali >= 710 ? 'high' : (mali >= 610 || (mali >= 68 && mali < 100 && mali !== 71 && mali !== 72)) ? 'medium' : 'low';
+    else if (/apple gpu|xclipse|maleoon/.test(n)) tier = 'medium';
+    else tier = 'low';
+  } else if (/nvidia|geforce|quadro|rtx|gtx/.test(n)) {
+    const rtx = num(/rtx\s*(\d{4})/), gtx = num(/gtx\s*(\d{3,4})/), model = rtx % 100, gen = Math.floor(rtx / 1000);
+    if (rtx) {
+      if (gen >= 5) tier = model >= 60 ? 'extreme' : 'ultra';
+      else if (gen === 4) tier = model >= 70 ? 'extreme' : 'ultra';
+      else if (gen === 3) tier = model >= 80 ? 'extreme' : model >= 60 ? 'ultra' : 'high';
+      else tier = model >= 70 ? 'ultra' : model >= 60 ? 'high' : 'medium';
+      if (/laptop|max-q|mobile/.test(n)) tier = lower(tier, 'ultra');
+    } else if (gtx) {
+      if (gtx >= 1600) tier = gtx >= 1660 ? 'high' : 'medium';
+      else if (gtx >= 1000) tier = gtx % 1000 >= 60 ? 'high' : 'medium';
+      else tier = gtx % 100 >= 70 ? 'medium' : 'low';
+    } else if (/\bmx\s*\d|\bgt\s*\d|nvs/.test(n)) tier = 'low';
+    else if (/rtx a\d|quadro rtx/.test(n)) tier = 'ultra';
+    else tier = 'high';
+  } else if (/radeon|amd/.test(n)) {
+    const rx4 = num(/rx\s*(\d{4})/), rx3 = num(/rx\s*(\d{3})\b/), apu = num(/radeon\s*(\d{3})m\b/);
+    if (rx4) {
+      const gen = Math.floor(rx4 / 1000), model = rx4 % 1000;
+      if (gen >= 9) tier = model >= 70 ? 'extreme' : 'ultra';
+      else if (gen === 7) tier = model >= 800 ? 'extreme' : 'ultra';
+      else if (gen === 6) tier = model >= 800 ? 'extreme' : model >= 600 ? 'ultra' : 'medium';
+      else tier = model >= 700 ? 'ultra' : model >= 600 ? 'high' : 'medium';
+    } else if (rx3) tier = rx3 % 100 >= 70 ? 'high' : 'medium';
+    else if (/vega\s*(56|64)|radeon vii/.test(n)) tier = 'high';
+    else if (/8060s|8050s/.test(n)) tier = 'ultra';
+    else if (apu) tier = apu >= 680 ? 'medium' : 'low';
+    else if (/radeon pro/.test(n)) tier = 'high';
+    else tier = 'low';   // 「AMD Radeon Graphics」「Vega 8」等核显
+  } else if (/intel/.test(n)) {
+    const arc = num(/arc\s*[ab](\d{3})/);
+    if (arc) tier = arc >= 500 ? 'ultra' : 'high';
+    else if (/arc|iris xe/.test(n)) tier = 'medium';
+    else tier = 'low';   // HD / UHD / Iris Plus
+  } else if (/apple m(\d)/.test(n)) {
+    const gen = num(/apple m(\d)/);
+    tier = /max|ultra/.test(n) ? 'extreme' : /pro/.test(n) ? 'ultra' : gen >= 3 ? 'high' : 'medium';
+  } else tier = 'medium';
+  // 内存或线程很少的设备，几何与泥沙模拟也吃不消
+  const mem = navigator.deviceMemory || 0, cores = navigator.hardwareConcurrency || 0;
+  if (mem && mem <= 4) tier = lower(tier, MOBILE_RENDER ? 'low' : 'medium');
+  if (cores && cores <= 4) tier = lower(tier, 'medium');
+  if (MOBILE_RENDER) tier = lower(tier, 'high');
+  return { tier, gpu: name };
+}
+let HW_QUALITY = { tier: MOBILE_RENDER ? 'low' : 'high', gpu: '' };
+function applyRecommendedQuality(gl) {
+  HW_QUALITY = recommendQuality(gl);
+  if (SETTINGS.qualityAuto || !QUALITY[SETTINGS.quality]) SETTINGS.quality = HW_QUALITY.tier;
+}
 
 // ---------- 背景音乐（内嵌 MP3；解码失败时自动改用合成音乐） ----------
 // 四段切自《The Rescue》原声里的两首曲子：

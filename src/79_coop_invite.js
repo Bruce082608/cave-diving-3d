@@ -51,7 +51,8 @@ const CoopInvite = (() => {
     if ((snoozed.get(id)||0)>time) return;
     const ttl=Number.isFinite(e.ttl)?clamp(e.ttl,5000,60000):45000;
     const inv={id,ttl,until:time+ttl,name:CoopChat.clean(e.room.name,16)||'好友远征',host:CoopChat.clean(e.room.host,12),
-      from:CoopChat.clean(e.from,12)||'潜水员',count:clamp(Math.round(+e.room.count)||1,1,4),diff:DIFFICULTIES[e.room.diff]?.name||'正常'};
+      from:CoopChat.clean(e.from,12)||'潜水员',count:clamp(Math.round(+e.room.count)||1,1,4),
+      capacity:[2,3,4].includes(e.room.capacity)?e.room.capacity:4,diff:DIFFICULTIES[e.room.diff]?.name||'正常'};
     // 同一房间的新邀请替换旧的
     queue=queue.filter(q=>q.id!==id);
     if (shown?.id===id) { shown=inv; confirming=false; render(); return; }
@@ -85,7 +86,7 @@ const CoopInvite = (() => {
   function render() {
     if (!shown) return;
     card.querySelector('#inviteText').textContent=`${shown.from} 邀请你加入「${shown.name}」`;
-    card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/4 人`;
+    card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/${shown.capacity} 人`;
     const warn=card.querySelector('.warn');
     warn.hidden=!confirming;
     warn.textContent='你正在水下。加入后这一潜会中断，结果和直接关掉页面相同，探索和布线都会保存。';

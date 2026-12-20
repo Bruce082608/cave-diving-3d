@@ -63,6 +63,28 @@ test('LAN: capacity, targeted delivery, lost host, new code and continued play',
   await until(() => replacement.room.members.length === 3)
 })
 
+test('LAN: two start, late join by code, capacity and seats survive migration', async t=>{
+  const peers=Array.from({length:7},()=>new LanRoom(()=>{}))
+  const [host,peer,early,late,extra,replacement,invalid]=peers
+  t.after(()=>peers.forEach(p=>p.close()))
+  await assert.rejects(invalid.open(undefined,{capacity:5}),/人数上限/)
+  const {id}=await host.open(undefined,{capacity:3})
+  await peer.open(id)
+  host.setMeta({run:true})
+  await assert.rejects(early.open(id),/载入/)
+  host.setMeta({started:true})
+  const third=await late.open(id)
+  assert.equal(third.capacity,3)
+  assert.deepEqual(third.slots,[host.me,peer.me,late.me])
+  await assert.rejects(extra.open(id),/已满/)
+  await until(()=>peer.room.slots?.length===3)
+  host.close()
+  await until(()=>peer.room.host===peer.me && late.room.host===peer.me)
+  const fourth=await replacement.open(peer.room.id)
+  assert.equal(fourth.capacity,3)
+  assert.deepEqual(fourth.slots,[replacement.me,peer.me,late.me])
+})
+
 test('LAN: a dropped guest rejoins the existing host with the same identity', async t => {
   const events = []
   const host = new LanRoom(() => {}), guest = new LanRoom(e => events.push(e))
@@ -89,15 +111,15 @@ test('LAN lobby: public beacons reach every listener, names and departure sync',
   })
   const host = new LanRoom(() => {}), shy = new LanRoom(() => {}), guest = new LanRoom(() => {})
   t.after(() => { host.close(); shy.close(); guest.close() })
-  const room = await host.open(undefined, { public: true, name: '阿澄', room: '周末\u202e深潜', difficulty: 'casual' })
+  const room = await host.open(undefined, { public: true, name: '阿澄', room: '周末\u202e深潜', capacity: 3, difficulty: 'casual' })
   assert.equal(room.name, '周末 深潜')
   await shy.open(undefined, { public: false, name: '暗' })
   const latest = i => heard[i].at(-1)?.rooms || []
   await until(() => [0, 1].every(i => latest(i).some(r => r.id === room.id)))
   for (const i of [0, 1]) {
     const seen = latest(i)
-    assert.deepEqual(seen.filter(r => r.id === room.id).map(r => [r.name, r.host, r.count, r.diff, r.state]),
-      [['周末 深潜', '阿澄', 1, 'casual', 'open']])
+    assert.deepEqual(seen.filter(r => r.id === room.id).map(r => [r.name, r.host, r.count, r.capacity, r.diff, r.state]),
+      [['周末 深潜', '阿澄', 1, 3, 'casual', 'open']])
     assert(!seen.some(r => r.id === shy.room.id))
   }
   const joined = await guest.open(room.id, { name: '' })
@@ -106,8 +128,10 @@ test('LAN lobby: public beacons reach every listener, names and departure sync',
   await until(() => latest(0).find(r => r.id === room.id)?.count === 2)
   host.setMeta({ run: true })
   await until(() => latest(1).find(r => r.id === room.id)?.state === 'run')
+  host.setMeta({ started: true })
+  await until(() => latest(1).find(r => r.id === room.id)?.state === 'refill')
   host.close()
   await until(() => guest.room.host === guest.me)
   assert.equal(guest.meta.run, true)
-  await until(() => latest(0).some(r => r.id === guest.room.id && r.state === 'run'))
+  await until(() => latest(0).some(r => r.id === guest.room.id && r.capacity === 3 && r.state === 'refill'))
 })

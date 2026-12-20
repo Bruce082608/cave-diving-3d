@@ -109,9 +109,12 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       }
       return mailbox.handle(req,res)
     }
-    if (req.method !== 'GET' || req.url.split('?')[0] !== '/') return res.writeHead(404).end()
-    res.setHeader('Content-Type','text/html; charset=utf-8')
-    createReadStream(path.join(__dirname,'../洞穴潜水.html'))
+    const route=req.url.split('?')[0]
+    const track=/^\/music\/(?:calm|tense|death|free)-[0-9a-f]{12}\.mp3$/.test(route)
+    if (req.method !== 'GET' || (!track && route !== '/')) return res.writeHead(404).end()
+    res.setHeader('Content-Type',track ? 'audio/mpeg' : 'text/html; charset=utf-8')
+    if (track) res.setHeader('Cache-Control','public, max-age=31536000, immutable')
+    createReadStream(path.join(__dirname,'../web',track ? route.slice(1) : 'index.html'))
       .on('error', () => res.writeHead(404).end()).pipe(res)
   })
   const ws = new WebSocketServer({
@@ -134,13 +137,14 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     socket.send(JSON.stringify(data),{compress:kind === 'pose' || kind === 'survey'})
   }
   // 等原队进入岸站再开放补位，加载期间不改变出发名单。
-  const refill = room => room.public && room.started && room.players.length > 0 && room.players.length < maxPlayers
+  // 旧版私密房主没有选择过补位规则，仍只允许原队员归队。
+  const refill = room => room.allowRefill && room.started && room.players.length > 0 && room.players.length < room.capacity
   function lobby() {
     const order = {open: 0, refill: 1, full: 2, run: 3}
     const list = [...rooms.values()].filter(r => r.public && r.players.length).map(r => ({
       id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
-      state: r.players.length >= maxPlayers ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
-      capacity: maxPlayers, at: r.at
+      state: r.players.length >= r.capacity ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
+      capacity: r.capacity, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
     return {type: 'lobby', rooms: list.slice(0, 60), total: list.length, online: presence.size}
   }
@@ -159,7 +163,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     const fastPose = room.players.every(p=>p.fastPose)
     for (const p of room.players) {
       send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, host:members[0].id, members, ready, slots:room.config?.ids,
-        name:room.name, public:room.public, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
+        name:room.name, public:room.public, capacity:room.capacity, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
     }
     lobbyChanged(room)
   }
@@ -175,7 +179,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。
     if (lost && p.key) {
       room.returning.set(p.key,p)
-      if (room.returning.size > maxPlayers) discard(room,room.returning.values().next().value)
+      if (room.returning.size > room.capacity) discard(room,room.returning.values().next().value)
       p.timer = setTimeout(() => discard(room,p), recovery).unref()
     } else discard(room,p)
     publish(room)
@@ -205,9 +209,11 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     function enter(m) {
       const nick = clean(m.name, 12)
       if (m.type === 'create') {
+        const capacity = m.capacity === undefined ? maxPlayers : m.capacity
+        if (!Number.isInteger(capacity) || capacity < 2 || capacity > maxPlayers) return fail('人数上限应为 2、3 或 4 人')
         let id = code()
         while (rooms.has(id)) id = code()
-        room = {id, players:[], returning:new Map(), chat:[], seq:0, at:Date.now(), public:m.public === true, invitedAt:-Infinity,
+        room = {id, capacity, allowRefill:m.public === true || m.capacity !== undefined, players:[], returning:new Map(), chat:[], seq:0, at:Date.now(), public:m.public === true, invitedAt:-Infinity,
           diff: difficulties.has(m.difficulty) ? m.difficulty : 'normal'}
         if (m.world) {
           const w=lockedWorld(m.world)
@@ -226,7 +232,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         player = room.players.find(p => p.key && p.key === m.key) || room.returning.get(m.key)
         if (!player) return fail('归队凭证已失效或空位已被补上，请重新加入')
         if (room.returning.has(m.key)) {
-          if (room.players.length >= maxPlayers) return fail('房间已满')
+          if (room.players.length >= room.capacity) return fail('房间已满')
           room.players.push(player)
           discard(room,player)
         }
@@ -246,7 +252,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         if (m.type !== 'create' && m.type !== 'join') return fail('请求无效')
         if (room.run && !(refill(room) && m.recover)) return fail('远征已出发，暂无补位名额')
         if (!room.players.length && m.type !== 'create') return fail('房间已关闭')
-        if (room.players.length >= maxPlayers) return fail('房间已满')
+        if (room.players.length >= room.capacity) return fail('房间已满')
         const id = token().slice(0,12)
         player = {id, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
         if (room.run) {
@@ -291,13 +297,13 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     function invite() {
       const now = Date.now(), reply = fields => send(socket, {type:'invited', ...fields})
       if (!room.public) return reply({error:'私密房间不向全服发邀请，请把加入码发给好友'})
-      if (room.players.length >= maxPlayers) return reply({error:'房间已满'})
+      if (room.players.length >= room.capacity) return reply({error:'房间已满'})
       const mine = room.invitedAt + inviteRoom - now, all = invitedAt + inviteGap - now
       if (mine > 0) return reply({error:`邀请已发出，${Math.ceil(mine / 1000)} 秒后可再次邀请`, wait:mine})
       if (all > 0) return reply({error:`刚有其他房间发出邀请，请 ${Math.ceil(all / 1000)} 秒后再试`, wait:all})
       room.invitedAt = invitedAt = now
       const data = {type:'invite', id:++inviteSeq, from:player.name, ttl:INVITE_TTL,
-        room:{id:room.id, name:room.name, host:room.players[0].name, count:room.players.length, diff:room.diff}}
+        room:{id:room.id, name:room.name, host:room.players[0].name, count:room.players.length, capacity:room.capacity, diff:room.diff}}
       for (const other of presence) send(other, data)
       // 队员自己的网页也在名单里，人数里扣掉
       const count = Math.max(0, presence.size - room.players.length)

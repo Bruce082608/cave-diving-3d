@@ -26,3 +26,21 @@ fs.writeFileSync(target, out);
 const m = out.match(/<script type="module">([\s\S]*?)<\/script>/);
 if (m) fs.writeFileSync(path.join(__dirname, '.check.mjs'), m[1]);
 console.log('built', files.length, 'files ->', target, (out.length / 1024).toFixed(1) + ' KB');
+
+// 网页产物和离线版使用同一份已嵌入音频与循环元数据，只拆出四首大曲目。
+const web = path.join(__dirname, 'web');
+const musicDir = path.join(web, 'music');
+fs.mkdirSync(musicDir, {recursive:true});
+const urls = {};
+const page = out.replace(/^  (calm|tense|death|free): '([A-Za-z0-9+/=]+)',\r?$/gm, (_, key, encoded) => {
+  const bytes = Buffer.from(encoded, 'base64');
+  const version = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0,12);
+  const name = key + '-' + version + '.mp3';
+  fs.writeFileSync(path.join(musicDir,name),bytes);
+  urls[key] = 'music/' + name;
+  return '';
+});
+if (Object.keys(urls).length !== 4) throw Error('请检查 src/15_music.js 的曲目格式');
+const index = page.replace('const MUSIC_DATA = {', () => `const MUSIC_URLS = ${JSON.stringify(urls)};\nconst MUSIC_DATA = {`);
+fs.writeFileSync(path.join(web,'index.html'),index);
+console.log('web/index.html',Buffer.byteLength(index),'bytes, offline',Buffer.byteLength(out),'bytes');

@@ -196,7 +196,7 @@
 #updateLog article p{white-space:pre-line}
 body.touch #updateLog :is(article,nav),body.touch #updateLog :is(article,nav) *{touch-action:pan-y}
 body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-select:text}
-#updateLog nav b{font:italic 1.6em Georgia,serif}
+#updateLog nav b{font:italic 1.6em Georgia,serif;white-space:nowrap;flex:none}
 #updateLog nav time{display:block;color:#4f574b;font-weight:400;margin-top:.18em}
 #updateLog nav i{margin-left:auto;font:1.55em Georgia,serif}
 #updateLog nav [aria-current=page]{color:var(--rust);background:linear-gradient(100deg,#bc62231a,transparent)}

@@ -372,7 +372,7 @@ function WORLD_CODE() {
 
   // nx/ny/nz：各轴格数（相邻块之间重叠一格，无缝拼接）
   // ex：粗网格块里要挖掉的盒子（那里改由精细网格负责）；pre：先隔 pre 格粗采样，确定全是岩石/全是水就跳过
-  function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre) {
+  function meshChunk(ox, oy, oz, NX, NY, NZ, h, ex, pre, water) {
     const SX = NX + 2, SY = NY + 2, SZ = NZ + 2, SXY = SX * SY;
     if (pre) {
       const thr = pre * h * 1.35;
@@ -384,7 +384,7 @@ function WORLD_CODE() {
             if (v > thr) hi = true; else if (v < -thr) lo = true; else { amb = true; break; }
             if (lo && hi) { amb = true; break; }
           }
-      if (!amb) return null;
+      if (!amb) { if (water && hi) water.fill(1); return null; }
     }
     const vals = new Float32Array(SX * SY * SZ);
     let anyPos = false, anyNeg = false;
@@ -392,6 +392,18 @@ function WORLD_CODE() {
       const v = field(ox + i * h, oy + j * h, oz + k * h);
       vals[i + SX * j + SXY * k] = v;
       if (v > 0) anyPos = true; else anyNeg = true;
+    }
+    // 复用采样场。每 4³ 格合成一个连通单元，含边界和一圈容差，保留细洞入口。
+    if (water) {
+      if (!anyNeg) water.fill(1);
+      else for (let z=0;z<7;z++) for (let y=0;y<7;y++) for (let x=0;x<7;x++) {
+        scan: for (let k=z*4;k<=z*4+5;k++) for (let j=y*4;j<=y*4+5;j++) {
+          let q=x*4+SX*j+SXY*k;
+          for (let i=0;i<=5;i++) if (vals[q+i] > -h) {
+            water[x+7*y+49*z]=1; break scan;
+          }
+        }
+      }
     }
     if (!anyPos || !anyNeg) return null;
     const CX = NX + 1, CY = NY + 1, CZ = NZ + 1, CXY = CX * CY;
@@ -452,14 +464,15 @@ function WORLD_CODE() {
       }
     }
     if (idx.length === 0) return null;
+    // 远景只换索引。块交界的一圈顶点（包括细分后的中点）不合并。
     refineRooms(pos,idx,h);
     const nv = pos.length / 3;
-    const P32 = new Float32Array(pos), NOR = new Float32Array(nv * 3), COL = new Float32Array(nv * 3);
+    const P32 = new Float32Array(pos), NOR = new Int8Array(nv * 3), COL = new Uint8Array(nv * 3);
     const g = [0, 0, 0];
     for (let v = 0; v < nv; v++) {
       const x = P32[v * 3], y = P32[v * 3 + 1], z = P32[v * 3 + 2];
       grad(x, y, z, g);
-      NOR[v * 3] = g[0]; NOR[v * 3 + 1] = g[1]; NOR[v * 3 + 2] = g[2];
+      NOR[v * 3] = Math.round(g[0] * 127); NOR[v * 3 + 1] = Math.round(g[1] * 127); NOR[v * 3 + 2] = Math.round(g[2] * 127);
       // 环境光遮蔽（沿法线采样场值）
       const d1 = field(x + g[0] * 0.9, y + g[1] * 0.9, z + g[2] * 0.9);
       const d2 = field(x + g[0] * 2.6, y + g[1] * 2.6, z + g[2] * 2.6);
@@ -491,10 +504,30 @@ function WORLD_CODE() {
           cr = cr * (1 - gr) + tr * gr; cg = cg * (1 - gr) + tg2 * gr; cb = cb * (1 - gr) + tb2 * gr;
         }
       }
-      COL[v * 3] = cr * ao; COL[v * 3 + 1] = cg * ao; COL[v * 3 + 2] = cb * ao;
+      COL[v * 3] = Math.round(cr * ao * 255); COL[v * 3 + 1] = Math.round(cg * ao * 255); COL[v * 3 + 2] = Math.round(cb * ao * 255);
     }
     const IDX = nv < 65536 ? new Uint16Array(idx) : new Uint32Array(idx);
-    return { pos: P32, nor: NOR, col: COL, idx: IDX };
+    let far = null;
+    if (water && !ex && nv > 128) {
+      const map = new Map(), ids = new Uint32Array(nv);
+      for (let v=0;v<nv;v++) {
+        ids[v]=v;
+        const x=(P32[3*v]-ox)/h, y=(P32[3*v+1]-oy)/h, z=(P32[3*v+2]-oz)/h;
+        if (Math.min(x,y,z,NX+1-x,NY+1-y,NZ+1-z)<1.4) continue;
+        // 只合并朝向相近的顶点，保留薄岩壁的两面。
+        const key=Math.floor(x/2)+32*Math.floor(y/2)+1024*Math.floor(z/2);
+        const a=map.get(key);
+        if (a===undefined) map.set(key,v);
+        else if (NOR[3*a]*NOR[3*v]+NOR[3*a+1]*NOR[3*v+1]+NOR[3*a+2]*NOR[3*v+2]>11500) ids[v]=a;
+      }
+      const reduced=[];
+      for (let i=0;i<idx.length;i+=3) {
+        const a=ids[idx[i]], b=ids[idx[i+1]], c=ids[idx[i+2]];
+        if (a!==b && a!==c && b!==c) reduced.push(a,b,c);
+      }
+      if (reduced.length && reduced.length<idx.length*.8) far=new IDX.constructor(reduced);
+    }
+    return { pos: P32, nor: NOR, col: COL, idx: IDX, far };
   }
 
   return { setup, field, baseField, grad, meshChunk, N3, seedNoise };

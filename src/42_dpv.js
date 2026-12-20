@@ -561,7 +561,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
   // 贴近水底或前方岩壁时，推进器轻微向胸前收紧并微抬，避免物理上插入泥沙/岩壁
   let wantTuck = 0;
   if (typeof WF !== 'undefined' && WF.field && game.state === 'diving') {
-    camera.updateMatrixWorld(false);
+    camera.updateWorldMatrix(true,false);  // 只取镜头姿态，稍后随世界一起更新装备子树
     _dpvLocalHead.set(0, -0.34, -0.92).applyMatrix4(camera.matrixWorld);
     const fNose = WF.field(_dpvLocalHead.x, _dpvLocalHead.y, _dpvLocalHead.z);
     _dpvLocalHead.set(0, -0.44, -0.58).applyMatrix4(camera.matrixWorld);

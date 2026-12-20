@@ -154,10 +154,10 @@ function karstVariants(low) {
 function buildDecor(world, rockMat, specMat, group, lines, laid) {
   const rnd = mulberry32(world.seed + 99);
   const R = (a, b) => a + (b - a) * rnd();
-  const low = SETTINGS.quality === 'low';
+  const detail = Q().geo, low = detail === 0;
   const geos = karstVariants(low);
   const clear = karstClearance(world,lines,laid);
-  const landmarks = buildKarst(world,group,clear,low) + buildFlowstones(world,group,clear,low);
+  const landmarks = buildKarst(world,group,clear,detail) + buildFlowstones(world,group,clear,detail);
   const a = new THREE.Vector3(), b = new THREE.Vector3();
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion();
   const s = new THREE.Vector3(), v = new THREE.Vector3(), yAxis = new THREE.Vector3(0, 1, 0), xAxis = new THREE.Vector3(1, 0, 0);
@@ -532,12 +532,12 @@ function rayChunkMeshes(origin, dir, maxD, meshes) {
   const z0 = Math.min(oz, oz + dz * maxD) - 0.03, z1 = Math.max(oz, oz + dz * maxD) + 0.03;
   let bestT = maxD, bnx = 0, bny = 1, bnz = 0;
   for (let mi = 0; mi < meshes.length; mi++) {
-    const g = meshes[mi].geometry, bs = g.boundingSphere;
+    const bs = meshes[mi].worldSphere || meshes[mi].geometry.boundingSphere;
     if (!bs) continue;
     const cx = bs.center.x - mx, cy = bs.center.y - my, cz = bs.center.z - mz;
     const rr = bs.radius + half;
     if (cx * cx + cy * cy + cz * cz > rr * rr) continue;
-    const pos = g.attributes.position.array, idx = g.index.array;
+    const {pos,idx} = rayData(meshes[mi]);
     for (let i = 0; i < idx.length; i += 3) {
       const i0 = idx[i] * 3, i1 = idx[i + 1] * 3, i2 = idx[i + 2] * 3;
       const ax = pos[i0], ay = pos[i0 + 1], az = pos[i0 + 2];
@@ -1243,19 +1243,25 @@ class Silt {
     g.setAttribute('aRB', new THREE.InstancedBufferAttribute(this.rb, 2));
     g.instanceCount = 0;
     this.geo = g;
+    // 团块在后期的半分辨率缓冲里单独绘制（Post.silt）：按预乘透明度叠加，再整体盖到场景上。
+    // 那张缓冲没有深度，改为读场景深度图自行遮挡，离岩面 0.35 m 内渐隐，不再在岩面上切出硬边。
     this.mat = waterShader({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { uPx: { value: 1 }, uTanHalf: { value: 0.75 } },
+      transparent: true, depthWrite: false, depthTest: false, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uPx: { value: 1 }, uTanHalf: { value: 0.75 }, tDepth: { value: null },
+        uInvSize: { value: new THREE.Vector2(1, 1) }, uNF: { value: new THREE.Vector2(0.05, 160) } },
       // 面向相机的实例化公告板 + 逐像素打光：硬件按三角形裁剪，杜绝 GL_POINTS 出屏整团闪灭
       vertexShader: `
         attribute vec3 aCenter; attribute float aSize; attribute float aAlpha; attribute float aSeed; attribute vec2 aRB;
         uniform vec4 uCen[6]; uniform vec3 uDayCol; ${GLOW_GLSL}
-        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
+        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil; varying float vViewZ;
         ${DAYLIGHT_GLSL}
         void main(){
           vUv = position.xy;
           vec4 mvCenter = viewMatrix * vec4(aCenter, 1.0);
           float depth = -mvCenter.z;
+          vViewZ = depth;
           float dist = length(aCenter - cameraPosition);
           // 靠近相机近裁剪面时平滑淡出，避免侧方或近处泥团跨过 near 平面突然闪烁
           float nearFade = smoothstep(0.28, 1.15, depth) * smoothstep(0.25, 0.95, dist);
@@ -1283,7 +1289,8 @@ class Silt {
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: `
-        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil;
+        varying vec2 vUv; varying vec3 vW; varying vec3 vAmb; varying float vDay; varying float vA; varying float vSeed; varying float vBoil; varying float vViewZ;
+        uniform sampler2D tDepth; uniform vec2 uInvSize, uNF;
         void main(){
           vec2 c = vUv;
           float r = length(c);
@@ -1293,6 +1300,10 @@ class Silt {
                   + sin((c.x + c.y) * 17.0 + vSeed * 7.0 + b * 1.3) * 0.08
                   + cos((c.x * 13.0 - c.y * 15.0) + vSeed * 31.0 - b * 1.1) * 0.06;
           float a = smoothstep(0.48, 0.03, r + n * 0.45) * smoothstep(0.50, 0.36, r) * vA;
+          if (a < 0.004) discard;
+          float zs = texture2D(tDepth, gl_FragCoord.xy * uInvSize).r;
+          float sceneZ = uNF.x * uNF.y / (uNF.y - zs * (uNF.y - uNF.x));
+          a *= clamp((sceneZ - vViewZ) / 0.35, 0.0, 1.0);
           if (a < 0.004) discard;
           // 直接使用插值后的精确世界坐标，分别计算手电直射光与环境日光/水体雾散射
           vec3 P = vW;
@@ -1310,11 +1321,12 @@ class Silt {
           float f = 1.0 - exp(-dc * max(uFogDen, 0.03));
           ambCol = max(mix(ambCol, max(ambCol, fogC), f * .85), fogC * .55);
           vec3 col = cdLitSand(flashCol, ambCol, sp);
-          gl_FragColor = vec4(col, a * 0.34);
+          gl_FragColor = vec4(col * (a * 0.34), a * 0.34);
         }`,
     });
     this.points = new THREE.Mesh(g, this.mat);
     this.points.frustumCulled = false; this.points.renderOrder = 10;
+    this.points.layers.set(2);
     this.p = [];
     this._order = [];
     this.vis = 0;
@@ -1602,7 +1614,7 @@ class Silt {
     this.grains.visible = hasGrains;
     if (hasGrains) {
       this._sdt += dt;
-      const interval = MOBILE_RENDER ? 1 / 15 : SETTINGS.quality === 'high' ? 0 : 1 / 30;
+      const interval = MOBILE_RENDER ? 1 / 15 : Q().splat;
       if (!this.gridActive || this._sdt >= interval - 0.001) {
         this._splat(this._sdt, cam);
         this.gridActive = true; this._sdt = 0;

@@ -317,12 +317,12 @@ class DeepLife {
     this.halos.setMatrixAt(i,m);
     this.halos.setColorAt(i,this.color.copy(color).multiplyScalar(intensity));
   }
-  update(dt,p,listener,diver) {
+  update(dt,p,listener,diver,view) {
     const lights=U.uFluorite.value;
     for(const light of lights) light.w=0;
     this.group.visible=p.y<-3;
     if(!this.group.visible) return;
-    this.catfish.update(dt,p,diver,this.cats,this.pose,this.color);
+    this.catfish.update(dt,p,diver,this.cats,this.pose,this.color,view);
     if(p.y>=-45){
       this.group.visible=this.cats.count>0;
       this.stones.count=this.halos.count=this.fish.count=0;
@@ -372,6 +372,7 @@ class DeepLife {
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
       (f.matrix ||= new THREE.Matrix4()).copy(pose.matrix);
+      if(view && view.planes.some(plane=>plane.distanceToPoint(pose.position)<-2*f.size)) continue;
       fish.setMatrixAt(fish.count,pose.matrix);
       // 录音在后半段达到峰值，按实际播放时长控制张口和收颌。
       const progress=f.callDuration ? (this.time-f.callAt)/f.callDuration : 1;

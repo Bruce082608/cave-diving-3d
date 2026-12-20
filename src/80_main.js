@@ -212,8 +212,8 @@ class Explore {
 
 // ---------- 加载 ----------
 let rockMat, specMat, boulderMat, permLineMesh, laidLineMesh, laidHwGroup, reelLineMesh, particles, bubbles, silt, fish, abyssFish, deepLife, wallLife, arrowMesh;
-const worldGroup = new THREE.Group(); scene.add(worldGroup);
-let chunkMeshes = [], abyssBackdrop, whaleFall;
+const worldGroup = new THREE.Group(); worldGroup.matrixAutoUpdate = false; scene.add(worldGroup);
+let chunkMeshes = [], shadowCasters = [], whaleFall, caveVisibility;
 const tags = [];
 const lineArrows = new Map();   // 永久引导绳 → 绳上的实物线箭头 [{ p, dir }]（完全拟真：只有摸到它才知道出口方向）
 const lineFeel = { t: 0, dir: null, line: null };
@@ -221,11 +221,25 @@ let warningSigns = [];
 
 // 装备单独用第 1 层渲染，灯光组合与洞穴不同。提前提交这套着色器，
 // 让驱动在生成网格时编译，避免第一次迈向跳台和举起推进器时同步等待。
+async function precompile(objects,cam,lights) {
+  try {
+    if (renderer.compileAsync && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      await renderer.compileAsync(objects,cam,lights);
+    } else {
+      await nextFrame();
+      renderer.compile(objects,cam,lights);
+    }
+  } catch(e) { console.warn('预编译失败，将在首次绘制时编译',e); }
+}
 function prepareDiveGraphics() {
   Wrist.reset();
   camera.layers.set(1);
-  try { renderer.compile(camera, camera, scene); }
-  finally { camera.layers.set(0); }
+  const gear=precompile(camera,camera,post.gearScene);
+  camera.layers.set(0);
+  const passes=new THREE.Scene();
+  for (const mat of [post.mBright,post.mBlur,post.mBloomLow,post.mAdapt,post.mComp,post.mScat,post.mFxaa])
+    passes.add(new THREE.Mesh(post.quad.geometry,mat));
+  const fx=precompile(passes,post.cam,passes);
 
   // 加载画面下预绘仪表，提前准备字体、画布和快捷栏图标。
   const readings = readDiveInstruments(game.diver);
@@ -235,6 +249,7 @@ function prepareDiveGraphics() {
   QuickBar.sync(true, game.diver);
   $('hud').inert = true;
   $('hud').classList.remove('hidden');
+  return Promise.all([gear,fx]);
 }
 
 function warmDiveFrame() {
@@ -242,8 +257,10 @@ function warmDiveFrame() {
   const eye = post.mComp.uniforms.uEyeOn;
   handLight.visible = dpvRig.visible = true;
   flashlight.intensity = eye.value = 1;
+  post.warm = true;
   try { post.render(scene, camera); }
   finally {
+    post.warm = false;
     handLight.visible = dpvRig.visible = false;
     flashlight.intensity = eye.value = 0;
     post.mAdapt.uniforms.uReset.value = 1;
@@ -257,7 +274,7 @@ async function boot() {
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
   const musicP = decodeMusic().catch(e => console.warn(e));
-  prepareDiveGraphics();
+  const graphics=prepareDiveGraphics();
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
@@ -277,12 +294,22 @@ async function boot() {
   specMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2ebdf, roughness: 0.5, metalness: 0 }), { tri: true, silt: 0.15 });
   boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
   ALL_PATCHED.push(rockMat, specMat, boulderMat);
+  // 网格生成期间先编译岩壁和实例化岩石。材质组合与实际物体一致。
+  const samples=new THREE.Group(), sampleGeo=new THREE.BufferGeometry();
+  samples.add(new THREE.Mesh(sampleGeo,rockMat));
+  for(const mat of [specMat,boulderMat]) {
+    const sample=new THREE.InstancedMesh(sampleGeo,mat,1);
+    sample.setColorAt(0,new THREE.Color());
+    samples.add(sample);
+  }
+  const rocks=precompile(samples,camera,scene);
 
   setLoad('雕刻洞穴（并行生成网格）…', 0.1); await nextFrame();
   const t0 = performance.now();
   const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
   const built = buildChunkMeshes(results, rockMat, worldGroup);
   chunkMeshes = built.meshes;
+  caveVisibility=new CaveVisibility(world,results);
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
 
   setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
@@ -290,19 +317,30 @@ async function boot() {
   seatGuidelinesOnMesh(world, perm, chunkMeshes);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
   console.log('装饰物', nDec);
+  collectShadowCasters();
+  // 此时只有静态岩体和石群，世界矩阵已由 collectShadowCasters 算好。
+  for(const child of worldGroup.children) {
+    child.matrixWorldAutoUpdate=false;
+    caveVisibility.add(child);
+  }
   wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
   setLoad('布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
   for (const l of perm) LineIndex.addLine(l);
   permLineMesh = buildPermanentGuidelines(world, perm, chunkMeshes, worldGroup).group;
+  for(const child of permLineMesh.children) caveVisibility.add(child);
   laidLineMesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry([]), ropeMaterial(0xeaa630, 0.2)));
   laidLineMesh.frustumCulled = false; laidLineMesh.visible = false; worldGroup.add(laidLineMesh);
   laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
   reelLineMesh = createReelRopeMesh(laidLineMesh.material);
   worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
-  warningSigns = buildWarningSigns(world, worldGroup, boulderMat);
+  // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
+  // 所以警示牌支架单独一份同样的材质（着色器程序相同，不会多编译）。
+  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  ALL_PATCHED.push(signMat);
+  warningSigns = buildWarningSigns(world, worldGroup, signMat);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
     if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false }; game.lines.push(l); LineIndex.addLine(l); }
@@ -313,6 +351,7 @@ async function boot() {
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
+  post.silt = silt.points;
   fish = new Fish(world); scene.add(fish.mesh);
   if (world.hiddenAbyss) {
     abyssFish = new AbyssFish(world.hiddenAbyss, world.seed);
@@ -320,16 +359,23 @@ async function boot() {
     whaleFall = new WhaleFall(h,world.seed);
     scene.add(whaleFall.group);
     U.uFall.value.set(h.x-6*h.axisX,h.floorY+2,h.z-6*h.axisZ,-1);
-    abyssBackdrop = buildAbyssBackdrop();
-    scene.add(abyssFish.mesh, abyssBackdrop);
+    scene.add(abyssFish.mesh);   // 空像素上的水体散射由后期散射步骤按远景距离补上
   }
   // 鲸落的碰撞体先就位，晶簇和底栖鱼再选择无遮挡的位置。
   deepLife = new DeepLife(world); scene.add(deepLife.group);
   shores = buildShore(world, worldGroup);
+  for (const shore of shores) {
+    shore.group.traverse(m=>{ if(m.geometry) compactNormals(m.geometry); });
+    caveVisibility.add(shore.group);
+  }
   buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
-  for (const m of [...ALL_PATCHED]) m.needsUpdate = true;
+  // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
+  if (game.coop) RemoteDivers.prepare((Coop.room.capacity || 4) - 1);
+  const objects=new THREE.Group();
+  objects.children=scene.children.filter(o=>o!==camera && !o.isLight);
+  const worldPrograms=precompile(objects,camera,scene);
 
   // 存档恢复
   game.explore = new Explore(); game.explore.initSamples(world);
@@ -375,9 +421,9 @@ async function boot() {
   setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad('编译着色器…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  // 公开远征出发后仍能补到四人，预热时就要备齐三名队友的模型和灯光。
-  if (game.coop) RemoteDivers.prepare(Coop.web && Coop.room.public ? 3 : Coop.trip.ids.length - 1);
-  try { renderer.compile(scene, camera); } catch (e) { console.warn(e); }
+  await Promise.all([graphics,rocks,worldPrograms]);
+  caveVisibility.update(camera.position,false,1);
+  await nextFrame();
   warmDiveFrame();
   if (game.coop) RemoteDivers.update(0, []);
   setLoad('完成', 1);
@@ -528,6 +574,20 @@ function buildArrowsAndTags(world, perm) {
   }
 }
 
+// 静止的投影岩体（洞壁区块、石幔晶簇、散石尖柱）记下世界空间包围球，供每 0.25 秒按灯距开关投影。
+// 流石按远近档自带开关，不在此列。
+const SHADOW_CAST_R = 25;
+function collectShadowCasters() {
+  shadowCasters = [];
+  worldGroup.updateMatrixWorld(true);
+  worldGroup.traverse(o => {
+    if (!o.isMesh || !o.castShadow || o.userData.lodShadow) return;
+    if (!o.isInstancedMesh && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const sphere = o.isInstancedMesh ? o.boundingSphere : o.geometry.boundingSphere;
+    if (!sphere) return;
+    shadowCasters.push({ mesh: o, center: sphere.center.clone().applyMatrix4(o.matrixWorld), radius: sphere.radius * o.matrixWorld.getMaxScaleOnAxis() });
+  });
+}
 function rebuildLaidLines() {
   const laid = game.lines.filter(l => !l.permanent);
   buildLaidGuidelines(laid, game.diver.reel.laying ? game.diver.reel.line : null, chunkMeshes, laidLineMesh, laidHwGroup);
@@ -644,7 +704,10 @@ function openDiveEntry(observing = false) {
 }
 function closeDiveEntry() {
   observationEntry = false;
-  $('entryModal').classList.add('hidden');
+  const modal = $('entryModal');
+  // 焦点留在已隐藏的「开始下潜」上时，紧接着按空格（跳过过场 / 上浮）松开会再点一次它，把人送回栈桥。
+  if (modal.contains(document.activeElement)) document.activeElement.blur();
+  modal.classList.add('hidden');
 }
 function fmtSaveTime(ts) {
   if (!ts) return '刚创建';
@@ -2178,17 +2241,18 @@ function loop(now) {
   frameRequest = 0;
   if (document.hidden || game.state === 'dead') return;
   if (gameplayPaused()) { post.render(scene, camera); return; }
-  const idleScene = MOBILE_RENDER && (game.state === 'menu' || game.state === 'surface');
-  const fps = idleScene ? 15 : SETTINGS.fps === '30' ? 30 : SETTINGS.fps === '60' ? 60 : MOBILE_RENDER ? 30 : 0;
+  // 主菜单与出水卡片只是背景：触屏 15 帧，电脑在「自动」帧率下 30 帧，省电也少发热。
+  const idleScene = game.state === 'menu' || game.state === 'surface';
+  const fps = idleScene ? (MOBILE_RENDER ? 15 : SETTINGS.fps === '60' ? 60 : 30)
+    : SETTINGS.fps === '30' ? 30 : SETTINGS.fps === '60' ? 60 : MOBILE_RENDER ? 30 : 0;
   if (!fps || now + 1 >= nextFrameAt) {
     const interval = fps ? 1000 / fps : 0;
     if (!nextFrameAt || now >= nextFrameAt + interval) nextFrameAt = now;
     nextFrameAt += interval;
-    dynamicResolution.sample(lastFrameAt ? now - lastFrameAt : 0, fps || 60, silt?.vis > .25,
-      game.state === 'diving' && !game.packOpen && !game.mapOpen);
     const elapsed = lastFrameAt ? (now - lastFrameAt) / 1000 : 0;
     const dt = lastFrameAt ? clamp(elapsed, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
     lastFrameAt = now;
+    if (!idleScene) adaptive.sample(elapsed, fps || 60);
     frame(dt, elapsed);
   }
   requestGameFrame();
@@ -2345,7 +2409,6 @@ function frame(dt, elapsed = dt) {
   // 全局照明下深渊也不再压暗
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
   U.uAbyssDark.value = abyssDark;
-  if (abyssBackdrop) abyssBackdrop.visible = abyssDark > 0;
   updateLightsAndWater(dt, dayC, abyssDark);
 
   // 粒子/气泡/淤泥/鱼
@@ -2361,29 +2424,35 @@ function frame(dt, elapsed = dt) {
   silt.gmat.uniforms.uPx.value = post.h;
   bubbles.update(dt);
   silt.update(dt, camP, game.state === 'diving' && !game.paused ? siltFlowCtx() : null);
-  wallLife.update(camP, silt.t);
-  const fishActive = game.state === 'diving' && !game.paused;
-  if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
-    fishActive && d.dpvThrust > .1);
-  if (abyssFish) abyssFish.update(dt, camera, fishActive);
-  if (whaleFall) {
-    whaleFall.update(fishActive ? dt : 0, camP, post.h);
-    U.uFall.value.w = whaleFall.wake.value;
-  }
-  deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null);
-  updateGlowsticks(dt);
-  if (!game.observer) updateCorpses(dt);
-
   // 区块距离剔除
   cullTimer -= dt;
   if (cullTimer <= 0) {
     cullTimer = 0.25;
-    const far = 120;
-    for (const m of chunkMeshes) {
-      const s = m.geometry.boundingSphere;
-      m.visible = s.center.distanceToSquared(camP) < (far + s.radius) ** 2;
+    caveVisibility.update(camP,game.observer,adaptive.detail);
+    // 手电阴影只让灯周围 25 米内的岩体投射；更远的只接收阴影，不再画进阴影图。
+    if (flashlight.intensity > 0) {
+      const lamp = flashlight.position;
+      for (const c of shadowCasters) {
+        const on = c.center.distanceTo(lamp) - c.radius < SHADOW_CAST_R;
+        if (c.mesh.castShadow !== on) { c.mesh.castShadow = on; shadowLast.dirty = true; }
+      }
     }
   }
+
+  updateFlowstoneLod(camP,adaptive.detail);
+  if (FLOW_LOD.changed) { FLOW_LOD.changed=false; shadowLast.dirty=true; }
+  wallLife.update(camP,silt.t,FLOW_LOD.view);
+  const fishActive = game.state === 'diving' && !game.paused;
+  if (!game.paused) fish.update(dt, camP, fishActive ? tmpV.set(0, 0, -1).applyQuaternion(camera.quaternion) : null,
+    fishActive && d.dpvThrust > .1);
+  if (abyssFish) abyssFish.update(dt, camera, fishActive,FLOW_LOD.view);
+  if (whaleFall) {
+    whaleFall.update(fishActive ? dt : 0, camP, post.h);
+    U.uFall.value.w = whaleFall.wake.value;
+  }
+  deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null,FLOW_LOD.view);
+  updateGlowsticks(dt);
+  if (!game.observer) updateCorpses(dt);
 
   // 后期参数
   const pc = post.mComp.uniforms;
@@ -2585,15 +2654,13 @@ function readWarningSign(d) {
   return '';
 }
 const _signLook = new THREE.Vector3();
+// 每个像素只算离相机最近的几根荧光棒（照岩壁、水中光晕都按这个上限）。棒越多越卡的问题就此封顶；
+// 超出名额的远处棒在入选边界附近渐隐，排名变化时不会突然亮灭。
+const GLOW_LIT_MAX = 8, _glowNear = [];
 function updateGlowsticks(dt) {
   const sticks=game.glowsticks, now=Date.now();
   if (!sticks.length) return;
-  if (sticks.length > U.uGlow.value.image.data.length/4) {
-    U.uGlow.value.dispose();
-    U.uGlow.value=glowTexture(Math.ceil(sticks.length/256));
-  }
-  const data=U.uGlow.value.image.data;
-  let n=0;
+  const near=_glowNear; near.length=0;
   for (let i=sticks.length-1;i>=0;i--) {
     const g=sticks[i];
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
@@ -2611,8 +2678,22 @@ function updateGlowsticks(dt) {
     // 超出水下可见范围的棒仍独立计时，靠近时恢复局部照明。
     const dist2=g.pos.distanceToSquared(camera.position);
     if (dist2>=80*80) continue;
+    g.litD2=dist2;
+    near.push(g);
+  }
+  let cut=Infinity;
+  if (near.length>GLOW_LIT_MAX) {
+    near.sort((a,b)=>a.litD2-b.litD2);
+    cut=Math.sqrt(near[GLOW_LIT_MAX].litD2);
+    near.length=GLOW_LIT_MAX;
+  }
+  const data=U.uGlow.value.image.data;
+  let n=0;
+  for (const g of near) {
+    const w=1.65*g.strength*(1-smooth(60*60,80*80,g.litD2))*(cut<Infinity?1-smooth(cut*.75,cut+1e-3,Math.sqrt(g.litD2)):1);
+    if (w<=0) continue;
     g.pos.toArray(data,n*4);
-    data[n*4+3]=1.65*g.strength*(1-smooth(60*60,80*80,dist2));
+    data[n*4+3]=w;
     n++;
   }
   U.uGlowCount.value=n;
@@ -5130,14 +5211,14 @@ addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydow
 
 if (DEBUG) {
   window.__dbg = {
-    WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
+    adaptive, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     Deco, ffBlock,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
-    tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
+    tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };
 }
 

@@ -5,3 +5,4 @@ node_modules/
 /desktop/out/
 .DS_Store
 Thumbs.db
+/web/

@@ -5,6 +5,7 @@ function colonyGeometry(mesh) {
   g.setAttribute('color',new THREE.Float32BufferAttribute(mesh.rgb,3));
   g.setIndex(mesh.index);
   g.computeVertexNormals();
+  compactNormals(g);
   return g;
 }
 
@@ -155,7 +156,7 @@ class WallLife {
     this.sites=[];
     this.low=low;
     // 网格来自并发 worker，先按位置排序，避免完成顺序改变生长点。
-    const rocks=chunks.map(m=>m.geometry).sort((a,b)=>{
+    const rocks=chunks.map(m=>({attributes:m.geometry.attributes,matrix:m.matrixWorld,boundingSphere:m.worldSphere||m.geometry.boundingSphere})).sort((a,b)=>{
       const p=a.boundingSphere.center,q=b.boundingSphere.center;
       return p.x-q.x||p.z-q.z||p.y-q.y;
     });
@@ -167,9 +168,11 @@ class WallLife {
       const size=n.type==='hall'?116:n.type==='grotto'?2:8;
       const sites=[],p=new THREE.Vector3(),normal=p.clone();
       for(let j=0;j<size*55 && sites.length<size && near.length;j++){
-        const {position:pos,normal:nor}=near[Math.floor(rnd()*near.length)].attributes;
+        const rock=near[Math.floor(rnd()*near.length)];
+        const {position:pos,normal:nor}=rock.attributes;
         const idx=Math.floor(rnd()*pos.count);
         p.fromBufferAttribute(pos,idx);
+        if (rock.matrix) p.applyMatrix4(rock.matrix);
         const r2=((p.x-n.x)/n.rx)**2+((p.y-n.y)/n.ry)**2+((p.z-n.z)/n.rz)**2;
         if(r2>1.29||p.y>-.8) continue;
         normal.fromBufferAttribute(nor,idx).normalize();
@@ -205,13 +208,13 @@ class WallLife {
       }
     }
   }
-  update(camera,time) {
+  update(camera,time,view) {
     this.time.value=time;
     for(const m of this.batches) m.count=0;
     const fine2=this.low?8:30;
     for(const site of this.sites){
       const d2=site.p.distanceToSquared(camera);
-      if(d2>24**2) continue;
+      if(d2>24**2 || (view && view.planes.some(plane=>plane.distanceToPoint(site.p)<-2))) continue;
       const i=site.variant+(d2<fine2?4:0);
       if(site.sponge){
         const m=this.batches[i];

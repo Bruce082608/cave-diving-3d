@@ -1058,7 +1058,7 @@ const UI = {
 
 function creditsHTML() {
   const t = MUSIC_TRACKS;
-  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
+  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
   return `<section class="album"><div class="stationCode">SIDE A  /  ORIGINAL SCORE</div>
     <h2>音乐与署名</h2><div class="cassette"></div>
     <strong>${t.author}</strong><div>${t.album}</div>
@@ -1068,18 +1068,22 @@ function creditsHTML() {
   <table>
   ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
-  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；压缩（MP3 96 kbps）后内嵌在本游戏文件中，离线也能播放。设置里可改为程序合成音乐。<br>
+  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；网页版按需加载音乐，单文件版已内嵌音乐，可离线播放。设置里可改为程序合成音乐。<br>
   洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
-  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌，整个游戏无需联网。</p></div></section>`;
+  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌。</p></div></section>`;
 }
 
+const QUALITY_HINT = { low: '最流畅', medium: '', high: '', ultra: '阴影/抗锯齿', extreme: '原生分辨率' };
 function settingsHTML() {
   const s = {...SETTINGS,...game.diveSetup};
   const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${label}</option>`;
   return `<div class="controls"><header class="stationHead"><h2>设置</h2><span class="stationCode">SYSTEM　 /　 03</span><button class="sm" id="setClose">返回</button></header>
   <div class="controlGrid"><section><h3>显示</h3>
-  <div class="row"><span>画质</span><select id="setQ">${opt('low', s.quality, '低（更流畅）')}${opt('medium', s.quality, '中')}${opt('high', s.quality, '高（体积光/阴影/抗锯齿）')}</select></div>
+  <div class="row"><span>画质</span><select id="setQ">${QUALITY_ORDER.map(id => opt(id, s.quality,
+    QUALITY[id].label + (QUALITY_HINT[id] ? '（' + QUALITY_HINT[id] + '）' : '') + (id === HW_QUALITY.tier ? ' · 推荐' : ''))).join('')}</select></div>
+  <div class="row"><span>抗锯齿</span><select id="setAA">${opt('auto', s.aa, '跟随画质（' + AA_LABEL[aaFor(s.quality)] + '）')}${opt('off', s.aa, '关闭')}${opt('fxaa', s.aa, '边缘平滑（几乎不耗性能）')}${opt('msaa', s.aa, '4× 多重采样（更清晰，耗显卡）')}</select></div>
   <div class="row"><span>帧率上限</span><select id="setFps">${opt('auto', s.fps, MOBILE_RENDER ? '自动（30 帧）' : '自动（跟随屏幕）')}${opt('30', s.fps, '30 帧（省电）')}${opt('60', s.fps, '60 帧（流畅）')}</select></div>
+  <label class="row"><span>自适应画质</span><input type="checkbox" id="setAdaptive" ${s.adaptive ? 'checked' : ''}></label>
   <div class="row"><span>视野 FOV</span><input type="range" id="setFov" min="60" max="95" step="1" value="${s.fov}"></div>
   <h3>操作</h3><div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
@@ -1096,7 +1100,7 @@ function settingsHTML() {
   <div class="row"><span>难度（当前存档）</span><span class="note">${DIFF().name} —— 建档时选定，不能更改</span></div>
   ${hasAllAchievements(game.achievements) ? `<div class="row"><span>自由观察模式：穿墙（无碰撞，${IS_TOUCH ? '「穿墙」按钮' : 'N'}）</span><input type="checkbox" id="setNoclip" ${s.observeNoclip ? 'checked' : ''}></div>
   <div class="row"><span>自由观察模式：全局照明（整个洞穴均匀照亮，${IS_TOUCH ? '「照明」按钮' : 'L'}）</span><input type="checkbox" id="setFlood" ${s.observeFlood ? 'checked' : ''}></div>` : ''}
-  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效。</p></div>`;
+  </section></div>${IS_TOUCH ? '' : '<h3>键位</h3>' + keymapHTML()}<p class="note">刷新页面后，画质和操作方式的修改会完全生效（洞壁与钟乳石的细分、粒子数量在载入时生成）。游戏中不会自动调低画质或分辨率。</p></div>`;
 }
 
 // ---------- 自定义键位（设置页与「操作与潜水知识」共用） ----------
@@ -1244,18 +1248,16 @@ function openPanel(html, onClose, prop = '') {
       };
     };
     bind('setQ', 'quality', String, () => {
-      resize();
+      SETTINGS.qualityAuto = false; saveSettings();   // 亲自选过，之后不再按硬件改
+      adaptive.apply(0);
       refreshQualityDefines();
-      const size = Q().shadow;
-      flashlight.castShadow = renderer.shadowMap.enabled = size > 0;
-      if (flashlight.shadow.map && flashlight.shadow.map.width !== size) {
-        flashlight.shadow.map.dispose();
-        flashlight.shadow.map = null;
-      }
-      if (size) flashlight.shadow.mapSize.set(size, size);
+      const aaAuto = $('setAA')?.options[0];
+      if (aaAuto) aaAuto.textContent = '跟随画质（' + AA_LABEL[aaFor(SETTINGS.quality)] + '）';
       requestGameFrame();
     });
-    bind('setFps', 'fps', String, resetFrameTiming);
+    bind('setAA', 'aa', String, () => { resize(); requestGameFrame(); });
+    bind('setAdaptive','adaptive',Boolean,()=>adaptive.apply(0));
+    bind('setFps', 'fps', String, () => { resetFrameTiming(); adaptive.apply(0); });
     bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); requestGameFrame(); });
     bind('setSens', 'sens', Number, resetDesktopLook);
     bind('setInv', 'invertY', Boolean, resetDesktopLook);

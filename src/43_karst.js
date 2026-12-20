@@ -1,10 +1,35 @@
+function compactNormals(geo) {
+  const a=geo.attributes.normal;
+  if (!a || !(a.array instanceof Float32Array)) return;
+  const out=new Int8Array(a.array.length);
+  for(let i=0;i<out.length;i++) out[i]=Math.round(a.array[i]*127);
+  geo.setAttribute('normal',new THREE.BufferAttribute(out,3,true));
+}
+
 // 以洞室为单位合并静态地貌。环从下到上排列，石幔用开放截面。
 class KarstMesh {
-  constructor() {
+  constructor(defer=false) {
+    if (defer) {
+      this.strips=[];
+      this.box=new THREE.Box3();
+      this.vertices=this.indices=0;
+    }
     this.pos = []; this.rgb = []; this.index = [];
   }
   strip(rows, sides, sample, closed = true) {
     const n = closed ? sides : sides + 1;
+    // 静态地标先保存截面参数。碰撞和摆放仍在生成时完成，不为隔壁洞厅常驻大数组。
+    if (this.strips) {
+      this.strips.push({rows,sides,sample,closed});
+      this.vertices+=n*(rows+1);
+      this.indices+=rows*sides*6;
+      const step=Math.max(1,Math.floor(sides/12));
+      for(let i=0;i<=rows;i+=Math.max(1,Math.floor(rows/8))) {
+        for(let j=0;j<n;j+=step) this.box.expandByPoint(sample(i,j,j*2*Math.PI/sides)[0]);
+        this.box.expandByPoint(sample(i,n-1,(n-1)*2*Math.PI/sides)[0]);
+      }
+      return;
+    }
     for (let i = 0; i <= rows; i++) for (let j = 0; j < n; j++) {
       const [p, color, value] = sample(i, j, j * 2 * Math.PI / sides);
       const k = this.pos.length / 3;
@@ -92,7 +117,56 @@ class KarstMesh {
       return [p,[.95,.69,.4],.8+.24*rib];
     });
   }
+  // 在进入可见范围时直接写最终缓冲，避免临时 JS 数组及其复制。
+  prepare(geo) {
+    const pos=new Float32Array(this.vertices*3), rgb=new Uint8Array(pos.length);
+    const idx=this.vertices<65536 ? new Uint16Array(this.indices) : new Uint32Array(this.indices);
+    let k=0, q=0;
+    for (const {rows,sides,sample,closed} of this.strips) {
+      const n=closed?sides:sides+1;
+      for(let i=0;i<=rows;i++) for(let j=0;j<n;j++,k++) {
+        const [p,c,v]=sample(i,j,j*2*Math.PI/sides);
+        p.toArray(pos,3*k);
+        for(let t=0;t<3;t++) rgb[3*k+t]=clamp(Math.round(c[t]*v*127.5),0,255);
+        if(i && j<sides) {
+          const next=j+1<n?k+1:k+1-n;
+          idx[q++]=k-n; idx[q++]=k; idx[q++]=next-n;
+          idx[q++]=next-n; idx[q++]=k; idx[q++]=next;
+        }
+      }
+    }
+    geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    geo.setAttribute('color',new THREE.BufferAttribute(rgb,3,true));
+    geo.setIndex(new THREE.BufferAttribute(idx,1));
+    geo.deleteAttribute('normal');
+    geo.computeVertexNormals();
+    compactNormals(geo);
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+    for(const a of [...Object.values(geo.attributes),geo.index]) a.onUpload(releaseAttribute);
+  }
   flush(group, material, name) {
+    if(this.strips) {
+      if(!this.vertices) return;
+      const geo=new THREE.BufferGeometry(), mesh=new THREE.Mesh(geo,material);
+      geo.boundingBox=this.box.expandByScalar(3);
+      geo.boundingSphere=geo.boundingBox.getBoundingSphere(new THREE.Sphere());
+      // 编译时保留顶点色的布局，第一次可见时才分配网格。
+      geo.setAttribute('color',new THREE.BufferAttribute(new Uint8Array(0),3,true));
+      mesh.name=name;
+      mesh.matrixAutoUpdate=false;
+      mesh.castShadow=mesh.receiveShadow=true;
+      const prepare=()=>{ this.prepare(geo); mesh.prepareKarst=null; };
+      mesh.prepareKarst=prepare;
+      canvas.addEventListener('webglcontextrestored',()=>{
+        if (geo.attributes.position && !geo.attributes.position.array) {
+          mesh.prepareKarst=prepare;
+          if(mesh.visible) prepare();
+        }
+      });
+      group.add(mesh);
+      return;
+    }
     if (!this.index.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(this.pos,3));
@@ -129,12 +203,16 @@ function karstClearance(world, lines, laid = []) {
   };
 }
 
-function buildKarst(world, group, clear, low) {
+function buildKarst(world, group, clear, detail) {
+  if (typeof detail === 'boolean') detail = detail ? 0 : 2;
+  const low = detail === 0;
   const V = THREE.Vector3;
   const rockMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide}),{tri:true,silt:.12});
   const gemMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.23,metalness:.14,flatShading:true}));
   const boneMat = patchMaterial(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.87,side:THREE.DoubleSide}));
   ALL_PATCHED.push(boneMat);
+  // 顶点色用 [0,2] 范围保留高光晶尖。
+  rockMat.color.setScalar(2); gemMat.color.setScalar(2);
   ALL_PATCHED.push(rockMat,gemMat);
   const capsule = (a,b,r,id) => Colliders.add(a.x,a.y,a.z,b.x,b.y,b.z,r,id);
   const pockets = world.spurs.filter(s=>s.pocket).map(s=>s.pocket);
@@ -146,7 +224,7 @@ function buildKarst(world, group, clear, low) {
     const random = mulberry32(world.seed ^ Math.imul(seed+1,0x6ac1e53));
     const R = (a,b) => a + random()*(b-a);
     const kind = pocket ? ['fossil','pool','crystal','drape'][Math.floor(random()*4)] : n.formation;
-    const stone = new KarstMesh(), gems = new KarstMesh();
+    const stone = new KarstMesh(true), gems = new KarstMesh(true);
     const phase = R(0,6.28), extent = Math.min(n.rx,n.rz);
     const at = (angle,r) => new V(n.x+Math.cos(angle)*r*n.rx,n.y,n.z+Math.sin(angle)*r*n.rz);
     const bed = (p,dir=-1) => {
@@ -167,7 +245,7 @@ function buildKarst(world, group, clear, low) {
       }
       // 碰撞与摆放在各画质下相同，细分只用于绘制褶边。
       const curve = new THREE.CatmullRomCurve3(anchors);
-      stone.curtain(curve.getPoints(low?48:120),normal,length,a);
+      stone.curtain(curve.getPoints([48,80,120][detail]),normal,length,a);
       for (let j=0;j<=12;j++) {
         const s = j/12, wave = Math.sin(s*29+a)+.32*Math.cos(s*53-a);
         const toe = anchors[j].clone().addScaledVector(normal,length*.076*wave);

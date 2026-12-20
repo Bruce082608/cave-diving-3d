@@ -94,7 +94,7 @@ class CatfishSchool {
     }
     Object.assign(f,next);
   }
-  update(dt,p,diver,mesh,pose,color) {
+  update(dt,p,diver,mesh,pose,color,view) {
     mesh.count=0;
     for(const f of this.fish){
       const d=f.pos.distanceTo(p);
@@ -142,6 +142,7 @@ class CatfishSchool {
       pose.position.copy(f.pos);
       pose.scale.setScalar(f.size);
       pose.updateMatrix();
+      if(view && view.planes.some(plane=>plane.distanceToPoint(pose.position)<-2*f.size)) continue;
       mesh.setMatrixAt(mesh.count,pose.matrix);
       mesh.setColorAt(mesh.count++,color.setRGB(f.beat,.05,smooth(.3,3,f.speed)));
     }

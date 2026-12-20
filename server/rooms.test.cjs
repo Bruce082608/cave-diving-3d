@@ -219,7 +219,50 @@ test('empty rooms disappear, with a bounded window for the original team to retu
   assert.match((await (await enter('reconnect',{code,key})).read('error')).message,/不存在/)
 })
 
-for (const visible of [false,true]) test('expedition recovery, public refill only: '+visible, {timeout:5000}, async t => {
+test('room limits apply to direct joins, invitations and the lobby', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  for (const capacity of [1,2.5,5,'3',null]) {
+    assert.match((await (await enter('create',{capacity})).read('error')).message,/人数上限/)
+  }
+  const host=await enter('create',{capacity:2,public:true})
+  const {room}=await host.read('room')
+  const join=()=>enter('join',{code:room.id,capacity:4,recover:true})
+  const guest=await join()
+  assert.equal((await guest.read('room')).room.capacity,2)
+  assert.match((await (await join()).read('error')).message,/已满/)
+  host.send('invite')
+  assert.match((await host.read('invited')).error,/已满/)
+  const [listed]=(await (await enter('browse')).read('lobby')).rooms
+  assert.deepEqual([listed.count,listed.capacity,listed.state],[2,2,'full'])
+})
+
+test('two depart in a private three-seat room, third joins by code after loading', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const a=await enter('create',{capacity:3,recover:true})
+  const {room}=await a.read('room'), code=room.id
+  const join=()=>enter('join',{code,recover:true})
+  const b=await join()
+  await b.read('room')
+  for (const p of [a,b]) p.send('ready',{yes:true})
+  while ((await a.read('room')).room.ready.length<2) {}
+  a.send('launch',config)
+  const la=await a.read('launch')
+  assert.equal(la.config.ids.length,2)
+  const host=await enter('resume',{code,ticket:la.ticket})
+  await host.read('room')
+  assert.match((await (await join()).read('error')).message,/已出发/)
+  host.send('started')
+  assert.deepEqual((await (await enter('browse')).read('lobby')).rooms,[])
+  const c=await join()
+  const late=(await c.read('room')).room
+  assert.deepEqual(late.slots,[...la.config.ids,late.me])
+  assert.equal(late.capacity,3)
+  const trip=(await c.read('launch')).config
+  assert(trip.refill && trip.run===la.config.run)
+  assert.match((await (await join()).read('error')).message,/暂无补位|已满/)
+})
+
+for (const visible of [false,true]) test('legacy expedition recovery, public refill only: '+visible, {timeout:5000}, async t => {
   const enter=await setup(t)
   const a=await enter('create',{public:visible,recover:true})
   const {room}=await a.read('room'), code=room.id
@@ -407,7 +450,7 @@ test('online pages are counted; a public room invites everyone with room and ser
   a.send('create',{public:true})
   a.send('browse')
   assert.equal((await a.read('lobby')).total, 0)
-  const host = await enter('create',{public:true, name:'阿澄', room:'夜潜', difficulty:'casual'})
+  const host = await enter('create',{public:true, name:'阿澄', room:'夜潜', capacity:3, difficulty:'casual'})
   const {room} = await host.read('room')
   const mate = await enter('join',{code:room.id, name:'小林'})
   await mate.read('room')
@@ -416,7 +459,7 @@ test('online pages are counted; a public room invites everyone with room and ser
     const m = await p.read('invite')
     assert.equal(m.from,'小林')
     assert.equal(m.ttl,45000)
-    assert.deepEqual(m.room,{id:room.id, name:'夜潜', host:'阿澄', count:2, diff:'casual'})
+    assert.deepEqual(m.room,{id:room.id, name:'夜潜', host:'阿澄', count:2, capacity:3, diff:'casual'})
   }
   for (const p of [host,mate]) {
     const m = await p.read('invited')
