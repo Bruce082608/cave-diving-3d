@@ -4,7 +4,8 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='39';
+  const currentRelay='39';
+  let relayVersion=currentRelay;
   const address=(version=relayVersion)=>{
     const url=new URL('/coop', location.href);
     if (version) url.searchParams.set('client',version);
@@ -109,9 +110,9 @@ function browserRooms() {
     };
   }
   // 旧进程持有的结算只能向旧进程领取。短连接只收本批凭证的回执，不转发旧大厅通知。
-  function legacyResults(entries,receive) {
+  function legacyResults(version,entries,receive) {
     if (!entries.length) return;
-    const ws=new WebSocket(address('28')), pending=new Map(entries);
+    const ws=new WebSocket(address(version)), pending=new Map(entries);
     const timer=setTimeout(()=>ws.close(),6000);
     ws.onclose=()=>clearTimeout(timer);
     ws.onopen=()=>{
@@ -137,8 +138,11 @@ function browserRooms() {
     get multicast(){return multicast;},
     get latency(){return latency;},
     async status(cfg) {
-      if (cfg?.ticket) relayVersion=cfg.relayVersion||'';
-      if (cfg?.ticket) await connect({type:'resume',code:cfg.room,ticket:cfg.ticket},cfg.reconnect,cfg.run);
+      if (cfg?.ticket) {
+        relayVersion=cfg.relayVersion||'';
+        try { await connect({type:'resume',code:cfg.room,ticket:cfg.ticket},cfg.reconnect,cfg.run); }
+        catch (err) { relayVersion=currentRelay; throw err; }
+      }
       return {web:true,roomsReady:true,room};
     },
     onEvent(fn) { callback=fn; },

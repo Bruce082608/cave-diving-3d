@@ -148,7 +148,8 @@ const Coop = (() => {
   }
   // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
   // 分开存放，避免仍开着的旧版标签页把新房的凭证交给旧进程并误删。
-  const receiptKey='coop.results.v2', legacyKey='coop.results.v1';
+  const receiptKey='coop.results.v3';
+  const legacyReceipts=[['28','coop.results.v1'],['36','coop.results.v2']];
   function receipts(storage=receiptKey) {
     try { return JSON.parse(localStorage.getItem(storage)||'{}')||{}; } catch { return {}; }
   }
@@ -162,7 +163,8 @@ const Coop = (() => {
   function checkResults() {
     if (trip || reloadingForSlots) return;
     for (const [key,item] of Object.entries(receipts())) net.result(key,item.code);
-    net.legacyResults(Object.entries(receipts(legacyKey)),e=>receiveResult(e,legacyKey));
+    for (const [version,storage] of legacyReceipts)
+      net.legacyResults(version,Object.entries(receipts(storage)),e=>receiveResult(e,storage));
   }
   function receiveResult(e,storage=receiptKey) {
     if (trip || reloadingForSlots || !net.web) return;

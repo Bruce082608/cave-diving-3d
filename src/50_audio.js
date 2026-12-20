@@ -1,6 +1,6 @@
 // =====================================================================
 //  音频：Web Audio 合成音效（呼吸器、气泡、心跳、刮擦、洞穴环境声、电脑提示音）
-//  音乐：内嵌曲目（平静/紧张/死亡/自由观察四段，切自 Daniel Pemberton《The Rescue》原声里的两首曲子），解码失败时自动切换为程序合成音乐
+//  音乐：《无光带》五首内置配乐，解码失败时自动切换为程序合成音乐
 // =====================================================================
 class AudioEngine {
   constructor() { this.ok = false; }
@@ -719,7 +719,8 @@ async function decodeMusic() {
     decodeCalls(['abyss1', 'abyss2', 'abyss3', 'abyss4']),
   ]);
   if (typeof MUSIC_URLS !== 'undefined') return;
-  for (const k of ['calm', 'tense', 'death']) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
+  for (const k of PRELOAD_MUSIC) { const b = await decodeMusicTrack(k); if (b) MUSIC_BUF[k] = b; }
+  audio.musicSys?.refreshSource();
 }
 const musicPending = new Map();
 function requestMusic(k) {
@@ -739,15 +740,14 @@ function ensureFreeMusic() {
 }
 
 // ---------- 音乐系统 ----------
-// 四段音乐切自《The Rescue》原声里的两首曲子（紧张、自由观察 = The Rescue；平静、死亡 = Practicing the Plan），响度都统一到 -17 LUFS。
 // 循环曲目的文件 = [前奏 pre] + [循环体 len] + [循环体开头的复制 head]（MUSIC_LOOPS）；死亡段标记 once，只从头播一遍到原曲的自然收尾。
 // 下一遍在本遍播到 pre+len 时以 offset=pre 起播：此刻两遍播放的是同一段音频，所以短交叉淡化就是无缝的，
-// 而且与 MP3 解码是否裁掉编码前置延迟无关（两遍的偏移相同）。循环体首尾已在制作时按小节线做过等功率交叉淡化。
+// 而且与 MP3 解码是否裁掉编码前置延迟无关（两遍的偏移相同）。循环体已将末尾的延音和混响叠回起点。
 // 内嵌曲目走 Web Audio（iOS 上 <audio> 的音量不可调）
 const LOOP_XF = 0.3, LOOP_XF_DELAY = 0.08, LOOP_AHEAD = 1.2;
-const MENU_MUSIC_OFF = 140;   // 主菜单从平静段文件的第 140 秒起播（音量最低、最舒缓的一段）
-const MUSIC_GAIN = { calm: 0.9, tense: 0.9, death: 0.9, free: 0.9 };   // 各段文件响度一致（-17 LUFS），这里也保持一致
-const MUSIC_KEYS = ['calm', 'tense', 'death', 'free'];
+const MUSIC_GAIN = { menu: 0.76, calm: 0.9, tense: 0.9, death: 0.9, free: 0.9 };
+const MUSIC_KEYS = Object.keys(MUSIC_GAIN);
+const PRELOAD_MUSIC = MUSIC_KEYS.filter(k => k !== 'free');
 function holdGain(param, t) {
   if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(t);
   else { const v = param.value; param.cancelScheduledValues(t); param.setValueAtTime(v, t); }
@@ -757,10 +757,10 @@ class MusicSystem {
     this.au = au;
     this.ctx = au.ctx;
     this.tension = 0; this.mode = 'calm'; this.dead = false; this.started = false; this.free = false;
-    this.useFile = { calm: false, tense: false, death: false, free: false };
-    this.fileGain = {}; this.srcs = { calm: [], tense: [], death: [], free: [] };
-    this.nextLoop = { calm: 0, tense: 0, death: 0, free: 0 }; this.idleT = { calm: 0, tense: 0 };
-    this.cur = { calm: null, tense: null, death: null, free: null };   // 最近排下的一遍 { t0, off }，用来推算播放位置
+    this.useFile = { menu: false, calm: false, tense: false, death: false, free: false };
+    this.fileGain = {}; this.srcs = { menu: [], calm: [], tense: [], death: [], free: [] };
+    this.nextLoop = { menu: 0, calm: 0, tense: 0, death: 0, free: 0 }; this.idleT = { calm: 0, tense: 0 };
+    this.cur = { menu: null, calm: null, tense: null, death: null, free: null };   // 最近排下的一遍 { t0, off }，用来推算播放位置
     this.resume = { calm: 0, tense: 0, free: 0 }; this.stopAt = { calm: -1e9, tense: -1e9, free: -1e9 };
     for (const k of MUSIC_KEYS) { const g = this.ctx.createGain(); g.gain.value = 0; g.connect(au.music); this.fileGain[k] = g; }
     this.synthCalm = this.ctx.createGain(); this.synthCalm.gain.value = 0;
@@ -772,9 +772,9 @@ class MusicSystem {
   }
   refreshSource() {
     const on = SETTINGS.musicSource !== 'synth';
-    for (const k of ['calm', 'tense', 'death']) this.useFile[k] = on && !!MUSIC_BUF[k];
-    const n = Object.values(this.useFile).filter(Boolean).length;
-    this.status = on && typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : n === 3 ? '内置曲目' : n > 0 ? `内置曲目 ${n}/3（其余为合成）` : '程序合成';
+    for (const k of PRELOAD_MUSIC) this.useFile[k] = on && !!MUSIC_BUF[k];
+    const n = PRELOAD_MUSIC.filter(k => this.useFile[k]).length;
+    this.status = on && typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : n === PRELOAD_MUSIC.length ? '内置曲目' : n > 0 ? `内置曲目 ${n}/${PRELOAD_MUSIC.length}（其余为合成）` : '程序合成';
   }
   get files() { return MUSIC_BUF; }
   applyVolume() { /* 音量由 au.music 总线控制 */ }
@@ -867,8 +867,7 @@ class MusicSystem {
     this.nextLoop[k] = 0;
     if (k in this.idleT) this.idleT[k] = 0;
   }
-  // 主菜单背景音乐：用平静段（Practicing the Plan）循环，从循环体里最轻柔的一段（约 2:20 的过门）起播，
-  // 之后整段循环；下潜时淡出，下潜后的平静段仍从开头放，菜单和水下不会听到同一个开头
+  // 主菜单有独立曲目，离开时淡出，不影响水下曲目的续播位置。
   startMenu() {
     if (this.menu) return;
     this.menu = true; this.started = false; this.free = false; this.dead = false; this.tension = 0; this.mode = 'menu';
@@ -879,20 +878,20 @@ class MusicSystem {
   }
   updateMenu() {
     if (!this.menu) return;
-    requestMusic('calm');
+    requestMusic('menu');
     const now = this.ctx.currentTime;
-    const file = SETTINGS.musicSource !== 'synth' && !!MUSIC_BUF.calm;
+    const file = SETTINGS.musicSource !== 'synth' && !!MUSIC_BUF.menu;
     if (file) {
-      if (!this.nextLoop.calm) { holdGain(this.fileGain.calm.gain, now); this.playLoop('calm', now + 0.03, MENU_MUSIC_OFF, 3.0); }
-      this.fileGain.calm.gain.setTargetAtTime(MUSIC_GAIN.calm * 0.85, now, 0.4);
-    } else if (this.nextLoop.calm) this.stopFile('calm');
+      if (!this.nextLoop.menu) { holdGain(this.fileGain.menu.gain, now); this.playLoop('menu', now + 0.03, 0, 1.2); }
+      this.fileGain.menu.gain.setTargetAtTime(MUSIC_GAIN.menu, now, 0.4);
+    } else if (this.nextLoop.menu) this.stopFile('menu');
     this.synthCalm.gain.setTargetAtTime(file ? 0 : 0.8, now, 0.5);
     if (!file && now + 0.3 > this.nextCalm) this.scheduleCalm(Math.max(now, this.nextCalm));
   }
   stopMenu(fade = 1.5) {
     if (!this.menu) return;
     this.menu = false;
-    if (this.nextLoop.calm) this.stopFile('calm', fade);
+    if (this.nextLoop.menu) this.stopFile('menu', fade);
     this.synthCalm.gain.setTargetAtTime(0, this.ctx.currentTime, fade / 3);
   }
   start() {
@@ -907,7 +906,7 @@ class MusicSystem {
     for (const g of [this.synthCalm, this.synthTense]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4);
     delete MUSIC_BUF.free;   // 离开自由观察模式后释放解码好的大缓冲（正在淡出的音源仍持有引用，放完后回收）
   }
-  // 自由观察模式：单独一段配乐（原曲 8:20–11:25），无限循环，不受紧张度影响；曲目在进入时才解码
+  // 自由观察模式：单独一段配乐，无限循环，不受紧张度影响；曲目在进入时才解码
   startFree() {
     this.stopMenu();
     this.started = true; this.free = true; this.dead = false; this.tension = 0; this.mode = 'free';
@@ -934,7 +933,7 @@ class MusicSystem {
     this.synthTense.gain.setTargetAtTime(0, now, 0.5);
     if (synth && now + 0.3 > this.nextCalm) this.scheduleCalm(Math.max(now, this.nextCalm));
   }
-  // 死亡：紧张/平静淡出，死亡段（Practicing the Plan 5:22–5:57）只播一遍，放完就是原曲的自然收尾，不循环
+  // 死亡：紧张/平静淡出，死亡段只播一遍，放完就是原曲的自然收尾，不循环
   death() {
     this.dead = true; this.mode = 'death';
     this.stopFile('calm', 2.5); this.stopFile('tense', 1.5);

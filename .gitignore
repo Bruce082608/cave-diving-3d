@@ -7,3 +7,7 @@ node_modules/
 Thumbs.db
 /web/
 /data/
+# Local composition sources are not part of the distributable game.
+/tools/make_music.py
+/tools/tense_score.py
+/tools/orchestra.json

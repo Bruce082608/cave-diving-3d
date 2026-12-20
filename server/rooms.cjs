@@ -112,7 +112,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       return mailbox.handle(req,res)
     }
     const route=req.url.split('?')[0]
-    const track=/^\/music\/(?:calm|tense|death|free)-[0-9a-f]{12}\.mp3$/.test(route)
+    const track=/^\/music\/(?:menu|calm|tense|death|free)-[0-9a-f]{12}\.mp3$/.test(route)
     if (req.method !== 'GET' || (!track && route !== '/')) return res.writeHead(404).end()
     res.setHeader('Content-Type',track ? 'audio/mpeg' : 'text/html; charset=utf-8')
     if (track) res.setHeader('Cache-Control','public, max-age=31536000, immutable')

@@ -207,13 +207,11 @@ function applyRecommendedQuality(gl) {
 }
 
 // ---------- 背景音乐（内嵌 MP3；解码失败时自动改用合成音乐） ----------
-// 四段切自《The Rescue》原声里的两首曲子：
-//   The Rescue：紧张 = 0:12–1:43 的密集鼓点，自由观察 = 8:20–11:25
-//   Practicing the Plan：平静 = 1:23–4:31（循环），死亡 = 5:22–5:57（只播一次）
 const MUSIC_TRACKS = {
-  author: 'Daniel Pemberton', album: 'The Rescue (Original Motion Picture Soundtrack)',
-  calm:  { title: 'Practicing the Plan', range: '1:23 – 4:31', note: '平静探索（无缝循环）' },
-  tense: { title: 'The Rescue (From "The Rescue" / Score)', range: '0:12 – 1:43', note: '密集鼓点：高心率、氮醉 / 碳醉、幻觉幻听、濒死、迷路、低气量等' },
-  death: { title: 'Practicing the Plan', range: '5:22 – 5:57', note: '死亡（只播一次）' },
-  free:  { title: 'The Rescue (From "The Rescue" / Score)', range: '8:20 – 11:25', note: '自由观察模式' },
+  album: '无光带',
+  menu:  { title: '岸灯', note: '主菜单' },
+  calm:  { title: '沿绳而下', note: '平静探索' },
+  tense: { title: '零能见度', note: '余气不足、扬泥或受困时渐入' },
+  death: { title: '留在水下的名字', note: '遇难后只播放一次' },
+  free:  { title: '天坑来光', note: '自由观察模式' },
 };

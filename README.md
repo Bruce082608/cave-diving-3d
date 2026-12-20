@@ -463,9 +463,9 @@ npm run rooms
 
 ### 线上房间滚动更新
 
-正式站的两个入口共用同一套分流规则。Nginx 把 /coop?client=36 转给本机 18742 的 cave-rooms-v36，其余版本继续走 18741 的 cave-rooms。新版本服务使用独立目录，保留旧服务和旧连接。先上传 web/music/ 下带版本的曲目，验证服务和 Nginx 配置后再原子替换 web/index.html 对应的站点首页。回滚网页时保留两套房间服务和曲目。
+正式站的两个入口共用同一套分流规则。Nginx 把 /coop?client=39 转给本机 18743 的 cave-rooms-v39，版本 36 继续走 18742 的 cave-rooms-v36，更早版本走 18741 的 cave-rooms。常驻地图只允许一个进程写入，数据库独立保存在 /var/lib/cave-rooms-v39/common.sqlite。新版本服务使用独立目录，保留旧服务和旧连接。先上传 web/music/ 下带版本的曲目，验证服务和 Nginx 配置后再原子替换 web/index.html 对应的站点首页。回滚网页时保留两套房间服务和曲目。
 
-房间、重连票据和房间结束后保留 24 小时的测绘结果都在原进程内存中。出发刷新沿用票据中的版本。旧凭证 coop.results.v1 仍向版本 28 查询，新凭证 coop.results.v2 由版本 36 处理。旧版还有房间、待重连的玩家或未过期的结算时，保持旧进程运行。单机存档保存在浏览器里，保留原来的域名、协议和端口。
+房间、重连票据和房间结束后保留 24 小时的测绘结果都在原进程内存中。出发刷新沿用票据中的版本。测绘凭证 coop.results.v1、v2、v3 分别交给版本 28、36、39 处理。旧版还有房间、待重连的玩家或未过期的结算时，保持旧进程运行。单机存档保存在浏览器里，保留原来的域名、协议和端口。
 
 ### 更新手记与源码索引
 
@@ -505,11 +505,13 @@ node build.js
 | `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `computer braided eyelet marker cookie`）仅重绘指定道具，随后运行 `node build.js` |
 | `tools/test_menu.cjs` | 用 Chrome 和 `puppeteer-core` 在临时用户目录测试菜单、存档与暂停流程。构建后运行 `node tools/test_menu.cjs`，可用 `CHROME_PATH` 指定浏览器 |
 | `tools/build_gear.cjs` | 背包装备三维模型与离线渲染。修改模型后，在装有 Chrome、playwright-core 和硬件加速的环境中运行 `node tools/build_gear.cjs` 更新 `src/17_gear.js`，再按常规构建 |
-| `tools/` | 配乐剪辑与内嵌脚本 |
+| `tools/` | 游戏音频内嵌脚本 |
 
 渲染引擎是内嵌的 [three.js](https://threejs.org/) r160（MIT 许可）。菜单道具和装备图标采用离线渲染，洞穴地形由程序实时生成。
 
 ## 🎵 配乐与署名
+
+《零能见度》的低鼓、弦乐和锣声余响使用 Versilian Studios 的 [VCSL](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/LICENSE) 和 [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE) 实录单音（CC0 1.0）。
 
 深水皱腮鲨的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
 
@@ -521,7 +523,7 @@ node build.js
 
 首次发现洞厅、天坑或极限窄洞时播放的低频重击来自 zazz.sound.design 的 [Deep Cinematic Impact 5](https://freesound.org/people/zazz.sound.design/sounds/754424/)（CC0）。[MP3 版本](https://overlaymotion.com/docs/sfx-library)保存在 `assets/music/hall.mp3`，由 `node tools/embed_music.js` 内嵌，可离线播放。
 
-配乐剪自 Daniel Pemberton 的电影原声《The Rescue》，版权归原作者及版权方所有，详见游戏内「音乐与署名」。设置里也可以换成程序合成的音乐。
+原创配乐《无光带》包含主菜单《岸灯》、平静探索《沿绳而下》、危险时的《零能见度》、遇难曲《留在水下的名字》和自由观察曲《天坑来光》。设置里也可以换成程序合成音乐。已有 MP3 可直接运行 `node tools/embed_music.js` 和 `node build.js` 重新打包。
 
 ## ⚠️ 免责声明
 

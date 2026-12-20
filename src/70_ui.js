@@ -1058,17 +1058,17 @@ const UI = {
 
 function creditsHTML() {
   const t = MUSIC_TRACKS;
-  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : (Object.keys(MUSIC_BUF).length === 3 ? '内置曲目' : '程序合成（内置曲目解码失败）'));
+  const st = audio.musicSys ? audio.musicSys.status : (SETTINGS.musicSource === 'synth' ? '程序合成' : typeof MUSIC_URLS !== 'undefined' ? '内置曲目（按需加载）' : (['menu', 'calm', 'tense', 'death'].every(k => MUSIC_BUF[k]) ? '内置曲目' : '程序合成（内置曲目解码失败）'));
   return `<section class="album"><div class="stationCode">SIDE A  /  ORIGINAL SCORE</div>
     <h2>音乐与署名</h2><div class="cassette"></div>
-    <strong>${t.author}</strong><div>${t.album}</div>
+    <strong>${t.album}</strong><div>游戏原创配乐</div>
     <p>当前音源　·　${st}</p>
     <button id="setClose" class="sm">返回</button></section>
-  <section class="liner"><div><div class="stationCode">TRACK LIST　 /　 01 — 04</div>
+  <section class="liner"><div><div class="stationCode">TRACK LIST　 /　 01 — 05</div>
   <table>
-  ${[['平静', t.calm], ['紧张', t.tense], ['死亡', t.death], ['自由观察', t.free]].map(([n, x]) => `<tr><td>${n}</td><td>"${x.title}" ${x.range}<br><span class="note">${x.note}</span></td></tr>`).join('')}
+  ${Object.values(t).filter(x => x.title).map((x, i) => `<tr><td>0${i + 1}</td><td>${x.title}<br><span class="note">${x.note}</span></td></tr>`).join('')}
   </table>
-  <p class="note">音乐版权归原作者及版权方所有，仅供个人使用。各段已统一响度，平静 / 紧张 / 自由观察做成无缝循环，死亡段只播一次；网页版按需加载音乐，单文件版已内嵌音乐，可离线播放。设置里可改为程序合成音乐。<br>
+  <p class="note">五首配乐收录于《无光带》。除遇难曲外，其余曲目循环播放。设置里也可以切换到程序合成音乐。<br>
   洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
   合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌。</p></div></section>`;
 }
