@@ -1551,7 +1551,8 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 // ---------- 输入 ----------
 renderShortcuts();
 addEventListener('keydown', (e) => {
-  if (RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open || $('feedbackDialog').open) return;
+  // 聊天面板展开期间，即使输入框失焦也不能把打字当作潜水或岸站快捷键。
+  if (CoopChat.typing || RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open || $('feedbackDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
     if (!e.repeat && (e.code === 'Escape' || (Dock.busy && Keys.is(e, 'interact')))) {
       e.preventDefault(); $('setClose')?.click();

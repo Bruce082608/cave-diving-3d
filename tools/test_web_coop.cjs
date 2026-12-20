@@ -329,6 +329,7 @@ async function run(browser, url) {
         ({...entryStats, programsAfter:__dbg.renderer.info.programs.length})))
       await capture(p,pages.indexOf(p))
     }))
+    await testChatHud(host)
     await host.keyboard.press('x')
     assert(await host.evaluate(()=>!__G.diver.ccrOn && __G.diver.active>0))
     await host.keyboard.press('Tab')
@@ -554,6 +555,34 @@ async function run(browser, url) {
     throw e
   }
 }
+async function testChatHud(p) {
+  const gauges=()=>p.evaluate(()=>__G.hud && ['hud','computer','spg','quickHud','compass'].every(id=>
+    document.getElementById(id).checkVisibility({visibilityProperty:true})))
+  assert(await gauges())
+  await p.keyboard.press('Enter')
+  await p.waitForSelector('#coopChat.typing #chatInput',{visible:true})
+  await p.click('#voiceListen')
+  await p.keyboard.type('hao')
+  assert.equal(await p.$eval('#chatInput',el=>el.value),'hao')
+  await p.click('#voiceListen')
+  // Tab 把焦点移到发送按钮，再按 H、M、W 都不能操作游戏。
+  await p.keyboard.press('Tab')
+  assert(await p.evaluate(()=>document.activeElement.matches('#chatForm button')))
+  await p.keyboard.press('h')
+  await p.keyboard.press('m')
+  await p.keyboard.down('w')
+  assert(await p.evaluate(()=>!__G.mapOpen && !__G.packOpen && !__G.keys.fwd))
+  await p.keyboard.up('w')
+  await p.keyboard.press('Escape')
+  assert(await p.evaluate(()=>!__G.paused && !document.querySelector('#coopChat.typing')))
+  assert(await gauges())
+  await p.keyboard.press('h')
+  assert(await p.evaluate(()=>!__G.hud && document.getElementById('hud').classList.contains('hidden')))
+  await p.keyboard.press('h')
+  assert(await gauges())
+  console.log('PASS: underwater chat focus, voice buttons, Escape and manual HUD toggle')
+}
+
 async function soloDiver(browser,url,loaded,errors){
   const page=await (await browser.createBrowserContext()).newPage()
   page.on('pageerror', e => { errors.push(e.message); console.error(e.message) })

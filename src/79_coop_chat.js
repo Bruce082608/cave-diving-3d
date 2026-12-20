@@ -76,11 +76,15 @@ const CoopChat = (() => {
       <button id="chatPill" type="button" aria-label="打开队伍聊天">聊天<b></b></button>`);
     root=$('coopChat'); log=$('chatLog'); form=$('chatForm'); input=$('chatInput'); pill=$('chatPill'); hint=$('chatHint');
     form.onsubmit=e=>{ e.preventDefault(); submit(); };
+    // 点语音按钮时保留输入光标，键盘 Tab 仍可正常切换按钮。
+    root.addEventListener('mousedown',e=>{
+      if (e.button===0 && document.activeElement===input && e.target.closest('#voiceBar button')) e.preventDefault();
+    });
     input.addEventListener('keydown',e=>{
       e.stopPropagation();
-      // 中文输入法选字时的回车只确认候选词
-      if (e.isComposing || e.keyCode===229) return;
-      if (e.key==='Escape') { e.preventDefault(); if (mode==='game') close(); else input.blur(); }
+      if (mode==='room' && e.key==='Escape' && !e.isComposing && e.keyCode!==229) {
+        e.preventDefault(); input.blur();
+      }
     });
     input.addEventListener('keyup',e=>e.stopPropagation());
     $('chatClose').onclick=()=>close();
@@ -94,7 +98,15 @@ const CoopChat = (() => {
     setInterval(sync,400);
   }
   function hotkey(e) {
-    if (mode!=='game' || typing || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (mode!=='game' || e.repeat || e.isComposing || e.keyCode===229) return;
+    if (typing) {
+      // 焦点可能已在语音按钮、发送按钮或页面空白处，Esc 只收起聊天。
+      if (e.key==='Escape' && !document.querySelector('dialog[open]')) {
+        e.preventDefault(); e.stopImmediatePropagation(); close();
+      }
+      return;
+    }
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
     const code=e.code==='NumpadEnter' ? 'Enter' : e.code;
     if (code!==chatKey() || cine || document.querySelector('dialog[open]')) return;
     const t=e.target;
