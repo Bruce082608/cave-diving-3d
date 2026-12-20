@@ -51,8 +51,14 @@ async function test() {
       }
       await shot(p,'menu'+p.viewport().width)
       assert.equal(await p.$eval('#btnFeedback',el=>el.textContent.trim()),'反馈信箱')
+      assert(await p.$eval('#btnFeedback',el=>{
+        const icon=getComputedStyle(el,'::before')
+        return icon.backgroundImage.startsWith('url(') && parseFloat(icon.width)>=50
+      }))
+      assert(await p.$eval('#btnCoop',el=>el.innerText.trim().startsWith('联机模式')))
       await p.click('#btnCoop')
       await p.waitForSelector('#coopDialog[open]')
+      assert.equal(await p.$eval('#coopTitle',el=>el.textContent),'联机模式')
       await p.waitForFunction(()=>document.querySelectorAll('#lobbyList button:not(.sharedWorld)').length===6)
       assert(await p.$eval('#lobbyList',el=>el.clientHeight>=el.querySelector('button').offsetHeight*2))
       await shot(p,'radio'+p.viewport().width)
@@ -75,6 +81,7 @@ async function test() {
     await b.click('#mailSend')
     await b.waitForSelector('#mailPosts article')
     await a.waitForSelector('#btnFeedback.hasMail')
+    await shot(a,'unread')
     await a.click('#btnFeedback')
     await a.waitForSelector('#mailPosts article button')
     assert.equal(await a.$eval('#mailPosts article p',e=>e.textContent),message)
@@ -99,6 +106,19 @@ async function test() {
     await shot(b,'postWrite')
     await b.tap('#mailClose')
     await shot(b,'menu600')
+    await b.setViewport({width:568,height:320,hasTouch:true})
+    await b.$eval('#btnFull span',el=>el.textContent='退出全屏')
+    await b.$eval('#btnSurvey',el=>el.textContent=el.textContent.replace(/[\d.]+%$/,'100.0%'))
+    await b.waitForFunction(frame=>__dbg.renderer.info.render.frame>frame,{},await b.evaluate(()=>__dbg.renderer.info.render.frame))
+    await shot(b,'menu568')
+    const envelope=await b.$eval('#btnFeedback',el=>{
+      const r=el.getBoundingClientRect()
+      return {x:r.x+r.width/2,y:r.y+12,bottom:r.bottom,right:r.right,map:document.querySelector('.holoBtns').getBoundingClientRect().left}
+    })
+    assert(envelope.bottom<=320 && envelope.right<=envelope.map,JSON.stringify(envelope))
+    await b.touchscreen.tap(envelope.x,envelope.y)
+    await b.waitForSelector('#feedbackDialog[open]')
+    await b.tap('#mailClose')
     await b.setViewport({width:844,height:390,hasTouch:true})
     await b.tap('#btnFeedback')
     await b.waitForSelector('#feedbackDialog[open]')

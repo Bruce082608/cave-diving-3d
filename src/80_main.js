@@ -903,7 +903,7 @@ function showMenu() {
   titlePage('homeNav');
   HoloMap.show(game,$('menu'));
   $('titleSite').textContent=game.world.cenotes[game.lastCenote].name;
-  $('btnSurvey').textContent='存档 0'+(game.slot+1)+'　·　测绘 '+(game.explore.frac*100).toFixed(1)+'%';
+  $('btnSurvey').textContent='存档 0'+(game.slot+1)+' · 测绘 '+(game.explore.frac*100).toFixed(1)+'%';
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';

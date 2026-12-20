@@ -51,6 +51,7 @@ async function check(browser, touch) {
   assert(stats.rendered>0 && stats.calls<=12 && stats.triangles>1000);
   await visible('#btnContinue');
   await visible('#btnUpdates');
+  await visible('#btnFeedback');
   await shot(touch?'landscape':'title');
   const map = await page.$eval('#menuMapCanvas',e=>{
     const r=e.getBoundingClientRect();
@@ -130,19 +131,33 @@ async function check(browser, touch) {
   await page.waitForFunction(()=>__G.paused,{timeout:4000});
   const gas=await page.evaluate(()=>__G.diver.bar);
   await new Promise(r=>setTimeout(r,350));
-  await visible('#btnResume');
-  await visible('#btnAbort');
+  async function checkKeys(count) {
+    const buttons=await page.$$eval('#pause button',els=>els.filter(el=>el.offsetWidth).map(el=>{
+      const r=el.getBoundingClientRect(), s=getComputedStyle(el), card=el.closest('.pauseCard').getBoundingClientRect();
+      return {id:el.id,framed:['Top','Left','Bottom','Right'].every(side=>parseFloat(s['border'+side+'Width'])>=1),
+        inside:r.top>=card.top-1 && r.bottom<=card.bottom+1 && r.left>=card.left-1 && r.right<=card.right+1};
+    }));
+    assert.equal(buttons.length,count);
+    for (const b of buttons) {
+      assert(b.framed && b.inside,page.viewport().width+' '+JSON.stringify(b));
+      await visible('#'+b.id);
+    }
+  }
+  await checkKeys(8);
   await shot(touch?'mobile-pause':'wrist');
   assert.equal(await page.evaluate(()=>__G.diver.bar),gas);
   if(touch) {
     await size(667,375);
-    await visible('#btnResume');
-    await visible('#btnAbort');
-    await size(844,390);
+    await checkKeys(8);
+    await size(568,320);
+    await shot('tiny-pause');
+    await checkKeys(8);
   }
   await press('#btnAbort');
-  await visible('#abortCancel');
+  await checkKeys(2);
+  await shot(touch?'tiny-confirm':'confirm');
   await press('#abortCancel');
+  if(touch) await size(844,390);
   await press('#btnResume');
   assert(await page.evaluate(()=>!__G.paused));
   if (touch) {

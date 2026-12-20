@@ -202,8 +202,7 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu .sub{font-size:clamp(12px,1.02vw,22px);color:#cae2dc;letter-spacing:.2em;display:flex;align-items:center;margin:.65dvh 0 8dvh;text-shadow:0 2px 6px #000}
 #menu .sub i{width:1.58em;height:1em;margin-right:1.18em;transform:rotate(-6deg);background:linear-gradient(34deg,#bf402e 43%,#f2efe2 44% 56%,#bf402e 57%)}
 .mbtns{display:flex;align-items:flex-start;flex-direction:column}
-#menu button,#pause button{background:none;border:0;border-radius:0;text-align:left;padding:0;position:relative;color:#dbe7e4}
-#menu button{text-shadow:0 2px 6px #000}
+#menu button{background:none;border:0;border-radius:0;text-align:left;padding:0;position:relative;color:#dbe7e4;text-shadow:0 2px 6px #000}
 #menu .mbtns button{letter-spacing:.15em;min-height:clamp(42px,6.35dvh,92px);font-size:clamp(18px,min(1.55vw,2.84dvh),38px)}
 #menu #btnContinue{font-size:clamp(21px,min(1.98vw,3.67dvh),46px);font-weight:bold;min-height:clamp(48px,7.8dvh,112px)}
 #menu #btnCoop svg{display:none}
@@ -216,13 +215,28 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu .mbtns:not(:has(button:enabled:is(:hover,:focus-visible))) button:first-child::before,
 #menu .mbtns button:enabled:is(:hover,:focus-visible)::before{opacity:1}
 #menu .mbtns:not(:has(button:enabled:is(:hover,:focus-visible))) button:first-child,
-#menu button:enabled:is(:hover,:focus-visible),#pause button:enabled:is(:hover,:focus-visible){color:#ffca72}
+#menu button:enabled:is(:hover,:focus-visible){color:#ffca72}
 #menu .mbtns button:focus-visible{outline:none}
 #titleFoot{display:flex;align-items:center;flex-wrap:wrap;column-gap:clamp(17px,2vw,44px);margin-top:auto;padding-top:2dvh}
 #menu #titleFoot button{font-size:clamp(13px,1.04vw,22px);letter-spacing:.08em;min-height:44px;color:#bdd1cd}
 #menu #titleFoot button:hover{color:#fff}
+#btnSurvey{word-spacing:.3em}
 #btnUpdates.unread::after,#btnFeedback.hasMail::after,#btnPFeedback.hasMail::after{content:"";position:absolute;top:calc(50% - .67em);right:-.55em;
   width:.45em;height:.45em;border-radius:50%;background:#ffca68;box-shadow:0 0 6px #fc75}
+/* Keep the seal and the caption in the same hit area. */
+#menu #titleFoot #btnFeedback{--mail-size:clamp(62px,min(9vw,14dvh),170px);
+  display:grid;justify-items:center;gap:.45em;color:#ffe1a4;font-weight:600;
+  margin-left:1.3vw;text-shadow:0 1px 3px #000,0 0 8px #000}
+#menu:has(#homeNav:not(.hidden)) #titleFoot #btnFeedback{margin-top:calc(1.4em - var(--mail-size) * .63)}
+#menu #btnFeedback::before{content:"";width:var(--mail-size);aspect-ratio:6.16/3.84;
+  background:var(--prop-envelope) center/contain no-repeat;transform:rotate(-7deg);filter:drop-shadow(0 4px 5px #000a)}
+#menu #btnFeedback.hasMail::after{top:-.27em;right:-.27em;width:.7em;height:.7em;border:2px solid #402714}
+#menu #titleFoot #btnFeedback:is(:hover,:focus-visible){color:#fff6da}
+#menu #btnFeedback:is(:hover,:focus-visible)::before{transform:translateY(-4px) rotate(-2deg)}
+#menu #btnFeedback:active::before{transform:scale(.95)}
+@media(prefers-reduced-motion:no-preference){
+  #menu #btnFeedback::before{transition:transform .18s var(--ease)}
+}
 #menu #menuShout{position:static;display:flex;flex-wrap:wrap;gap:8px;font-size:13px;margin:8px 0 0;max-width:42vw}
 #menu.survey :is(.mcol,#titleFoot),#surveyExpand{display:none}
 #menu:not(.survey) #menuMap{
@@ -263,6 +277,12 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
   #menu:not(.survey){background:linear-gradient(90deg,#00090d70,transparent 50%),linear-gradient(transparent 78%,#01070bd9)}
   #menu .holoBar{bottom:0}
 }
+@media(max-width:720px) and (orientation:landscape){
+  #titleFoot{column-gap:10px}
+  #btnSurvey{word-spacing:normal}
+  #menu #titleFoot button{letter-spacing:0}
+  #menu #titleFoot #btnFeedback{margin-left:0;--mail-size:56px}
+}
 
 
 /* Blender camera 18 x 9, inner glass 9.18 x 5.71. The game frame behind the sleeve stays frozen. */
@@ -270,7 +290,7 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 body:has(#pause:not(.hidden)) :is(#hud,#desktopShortcuts,#touchUI,#dockHud,#quickBar,#coopChat.game:not(.typing),#chatPill){visibility:hidden}
 .wristShell{position:absolute;width:max(100vw,194dvh);height:100%;background:var(--prop-wristcase) center/100% 100% no-repeat;
   filter:drop-shadow(0 .9em 1.5em #0009)}
-.pauseCard{position:absolute;inset:21.4% 27.7%;overflow-y:auto;display:flex;flex-direction:column;justify-content:space-between;
+.pauseCard{position:absolute;inset:21.4% 27.7%;overflow-y:auto;display:flex;flex-direction:column;justify-content:space-between;gap:.45em;
   color:#a6d6d6;line-height:1.4;font-size:clamp(14px,min(1.35vw,2.4dvh),30px);scrollbar-width:thin;scrollbar-color:#65878b transparent}
 body.touch #pause,body.touch #pause *{touch-action:pan-y}
 .pauseCard>*{flex:none}
@@ -280,26 +300,34 @@ body.touch #pause,body.touch #pause *{touch-action:pan-y}
 #pauseReadings{border-block:1px solid #99cbd143;padding:.59em 0;font-family:Consolas,monospace;font-size:.9em}
 #pauseReadings small{display:block;font: .81em/1.4 var(--f-sans);letter-spacing:.11em}
 #pauseReadings b{color:#e4f5ee;font:normal 1.94em/1.18 Consolas,monospace}
-#pause button{min-height:2.22em;letter-spacing:.07em}
-#pause #btnResume{font-size:1.4em;font-weight:bold;color:#ffcb73;min-height:1.9em}
-#pause #btnResume:focus-visible{outline:none}
-#pause #btnResume::after{content:"ESC　↵";font:normal .6em Consolas,monospace}
-.watchKeys{display:grid;grid-template-columns:repeat(3,1fr)}
-#pause .watchKeys button:nth-child(3n){text-align:right}
-#pause .watchKeys button:nth-child(3n+2){text-align:center}
-.pauseCard footer{border-top:1px solid #99cbd143;font: .81em/1.45 Consolas,var(--f-sans);padding-top:.4em}
-#pause #btnAbort,#pause #abortYes{color:#f6ad98}
-#pause #btnAbort:hover,#pause #abortYes:hover{color:#ffd1c7}
-#pause #teamRoster{order:0;max-height:6.7em;overflow:auto;margin:0;padding:.3em 0;border-block:1px solid #99cbd143;
+#pause button{position:relative;min-height:2.7em;padding:.25em .7em;letter-spacing:.06em;
+  color:#def7f5;border:1px solid #55888e;border-radius:.38em;
+  background:linear-gradient(#19383e,#0b2229);box-shadow:inset 0 1px #b9ffff20,inset 0 -2px #0003}
+#pause #btnResume{justify-content:center;font-size:1.24em;font-weight:700;letter-spacing:.12em;min-height:2.5em;
+  color:#271a0c;border-color:#ffdb89;background:linear-gradient(#ffda8c,#eda84d);box-shadow:inset 0 1px #fff4d4,inset 0 -2px #85430070}
+#btnResume::before{content:"";width:.56em;height:.7em;background:currentColor;clip-path:polygon(0 0,100% 50%,0 100%)}
+body:not(.touch) #btnResume::after{content:"ESC";position:absolute;right:1em;font:600 .62em/1.5 Consolas,monospace;
+  padding:0 .4em;letter-spacing:.04em;border:1px solid #4e2a0b88;border-radius:.28em}
+.watchKeys{display:flex;flex-wrap:wrap;gap:.5em}
+.watchKeys button{display:flex;flex:1 1 30%;align-items:center;justify-content:center;gap:.45em}
+.watchKeys:has(#btnPGauges.hidden):has(#btnPFull.fsHidden) button{flex-basis:45%}
+.watchKeys svg{width:1.17em;height:1.17em;fill:none;stroke:#89d6db;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#btnPFeedback.hasMail::after{top:.28em;right:.28em}
+.pauseCard footer{font: .86em/1.45 Consolas,var(--f-sans)}
+#pause #btnAbort,#pause #abortYes{color:#ffb39e;border-color:#a95f50;background:linear-gradient(#41221f,#261415);padding-inline:1.15em}
+#pause button:enabled:is(:hover,:focus-visible){border-color:currentColor;filter:brightness(1.2)}
+#pause #btnResume:is(:hover,:focus-visible){filter:brightness(1.05)}
+#pause button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+#pause button:enabled:active{filter:brightness(.86);box-shadow:inset 0 2px 5px #0008}
+#pause #teamRoster{order:0;flex-shrink:1;min-height:2.1em;max-height:6.7em;overflow:auto;margin:0;padding:.3em 0;border-block:1px solid #99cbd143;
   font-size:.83em;line-height:1.4;scrollbar-width:thin}
 #pause #teamRoster div{line-height:1.37}
 #pause .teamMenu :is(#btnResume,.watchKeys,footer){order:1}
 #pause.confirming .pauseCard>:not(#abortCheck){display:none}
-#abortCheck{margin:auto 0}
+#abortCheck{margin:auto 0;display:grid;grid-template-columns:1fr 2fr;column-gap:.65em}
+#abortCheck :is(h3,p){grid-column:1/-1}
 #abortCheck h3{margin:0;color:#ffc5b6;font-size:1.3em}
 #abortCheck p{line-height:1.7;margin:1.2em 0}
-#pause #abortCancel{color:var(--beam);margin-right:12%}
-#pause button:focus-visible{outline-offset:-2px}
 .wristShell::before{content:"";position:absolute;inset:18.7% 24.7%;pointer-events:none;border-radius:6% / 11%;
   background:linear-gradient(121deg,#75deff0c,transparent 40%,#a2e2fb09 52%,transparent 52.4%)}
 @media(prefers-reduced-motion:no-preference){
@@ -308,13 +336,20 @@ body.touch #pause,body.touch #pause *{touch-action:pan-y}
 }
 @media(max-height:550px),(max-aspect-ratio:4/3){
   .wristShell{width:max(100vw,min(141vw,205dvh));height:min(125dvh,92vw)}
-  .pauseCard{inset:21% 27.4%;font-size:clamp(14px,min(2.35vw,3.7dvh),19px)}
+  .pauseCard{inset:21% 27.4%;font-size:clamp(14px,min(2.35vw,3.7dvh),19px);gap:4px}
   #pauseReadings{padding:.32em 0}
   #pauseReadings b{font-size:1.55em}
-  #pause button{min-height:40px}
+  #pause button{min-height:40px;padding:.15em .3em}
+  .watchKeys{gap:5px}
   #pause #btnResume{min-height:44px;font-size:1.2em}
   #pause .pauseCard footer{font-size:.91em;padding:0}
   #pause .teamMenu #teamRoster{max-height:4.6em}
   #pause .teamMenu #btnResume{order:-1}
   #pause .teamMenu header{order:-2}
+}
+@media(max-height:365px){
+  .pauseCard{gap:2px}
+  #pauseReadings{padding:1px 0}
+  #pauseReadings b{font-size:1.32em}
+  #pause .pauseCard footer button{min-height:36px}
 }

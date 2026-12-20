@@ -218,9 +218,9 @@ const CoopUI = (() => {
     document.head.append(style);
     $('btnContinue').insertAdjacentHTML('afterend',`<button id="btnCoop" type="button" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
-      好友远征<small>2–4 人</small></button>`);
+      联机模式<small>2–4 人</small></button>`);
     document.body.insertAdjacentHTML('beforeend',`<div id="coopHud"></div><dialog id="coopDialog" aria-labelledby="coopTitle"><div id="coopFace">
-      <header class="bookHead"><div><h2 id="coopTitle" tabindex="-1" autofocus>好友远征</h2><span id="coopSub"></span></div><small id="coopCount">2–4 人</small></header>
+      <header class="bookHead"><div><h2 id="coopTitle" tabindex="-1" autofocus>联机模式</h2><span id="coopSub"></span></div><small id="coopCount">2–4 人</small></header>
       <div id="coopHome">
         <label class="lobbyMe">我的名字<input id="coopNick" maxlength="12" autocomplete="off" spellcheck="false" placeholder="潜水员"></label>
         <section id="coopLobby" aria-labelledby="lobbyTitle"><div class="lobbyHead"><h3 id="lobbyTitle">公开房间</h3>
@@ -406,7 +406,7 @@ const CoopUI = (() => {
     if (!roomsReady()) {
       $('coopHome').hidden=$('coopRoom').hidden=true;
       for (const id of ['coopLan','coopCode','coopJoin','coopReady','coopGo']) $(id).disabled=true;
-      $('coopTitle').textContent='好友远征'; $('coopSub').textContent='';
+      $('coopTitle').textContent='联机模式'; $('coopSub').textContent='';
       $('coopError').textContent=launchHint;
       $('coopBack').textContent='返回主菜单'; $('coopBack').disabled=false;
       return;
@@ -425,7 +425,7 @@ const CoopUI = (() => {
     liveBits();
     CoopChat.sync();
     if (!r) {
-      $('coopTitle').textContent='好友远征'; $('coopCount').textContent=status.web?'':'2–4 人';
+      $('coopTitle').textContent='联机模式'; $('coopCount').textContent=status.web?'':'2–4 人';
       renderLobby();
       return;
     }
@@ -548,7 +548,7 @@ const CoopUI = (() => {
   }
   function open() {
     if (api.waiting && roomsReady()) return refresh();
-    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='好友远征'; $('coopCopy').textContent='复制加入码'; lobbySig=''; }
+    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='联机模式'; $('coopCopy').textContent='复制加入码'; lobbySig=''; }
     refresh();
   }
   function close() {
