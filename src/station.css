@@ -1,0 +1,315 @@
+/* Cameras, safe print areas and chamfers are defined in tools/render_station.py. */
+#panel.station{
+  background:radial-gradient(ellipse at 52% 37%,#03111911 24%,#03111788 79%,#020709ed),
+    linear-gradient(#0623294d,#0108096b),var(--prop-desk) center/cover
+}
+#panel.station #panelCard::before,#entryCard::before{filter:drop-shadow(1px 3px 3px #000a) drop-shadow(6px 16px 15px #0009)}
+#panel.station .stationHead{letter-spacing:.08em}
+.station button.primary,#coopDialog button.primary,#entryCard .primary{
+  border-radius:4px;box-shadow:inset 0 1px 0 #fff6,0 2px 0 #05060992,0 5px 6px #0002
+}
+.station button.primary:enabled:active,#coopDialog button.primary:enabled:active,#entryCard .primary:enabled:active{
+  transform:translateY(2px);box-shadow:inset 0 2px 4px #0004
+}
+#panel.station :is(.controls,.hPane,.achievementList,.logLeaf,.atlasIndex,.atlasLeaf),
+body.touch :is(#stationConfirm,#stagePicker,#corpseModal,#surfaceCard,#teamTrade,#coopLeave,#routeDialog,#rescueDialog) *{
+  touch-action:pan-y
+}
+
+/* Selectable anodised tags. Keep the locking ring and the bottom rivets clear. */
+#panelCard[data-prop=tags] .diffPick{inset:0 1%}
+.diffPick .diffList{align-items:stretch;padding:14px 0 9px}
+.diffPick .diffList button.diffCard{
+  padding:clamp(62px,8.8cqw,90px) 11% clamp(42px,5.3cqw,56px);
+  filter:brightness(.83) drop-shadow(2px 4px 3px #000c)
+}
+.diffPick .diffList button.diffCard.active{filter:brightness(1.16) drop-shadow(3px 13px 8px #000c)}
+.diffPick .diffList button.diffCard.active::after{top:21%;right:12%}
+.diffPick .diffList .diffBadge{box-shadow:inset 0 2px 4px #0007,0 1px 1px #fff2}
+.diffPick .diffList .diffFeat{border-color:#c6eeef40}
+.diffPick .diffList button.diffCard:hover:not(.active){filter:brightness(1.03) drop-shadow(2px 5px 5px #000b)}
+@media(max-height:710px){
+  .diffPick .diffList button.diffCard{padding-block:clamp(42px,10dvh,64px) clamp(28px,6dvh,41px)}
+}
+@media(max-height:540px),(max-width:760px){
+  #panel.station #panelCard[data-prop=tags]{width:min(96vw,222dvh);height:98dvh}
+  .diffPick .diffList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:6px 0 3px}
+  .diffPick .diffList button.diffCard{display:grid;grid-template-columns:46px minmax(0,1fr);grid-template-rows:auto auto 1fr;
+    column-gap:4px;align-content:center;align-items:center;text-align:left;padding:clamp(38px,10.8dvh,56px) 10% clamp(24px,6dvh,34px)}
+  .diffPick .diffList button.diffCard.active{transform:translateY(-3px)}
+  .diffPick .diffList button.diffCard.active::after{width:13px;height:13px;background-size:9px;top:18%}
+  .diffPick .diffList button.diffCard b{font-size:15px;margin:0;letter-spacing:.03em}
+  .diffPick .diffList button.diffCard small{font-size:10px;letter-spacing:0;margin:0}
+  .diffPick .diffList .diffBadge{grid-row:1/3;justify-self:end;width:25px;height:25px}
+  .diffPick .diffList .diffBadge svg{width:17px;height:17px}
+  .diffPick .diffList .diffFeat{grid-column:1/-1;flex-flow:column nowrap;gap:clamp(1px,.56dvh,4px);padding-top:4px;margin-top:4px}
+  .diffPick .diffList .diffFeat li{font-size:clamp(11px,3.12dvh,13px);gap:4px;line-height:1.3}
+  .diffPick .diffList .diffFeat li span{flex:1}
+  .diffPick .diffList .diffFeat li em{font-size:10px;padding-inline:3px}
+  .diffPick .diffList .diffFeat :is(.fi,.mk){width:12px;height:12px}
+  .diffPick .diffActs{margin:0 1.5%}
+  .diffPick .diffActs button{min-height:36px}
+  .station .diffPick h2{font-size:19px}
+  .diffPick .diffLead{margin:2px 0}
+}
+@media(max-height:368px){
+  .diffPick h2{display:inline}
+  .diffPick>.diffLead{font-size:11px;margin:0}
+  .diffPick .diffList button.diffCard{padding-block:35px 23px}
+  .diffPick .diffList .diffFeat{gap:1px}
+  .diffPick .diffList .diffFeat li{line-height:1.16}
+}
+
+/* Five brass nameplates register with the drawers. The active record is a separate leaf. */
+#panel.station #panelCard[data-prop=archive]{
+  --prop:var(--prop-archive);--rule:#1b474939;
+  width:min(96vw,155dvh,1410px);height:min(90dvh,59vw,827px);min-height:0
+}
+.station .bookIndex{position:absolute;inset:0;overflow:visible}
+.bookIndex .stationCode,.bookIndex h2,.bookIndex #setClose{position:absolute;left:7.5%;top:10%}
+.bookIndex h2{top:15%;color:#f5efe1;text-shadow:0 2px 5px #0007}
+.station .bookIndex #setClose{left:auto;right:55%;top:13%;min-height:40px;color:#e2ece6}
+.bookIndex nav{position:absolute;inset:27.36% 53.85% 11.84% 3.98%;display:grid;grid-template-rows:repeat(5,1fr)}
+.bookIndex nav button{display:flex;align-items:center;justify-content:flex-start;gap:5%;position:relative;
+  text-align:left;padding:0 15% 0 12%;font:600 clamp(14px,1.53cqw,21px)/1.2 var(--f-serif);
+  border:0;background:none;color:var(--ink);letter-spacing:.05em}
+.bookIndex nav button::before{content:"";position:absolute;inset:15.5% 13.3% 15.5% 8.7%;border-radius:2px;pointer-events:none}
+.bookIndex nav button:hover::before{background:#bb7c1521}
+.bookIndex nav button[aria-pressed=true]::before{background:#efac353b;box-shadow:inset 0 0 0 2px #bc7428}
+.bookIndex nav button>*{position:relative}
+.bookIndex i{font:500 clamp(18px,2.13cqw,34px) var(--f-num);color:#94612a}
+.bookIndex nav strong{margin-left:auto;font:600 clamp(15px,1.62cqw,24px) var(--f-num)}
+.bookIndex nav small,.leafDate{font:500 clamp(12px,1.05cqw,15px)/1.38 var(--f-num);letter-spacing:.04em;color:#475c58}
+.bookIndex nav small{display:block}
+.bookIndex em,.logLeaf em{color:var(--red);border:1.5px solid currentColor;border-radius:2px;display:inline-block;transform:rotate(-5deg);
+  font:600 12px/1.25 var(--f-serif);letter-spacing:.06em;padding:1px 4px;vertical-align:middle}
+.logLeaf{position:absolute;inset:11.7% 10.7% 10% 54.3%;display:flex;flex-direction:column;color:var(--ink);
+  background-image:linear-gradient(90deg,#385f6a0e 1px,transparent 1px),linear-gradient(#385f6a0e 1px,transparent 1px);background-size:17px 17px}
+.logLeaf :is(.stationCode,h2,button:not(.primary),p){color:var(--ink)}
+.logLeaf h2{font-family:var(--f-pencil)}
+.logLeaf em{font-size:clamp(13px,1.32cqw,18px);padding:3px 8px;margin-right:7px}
+.logLeaf footer :is(button,strong){white-space:nowrap;min-height:34px;display:flex;align-items:center}
+.leafTabs{position:absolute;inset:12.7% 3.4% 24.5% 92.5%;display:flex;flex-direction:column;justify-content:space-between}
+.leafTabs button{padding:0;border:0;background:none;height:17%;color:white;text-shadow:0 1px 3px #0009;font:600 clamp(11px,1.16cqw,16px) var(--f-num)}
+.leafTabs button:is(:hover,[aria-pressed=true]){text-decoration:underline;text-underline-offset:4px}
+@media(max-height:600px),(max-width:840px){
+  #panel.station #panelCard[data-prop=archive]{width:min(99vw,225dvh);height:min(97dvh,68vw)}
+  .bookIndex .stationCode,.logLeaf .stationCode{display:none}
+  .bookIndex h2{top:12%}
+  .station .bookIndex #setClose{top:10%}
+  .bookIndex nav button{font-size:14px;gap:3%;letter-spacing:0}
+  .bookIndex nav small{display:none}
+  .bookIndex nav strong,.bookIndex i{font-size:14px}
+  .bookIndex em{font-size:10px}
+  .logLeaf{inset:12% 9.6% 10% 53.25%}
+  .logLeaf header{position:absolute;right:0;top:0}
+  .station .logLeaf h2,.station .bookIndex h2{font-size:20px}
+  .logLeaf em{font-size:11px;margin-top:4px}
+  .logLeaf .sketch{height:23%;min-height:29px;margin:1.4% 0}
+  .logLeaf dl div{padding:1.3% 0}
+  .logLeaf footer{gap:2%;justify-content:space-between;padding-top:4px}
+  .logLeaf footer button,.logLeaf footer .primary{padding:4px;font-size:12px}
+  .logLeaf p{font:13px/1.5 var(--f-sans)}
+}
+
+/* Cut foam, a gasket around the tray, independent shadows on lifted gear. */
+#panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{
+  box-shadow:inset 0 2px 12px #000b,0 0 0 2px #050e10,0 0 0 4px #738b8f24;
+  background:linear-gradient(125deg,#09161ace,#040c1099),repeating-linear-gradient(45deg,#1013173b 0 1px,transparent 1px 4px)
+}
+.kitTray .packItem:not(.dragging,.active){border:1px solid #56636386;
+  background:radial-gradient(ellipse at 55% 39%,#303c3e,#151f22 77%);box-shadow:inset 0 3px 8px #000b,0 1px 0 #89adb82b}
+@container(max-width:300px){
+  #packBox .rigBack .rigName span{display:none}
+}
+.kitTray .packItem .gearArt{filter:drop-shadow(1px 3px 2px #000a)}
+.kitTray .packItem:not(.dragging):hover{border-color:var(--tc)}
+.kitTray .packMenuTitle h2::before,.kitTray .packTitle::before{display:none}
+.kitTray .supplyCtl button{background:linear-gradient(#354348,#1b262a);box-shadow:inset 0 1px 0 #91a9b83b,0 2px 2px #000a}
+.packGhost:not(.onHook){transform:translateY(-3px) scale(1.07);box-shadow:0 14px 25px #000b,0 0 0 1px #e8b66e}
+.packGhost .gearArt{filter:drop-shadow(3px 7px 3px #000b)}
+@media(max-height:600px),(max-width:939px){
+  #panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{inset:6% 4.1% 8%;padding:.8% 1.3%}
+}
+@media(prefers-reduced-motion:no-preference){
+  /* A separate Cycles pass for the lid, pivoting at the two upper hinges. */
+  #panelCard[data-prop=trunk]::after{
+    content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
+    background:var(--prop-lid) center/100% 100% no-repeat;
+    transform-origin:50% 2.5%;animation:liftLid .46s cubic-bezier(.48,.03,.28,.97) both
+  }
+  @keyframes liftLid{
+    0%,9%{transform:perspective(1300px) rotateX(0)}
+    74%{opacity:1}
+    100%{transform:perspective(1300px) rotateX(-104deg);opacity:0;visibility:hidden}
+  }
+  #panelCard[data-prop=trunk] .kitTray{animation:seatTray .26s var(--ease)}
+  @keyframes seatTray{from{opacity:.28;transform:perspective(960px) rotateX(8deg) scale(.985)}}
+  .kitTray .packItem .gearArt{transition:transform .15s var(--ease)}
+  .kitTray .packItem:hover .gearArt{transform:translateY(-2px)}
+}
+
+/* The chart clip leaves the right half of the real shore visible. */
+#entryModal #entryCard{width:min(52vw,600px,max(370px,74dvh));height:min(97dvh,768px,95vw);min-height:0}
+#entryCard .boardSheet{inset:17.2% 11.4% 10.1%}
+#entryCard .entryItem{border-radius:0}
+#entryCard .entryItem.active{background:linear-gradient(103deg,#e8a43d52,#d3a75e21)}
+#entryCard .shaft{color:#104448}
+@media(max-height:540px){
+  #entryCard .boardSheet{inset:17.5% 10% 9%}
+  #entryCard h2{margin:0 0 4px;font-size:20px}
+  #entryCard .stationCode{display:none}
+  #entryCard .entrySub,#entryCard .entryLocked{font:12px/1.38 var(--f-sans);margin:2px 0}
+  #entryCard .entryItem{padding:4px 2px}
+  #entryCard .entryGuide{padding-top:3px;min-height:33px}
+  #entryCard .btnRow{gap:5px;margin-top:3px}
+  #entryCard .btnRow button{font-size:13px;padding:6px;min-height:36px}
+  #entryCard .shaft{flex:1 2 55px;min-height:0}
+  #entryCard .entryList:has(.entryItem:nth-of-type(2))~.shaft{display:none}
+}
+
+@media(max-width:654px) and (max-height:540px){
+  #entryModal #entryCard{width:57vw}
+  #entryCard .btnRow{flex-wrap:nowrap}
+  #entryCard .btnRow button{font-size:12px;padding:5px;letter-spacing:0}
+  #entryCard #btnEntryBack{white-space:nowrap}
+  #entryCard .eTag{font-size:11px}
+  #entryCard .entryItem .eMeta{font-size:11px}
+  #entryCard .entryList{min-height:55px}
+  .diffPick .diffList button.diffCard{grid-template-columns:39px minmax(0,1fr)}
+  .diffPick .diffList button.diffCard small{letter-spacing:-.04em}
+  .diffPick .diffList .diffBadge{width:20px;height:20px}
+  .diffPick .diffList .diffBadge svg{width:14px;height:14px}
+  .kitTray #packBox .packLayout{grid-template-columns:1.15fr 1fr;gap:9px}
+  .kitTray #packBox .packGridCol{gap:3px}
+  .kitTray #packBox .packHead{font-size:11px;gap:4px}
+  .kitTray #packBox .supplyTray{margin-top:7px}
+}
+
+/* Control unit, enamel medals and the field album. */
+#panel.station #panelCard[data-prop=console]{width:min(96vw,1430px,max(940px,170dvh));height:min(94dvh,960px,72vw);min-height:0}
+#panelCard .controls{inset:8.7% 10%;padding:0 2.55% 2%;background:linear-gradient(121deg,#02161bd1,#030f14bf 44%,#061620e0)}
+.controls .stationHead{position:sticky;top:0;z-index:3;padding-block:1.4%;background:#0b2025;box-shadow:0 6px 8px #020c124d}
+.controls .controlGrid{gap:4.8%}
+#panelCard .controls h3{color:#9addce;letter-spacing:.12em}
+#panelCard .controls h3::before{display:none}
+#panelCard .controls .row{min-height:41px;border-color:#b3dedb20;padding-block:6px;gap:8px}
+#panelCard .controls .row select{max-width:70%;min-height:32px;text-overflow:ellipsis;background-color:#07151a;color:#e3f1e8}
+#panelCard .controls .row input[type=range]{height:32px;touch-action:none}
+.controls .row input[type=range]::-webkit-slider-runnable-track{height:6px;background:#061215;border-radius:2px;box-shadow:inset 0 2px 3px #000,0 1px 0 #92bdbc75}
+.controls .row input[type=range]::-webkit-slider-thumb{appearance:none;margin-top:-11px;width:28px;height:28px;
+  background:var(--prop-crown) center/contain no-repeat;border:none;box-shadow:none;filter:drop-shadow(1px 3px 2px #000a)}
+.controls .row input[type=range]::-moz-range-thumb{width:28px;height:28px;background:var(--prop-crown) center/contain no-repeat;border:0}
+#panelCard .controls .row input[type=checkbox]{flex:none;width:44px;height:24px;border-radius:4px;border-color:#758488;background:#0b151a}
+#panelCard .controls .row input[type=checkbox]:checked{background:#157268;border-color:#67bcb1}
+#panelCard .controls .row input[type=checkbox]::before{width:18px;height:18px;border-radius:2px;
+  background:repeating-linear-gradient(90deg,#a4b5b4 0 2px,#687478 2px 3px);box-shadow:inset 0 1px 1px #fff9,0 2px 4px #0009}
+#panelCard .controls .row input[type=checkbox]:checked::before{transform:translateX(20px)}
+#panel.station #panelCard[data-prop=cabinet]{width:min(96vw,1320px,max(850px,150dvh));min-height:0;height:min(95dvh,880px,76vw)}
+.achievementBook{inset:10.5% 7.2% 10%}
+.achievementBook .medal{filter:drop-shadow(1px 3px 2px #000b) drop-shadow(0 9px 6px #06191480)}
+.achievementList li.locked .medal{opacity:.87;filter:saturate(.07) brightness(.69) drop-shadow(0 2px 1px #010405)}
+.achievementList li.unlocked b{color:#ffe0a0}
+.achievementBook footer{font-size:clamp(12px,1.22cqw,17px)}
+#panelCard:has(.atlasIndex) .atlasLeaf figure{box-shadow:1px 2px 2px #261b1491,4px 6px 8px #37211637;transform:rotate(-1.2deg)}
+.atlasIndex header,.atlasLeaf .atlasCode{border-bottom:1px solid #715b3e47;padding-bottom:1.3%}
+#panel.station #panelCard[data-prop=journal]::before,#updateLog:not(.simple){filter:brightness(.92) sepia(.06) drop-shadow(0 9px 11px #0009)}
+#feedbackDialog{filter:brightness(.95) drop-shadow(0 14px 19px #000a)}
+@media(max-height:540px){
+  #panelCard .controls{padding-inline:2.1%}
+  #panelCard .controls .row{min-height:39px;font-size:13px;padding-block:4px}
+  .controls .stationHead{padding-block:3px}
+  #panelCard .stationHead #setClose{min-height:36px}
+  .achievementBook{inset:10% 7% 9%}
+  .achievementList{grid-template-columns:repeat(4,minmax(0,1fr));gap:7px 1.3%;grid-auto-rows:minmax(min-content,1fr)}
+  .achievementList li{display:grid;grid-template-columns:34% 1fr;gap:0 4px}
+  .achievementList li .medal{grid-row:1/3;width:min(100%,14dvh)}
+  .achievementList li b{font-size:13px;letter-spacing:.03em}
+  .achievementList li span{grid-column:1/-1;font-size:11px;margin-top:2px}
+  .achievementList small{font-size:10px}
+  .achievementBook footer{line-height:1.35;padding-top:4px}
+  .station .achievementBook .stationHead{padding:0}
+}
+
+/* Only the two-column journal is used in landscape, including smaller phones. */
+@media(max-width:760px) and (orientation:landscape){
+  #panel.station #panelCard[data-prop=journal]{width:100vw;min-height:0;height:97dvh}
+  #panel.station #panelCard[data-prop=journal]::before{background-size:100% 100%;background-position:center}
+  .atlasIndex,.atlasLeaf{inset:10% 54% 11% 9.4%;overflow:auto}
+  .atlasLeaf{left:54%;right:9.4%}
+  .atlasIndex .atlasStats{display:flex;margin:1% 0}
+  .atlasIndex #atlasList{display:grid;grid-template-rows:repeat(5,minmax(32px,1fr))}
+  .atlasIndex #atlasList button{justify-content:space-between;padding:3px}
+  .atlasIndex #atlasList b{display:block}
+  .atlasIndex footer{margin:1% 0}
+  .atlasLeaf figure{max-width:78%}
+  .atlasLeaf p{font-size:13px}
+}
+
+/* Radio. Leave native scroll, focus and text selection intact. */
+#coopDialog #coopFace .bookHead h2{color:#f4f3df;font-weight:600;letter-spacing:.13em}
+#coopDialog #coopFace .bookHead{border-color:#a8cfca47}
+#coopDialog #coopFace :is(input,select){background-color:#020e13b8;border-color:#7faba444;border-radius:3px;box-shadow:inset 0 2px 4px #0106078c}
+#coopDialog #coopFace :is(input,select):focus{border-color:#83e7d9}
+#coopDialog #coopFace h3{color:#b5e0d7;letter-spacing:.11em}
+#coopDialog #lobbyList button{border-radius:3px}
+#coopDialog #lobbyList .rAct{border:0;background:#f4bd5d;color:#251d0d;box-shadow:0 2px 2px #0004}
+#coopDialog #lobbyList button:disabled .rAct{color:#b9c9c8;background:#182b30}
+#coopDialog #lobbyList .rSeats i{border-radius:50%}
+#coopDialog #coopFace .lobbyCard{border-radius:4px;border-color:#86b9b63d}
+#coopDialog #coopFace #coopLobby{border-color:#86b9b63d}
+#coopDialog #coopFace #lobbyList .sharedWorld{background:linear-gradient(140deg,#1d504f,#103339);border-color:#64c9bca6}
+
+/* One small pressure housing. Slice the baked rim so the screws stay round
+   when messages or the inventory require a taller screen. */
+body :is(dialog#stationConfirm,dialog#rescueDialog,dialog#coopLeave,dialog#routeDialog,dialog#teamTrade),
+#corpseModal #corpseCard,#stagePicker .card{
+  --rim:clamp(26px,5.1dvh,44px);box-sizing:border-box;
+  border:var(--rim) solid transparent;border-image:var(--prop-relay) 84 107 fill / var(--rim) stretch;
+  border-radius:0;color:#edf4ed;background:none;box-shadow:none;filter:drop-shadow(0 10px 14px #0009);
+  padding:clamp(12px,2.5dvh,28px) clamp(14px,2vw,32px);
+  max-height:94dvh;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#628480 transparent
+}
+body :is(dialog#stationConfirm,dialog#coopLeave,dialog#rescueDialog,dialog#routeDialog),#stagePicker .card{
+  width:min(530px,92vw);max-width:none;margin:auto
+}
+body dialog#teamTrade[open]{padding:clamp(6px,1.5dvh,18px) clamp(10px,1.6vw,24px)}
+#stationConfirm::backdrop{background:#00090fbb}
+#stationConfirm h2{font:600 clamp(18px,2vw,24px)/1.35 var(--f-sans);letter-spacing:.09em;margin:0}
+#stationConfirm p{font:15px/1.8 var(--f-sans);color:#c3d8d4;margin:14px 0 22px}
+#stationConfirm form>div{display:flex;justify-content:space-between;gap:12px}
+#stationConfirm button{min-height:41px;min-width:91px;font-size:15px;border-radius:3px}
+#stationConfirm #confirmNo{color:#ffe2a1;border-color:#e5ae58}
+#stationConfirm #confirmYes{color:#ffb89e;border-color:#b6775f}
+#stagePicker .card,#corpseModal #corpseCard{overflow:auto}
+#surface .slate{background:var(--prop-board) center/100% 100% no-repeat;box-shadow:none;padding:19% 11.5% 11%;
+  color:#18373b;filter:drop-shadow(1px 5px 8px #0008)}
+#surface .slate::before{display:none}
+#surface .slate h2{font-family:var(--f-pencil);color:#113c40}
+@media(max-height:540px){
+  body :is(dialog#stationConfirm,dialog#coopLeave,dialog#rescueDialog,dialog#routeDialog),#stagePicker .card,#corpseModal #corpseCard{padding-block:10px}
+  #stationConfirm p{font-size:14px;line-height:1.55;margin:9px 0}
+  body:has(#surface:not(.hidden)) #achievementNotices{
+    top:auto;bottom:max(8px,env(safe-area-inset-bottom));left:auto;right:max(21px,calc(50% - 397px + env(safe-area-inset-right)));
+    transform:none;max-width:25vw;justify-items:end
+  }
+  body:has(#surface:not(.hidden)) .achievementNotice{padding:3px 7px;font-size:11px}
+}
+#surface .surfActions{
+  padding:10px;border:21px solid transparent;border-radius:0;
+  border-image:var(--prop-relay) 84 107 fill / 21px stretch;background:none;box-shadow:none
+}
+@media(max-height:540px),(min-width:681px) and (max-width:1000px){
+  #surface #surfaceCard{width:min(820px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}
+  #surface .surfActions{border-width:17px;border-image-width:17px;padding:7px;min-width:0}
+  #surface .surfActions select{max-width:100%;min-width:0;text-overflow:ellipsis}
+  #surface .slate{
+    min-width:0;background-image:var(--prop-report);padding:10% 6% 6.5%;container-type:inline-size
+  }
+  #surface .slateLog{column-gap:4%}
+  #surface .slateLog>div{gap:4px;align-items:center}
+  #surface .slateLog dd{font-size:clamp(13px,3.6cqw,16px);white-space:normal;line-height:1.25}
+  #surface .slateLog dt{font-size:clamp(11px,3cqw,13px)}
+  #surface .slateLog dd small{display:block;margin:0;font-size:10.5px}
+  @container(max-width:340px){#surface .slateLog{grid-template-columns:1fr}}
+}

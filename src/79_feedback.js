@@ -81,8 +81,8 @@ function mountFeedback() {
     if (author) {
       const reply=node('button',p.reply?'修改回复':'回复'), hide=node('button','隐藏');
       reply.onclick=()=>{ if (!busy) compose(p); };
-      hide.onclick=()=>{
-        if (!busy && confirm('对全服隐藏第 '+p.id+' 条留言和回复？')) write('/hide',{id:p.id,changed:p.changed},()=>{
+      hide.onclick=async()=>{
+        if (!busy && await stationConfirm('隐藏第 '+p.id+' 条留言？','这条留言和回复将对全服玩家隐藏。','确认隐藏') && !busy && dialog.open) write('/hide',{id:p.id,changed:p.changed},()=>{
           if (target?.id===p.id) compose(null);
           result.textContent='已隐藏这条留言';
         });

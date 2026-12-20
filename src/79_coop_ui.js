@@ -14,14 +14,14 @@ const CoopUI = (() => {
     const style=document.createElement('style');
     style.textContent=`
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
-      width:min(900px,98vw);height:min(780px,96vh);height:min(780px,96dvh);max-width:none;max-height:none;padding:0;
+      width:min(1220px,98vw, max(960px,145dvh));height:min(780px,96vh);height:min(780px,96dvh);max-width:none;max-height:none;padding:0;
       box-sizing:border-box;background:var(--prop-expedition) center/100% 100% no-repeat;
       filter:drop-shadow(0 20px 28px #000a);user-select:text;overflow-wrap:anywhere}
     #coopDialog::backdrop{background:linear-gradient(#04141955,#02090ecc),var(--prop-desk) center/cover}
     body.touch #coopDialog,body.touch #coopDialog *{touch-action:pan-y}
     #coopFace{position:absolute;inset:8.05% 7.7%;padding:2.7% 4%;overflow:auto;scrollbar-width:thin;scrollbar-color:#74ad9d66 transparent;
       display:flex;flex-direction:column;box-sizing:border-box;
-      background:linear-gradient(#001617bc,#031317a6),repeating-linear-gradient(0deg,#0003 0 1px,transparent 1px 4px)}
+      background:linear-gradient(127deg,#06171cdd,#051419ed 62%,#112a30cb)}
     #coopDialog .bookHead{display:flex;align-items:center;justify-content:space-between;gap:12px;
       padding-bottom:12px;border-bottom:1px solid var(--rule)}
     #coopDialog .bookHead>div{display:flex;align-items:baseline;gap:12px;min-width:0}
@@ -73,7 +73,7 @@ const CoopUI = (() => {
       #coopDialog input{font-size:16px}
     }
     #coopDialog .lobbyCols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px}
-    #coopDialog .lobbyCard{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;display:flex;flex-direction:column;gap:8px}
+    #coopDialog .lobbyCard{margin:0;padding:10px 12px;border:1px solid var(--rule);border-radius:4px;display:flex;flex-direction:column;gap:8px;background:#07171d88}
     #coopCreateForm .createHead,#coopCreateForm .createHead label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
     #coopCapacity{color:var(--line);background:#07161a;border:1px solid var(--edge);border-radius:4px;padding:5px 8px;font:15px var(--f-num);cursor:pointer}
     #coopDialog .lobbyCard p{margin:0;font-size:12px;line-height:1.55}
@@ -154,12 +154,14 @@ const CoopUI = (() => {
     #teamRoster [data-tone=off] b{color:var(--silt)}
     @media(min-width:640px) and (max-height:540px), (min-width:681px) and (max-width:1000px){
       #surface #surfaceCard.teamReport{width:min(930px,94vw);width:min(930px,calc(96vw - env(safe-area-inset-left) - env(safe-area-inset-right)))}
-      .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(230px,32vw,300px)}
-      .teamReport .slateLog{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}
-      .teamReport .surfActions .btnRow button{min-height:44px}
+      #surface .teamReport .surfLeft{grid-template-columns:minmax(0,1fr) clamp(222px,32vw,300px)}
+      .teamReport .surfActions .btnRow button{min-height:44px;font-size:14px;padding-inline:3px;letter-spacing:0}
+      .teamReport #teamRoster{font-size:12px;margin-top:6px;padding-top:5px}
+      .teamReport #teamRoster div{gap:5px;line-height:1.55}
+      .teamReport #teamRoster b{flex:none;white-space:nowrap}
     }
     @media(max-width:639px) and (max-height:540px){
-      .teamReport .surfLeft,.teamReport .slateLog{grid-template-columns:1fr}
+      #surface .teamReport .surfLeft{grid-template-columns:1fr}
       .teamReport .surfActions{grid-row:1}
     }
 

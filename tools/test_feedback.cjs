@@ -102,8 +102,8 @@ async function test() {
     await b.setViewport({width:844,height:390,hasTouch:true})
     await b.tap('#btnFeedback')
     await b.waitForSelector('#feedbackDialog[open]')
-    a.once('dialog',d=>d.accept())
     await a.click('#mailPosts article button:last-of-type')
+    await a.click('#confirmYes')
     await b.waitForSelector('#mailPosts article',{hidden:true})
     await a.click('#mailClose')
     await a.evaluate(()=>{
@@ -118,6 +118,7 @@ async function test() {
     })
     await a.keyboard.press('Escape')
     await a.waitForSelector('#btnPFeedback',{visible:true})
+    await a.waitForFunction(()=>document.querySelector('.wristShell').getAnimations().every(x=>x.playState==='finished'))
     await shot(a,'pause')
     await a.click('#btnPFeedback')
     await a.waitForSelector('#feedbackDialog[open]')

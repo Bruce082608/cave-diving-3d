@@ -700,7 +700,7 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 .surfActions .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0;border:0}
 .surfActions .btnRow{margin-top:14px}
 .surfActions .btnRow button{flex:1 1 auto;padding-inline:8px}
-/* 写字板上的警示：.card p 的浅色字会盖过这里，选择器要更具体；深红褐字 + 实色底 + 左侧红条 */
+/* 写字板上的警示：.card p 的浅色字会盖过这里，选择器要更具体；深红褐字和实色底 */
 .slate p.dcsNote{margin:12px 0 8px;padding:10px 13px 10px 14px;border-radius:6px;font-size:13.5px;line-height:1.65;color:#3d1704;
   background:#efc48c;border:1px solid #b9671f;box-shadow:0 1px 0 rgba(255,255,255,.35) inset}
 .slate p.dcsNote b{display:block;margin-bottom:2px;font-size:14px;letter-spacing:.08em;color:#8a160e}
@@ -1647,9 +1647,6 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-acti
 @media (max-height:540px){
   #surface #surfaceCard{width:min(820px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100dvh - 16px)}
   #surface .surfLeft{grid-template-columns:minmax(0,1fr) clamp(190px,26vw,230px)}
-  #surface .slateLog dd{white-space:nowrap}
-  #surface .slateLog dd small{display:block;margin:0;font-size:10.5px;line-height:1.2}
-  #surface .slateLog > div:has(dd small){align-items:center}
 }
 .onDeck #touchUI > :not(#tStick):not(#tLook){display:none!important}
 #dockHud{pointer-events:none;z-index:18;color:#fff9e7}
@@ -1931,6 +1928,13 @@ body.touch #dockUse::before{display:none}
   </nav>
   <button id="surveyBack" class="hidden">← 返回</button>
 </div>
+<dialog id="stationConfirm" aria-labelledby="confirmTitle" aria-describedby="confirmDetail">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmDetail"></p>
+    <div><button id="confirmNo" value="cancel" autofocus>取消</button><button id="confirmYes" value="yes" class="danger"></button></div>
+  </form>
+</dialog>
 <dialog id="feedbackDialog" aria-labelledby="mailTitle">
   <header><div><h2 id="mailTitle">反馈信箱</h2><span>作者会第一时间看到 · 留言和作者回复全服可见</span></div>
     <button id="mailSwitch">写留言</button>

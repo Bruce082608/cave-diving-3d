@@ -43,19 +43,19 @@ function logbookHTML(slots, selected) {
   const s = slots[selected];
   const index = slots.map((record,i) => `<button data-leaf="${i}" aria-pressed="${selected === i}" aria-label="存档位 ${i+1}${record ? '，探索 '+percent(record) : '，空'}">
     <i>${number(i)}</i><span>存档位 ${i+1} ${i === game.slot && record ? '<em>当前</em>' : ''}
-    <small>${record ? '洞穴 #'+Number(record.seed) : '空白页'}</small></span>
+    <small>${record ? '洞穴 #'+Number(record.seed) : '未建档'}</small></span>
     <strong>${record ? percent(record) : '＋'}</strong></button>`).join('');
   const stats = s ? [
     ['探索进度',percent(s)], ['已到地点',s.namedTotal ? `${s.discoveredNamed || 1} / ${s.namedTotal}` : (s.discovered || [0]).length],
     ['下潜次数',s.dives || 0], ['最大深度',s.maxDepthEver ? s.maxDepthEver.toFixed(1)+' m' : '—'],
     ['存放气瓶',s.staged?.length || 0], ['水下遗体',s.corpses?.length || 0]
   ] : [];
-  return `<div class="bookIndex"><div class="stationCode">CAVE DIVING　 /　 LOGBOOK</div><h2>存档管理</h2>
+  return `<div class="bookIndex"><div class="stationCode">KARST　 /　 ARCHIVE</div><h2>存档管理</h2>
     <nav aria-label="存档索引">${index}</nav>
     <button id="setClose" class="sm">返回</button></div>
   <article class="logLeaf" aria-live="polite">
     <header><span class="stationCode">DIVE LOG　 /　 ${number(selected)}</span>
-    <em>${s ? (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name : '空白页'}</em></header>
+    <em>${s ? (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name : '未建档'}</em></header>
     <h2>存档位 ${selected+1}</h2>
     <div class="leafDate">${s ? `洞穴 #${Number(s.seed)}　 /　 ${fmtSaveTime(s.updatedAt)}` : '尚无潜水记录'}</div>
     ${logSketch(s)}

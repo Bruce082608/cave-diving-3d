@@ -40,7 +40,6 @@
 @media(prefers-reduced-motion:no-preference){
   .station .card,#entryCard{animation:unpack .28s var(--ease)}
   @keyframes unpack{from{opacity:0;translate:0 18px}}
-  .logLeaf{animation:turnLeaf .22s var(--ease);transform-origin:left center}
   @keyframes turnLeaf{from{opacity:.2;transform:perspective(900px) rotateY(-12deg)}}
 }
 
@@ -51,26 +50,6 @@
 }
 .station [data-prop=journal] :is(h2,button,.stationCode,p),#entryCard :is(h2,button,.stationCode){color:var(--ink)}
 .station [data-prop=journal] :focus-visible,#entryCard :focus-visible{outline-color:var(--red);outline-offset:-2px}
-.bookIndex,.logLeaf{position:absolute;inset:12% 54.7% 11.5% 11.3%;display:flex;flex-direction:column}
-.bookIndex h2,.logLeaf h2{font-family:var(--f-pencil);font-size:clamp(27px,3.1cqw,41px)!important}
-.bookIndex h2{margin:1.5% 0 4%!important}
-.bookIndex nav{display:grid;grid-template-rows:repeat(5,minmax(48px,1fr));flex:1;border-top:2px solid var(--ink)}
-.bookIndex nav button{
-  display:flex;align-items:center;text-align:left;gap:5%;padding:3px 3%;
-  border:0;border-radius:0;border-bottom:1px solid var(--rule);
-  font-size:clamp(15px,1.62cqw,21px);font-family:var(--f-pencil);font-weight:bold;background:none
-}
-.bookIndex nav button:hover{background:#1f565411}
-.bookIndex nav button[aria-pressed=true]{background:linear-gradient(174deg,transparent 11%,#e2a64352 15% 79%,transparent 86%)}
-.bookIndex i{font:500 clamp(18px,2.08cqw,28px) var(--f-num);position:relative;padding:0 4px}
-.bookIndex [aria-pressed=true] i::before{content:"";position:absolute;inset:-18% -12%;border:2px solid var(--red);border-radius:60% 45% 65% 41%;transform:rotate(-13deg)}
-.bookIndex nav small,.bookIndex strong,.leafDate{font:500 clamp(12px,1.12cqw,15px)/1.45 var(--f-num);letter-spacing:.05em;color:#475c58}
-.bookIndex nav small{display:block}
-.bookIndex nav strong{margin-left:auto;font-size:clamp(15px,1.55cqw,20px)}
-.bookIndex em,.logLeaf em{color:var(--red);border:1.7px solid;border-radius:2px;display:inline-block;transform:rotate(-6deg);
-  font:600 12px/1.4 var(--f-serif);letter-spacing:.07em;padding:1px 5px;vertical-align:middle}
-.station .bookIndex #setClose{margin-top:4%;align-self:flex-start}
-.logLeaf{left:54.6%;right:11.3%;background-image:linear-gradient(90deg,#385f6a0e 1px,transparent 1px),linear-gradient(#385f6a0e 1px,transparent 1px);background-size:17px 17px}
 .logLeaf header{display:flex;align-items:center;justify-content:space-between}
 .logLeaf em{margin:6px 8px 0 0;font-size:clamp(14px,1.4cqw,18px);padding:3px 9px;box-shadow:0 0 0 2px #ffffff60,0 0 0 3px var(--red)}
 .sketch{display:block;width:100%;height:32%;min-height:65px;color:#245354;margin:3% 0}
@@ -208,6 +187,9 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .packTop [data-live=bailout]{order:4;flex-basis:100%}
   .packTop:has([data-live=controller]) .packDiscard{font-size:0}
   .packTop:has([data-live=controller]) .packDiscard::after{content:'丢弃';font-size:12px}
+}
+/* Keep gas and setpoint on one line when both controls fit. */
+@media(max-width:550px){
   .kitTray .loopPrep{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px}
   .kitTray .loopPrep span{grid-column:1/-1;grid-row:2}
   .kitTray .loopPrep label:nth-of-type(2){grid-column:1/-1;grid-row:3}
@@ -374,9 +356,6 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 @media(min-width:761px){
   #panel.station #panelCard[data-prop=journal]{width:min(92vw,147dvh,1340px);height:min(54vw,86dvh,786px);min-width:min(100vw,850px)}
-  .leafTabs{position:absolute;inset:13% 4.8% 22.8% 92.5%;display:flex;flex-direction:column;justify-content:space-between}
-  .leafTabs button{border:0;padding:0;background:none;height:16%;font:600 clamp(11px,1.16cqw,16px) var(--f-num);color:white!important;text-shadow:0 1px 3px #000b}
-  .leafTabs button:hover,.leafTabs button[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
 }
 .shaft{display:block;flex:1 0 46px;width:100%;min-height:45px;max-height:170px;opacity:.86}
 .entryList:has(.entryItem:nth-of-type(2)){flex-grow:1}
@@ -402,15 +381,9 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .controls .row select{padding-block:3px}
 }
 @media(max-height:540px) and (min-width:761px){
-  .station .bookIndex #setClose{margin-top:0}
-  .bookIndex .stationCode,.station .album p,.album .stationCode,.logLeaf header .stationCode{display:none}
-  .bookIndex h2,.logLeaf h2{font-size:22px!important;margin:0 0 4px!important}
-  .logLeaf em{position:absolute;right:2px;top:0}
   .sketch{margin:0;height:28%;min-height:42px}
   .logLeaf dl div{padding:3% 0}
   .logLeaf footer{padding-top:4px}
-  .bookIndex nav{grid-template-rows:repeat(5,minmax(39px,1fr))}
-  .bookIndex nav button{padding-block:0;font-size:14px}
   .achievementList li{display:grid;grid-template-columns:auto 1fr}
   .achievementList .medal{grid-row:1/3;width:7.6cqw}
   .achievementList span{grid-column:1/-1}
@@ -438,21 +411,11 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 }
 @media(max-width:760px){
   #panel.station #panelCard{height:min(96dvh,860px)}
-  .station .stationHead .stationCode,.leafTabs{display:none}
+  .station .stationHead .stationCode{display:none}
   .stationHead{gap:5px;padding-bottom:5px}
   .station .card h2{font-size:20px}
   .stationHead #setClose{font-size:13px}
   #panel.station #panelCard[data-prop=journal]::before{background-size:184% 100%;background-position:right}
-  .bookIndex,.logLeaf{left:8%;right:15.5%}
-  .bookIndex{top:10%;height:17%;bottom:auto}
-  .bookIndex .stationCode,.bookIndex nav button span,.bookIndex nav button strong{display:none}
-  .bookIndex nav{grid-template-rows:1fr;grid-template-columns:repeat(5,1fr)}
-  .bookIndex nav button{justify-content:center;padding:7px 0}
-  .bookIndex h2{font-size:23px!important;margin:0 0 4px!important}
-  .station .bookIndex #setClose{position:absolute;right:0;top:0;margin:0}
-  .logLeaf{top:28%;bottom:10%}
-  .logLeaf h2{font-size:24px!important}
-  .logLeaf em{font-size:12px}
   .logLeaf footer{gap:1%;justify-content:space-between}
   .logLeaf footer button{padding:8px 4px}
   .logLeaf footer .primary{padding:9px 7px}
@@ -492,8 +455,6 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .diffList .diffFeat li em{padding:0 3px}
 }
 @media(max-width:760px) and (max-height:540px){
-  .bookIndex{height:28%;top:8%}
-  .logLeaf{top:37%}
   .album>div:not(.cassette),.station .album p,.album strong{display:none}
   #entryCard .shaft{display:none}
 }
@@ -629,7 +590,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   inset:6.5% 4.6% 8.3%;background-color:#081214ed;box-shadow:0 0 0 2px #222c2d,0 0 0 4px #070e0f;border-radius:9px
 }
 @media(min-width:940px) and (min-height:536px){
-  #panelCard[data-prop=trunk] .kitTray{padding-block:.72%}
+  #panelCard[data-prop=trunk] .kitTray{padding-block:.6%}
   .kitTray #packBox .pack{grid-template-columns:minmax(0,1fr) clamp(196px,20cqw,322px)}
   .kitTray #packBox .supplyCtl button{width:clamp(30px,2.6cqw,44px);height:clamp(28px,3.6dvh,42px);font-size:16px}
   .kitTray #packBox .supplyTxt b,.kitTray .loopSetup,.kitTray .packHead{font-size:clamp(13px,1.25cqw,18px)}

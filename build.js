@@ -14,7 +14,7 @@ for (const f of files) {
   if (!out.endsWith('\n')) out += '\n';
 }
 // The prop renders are kept as WebP in the source tree. Embed once for file:// play.
-const menuCSS = ['menu.css', 'front.css'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
+const menuCSS = ['menu.css', 'front.css', 'station.css'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
 const props = path.join(__dirname, 'assets/menu');
 const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map(f =>
   `--prop-${path.basename(f, '.webp')}:url("data:image/webp;base64,${fs.readFileSync(path.join(props, f)).toString('base64')}");`

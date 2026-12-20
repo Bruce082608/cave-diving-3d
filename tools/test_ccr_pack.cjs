@@ -32,7 +32,7 @@ async function main() {
       setDifficulty('casual',true)
       Dock.enter(0,false)
       const s=__dbg.shore
-      Object.assign(__G.loadout,{ccr:1,dpv:0,stage:1})
+      Object.assign(__G.loadout,{ccr:1,dpv:0,stage:1,bat:1})
       __G.loadoutGrid=null
       __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
       __G.diver.pos.y=s.stand.y
@@ -65,6 +65,40 @@ async function main() {
     assert(before.scrub>open.scrub && open.scrub>after.scrub)
     assert.equal(open.pack,open.dial)
     for (const s of [before,open,after]) assert.equal(s.dial,'吸收罐 余'+Math.floor(s.scrub)+'′')
+    await p.keyboard.press('Tab')
+    await p.waitForSelector('#packOverlay .packItem[data-type=bat]',{visible:true})
+    const discard=async()=>{
+      const target=await p.$('#packOverlay .packItem[data-type=bat]')
+      const {x,y,width,height}=await target.boundingBox()
+      await p.mouse.move(x+width/2,y+height/2)
+      await p.mouse.down()
+      await p.mouse.move(3,3,{steps:5})
+      await p.mouse.up()
+      await p.waitForSelector('#stationConfirm[open]',{timeout:4000})
+    }
+    const count=()=>p.evaluate(()=>__G.diver.inv.length)
+    const initial=await count()
+    await discard()
+    const pending=await read()
+    await new Promise(r=>setTimeout(r,280))
+    assert.equal((await read()).scrub,pending.scrub)
+    await p.keyboard.press('Escape')
+    await p.waitForFunction(t=>__G.diver.loop.scrub<t,{},pending.scrub)
+    assert.equal(await count(),initial)
+    await discard()
+    await p.click('#confirmYes')
+    await p.waitForFunction(n=>__G.diver.inv.length===n-1,{},initial)
+    await p.keyboard.press('Tab')
+    await p.waitForFunction(()=>!__G.packOpen)
+    console.log('First discard, cancel, and remaining equipment verified')
+    if (process.env.CAVE_SHOTS) {
+      await p.evaluate(()=>__dbg.surfaceCard(__G.world.cenotes[0],''))
+      for(const [width,height] of [[1440,810],[844,390],[667,375]]) {
+        await p.setViewport({width,height})
+        await new Promise(r=>setTimeout(r,420))
+        await p.screenshot({path:path.join(process.env.CAVE_SHOTS,'surface'+width+'.png')})
+      }
+    }
     assert.deepEqual(errors,[])
   } finally { await browser.close() }
 }

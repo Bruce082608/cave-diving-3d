@@ -651,10 +651,15 @@ async function lamp(p) {
 async function testPersonalMenu(p,state) {
   const esc=()=>p.keyboard.press('Escape')
   await esc()
-  await p.waitForSelector('#pause:not(.hidden) #teamRoster',{timeout:4000})
+  const wristReady=async()=>{
+    await p.waitForSelector('#pause:not(.hidden) #teamRoster',{visible:true,timeout:4000})
+    await p.waitForFunction(()=>document.querySelector('.wristShell').getAnimations().every(a=>a.playState==='finished'))
+  }
+  await wristReady()
   await p.click('#btnPSettings')
   await p.waitForSelector('#panel:not(.hidden) #setQ',{timeout:4000})
   await esc()
+  await wristReady()
   await p.click('#btnAbort')
   await p.waitForSelector('#coopLeave[open]')
   await esc()

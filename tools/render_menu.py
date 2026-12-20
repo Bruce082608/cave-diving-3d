@@ -1044,8 +1044,9 @@ def envelope():
         line(gold,[(s*.165,-.362,.415),(s*.286,-.282,.415),(s*.31,-.41,.415)],.032)
 
 
+
+# Shared casework, hardware, desk and gear are now lit and baked in render_station.py.
 bake(envelope,6.16,3.84,984)
-bake(expedition,12,7.6,3072)
 bake(mailbox,12,7.6,3072)
 bake(fieldnotes,12,7.6,3072)
 bake(restcase,10,5.6,2400)
@@ -1055,14 +1056,6 @@ bake(braided,.8,4.2,96)
 bake(eyelet,2.4,4.96,264)
 bake(marker,2.8,2.24,336)
 bake(cookie,1.6,1.6,192)
-bake(journal,11.6,6.8,2320)
-bake(desk,21,13,2310)
-bake(cabinet,11,7.4,2200)
-bake(insignia,9.6,4.8,1440)
-bake(console,11.4,7.5,2280)
-bake(trunk,12,8.2,2400)
 bake(manual,11.2,7.6,2240)
-bake(board,5.7,7.3,1140)
-bake(tags,10,5.6,2000)
 bake(tape,5.8,3.8,1160)
 bake(liner,6.2,7.7,1240)

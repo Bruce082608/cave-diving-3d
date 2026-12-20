@@ -1210,6 +1210,18 @@ const KeymapEditor = (() => {
   return { stop };
 })();
 
+// Browser top layer isolates confirmation from the panel or live pack underneath.
+function stationConfirm(title, detail, action) {
+  const dialog=$('stationConfirm');
+  if (dialog.open) return Promise.resolve(false);
+  $('confirmTitle').textContent=title;
+  $('confirmDetail').textContent=detail;
+  $('confirmYes').textContent=action;
+  dialog.returnValue='cancel';
+  dialog.showModal();
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes'),{once:true}));
+}
+$('stationConfirm').addEventListener('keydown',e=>e.stopPropagation());
 function openPanel(html, onClose, prop = '') {
   // Shared by the shore and pause menus. Only mount a prop when explicitly requested.
   const panel = $('panelCard');

@@ -111,18 +111,22 @@ async function run(browser) {
   await click('#btnSlots');
   await click('.bookIndex [data-leaf="2"]');
   const before = await slots();
-  page.once('dialog', d => d.dismiss());
   await click('[data-slot-del="2"]');
+  await click('#confirmNo');
+  await page.waitForSelector('#stationConfirm:not([open])');
   assert.deepEqual(await slots(), before);
-  page.once('dialog', d => d.accept());
   await click('[data-slot-reset="2"]');
+  await click('#confirmYes');
+  await page.waitForSelector('#stationConfirm:not([open])');
   await click('[data-diff=real]');
   await click('#diffGo');
   const after = await slots();
   assert.notEqual(after[2][0], before[2][0]);
   assert.equal(after[2][1], 'real');
-  page.once('dialog', d => d.accept());
   await click('[data-slot-del="2"]');
+  await click('#confirmYes');
+  await page.waitForSelector('#stationConfirm:not([open])');
+  await page.waitForFunction(() => __dbg.loadAllSlots()[2] === null);
   assert.equal((await slots())[2], null);
   await page.keyboard.press('Escape');
 

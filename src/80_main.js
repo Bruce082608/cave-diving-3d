@@ -726,7 +726,7 @@ function openSlotsPanel() {
   let selected = game.slot;
   const render = () => {
     const slots = loadAllSlots();
-    openPanel(logbookHTML(slots, selected), null, 'journal');
+    openPanel(logbookHTML(slots, selected), null, 'archive');
     const root = $('panelCard');
     for (const b of root.querySelectorAll('[data-leaf]')) {
       b.onclick = () => {
@@ -761,9 +761,9 @@ function openSlotsPanel() {
       };
     }
     for (const b of root.querySelectorAll('[data-slot-reset]')) {
-      b.onclick = () => {
+      b.onclick = async () => {
         const idx = parseInt(b.dataset.slotReset, 10);
-        if (!confirm(`确定要重置「存档位 ${idx + 1}」并生成全新随机洞穴吗？该档位的进度与遗体记录将被清空。`)) return;
+        if (!await stationConfirm(`重随新图 · 存档位 ${idx+1}`,'选择新难度后会生成一座随机洞穴，原来的探索进度、遗体和装备记录将被清空。','选择难度')) return;
         // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
         const old = loadAllSlots()[idx];
         openDifficultyPanel((diff) => {
@@ -781,9 +781,9 @@ function openSlotsPanel() {
       };
     }
     for (const b of root.querySelectorAll('[data-slot-del]')) {
-      b.onclick = () => {
+      b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
-        if (!confirm(`确定要删除「存档位 ${idx + 1}」吗？此操作无法撤销。`)) return;
+        if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。','确认删除')) return;
         const curSlots = loadAllSlots();
         curSlots[idx] = null;
         if (idx === game.slot) {
@@ -2328,6 +2328,8 @@ function frame(dt, elapsed = dt) {
   }
   updateDaylight(game.clockMinutes);
   if (audio.musicSys) audio.musicSys.tick();   // 音乐循环接力（暂停、过场、死亡画面中也要继续）
+  // 单人丢弃确认沿用原生确认框的暂停效果，联机时保持同步。
+  if (!game.coop && game.packOpen && $('stationConfirm').open) return;
   const d = game.diver;
   let narc = 0, co2 = 0, halluc = 0, tunnel = 0, haloD = 0, fadeV = 0, desat = 0, dmg = 0, blur = 0;
   if (game.state === 'surface') {
@@ -2371,6 +2373,8 @@ function frame(dt, elapsed = dt) {
   }
 
   if (game.state==='menu' && !$('menu').classList.contains('hidden')) {
+    // 岸站桌面完全遮住水下场景，保留音乐和计时，关闭面板后再绘制。
+    if ($('panel').matches('.station:not(.hidden)') || $('coopDialog')?.open) return;
     if (TitleDive.draw(game.t)) return;
   } else if (game.state!=='menu') TitleDive.release();
   if (game.state !== 'diving' || game.paused) Nav.hideMark();
@@ -4041,13 +4045,16 @@ function discardName(item) {
 }
 
 // 只移除本次潜水随身携带的实物，不生成水下掉落物，不改变岸上的配装。
-function discardPackItem(item) {
+async function discardPackItem(item) {
   const d = game.diver;
   if (!game.packOpen || (!d.inv.includes(item) && !d.overflowStages.includes(item))) return;
   if (item.type==='ccr') return UI.toast('CCR 主机只能在岸上卸下','warn');
   const name = discardName(item);
   if (!SETTINGS.discardConfirmed) {
-    if (!confirm(`确定丢弃「${name}」吗？\n\n丢弃的装备会立即消失，无法找回。以后拖出装备窗口将直接丢弃。\n双击道具仍可使用，侧挂瓶可拖到引导绳上存放。`)) return;
+    // 浏览器顶层对话框需要系统光标。关闭背包时再按原流程锁回视角。
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (!await stationConfirm(`丢弃「${name}」？`, '装备将立即消失，无法找回。确认后，再把物品拖出装备窗口会直接丢弃。双击仍可使用，侧挂瓶可拖到引导绳上存放。','确认丢弃')) return;
+    if (!game.packOpen || d!==game.diver || (!d.inv.includes(item) && !d.overflowStages.includes(item))) return;
     SETTINGS.discardConfirmed = true;
     try { saveSettings(); } catch { /* 存储不可用时，本次游戏内仍然记住选择。 */ }
   }
@@ -4171,6 +4178,7 @@ function toggleCCR() {
 }
 
 function togglePack(force) {
+  if (game.packOpen && $('stationConfirm').open) $('stationConfirm').close('cancel');
   const open = force != null ? force : !game.packOpen;
   if (open && (game.state !== 'diving' || game.observer || game.coop?.pending?.peer || CoopTrade.active)) return;
   if (game.packOpen === open) return;

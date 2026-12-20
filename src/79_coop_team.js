@@ -22,8 +22,8 @@ const CoopTeam = (() => {
       border-bottom:1px solid #ece6d222;font-size:11.5px;letter-spacing:.16em;color:var(--silt)}
     #coopTeam header b{font:400 13px var(--f-num);letter-spacing:.04em;color:var(--line)}
     #coopTeam header b.off{color:#ff8a6a}
-    #coopTeam .tm{display:grid;grid-template-columns:3px minmax(0,1fr) auto 62px;column-gap:8px;align-items:center;padding:4px 0}
-    #coopTeam .tm>i{align-self:stretch;border-radius:2px;background:var(--c)}
+    #coopTeam .tm{display:grid;grid-template-columns:7px minmax(0,1fr) auto 62px;column-gap:7px;align-items:center;padding:4px 0}
+    #coopTeam .tm>i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
     #coopTeam .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #coopTeam .nm em{font-style:normal;font-size:11px;letter-spacing:.06em;color:var(--silt);margin-left:5px}
     #coopTeam .nm em.host{color:var(--beam)}
@@ -60,7 +60,6 @@ const CoopTeam = (() => {
     body.touch #coopTeam :is(header,.tm.me,.ms){display:none}
     body.touch #coopTeam .tm{display:flex;align-items:center;gap:5px;min-width:0;padding:2px 8px 2px 6px;border-radius:999px;
       background:#041b23d9;border:1px solid #ece6d22a}
-    body.touch #coopTeam .tm>i{flex:none;width:7px;height:7px;border-radius:50%}
     body.touch #coopTeam .nm{max-width:5em}
     body.touch #coopTeam .nm :is(em,.full){display:none}
     body.touch #coopTeam .nm .tiny{display:inline}

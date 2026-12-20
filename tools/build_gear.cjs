@@ -2,10 +2,27 @@
 // 游戏和常规 node build.js 使用已生成的内嵌图，不依赖 Playwright。
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright-core');
+
 const root = path.join(__dirname, '..');
 
+// Blender exports are also used by the shared equipment SVG symbols.
+function saveIcons(sprites) {
+  for (const key of ['dpv','stage','reel']) {
+    const data = fs.readFileSync(path.join(root, 'assets/gear', key+'.webp'));
+    if (data.toString('ascii',12,16)!=='VP8X') throw Error('Expected transparent WebP: '+key);
+    sprites[key]=[data.readUIntLE(24,3)+1,data.readUIntLE(27,3)+1,data.toString('base64')];
+  }
+  const rows = Object.entries(sprites).map(([k, v]) => '  '+k+': '+JSON.stringify(v));
+  fs.writeFileSync(path.join(root,'src/17_gear.js'),
+    '// 由 tools/build_gear.cjs 生成。宽、高、透明 WebP。\nconst GEAR_IMAGES = {\n'+rows.join(',\n')+'\n};\n');
+}
 async function build() {
+  if (process.argv.includes('--station')) {
+    const data=fs.readFileSync(path.join(root,'src/17_gear.js'),'utf8');
+    return saveIcons(JSON.parse(data.slice(data.indexOf('{'),data.lastIndexOf('}')+1)
+      .replace(/^  (\w+):/gm,'  "$1":')));
+  }
+  const { chromium } = require('playwright-core');
   const browser = await chromium.launch({channel:'chrome', headless:true, args:[
     '--enable-gpu', '--ignore-gpu-blocklist', '--disable-software-rasterizer',
     ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : [])
@@ -21,9 +38,7 @@ async function build() {
     console.log('WebGL renderer', gpu);
     if (!gpu || /swiftshader|llvmpipe|warp|basic render/i.test(gpu)) throw Error('Hardware renderer required');
     const sprites = await page.evaluate(renderGear);
-    const rows = Object.entries(sprites).map(([k, v]) => '  '+k+': '+JSON.stringify(v));
-    fs.writeFileSync(path.join(root,'src/17_gear.js'),
-      '// 由 tools/build_gear.cjs 生成。宽、高、透明 WebP。\nconst GEAR_IMAGES = {\n'+rows.join(',\n')+'\n};\n');
+    saveIcons(sprites);
     console.table(Object.fromEntries(Object.entries(sprites).map(([k,[w,h]])=>[k,{w,h}])));
   } finally { await browser.close(); }
 }

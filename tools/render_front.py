@@ -140,30 +140,9 @@ def bake_front(model,w,h,transparent=False):
             img.save(out/(model.__name__+'.webp'),quality=92 if transparent else 89,method=6)
 
 
-bake_front(wristcase,2160,1080,True)
 
 
-def spool():
-    cam=camera((0,-14,8),(0,0,1.22))
-    cam.lens=40
-    cam.dof.use_dof=True
-    cam.dof.focus_distance=15.3
-    cam.dof.aperture_fstop=.5
-    scene.world.color=(.003,.01,.014)
-    graphite=material('25292b',.78,.28,.32)
-    plank=material('342922',.1,.24,.87,True)
-    cord=material('ebd5ad',.04,.38,.55)
-    edge=material('777e80',.94,.19,.22)
-    for i in range(-6,21):
-        slab(plank,0,i*1.36,-.14,25,1.35,.28,.046)
-    panel((2,5,5),(2,0,1),1420,4,(.23,.77,1),1.5)
-    for x in [1.8,3.2,4.6]:
-        disk(gun,x,8,2,.61,4.1)
-        for y in [.48,1.1,2.84]: disk(black,x,8,y,.65,.16)
-    panel((6,12,2),(3,7,0),2550,4,(.13,.67,.85),1.8)
-    panel((7.5,1.2,3),(3,0,2),630,.64,(1,.48,.16),5)
-    panel((0,-4,7),(3,0,1),540,2,(.78,.9,1),5)
-    panel((3,-6,1),(3,0,1),180,3,(.44,.63,.74),.37)
+def finger_spool(graphite,cord,edge):
     # Local spool axis = Z. Cut both faces through with the same drilling template.
     root=bpy.data.objects.new('Finger spool',None)
     scene.collection.objects.link(root)
@@ -206,6 +185,31 @@ def spool():
             o=line(cord,points,.032)
             o.data.bevel_resolution=1
             o.parent=root
+    return root
+
+
+def spool():
+    cam=camera((0,-14,8),(0,0,1.22))
+    cam.lens=40
+    cam.dof.use_dof=True
+    cam.dof.focus_distance=15.3
+    cam.dof.aperture_fstop=.5
+    scene.world.color=(.003,.01,.014)
+    graphite=material('25292b',.78,.28,.32)
+    plank=material('342922',.1,.24,.87,True)
+    cord=material('ebd5ad',.04,.38,.55)
+    edge=material('777e80',.94,.19,.22)
+    for i in range(-6,21):
+        slab(plank,0,i*1.36,-.14,25,1.35,.28,.046)
+    panel((2,5,5),(2,0,1),1420,4,(.23,.77,1),1.5)
+    for x in [1.8,3.2,4.6]:
+        disk(gun,x,8,2,.61,4.1)
+        for y in [.48,1.1,2.84]: disk(black,x,8,y,.65,.16)
+    panel((6,12,2),(3,7,0),2550,4,(.13,.67,.85),1.8)
+    panel((7.5,1.2,3),(3,0,2),630,.64,(1,.48,.16),5)
+    panel((0,-4,7),(3,0,1),540,2,(.78,.9,1),5)
+    panel((3,-6,1),(3,0,1),180,3,(.44,.63,.74),.37)
+    finger_spool(graphite,cord,edge)
     # Double ender and gate.
     def clip(x,y,z,angle):
         def pt(u,v,h=0):
@@ -256,7 +260,6 @@ def spool():
     mesh('Dew',wet,verts,faces)
 
 
-bake_front(spool,1920,1080)
 
 
 def grotto():
@@ -377,7 +380,6 @@ def grotto():
     panel((-.61,7.5,-.04),(.15,4,1.49),185,1.55,(.1,.61,.6))
 
 
-bake_front(grotto,2048,1152)
 
 
 # A second angle for saved surveys and the shared map. The pencil marks are
@@ -452,5 +454,9 @@ def manifolds():
         label('0'+str(i+1),black,x,y-.711,z-.22,.22).rotation_euler.x=pi/2
 
 
-bake_front(surveybook,1600,900)
-bake_front(manifolds,1600,900)
+if __name__ == "__main__":
+    bake_front(wristcase,2160,1080,True)
+    bake_front(spool,1920,1080)
+    bake_front(grotto,2048,1152)
+    bake_front(surveybook,1600,900)
+    bake_front(manifolds,1600,900)
