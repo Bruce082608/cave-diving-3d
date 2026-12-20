@@ -46,6 +46,7 @@ async function main(){
     await p.goto(origin+'/?debug&seed=3061',{waitUntil:'domcontentloaded'})
     await loaded(p)
     if(!mobile){
+      await p.click('#btnUpdates')
       assert.equal(await p.$eval('#updateLog[open] article h2',el=>el.textContent),archive()[0].title)
       await p.click('#notesClose')
     }

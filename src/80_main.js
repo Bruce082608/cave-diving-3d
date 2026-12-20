@@ -273,6 +273,13 @@ async function boot() {
   const save = game.coop ? CoopMap.boot(Coop.trip) : loadSave();
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
+  if (!game.coop) TitleDive.preload();
+  const trip=game.coop && Coop.trip;
+  const scope=trip ? trip.shared?'全服共探':trip.refill?'远征补位':'好友远征' : '存档 0'+(game.slot+1);
+  if (trip || save?.dives || save?.cells?.length) {
+    $('loading').dataset.gear=trip && !trip.shared?'cylinders':'survey';
+  }
+  $('loadMeta').textContent=scope+'　 /　 #'+seed;
   const musicP = decodeMusic().catch(e => console.warn(e));
   const graphics=prepareDiveGraphics();
   await nextFrame();
@@ -287,7 +294,8 @@ async function boot() {
   game.world = world;
   world.cenotes.forEach((c, i) => U.uCen.value[i].set(c.x, c.z, c.R + c.bell * 0.6, c.R));
 
-  setLoad('生成岩石纹理…', 0.08); await nextFrame();
+  $('loadSite').textContent=(world.cenotes[trip?0:save?.lastCenote]||world.cenotes[0]).name;
+  setLoad('勘测岩层…', 0.08); await nextFrame();
   const tex = genTextures();
   U.uRock.value = tex.rock; U.uRockN.value = tex.rockN; U.uSilt.value = tex.silt; U.uSiltN.value = tex.siltN;
   rockMat = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { tri: true });
@@ -304,15 +312,15 @@ async function boot() {
   }
   const rocks=precompile(samples,camera,scene);
 
-  setLoad('雕刻洞穴（并行生成网格）…', 0.1); await nextFrame();
+  setLoad('正在形成岩壁…', 0.1); await nextFrame();
   const t0 = performance.now();
-  const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(`雕刻洞穴（并行生成网格）… ${Math.round(f * 100)}%`, 0.1 + f * 0.72));
+  const results = await meshWorld(world, world.voxel, 28, (f) => setLoad(null, 0.1 + f * 0.72));
   const built = buildChunkMeshes(results, rockMat, worldGroup);
   chunkMeshes = built.meshes;
   caveVisibility=new CaveVisibility(world,results);
   console.log(`网格：${chunkMeshes.length} 块，${built.tris} 三角形，${Math.round(performance.now() - t0)} ms`);
 
-  setLoad('布置鱼骨、石幔与晶洞…', 0.84); await nextFrame();
+  setLoad('布置洞内环境…', 0.84); await nextFrame();
   const perm = buildGuidelines(world);
   seatGuidelinesOnMesh(world, perm, chunkMeshes);
   const nDec = buildDecor(world, boulderMat, specMat, worldGroup, perm, save?.laid);
@@ -325,7 +333,7 @@ async function boot() {
   }
   wallLife = new WallLife(world, chunkMeshes, worldGroup, SETTINGS.quality === 'low');
 
-  setLoad('布设引导绳…', 0.9); await nextFrame();
+  setLoad(save?.laid?.length?'恢复布线…':'布设引导绳…', 0.9); await nextFrame();
   game.lines = perm;
   for (const l of perm) LineIndex.addLine(l);
   permLineMesh = buildPermanentGuidelines(world, perm, chunkMeshes, worldGroup).group;
@@ -347,7 +355,7 @@ async function boot() {
   }
   rebuildLaidLines();
 
-  setLoad('注水…', 0.95); await nextFrame();
+  setLoad(save?.cells?.length?'恢复测绘记录…':'注水…', 0.95); await nextFrame();
   particles = buildParticles(Q().particles); scene.add(particles);
   bubbles = new Bubbles(); scene.add(bubbles.mesh);
   silt = new Silt(Q().silt, Q().grains); scene.add(silt.points); scene.add(silt.grains);
@@ -418,8 +426,8 @@ async function boot() {
   if (!save) writeSave();
 
   // 个别浏览器的 decodeAudioData 既不成功也不报错：最多等 15 秒，没解完就先进游戏（没有背景音乐）
-  setLoad('解码音乐…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
-  setLoad('编译着色器…', 0.98); await nextFrame();
+  setLoad('准备水下声场…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
+  setLoad(trip?'准备进入岸站…':'准备入水…', 0.98); await nextFrame();
   placeMenuCamera(0);
   await Promise.all([graphics,rocks,worldPrograms]);
   caveVisibility.update(camera.position,false,1);
@@ -864,6 +872,21 @@ function setDifficulty(id, force = false) {
   return true;
 }
 
+function titlePage(page, focus=false) {
+  const menu=$('menu'), survey=page==='survey', resizing=survey!==menu.classList.contains('survey');
+  menu.classList.toggle('survey',survey);
+  $('surveyBack').classList.toggle('hidden',!survey);
+  for(const nav of menu.querySelectorAll('.mbtns')) nav.classList.toggle('hidden',nav.id!==page);
+  $('menuShout').classList.toggle('hidden',page!=='optionsNav');
+  if (resizing) HoloMap.resize();
+  menu.scrollTop=0;
+  if(focus) (survey?$('surveyBack'):$(page).querySelector('button')).focus({preventScroll:true});
+}
+$('btnArchive').onclick=()=>titlePage('archiveNav',true);
+$('btnOptions').onclick=()=>titlePage('optionsNav',true);
+$('btnSurvey').onclick=$('surveyExpand').onclick=()=>titlePage('survey',true);
+for(const b of document.querySelectorAll('#menu [data-home],#surveyBack')) b.onclick=()=>titlePage('homeNav',true);
+
 function showMenu() {
   if (game.coop?.started) { CoopUI.confirmLeave(); return; }
   game.state = 'menu';
@@ -875,7 +898,10 @@ function showMenu() {
   $('menu').classList.remove('hidden');
   const list = discoveredCenotes();
   if (!list.some(c => c.id === game.lastCenote)) game.lastCenote = list[0].id;
-  HoloMap.show(game, $('menu'));
+  titlePage('homeNav');
+  HoloMap.show(game,$('menu'));
+  $('titleSite').textContent=game.world.cenotes[game.lastCenote].name;
+  $('btnSurvey').textContent='存档 0'+(game.slot+1)+'　·　测绘 '+(game.explore.frac*100).toFixed(1)+'%';
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
@@ -917,17 +943,7 @@ function openPackPanel({firstDive = false, onDockClose = null} = {}) {
         <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
     : `<div class="packMenuTitle"><h2>${onDockClose ? '装备台 · 本次携带' : '背包与装备'}</h2>
         <button class="sm" id="setClose">${onDockClose ? '完成整备' : '返回'}</button></div>`;
-  const sections = [['.pack','装备'],['.packGridCol','背包'],['.supplyTray','补给'],['.quickEditor','快捷栏']];
-  openPanel(`<div class="kitTray">${head}<nav class="kitJump" aria-label="装备分区">${sections.map(([sel,label])=>
-    `<button class="sm" data-kit-jump="${sel}">${label}</button>`).join('')}</nav><div id="packBox"></div></div>`, onDockClose, 'trunk');
-  const tray=$('packBox').parentElement;
-  tray.querySelector('.kitJump').onclick=e=>{
-    const selector=e.target.dataset.kitJump;
-    if (!selector) return;
-    const target=tray.querySelector(selector);
-    tray.scrollTop+=target.getBoundingClientRect().top-tray.querySelector('.kitJump').getBoundingClientRect().bottom-6;
-    if(selector==='.pack') tray.scrollTop=0;
-  };
+  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, onDockClose, 'trunk');
   renderPack($('packBox'));
   $('panelCard').scrollTop = 0;
   if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
@@ -949,6 +965,18 @@ $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscre
 $('btnAbort').onclick = () => {
   if (game.coop) { CoopUI.confirmLeave(); return; }
   if (game.observer) { endObservation(); return; }
+  $('abortNote').textContent=game.diver.pos.y < -1.2 ?
+    '会在此处留下遗体和未用完的装备。放弃后将返回主菜单。' : '本次潜水会结束并返回主菜单。';
+  abortPrompt(true);
+};
+function abortPrompt(open) {
+  $('abortCheck').classList.toggle('hidden',!open);
+  $('pause').classList.toggle('confirming',open);
+  (open?$('abortCancel'):$('btnResume')).focus({preventScroll:true});
+}
+$('abortCancel').onclick=()=>abortPrompt(false);
+$('abortYes').onclick=()=>{
+  abortPrompt(false);
   $('pause').classList.add('hidden');
   game.paused = false; audio.setPaused(false);
   // 若已潜入水下，放弃本次潜水同样会在原地留下遗体与未用完的装备（地图不标出）
@@ -1164,6 +1192,7 @@ function updateClickHint() {
   $('clickHint').classList.toggle('hidden', !show);
 }
 function resume() {
+  if (needsLandscape()) return;
   $('pause').classList.add('hidden'); $('panel').classList.add('hidden');
   game.paused = false; audio.setPaused(false); lockPointer(); updateClickHint();
   resetFrameTiming();
@@ -1179,8 +1208,23 @@ function pause() {
   game.paused = true; closeStagePicker(); audio.setPaused(true); updateClickHint();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   Nav.hideMark();
+  const obs=!!game.observer, team=game.coop;
+  $('pauseHeading').textContent=team?'个人菜单':obs?'观察已暂停':'潜水已暂停';
+  $('pauseMode').textContent=team?(team.detached?'已离线 · 独自返程':'队友仍在行动') :
+    obs?'自由观察':game.world.cenotes[game.lastCenote].name+'　/　单人';
+  const screen=$('pauseReadings');
+  screen.classList.toggle('hidden',!!team||obs);
+  if (!team && !obs) {
+    const {computer:c,pressure:p}=readDiveInstruments(game.diver);
+    const metric=(label,val,unit)=>'<div><small>'+label+'</small><b>'+val+'</b> '+unit+'</div>';
+    screen.innerHTML=metric('当前深度',c.depth.toFixed(1),'m')+
+      metric(p.loop?'氧气余压':p.name+'余压',Math.round(p.bar),'bar')+
+      metric('已潜时长',Math.floor(c.diveTime/60),'min');
+  }
   $('pause').classList.remove('hidden');
-  if (game.coop) CoopUI.roster($('pause').querySelector('.pauseCard'));
+  if (team) CoopUI.roster($('pause').querySelector('.pauseCard'));
+  abortPrompt(false);
+  $('pause').querySelector('.pauseCard').scrollTop=0;
   stopGameFrames();
   syncIdleMusic();
 }
@@ -1559,8 +1603,15 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (game.state==='menu' && !$('menu').classList.contains('hidden') && !document.querySelector('dialog[open]') &&
+      e.code==='Escape' && !e.repeat && $('homeNav').classList.contains('hidden')) {
+    e.preventDefault(); titlePage('homeNav',true); return;
+  }
   if (game.paused) {
-    if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); resume(); }
+    if (e.code === 'Escape' && !e.repeat) {
+      e.preventDefault();
+      if ($('abortCheck').classList.contains('hidden')) resume(); else $('abortCancel').click();
+    }
     return;
   }
   if (game.state === 'shore') { Dock.key(e); return; }
@@ -2241,6 +2292,13 @@ function syncIdleMusic() {
 function loop(now) {
   frameRequest = 0;
   if (document.hidden || game.state === 'dead') return;
+  if (needsLandscape()) {
+    if (game.state === 'menu') return; // resize 会在转回横屏时重启绘制
+    if (game.state === 'diving' && !game.paused) {
+      if (IS_TOUCH) resetTouch();
+      pause();
+    }
+  }
   if (gameplayPaused()) { post.render(scene, camera); return; }
   // 主菜单与出水卡片只是背景：触屏 15 帧，电脑在「自动」帧率下 30 帧，省电也少发热。
   const idleScene = game.state === 'menu' || game.state === 'surface';
@@ -2312,6 +2370,9 @@ function frame(dt, elapsed = dt) {
     return;
   }
 
+  if (game.state==='menu' && !$('menu').classList.contains('hidden')) {
+    if (TitleDive.draw(game.t)) return;
+  } else if (game.state!=='menu') TitleDive.release();
   if (game.state !== 'diving' || game.paused) Nav.hideMark();
   if (game.observer) {
     camera.position.copy(d.pos);
@@ -4923,7 +4984,7 @@ function syncDiveUI() {
   syncRollTip();
   UI.setText('btnResume', game.state === 'shore' ? '返回岸上' : observing ? '继续观察' : '继续潜水');
   $('btnPGauges').classList.toggle('hidden', game.state === 'shore');
-  UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察（返回菜单）' : '放弃本次潜水（返回菜单）');
+  UI.setText('btnAbort', game.coop ? '离开合作远征' : observing ? '结束观察' : '放弃本次潜水');
   $('hud').classList.toggle('hidden', !game.hud || !diving);
   if(!diving || !game.hud || !casualDive() || game.paused || observing) $('returnGuide').classList.add('hidden');
   QuickBar.sync(diving && game.hud && !observing && !game.paused && !game.mapOpen && !game.packOpen && !game.stagePickerOpen && !game.corpseOpen, game.diver);
@@ -5177,8 +5238,6 @@ function setupTouch() {
   look.addEventListener('pointerup', end); look.addEventListener('pointercancel', end); look.addEventListener('lostpointercapture', end);
   addEventListener('resize', () => {
     if (touch.stickId == null) { const [x, y] = stickIdlePos(); placeStick(x, y, 0, 0, false); }
-    // 竖屏时显示“请横屏”，同时暂停，避免在看不见时继续耗气
-    if (innerHeight > innerWidth && game.state === 'diving' && !game.paused) { resetTouch(); pause(); }
   });
   resetTouch();
 }

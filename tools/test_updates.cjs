@@ -63,7 +63,7 @@ async function test() {
     await p.type('#notesSearch','2026.12.16');
     assert.equal(await p.$$eval('[data-issue]',nodes=>nodes.length),1);
     await p.click('#notesLatest');
-    await p.setViewport({width:390,height:844,hasTouch:true});
+    await p.setViewport({width:844,height:390,hasTouch:true});
     await p.tap('#notesBrowse');
     await p.type('#notesSearch','关键词_54_');
     await p.tap('[data-issue="49"]');
@@ -87,7 +87,7 @@ async function test() {
     assert.equal(await p.$eval('#updateLog',el=>el.open),false);
     await p.tap('#btnUpdates');
     assert.equal(await p.$eval('#updateLog output',el=>el.textContent),'1 / 103');
-    for (const [width,height] of [[844,390],[932,270],[667,375],[740,360],[390,844]]) {
+    for (const [width,height] of [[844,390],[932,270],[667,375],[740,360]]) {
       await p.setViewport({width,height,hasTouch:true});
       await p.waitForSelector('#notesBrowse',{visible:true});
       await p.tap('#notesBrowse');

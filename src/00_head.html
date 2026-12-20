@@ -26,7 +26,7 @@
    视觉语言：引导绳
    深水 #071114 · 井水 #12343a · 引导绳 #ece6d2 · 淤泥 #8e9a90 · 手电 #f4cf7a
    标题用宋体，正文用雅黑，仪表数字用 Bahnschrift 窄体。
-   菜单项像挂在引导绳上的线标；主操作是线箭头，其余是圆形线标。
+   以琥珀色线箭头标记选中的操作。
    ===================================================================== */
 :root{
   --abyss:#071114;--cenote:#12343a;--line:#ece6d2;--silt:#8e9a90;--beam:#f4cf7a;
@@ -63,44 +63,14 @@ button.danger:hover{background:rgba(255,85,68,.14);border-color:rgba(255,85,68,.
 button.sm{padding:5px 13px;font-size:13px;letter-spacing:.04em}
 button[disabled]{opacity:.3;pointer-events:none}
 
-/* ---------- 暂停菜单 ---------- */
-.lineList{position:relative;display:flex;flex-direction:column;align-items:flex-start;padding-left:36px;padding-bottom:22px}
-.lineList::before{content:'';position:absolute;left:5px;top:-14px;bottom:16px;width:7px;pointer-events:none;opacity:.62;
-  background:repeating-linear-gradient(180deg,transparent 0 52px,var(--line) 52px 55px) center/5px 100% no-repeat,
-             linear-gradient(var(--line),var(--line)) center/1.5px 100% no-repeat}
-.lineList::after{content:'';position:absolute;left:4px;bottom:9px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(236,230,210,.62);box-sizing:border-box}
-.lineList > button{position:relative;isolation:isolate;background:none;border:0;border-radius:0;padding:9px 22px 9px 0;font-size:17px;letter-spacing:.14em;
-  text-align:left;color:rgba(236,230,210,.74);font-weight:400}
-.lineList > button::before{content:'';position:absolute;left:-33px;top:50%;width:11px;height:11px;margin-top:-5.5px;box-sizing:border-box;border-radius:50%;
-  background:#0a1417;border:1.5px solid rgba(236,230,210,.72);transition:background .2s,border-color .2s,box-shadow .2s}
-.lineList > button::after{content:'';position:absolute;z-index:-1;left:-44px;right:-90px;top:-4px;bottom:-4px;pointer-events:none;opacity:0;transition:opacity .25s;
-  background:radial-gradient(ellipse 70% 100% at 0% 50%,rgba(244,207,122,.2),rgba(244,207,122,.05) 55%,transparent 75%)}
-.lineList > button:hover,.lineList > button:focus-visible{background:none;color:#fff8e6;outline:none}
-.lineList > button:hover::before,.lineList > button:focus-visible::before{background:var(--beam);border-color:var(--beam);
-  box-shadow:0 0 0 4px rgba(244,207,122,.16),0 0 18px rgba(244,207,122,.55)}
-.lineList > button:hover::after,.lineList > button:focus-visible::after{opacity:1}
-.lineList > button.primary{color:var(--line);font-weight:600;font-size:19px}
-.lineList > button.primary::before{left:-34px;width:17px;height:16px;margin-top:-8px;border:0;border-radius:0;background:var(--line);clip-path:polygon(0 0,100% 50%,0 100%)}
-.lineList > button.primary:hover::before,.lineList > button.primary:focus-visible::before{background:var(--beam);box-shadow:none}
-.lineList > button.danger{color:rgba(255,185,176,.8)}
-.lineList > button.danger::before{border-color:rgba(255,120,100,.8)}
-.lineList > button.danger:hover::before{background:var(--bad);border-color:var(--bad);box-shadow:0 0 16px rgba(255,85,68,.5)}
-.lineList > button.danger::after{background:radial-gradient(ellipse 70% 100% at 0% 50%,rgba(255,85,68,.18),transparent 70%)}
-
-/* ---------- 加载 ---------- */
-#loading{background:radial-gradient(ellipse 60% 50% at 50% 46%,#0b1d22,#000 72%);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:60}
-#loading h1{font-family:var(--f-serif);font-weight:600;letter-spacing:.3em;font-size:44px;margin:0 0 10px .3em;color:#f1ecdc}
-#loading .sub{color:var(--silt);letter-spacing:.5em;font-size:13px;margin:0 0 54px .5em}
 #loadbar{width:min(380px,70vw);height:16px;position:relative;
   background:repeating-linear-gradient(90deg,rgba(236,230,210,.22) 0 1px,transparent 1px 38px) left center/100% 7px no-repeat,
              linear-gradient(rgba(236,230,210,.12),rgba(236,230,210,.12)) center/100% 1px no-repeat}
 #loadfill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(var(--line),var(--line)) left center/100% 1.5px no-repeat;transition:width .25s var(--ease)}
 #loadfill::after{content:'';position:absolute;right:-7px;top:50%;width:13px;height:12px;margin-top:-6px;background:var(--beam);clip-path:polygon(0 0,100% 50%,0 100%);
   filter:drop-shadow(0 0 6px rgba(244,207,122,.6))}
-#loadtxt{margin-top:18px;font-size:12.5px;color:var(--silt);letter-spacing:.12em;min-height:1.2em}
-#loaderr{margin-top:22px;color:#ffb3a8;font-size:13px;max-width:520px;text-align:center;line-height:1.8}
 
-/* 主菜单的绳标与毛刷见 front.css，地图和岸上电脑共用下列样式。 */
+/* 主菜单的绳标与档案目录见 front.css，地图和岸上电脑共用下列样式。 */
 /* ---------- 主菜单全息地图：透明画布叠在场景上，占右侧大半屏；拖动旋转、滚轮缩放 ---------- */
 .menuMap{--holo:#9af4ff;--holoDim:rgba(154,244,255,.62);--holoHair:rgba(154,244,255,.24);
   position:fixed;top:0;right:0;bottom:0;left:clamp(400px,42vw,760px);margin:0;pointer-events:none}   /* 左栏滚动时投影不跟着走 */
@@ -135,8 +105,6 @@ button[disabled]{opacity:.3;pointer-events:none}
   #menuShout svg{width:12px;height:12px}
 }
 @media (max-height:540px) and (orientation:landscape){#menuShout{margin:4px 0 0}}
-/* 手机竖屏：菜单变成单列滚动，宣传语跟在最后 */
-@media (max-width:700px) and (orientation:portrait){ #menuShout{position:static;flex-direction:row;flex-wrap:wrap;justify-content:center;gap:4px 10px;margin:6px 0 14px;white-space:normal;text-align:center;font-size:12px} }
 .holoEmpty{position:absolute;left:0;right:0;top:63%;margin:0;text-align:center;font:600 15px/1.6 var(--f-serif);letter-spacing:.2em;color:var(--holo);
   text-shadow:0 1px 4px #001017,0 0 14px rgba(100,225,255,.6);pointer-events:none}
 .holoEmpty span{display:block;font:12.5px/1.8 var(--f-sans);letter-spacing:.12em;color:var(--holoDim)}
@@ -637,8 +605,8 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
   .diffActs #diffGo{padding:7px 18px}
 }
 /* 暂停 */
-.pauseCard{min-width:320px;padding-right:44px;padding-bottom:12px;overflow:hidden}
-.pauseCard h2{margin-bottom:14px}
+
+
 
 /* 死亡 */
 #death{z-index:36;background:#02080c;display:flex;overflow:auto;align-items:flex-start;box-sizing:border-box;scrollbar-width:thin;
@@ -1058,12 +1026,6 @@ body.touch #mapNavInfo{font-size:11px}
   .holoBar{bottom:8px}
   .holoLegend{display:none}
 }
-@media (max-width:700px) and (orientation:portrait){
-  #menu{grid-template-columns:minmax(0,1fr);align-content:start;justify-items:center;gap:6px}
-  #menu > *{box-sizing:border-box;width:100%;max-width:500px}
-  #menu .mcol{max-width:500px}
-  .menuMap{position:relative;top:auto;right:auto;bottom:auto;left:auto;inset:auto;height:clamp(300px,58vh,520px)}
-}
 @media (max-width:440px){
   #menu .logrow{grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,295px)}
   #menu .logrow > div:nth-child(odd){padding-left:0}
@@ -1071,9 +1033,9 @@ body.touch #mapNavInfo{font-size:11px}
 @media (max-height:540px){
   .card{padding:16px 22px;max-height:92vh;font-size:13px;line-height:1.6}
   .card h2{font-size:20px;margin-bottom:10px}
-  .lineList > button{padding:6px 18px 6px 0;font-size:15px}
-  #loading h1{font-size:30px}
-  #loading .sub{margin-bottom:30px}
+
+
+
 }
 @media (max-height:540px),(min-width:681px) and (max-width:1000px){
   .surfWrap{grid-template-columns:minmax(0,1fr)}
@@ -1230,7 +1192,7 @@ body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
   body.touch #quickHud .quickSlot span{font-size:9px;letter-spacing:-.02em}
 }
 /* 只支持横屏：竖着拿手机时盖一层提示（触屏设备在任何界面都生效） */
-#rotateHint{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:200;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+#rotateHint{margin:0;border:0;width:100%;height:100%;max-height:none;max-width:none;position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:200;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   padding:24px;box-sizing:border-box;text-align:center;color:var(--line);background:radial-gradient(ellipse at 50% 40%,#12343a,#030b0e 72%)}
 #rotateHint b{font:600 21px/1.4 var(--f-serif);letter-spacing:.2em;margin-left:.2em}
 #rotateHint span{font-size:13px;letter-spacing:.14em;color:#b9c8c2}
@@ -1241,8 +1203,7 @@ body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
 .rhPhone::before{content:'';position:absolute;top:6px;right:4px;bottom:12px;left:4px;border-radius:3px;background:linear-gradient(160deg,#2f6f76,#0b2328)}
 .rhPhone i{position:absolute;left:50%;bottom:4px;width:12px;height:2px;margin-left:-6px;border-radius:1px;background:var(--line)}
 @keyframes rhTurn{0%,16%{transform:rotate(0)}46%,80%{transform:rotate(-90deg)}100%{transform:rotate(0)}}
-@media (orientation:portrait){ body.touch #rotateHint{display:flex} }
-@media (orientation:portrait) and (pointer:coarse){ #rotateHint{display:flex} }
+#rotateHint[open]{display:flex}
 
 /* ---------- 背包与装备 ---------- */
 :root{--pgap:6px;--ppad:8px}
@@ -1525,13 +1486,6 @@ body.touch .diverRig [data-side],.diverRig [data-side]{touch-action:none}
  .hook small{font-size:10px}
  .hook span{height:26px;width:25px}
  .packGridCol{gap:4px}
- .rigAux .backupBtn span{display:none}
-}
-@media(max-width:680px) and (orientation:portrait){
- .packLayout{grid-template-columns:1fr}
- .packLayout:has(.ropeRack){grid-template-columns:60px 1fr}
- .ropeRack{grid-row:1/3}
- .packGridCol{width:100%;max-width:340px;justify-self:center}
  .rigAux .backupBtn span{display:none}
 }
 @container (max-width:345px){
@@ -1895,13 +1849,13 @@ body.touch #dockUse::before{display:none}
     <button class="tb dockBtn" data-tap="pack" id="tPack"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v10q0 1-1.5 1h-11Q5 21 5 20ZM9.5 5V3h5v2M5 11h14M8.5 21v-5h7v5"/></svg><span class="tl">背包</span></button>
   </div>
 </div>
-<div id="rotateHint" role="alert">
+<dialog id="rotateHint" aria-label="请把手机横过来">
   <div class="rhPhone" aria-hidden="true"><i></i></div>
   <b>请把手机横过来</b>
   <span>本游戏只支持横屏游玩</span>
   <button id="rotateGo" type="button" hidden>全屏并横屏</button>
   <small>转不过来？请先关闭手机的「方向锁定 / 竖屏锁定」</small>
-</div>
+</dialog>
 
 <div id="panelCursor" hidden aria-hidden="true"><svg width="22" height="27" viewBox="0 0 22 27">
   <path fill="#fff6de" stroke="#072127" stroke-width="1.6" stroke-linejoin="round" d="M1 1 19 16 11.5 16.4 15.5 24 11 26 7.3 18 1 23Z"/>
@@ -1932,69 +1886,50 @@ body.touch #dockUse::before{display:none}
 <div id="packOverlay" class="ov hidden"></div>
 
 <div id="loading" class="ov">
-  <h1>我来负责惊慌失措</h1>
-  <div class="sub">洞穴潜水</div>
-  <div id="loadbar"><div id="loadfill"></div></div>
-  <div id="loadtxt">准备中…</div>
-  <div id="loaderr"></div>
+  <section id="loadDesk">
+    <div id="loadMeta">洞穴潜水</div>
+    <h1 id="loadSite">我来负责惊慌失措</h1>
+    <div class="loadRow"><span id="loadtxt" role="status">准备潜水装备…</span><output id="loadPercent">0%</output></div>
+    <div id="loadbar" role="progressbar" aria-label="载入进度" aria-valuenow="0"><div id="loadfill"></div></div>
+  </section>
+  <div id="loaderr" role="alert"></div>
 </div>
 
 <div id="menu" class="ov hidden">
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
-    <div class="sub"><i aria-hidden="true"></i>洞穴潜水<span></span>开放探索<button id="btnUpdates" type="button" aria-haspopup="dialog">更新日志</button></div>
-    <nav class="mbtns" aria-label="主菜单">
-      <button id="btnContinue">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8q9-4 18 0v6q0 4-6 3l-3-4-3 4q-6 1-6-3zM3 10H1v3h2m18-3h2v3h-2M7 10l-1 2m4-2-1 2"/></svg>
-        <span id="startLabel">继续探索</span>
-        <small id="diveTotals"><span>累计潜水 <b id="totalDiveTime">00:00:00</b></span><span>实际水下 <b id="activeDiveTime">00:00:00</b></span></small>
-      </button>
-      <button id="btnObserve" type="button" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12Q12-3 23 12Q12 27 1 12Z"/><circle cx="12" cy="12" r="4"/></svg>
-        <span>自由观察模式<small id="observeLock">已锁定　<span id="observeProgress"></span>　集齐 8 个主成就后解锁</small></span>
-      </button>
-      <button id="btnPack">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9a5 5 0 015-5h6a5 5 0 015 5v11q0 1-2 1H6q-2 0-2-1ZM9 4V2h6v2M4 9h16M8 9v3m8-3v3M8 20v-5h8v5"/></svg>
-        背包与装备
-      </button>
-      <button id="btnSlots">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h15v18H5zM2 7h5m-5 5h5m-5 5h5m4-9h5m-5 4h4"/></svg>
-        存档管理<small id="slotLabel"></small>
-      </button>
-      <button id="btnAchievements">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2h5l4 7m7-7h-5l-4 7M4 2l5 8m11-8-5 8"/><circle cx="12" cy="15.5" r="6.5"/><path d="m12 13 1 2 2 .4-2 1 .5 2-1.5-1-1.5 1 .5-2-2-1 2-.4Z" fill="currentColor" stroke="none"/></svg>
-        成就<small id="achievementLabel"></small>
-      </button>
-      <button id="btnAtlas">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 4h20v16H2zM6 4v16M9 12q5-7 10 0-5 7-10 0l-1 2v-4z"/><circle cx="16" cy="12" r=".6"/></svg>
-        洞潜图鉴<small id="atlasLabel"></small>
-      </button>
-      <div class="mutil">
-        <button id="btnSettings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h4m5 0h11M2 12h12m5 0h3M2 18h6m5 0h9"/><circle cx="8.5" cy="6" r="2.4"/><circle cx="16.5" cy="12" r="2.4"/><circle cx="10.5" cy="18" r="2.4"/></svg>
-          设置
-        </button>
-        <button id="btnHelp">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M6 9l3 .5m6 0 3-.5"/></svg>
-          操作与潜水知识
-        </button>
-        <button id="btnCredits">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></svg>
-          音乐与署名
-        </button>
-        <button id="btnFull" class="fsBtn" type="button" title="全屏" aria-label="全屏">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></svg>
-          <span>全屏</span>
-        </button>
-      </div>
+    <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span></div>
+    <nav class="mbtns" aria-label="主菜单" id="homeNav">
+      <button id="btnContinue"><span id="startLabel">继续探索</span></button>
+      <button id="btnPack">背包与装备</button>
+      <button id="btnArchive">潜水档案</button>
+      <button id="btnOptions">设置与帮助</button>
+    </nav>
+    <nav class="mbtns hidden" aria-label="潜水档案" id="archiveNav">
+      <button id="btnSlots">存档管理<small id="slotLabel"></small></button>
+      <button id="btnAchievements">成就<small id="achievementLabel"></small></button>
+      <button id="btnAtlas">洞潜图鉴<small id="atlasLabel"></small></button>
+      <button id="btnObserve" disabled>自由观察模式<small id="observeLock"><span id="observeProgress"></span>　集齐主成就解锁</small></button>
+      <button data-home>← 返回</button>
+      <div id="diveTotals">累计潜水 <b id="totalDiveTime">00:00:00</b>　实际水下 <b id="activeDiveTime">00:00:00</b></div>
+    </nav>
+    <nav class="mbtns hidden" aria-label="设置与帮助" id="optionsNav">
+      <button id="btnSettings">设置</button>
+      <button id="btnHelp">操作与潜水知识</button>
+      <button id="btnCredits">音乐与署名</button>
+      <button data-home>← 返回</button>
+      <div class="warnline">洞穴潜水极其危险。始终沿着引导绳，遵守三分之一气体原则，留意减压。</div>
     </nav>
     <div id="fsHint" class="hidden"></div>
-    <div class="warnline"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 1 21h22zM12 9v5m0 2v2"/></svg>洞穴潜水是世界上最危险的运动之一。永远沿着引导绳，遵守三分之一气体原则，留意减压。</div>
   </div>
-  <p id="menuShout"><span>洞潜爱好者纯为爱发电制作，喜欢就请点个小星星吧！</span><a href="https://github.com/Bruce082608/cave-diving-3d" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3L12 17.2l-5.6 3 1.1-6.3L2.9 9.5l6.3-.9z"/></svg>github.com/Bruce082608/cave-diving-3d</a></p>
-  <button type="button" id="btnFeedback" aria-haspopup="dialog">
-    <span aria-hidden="true"></span>反馈信箱
-  </button>
+  <p id="menuShout" class="hidden"><span>洞潜爱好者纯为爱发电制作，喜欢就请点个小星星吧！</span><a href="https://github.com/Bruce082608/cave-diving-3d" target="_blank" rel="noopener">★ GitHub</a></p>
+  <nav id="titleFoot" aria-label="快捷入口">
+    <button id="btnSurvey" title="查看三维测绘地图"></button>
+    <button id="btnUpdates" aria-haspopup="dialog">更新手记</button>
+    <button id="btnFeedback" aria-haspopup="dialog">反馈信箱</button>
+    <button id="btnFull" class="fsBtn"><span>全屏</span></button>
+  </nav>
+  <button id="surveyBack" class="hidden">← 返回</button>
 </div>
 <dialog id="feedbackDialog" aria-labelledby="mailTitle">
   <header><div><h2 id="mailTitle">反馈信箱</h2><span>作者会第一时间看到 · 留言和作者回复全服可见</span></div>
@@ -2063,6 +1998,7 @@ body.touch #dockUse::before{display:none}
         <button type="button" data-holo="top">俯视</button>
         <button type="button" data-holo="side">侧视</button>
         <button type="button" data-holo="reset">复位</button>
+        <button type="button" id="surveyExpand" aria-label="展开测绘地图" title="展开测绘地图"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 8V2h6m4 0h6v6m0 4v6h-6m-4 0H2v-6"/></svg></button>
       </div>
     </div>
   </figure>
@@ -2080,19 +2016,26 @@ body.touch #dockUse::before{display:none}
 </div></div>
 <div id="panel" class="ov panel hidden"><div class="card" id="panelCard"></div></div>
 
-<div id="pause" class="ov panel hidden"><div class="card pauseCard">
-  <h2>暂停</h2>
-  <div class="lineList">
-    <button id="btnResume" class="primary">继续潜水</button>
-    <button id="btnPSettings">设置</button>
-    <button id="btnPAtlas">洞潜图鉴</button>
-    <button id="btnPHelp">操作说明</button>
-    <button id="btnPGauges">查看仪表说明</button>
-    <button id="btnPFeedback" aria-haspopup="dialog">反馈信箱<small>作者会第一时间看到</small></button>
-    <button id="btnPFull" class="fsBtn" type="button">全屏</button>
-    <button id="btnAbort" class="danger">放弃本次潜水（返回菜单）</button>
-  </div>
-</div></div>
+<div id="pause" class="ov hidden" role="dialog" aria-modal="true" aria-labelledby="pauseHeading">
+  <div class="wristShell"><div class="pauseCard">
+    <header><h2 id="pauseHeading">潜水已暂停</h2><span id="pauseMode"></span></header>
+    <div id="pauseReadings"></div>
+    <button id="btnResume">继续潜水</button>
+    <div class="watchKeys">
+      <button id="btnPSettings">设置</button>
+      <button id="btnPHelp">操作说明</button>
+      <button id="btnPGauges" aria-label="查看仪表说明">仪表说明</button>
+      <button id="btnPAtlas">洞潜图鉴</button>
+      <button id="btnPFeedback" aria-haspopup="dialog">反馈信箱</button>
+      <button id="btnPFull" class="fsBtn" type="button">全屏</button>
+    </div>
+    <footer><span>KARST　/　DIVE</span><button id="btnAbort">放弃本次潜水</button></footer>
+    <section id="abortCheck" class="hidden">
+      <h3>放弃本次潜水？</h3><p id="abortNote"></p>
+      <button id="abortCancel">取消</button><button id="abortYes">确认放弃并返回菜单</button>
+    </section>
+  </div></div>
+</div>
 
 <div id="surface" class="ov panel hidden"><div class="card" id="surfaceCard"></div></div>
 <dialog id="rescueDialog" aria-labelledby="rescueTitle"><h2 id="rescueTitle"></h2><p id="rescueDesc"></p><time id="rescueTime"></time><button id="rescueAccept" class="primary"></button></dialog>

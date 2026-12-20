@@ -30,6 +30,7 @@ async function run(browser) {
     await page.waitForSelector(selector,{visible:true,timeout:6000})
     await page.click(selector)
   }
+  await click('#btnUpdates')
   await click('#notesClose')
   await click('#btnFull')
   await page.waitForFunction(()=>!!document.fullscreenElement)

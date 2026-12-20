@@ -38,6 +38,9 @@ async function run(browser) {
 
   await page.goto(url.href, {waitUntil:'domcontentloaded'});
   await loaded();
+  assert(await page.$eval('#btnUpdates',b=>b.classList.contains('unread')));
+  assert(await page.$eval('#updateLog',el=>!el.open));
+  await click('#btnUpdates');
   const note = () => page.$eval('#updateLog article', el => el.querySelector('time').dateTime);
   assert(await page.$eval('#updateLog', el => el.open && getComputedStyle(el).backgroundImage.includes('data:image/webp')));
   const latest = await note();
@@ -54,7 +57,7 @@ async function run(browser) {
   await click(`#updateLog [data-issue="${issues.length-1}"]`);
   assert(await page.$eval('#notesNext',el=>el.disabled));
   assert.equal(await note(),issues.at(-1).at);
-  await page.setViewport({width:390,height:844});
+  await page.setViewport({width:844,height:390});
   await click('#notesBrowse');
   await click('#notesLatest');
   await click('#notesNext');
@@ -73,25 +76,23 @@ async function run(browser) {
   await page.keyboard.press('Escape');
   await page.waitForSelector('#updateLog:not([open])');
   const initial = await slots();
-  const painted = id => page.waitForFunction(id =>
-    getComputedStyle(document.getElementById(id), '::after').opacity === '1',
-    {timeout:2000}, id);
   assert(await page.$eval('#btnObserve', b => b.disabled));
-  await page.hover('#btnSlots');
-  await painted('btnSlots');
-  await page.mouse.move(0, 0);
   await page.focus('#btnContinue');
   await page.keyboard.press('Tab');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'btnPack');
-  await painted('btnPack');
-  assert(await page.$eval('#btnPack', b => getComputedStyle(b, '::before').backgroundImage !==
-    getComputedStyle(document.getElementById('btnContinue'), '::before').backgroundImage));
+  await click('#btnSurvey');
+  await page.waitForSelector('#menu.survey #menuMapCanvas',{visible:true});
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#menu:not(.survey) #menuMapCanvas',{visible:true});
+  await page.hover('#btnPack');
+  await page.waitForFunction(()=>getComputedStyle(document.getElementById('btnPack'),'::before').opacity==='1');
   await click('#btnContinue');
   await click('[data-diff=normal]');
   await click('#diffGo');
   await click('#btnKitGo');
   await click('#btnEntryBack');
 
+  await click('#btnArchive');
   await click('#btnSlots');
   await click('.leafTabs [data-leaf="2"]');
   await click('[data-slot-new="2"]');
@@ -99,12 +100,14 @@ async function run(browser) {
   await reload('#diffGo');
   assert.equal(await page.evaluate(() => __G.slot), 2);
   assert.equal((await slots())[2][1], 'casual');
+  await click('#btnArchive');
   await click('#btnSlots');
   await click('.bookIndex [data-leaf="0"]');
   await reload('[data-slot-load="0"]');
   assert.equal(await page.evaluate(() => __G.slot), 0);
   assert.equal((await slots())[0][0], initial[0][0]);
 
+  await click('#btnArchive');
   await click('#btnSlots');
   await click('.bookIndex [data-leaf="2"]');
   const before = await slots();
@@ -124,6 +127,8 @@ async function run(browser) {
   await page.keyboard.press('Escape');
 
   for (const name of ['Pack', 'Achievements', 'Settings', 'Help', 'Credits']) {
+    if (await page.$('#homeNav.hidden')) await page.keyboard.press('Escape');
+    if(name!=='Pack') await click(name==='Achievements'?'#btnArchive':'#btnOptions');
     await click('#btn' + name);
     if (name === 'Help') await click('[data-help-tab=diff]');
     if (name === 'Settings') {
@@ -150,8 +155,10 @@ async function run(browser) {
     }
     await click('#setClose');
   }
+  await page.keyboard.press('Escape');
   await click('#btnContinue');
   await click('#btnEntryBack');
+  await click('#btnArchive');
   await click('#btnObserve');
   await click('.entryItem:nth-child(2)');
   assert.equal(await page.$eval('.entryItem.active', e => e.dataset.cen), '1');
@@ -222,6 +229,10 @@ async function run(browser) {
   assert.equal(dark.intensity, 0);
   assert.deepEqual((await lamp()).bat, dark.bat);
   await page.keyboard.press('Escape');
+  await click('#btnAbort');
+  await page.waitForSelector('#abortCheck',{visible:true});
+  await page.keyboard.press('Escape');
+  assert(await page.evaluate(()=>__G.paused && document.querySelector('#abortCheck.hidden')!==null));
   await click('#btnPSettings');
   await click('#setInv');
   await page.keyboard.press('Escape');

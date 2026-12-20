@@ -13,20 +13,6 @@ const CoopUI = (() => {
     api=session; status=info;
     const style=document.createElement('style');
     style.textContent=`
-    /* 联机入口多一个绳标，给绳尾和底部署名留出空间。 */
-    @media(min-width:701px){
-      #menu:has(#btnCoop){--step:clamp(32px,5.23dvh,63px)}
-      #menu:has(#btnCoop) .sub{margin-bottom:2dvh}
-    }
-    @media(max-height:620px) and (min-width:701px){
-      #menu:has(#btnCoop){--step:clamp(24px,6.2dvh,34px)}
-      #menu:has(#btnCoop) .warnline{display:none}
-      #menu:has(#btnCoop) .mbtns button{font-size:14px;padding-block:1px}
-      #menu:has(#btnCoop) .mbtns #btnContinue{font-size:17px}
-    }
-    @media(max-height:420px) and (min-width:701px){
-      #menu:has(#btnCoop) .mbtns::after{width:19px}
-    }
     #coopDialog{--edge:var(--hair3);--rule:var(--hair2);margin:auto;color:var(--line);border:0;
       width:min(900px,98vw);height:min(780px,96vh);height:min(780px,96dvh);max-width:none;max-height:none;padding:0;
       box-sizing:border-box;background:var(--prop-expedition) center/100% 100% no-repeat;
@@ -130,8 +116,6 @@ const CoopUI = (() => {
     #coopDialog #coopBack::before{content:'←';margin-right:6px}
     #coopDialog #coopBack:hover{color:var(--beam)}
     #coopDialog #coopError:empty{display:none}
-    #loading.assembling{overflow:auto;justify-content:flex-start;background:radial-gradient(ellipse at 48% 42%,#102b30,#020a0d 78%)}
-    #loading.assembling>:is(h1,.sub,#loadbar,#loadtxt),#loading.assembling #loaderr:empty{display:none}
     #coopWait{margin:auto;width:min(780px,90vw);padding:24px 0;display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center}
     #coopWait>div{min-width:0}
     #coopWait h2{font:600 clamp(24px,3vw,34px)/1.4 var(--f-serif);letter-spacing:.1em;margin:8px 0}
@@ -160,7 +144,7 @@ const CoopUI = (() => {
     #coopLeave::backdrop{background:#000b}
     #coopLeave h2{margin:0 0 12px}
     #coopLeave p{margin:0}
-    #pause .teamMenu{width:min(400px,94vw);min-width:0;overflow:auto}
+
     #teamRoster{border-top:1px solid var(--hair);margin-top:12px;padding-top:8px;color:var(--silt);font-size:13px}
     #teamRoster div{display:flex;justify-content:space-between;gap:12px;line-height:1.8}
     #teamRoster span{flex:1 1 auto;min-width:4em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -178,12 +162,7 @@ const CoopUI = (() => {
       .teamReport .surfLeft,.teamReport .slateLog{grid-template-columns:1fr}
       .teamReport .surfActions{grid-row:1}
     }
-    @media(max-height:510px) and (min-width:570px){
-      #pause .teamMenu{width:min(600px,94vw);display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:14px 24px}
-      #pause .teamMenu h2{grid-column:1/-1;margin-bottom:10px;font-size:20px}
-      #pause .teamMenu button{padding-block:6px;font-size:15px}
-      #pause #teamRoster{margin-top:0}
-    }
+
     @media(max-height:720px){
       #coopHome,#coopRoom{margin-top:8px}
       #coopDialog .deck{margin:8px 0}
@@ -355,9 +334,9 @@ const CoopUI = (() => {
     if (r.shared) {
       $('waitCount').textContent='全服共探 · 正常';
       $('waitTitle').textContent=api.reconnecting?'正在重新连接':'正在读取常驻地图';
-      $('waitHint').textContent='从服务器同步探索进度、引导绳、荧光棒和存放的气瓶。';
+      if (!api.reconnecting) $('waitHint').textContent='从服务器同步探索进度、引导绳、荧光棒和存放的气瓶。';
     }
-    if (!refill) $('waitList').replaceChildren(...members.map(m=>{
+    if (!refill && !r.shared) $('waitList').replaceChildren(...members.map(m=>{
       const row=document.createElement('div'), name=document.createElement('span'), state=document.createElement('b');
       row.style.setProperty('--seat',colors[api.trip.ids.indexOf(m.id)]);
       name.textContent=m.name+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':'');
@@ -393,6 +372,7 @@ const CoopUI = (() => {
   }
   function refreshRoster() {
     if (!list || !api.room || (!game.paused && game.state!=='surface')) return;
+    if (game.paused) $('pauseMode').textContent=api.detached?'已离线 · 独自返程':api.reconnecting?'正在自动归队':'队友仍在行动';
     const team=CoopTeam.list();
     const rows=team.map(o=>{
       const net=!o.me && o.present && !api.detached ? CoopTeam.netText(o) : '';

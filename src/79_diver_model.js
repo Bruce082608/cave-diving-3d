@@ -37,7 +37,9 @@ function shadeDiver(shader) {
 
 // 米制坐标，原点为双眼中点。所有零件在绑定姿势中合成一个带骨骼的网格，
 // 软管在头和躯干之间混合权重，硬质装备与各自的骨骼刚性绑定。
-function buildDiverPattern(accent) {
+function buildDiverPattern(accent, title=false) {
+  // 标题镜头只展示背挂双瓶。不要复制推进器、循环呼吸器与第一人称手套的全部顶点。
+  const low=title && MOBILE_RENDER;
   const bones = [], positions = [], normals = [], colors = [], indices = [], joints = [], weights = [];
   const surfaces=[], texcoords=[];
   const black=0x10151a, seam=0x48545c, suit=0x242f38, panel=0x3b4b55, steel=0x99a8af;
@@ -59,6 +61,7 @@ function buildDiverPattern(accent) {
   const hoses=bone(head,'LoopHoses');
   // 单次绘制。surface.xy 是粗糙度、金属度，z 区分织物、镜片、铭牌和碳纤维。
   function append(parent,geo,color,matrix,other=null,mat=null) {
+    if (title && (parent===dpv || parent===loopRig || parent===hoses)) return;
     const base=positions.length/3, col=new THREE.Color(color);
     if(mat && geo.attributes.color) col.multiplyScalar(.46);
     const {position:p, normal:n, uv, color:tint}=geo.attributes;
@@ -108,13 +111,13 @@ function buildDiverPattern(accent) {
     }
     for(const child of node.children) bake(parent,child,local);
   }
-  const oval=(b,c,x,y,z,w,h,l,...r)=>add(b,new THREE.SphereGeometry(.5,16,12).scale(w,h,l),c,x,y,z,...r);
+  const oval=(b,c,x,y,z,w,h,l,...r)=>add(b,new THREE.SphereGeometry(.5,low?9:16,low?6:12).scale(w,h,l),c,x,y,z,...r);
   const box=(b,c,x,y,z,w,h,l,...r)=>add(b,new THREE.BoxGeometry(w,h,l),c,x,y,z,...r);
-  const cyl=(b,c,x,y,z,r,h,rx=0,rz=0)=>add(b,new THREE.CylinderGeometry(r,r,h,24),c,x,y,z,rx,0,rz);
-  const ring=(b,c,x,y,z,r,t,rx=0,ry=0)=>add(b,new THREE.TorusGeometry(r,t,8,28),c,x,y,z,rx,ry);
+  const cyl=(b,c,x,y,z,r,h,rx=0,rz=0)=>add(b,new THREE.CylinderGeometry(r,r,h,low?10:24),c,x,y,z,rx,0,rz);
+  const ring=(b,c,x,y,z,r,t,rx=0,ry=0)=>add(b,new THREE.TorusGeometry(r,t,low?4:8,low?12:28),c,x,y,z,rx,ry);
   function pipe(b,c,r,points,other=null) {
     const curve=new THREE.CatmullRomCurve3(points.map(a=>v(...a)));
-    add(b,new THREE.TubeGeometry(curve,Math.max(8,points.length*4),r,8),c,0,0,0,0,0,0,other);
+    add(b,new THREE.TubeGeometry(curve,Math.max(8,points.length*(low?2:4)),r,low?5:8),c,0,0,0,0,0,0,other);
   }
   // 横截面由上向下排列；可调整每一圈的椭圆长短轴、中心、圆角程度。
   function loft(b,c,rows,shape=1,x=0,y=0,z=0,rx=0) {
@@ -198,9 +201,9 @@ function buildDiverPattern(accent) {
   for(let i=0;i<8;i++) cyl(regulator,i<2?brass:seam,.043+i*.006,-.073,-.143+i*.0006,.014-i*.00045,.004,0,half);
   // 裁片横截面以毫米标注。沿肢体插值，肘、膝用连续皮肤权重；褶峰随周向偏转。
   function garment(b,next,profiles,folds,s=1) {
-    const pos=[],ix=[],tints=[],blend=[],N=36;
+    const pos=[],ix=[],tints=[],blend=[],N=low?14:36;
     const top=profiles[0][0],bottom=profiles[profiles.length-1][0];
-    const rows=Math.ceil((top-bottom)/4.8);
+    const rows=Math.ceil((top-bottom)/(low?14:4.8));
     const textile=new THREE.Color(suit),reinforced=new THREE.Color(panel);
     let k=1;
     for(let i=0;i<=rows;i++) {
@@ -385,7 +388,8 @@ function buildDiverPattern(accent) {
     const handMatrix=new THREE.Matrix4();
     // 中性掌轴 -Z 转向下垂的 -Y，再将手背转向身体外侧。
     handMatrix.makeRotationFromEuler(new THREE.Euler(half,0,s*half,'ZXY')).invert();
-    for(const child of SwimStroke.glove(s).children) bake(glove,child,glove.matrixWorld.clone().multiply(handMatrix));
+    if(title) oval(glove,black,0,-.069,0,.091,.153,.063);
+    else for(const child of SwimStroke.glove(s).children) bake(glove,child,glove.matrixWorld.clone().multiply(handMatrix));
     const hip=bone(body,side+'Hip',s*.103,-.693,.052);
     const knee=bone(hip,side+'Knee',0,-.43,0);
     const ankle=bone(knee,side+'Ankle',0,-.391,0);
@@ -453,13 +457,20 @@ function buildDiverPattern(accent) {
   const light=handLight.userData;
   const torch=bone(limbs[0].wrist,'HandLamp',-light.wrist.x,-light.wrist.z,light.wrist.y);
   const lampMatrix=torch.matrixWorld.clone().multiply(new THREE.Matrix4().makeRotationX(-half));
-  bake(torch,light.glove,lampMatrix);
-  bake(torch,light.lightBody,lampMatrix);
+  if(title) {
+    oval(torch,black,0,-.05,-.03,.106,.139,.096);
+    const p=light.lensLocal;
+    cyl(torch,black,p.x,p.z+.085,-p.y,.042,.18);
+    cyl(torch,steel,p.x,p.z,-p.y,.044,.011);
+  } else {
+    bake(torch,light.glove,lampMatrix);
+    bake(torch,light.lightBody,lampMatrix);
+  }
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
   const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
-  for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
-  for(const child of hub.children) bake(rotor,child);
+  if(!title) for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
+  if(!title) for(const child of hub.children) bake(rotor,child);
 
   loft(loopRig,panel,[[-.14,.077,.055],[-.19,.097,.085],[-.63,.097,.085],[-.66,.08,.063]],.5,0,0,.293);
   for (const y of [-.22,-.58]) box(loopRig,seam,0,y,.378,.17,.024,.009);

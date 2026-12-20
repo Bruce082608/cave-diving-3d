@@ -368,5 +368,5 @@ const RemoteDivers = (() => {
     DiverWash.clear();
   }
 
-  return { prepare, update, clear, visibleState, motion, advance };
+  return { prepare, update, clear, visibleState, motion, advance, pose };
 })();

@@ -70,7 +70,7 @@ const RestClock = (() => {
   #restClock td,#restClock th{padding:2px 0}
   #restClock td{font-size:15px}
 }
-@media(max-width:539px),(max-width:659px) and (orientation:portrait){
+@media(max-width:539px){
   #restClock{width:412px;padding:38px 26px;background:linear-gradient(#0b1d20af,#041114ed),var(--prop-restcase) center/100% 100%;box-shadow:inset 0 0 0 5px #465353}
   #restClock[open]{grid-template-columns:minmax(0,1fr);gap:var(--rc-gap)}
   #restClock .rc-detail{display:contents}

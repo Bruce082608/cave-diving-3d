@@ -293,7 +293,7 @@ def render(name, model, width, height, pixels):
 
 def bake(model,w,h,px):
     name=model.__name__
-    if len(sys.argv)==1 or name in sys.argv[1:]:
+    if __name__ == '__main__' and (len(sys.argv)==1 or name in sys.argv[1:]):
         render(name,model,w,h,px)
 
 

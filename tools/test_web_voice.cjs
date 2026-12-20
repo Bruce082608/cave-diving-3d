@@ -62,6 +62,7 @@ async function main(){
       await loaded(p)
       if(i) await p.tap('#btnCoop')
       else {
+        await p.click('#btnUpdates')
         assert.equal(await p.$eval('#updateLog[open] article h2',el=>el.textContent),archive()[0].title)
         await p.click('#notesClose')
         await p.click('#btnCoop')

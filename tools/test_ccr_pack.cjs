@@ -23,6 +23,7 @@ async function main() {
     assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu))
     await p.waitForSelector('#loading.hidden',{timeout:90000})
     const issue=require('./updates.cjs').archive()[0]
+    await p.click('#btnUpdates')
     assert.equal(await p.$eval('#updateLog[open] article h2',e=>e.textContent),issue.title)
     assert(await p.$eval('#updateLog article',(e,body)=>e.textContent.includes(body),issue.items[0][1]))
     await p.click('#notesClose')

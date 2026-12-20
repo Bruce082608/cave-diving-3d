@@ -33,21 +33,27 @@ async function run() {
       })
       console.log('WebGL:',gpu)
       assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu))
+      if(slot===1) {
+        await p.waitForSelector('#loading[data-gear="survey"]',{timeout:5000})
+        if(process.env.CAVE_SHOTS) await p.screenshot({path:process.env.CAVE_SHOTS+'read-save.png'})
+      }
       await p.waitForSelector('#loading.hidden',{timeout:90000})
     }
     await p.setViewport({width:1280,height:800})
     await load(1)
+    await p.click('#btnUpdates')
     assert.equal(await p.$eval('#updateLog[open] article h2',e=>e.textContent),require('./updates.cjs').archive()[0].title)
     await p.click('#notesClose')
     assert.equal(await p.$eval('#totalDiveTime',e=>e.textContent),'01:03:00')
     assert.equal(await p.$eval('#activeDiveTime',e=>e.textContent),'00:00:00')
     assert(await p.evaluate(()=>__G.achievements.size===8 && __G.achievements.has('catfishHunter')
       && !__G.achievements.has('invalid') && document.getElementById('btnObserve').disabled))
-    for (const [width,height] of [[1280,800],[844,390],[360,740]]) {
+    await p.click('#btnArchive')
+    for (const [width,height] of [[1280,800],[844,390],[740,360]]) {
       await p.setViewport({width,height})
       assert(await p.$eval('#diveTotals',e=>{
         const r=e.getBoundingClientRect()
-        return r.width>0 && r.right<=innerWidth && r.bottom<document.getElementById('btnObserve').getBoundingClientRect().top+1
+        return r.width>0 && r.right<=innerWidth && r.top>=document.getElementById('btnObserve').getBoundingClientRect().bottom
       }))
       if (process.env.CAVE_SHOTS) await p.screenshot({path:process.env.CAVE_SHOTS+'profile'+width+'.png'})
     }

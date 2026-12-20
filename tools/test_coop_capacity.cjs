@@ -54,6 +54,7 @@ async function test() {
       await p.evaluateOnNewDocument(()=>localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low'})))
       await p.goto('http://127.0.0.1:'+server.address().port+'/?debug&seed='+(2617+i),{waitUntil:'domcontentloaded'})
       await loaded(p)
+      await p.click('#btnUpdates')
       assert.equal(await p.$eval('#updateLog[open] article h2',e=>e.textContent),archive()[0].title)
       await p.click('#notesClose')
       await p.click('#btnCoop')

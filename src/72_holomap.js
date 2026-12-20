@@ -13,6 +13,7 @@ function createHoloMap(fig, plan = null) {
   const PITCH_MIN = -0.12, PITCH_MAX = 1.5;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const cv = fig.querySelector('canvas'), g = cv.getContext('2d');
+  const preview = () => !plan && fig.parentNode === $('menu') && !$('menu').classList.contains('survey');
   const view = { yaw: DEF.yaw, pitch: DEF.pitch, zoom: 1, panX: 0, panY: 0, panZ: 0 };
   const st = {
     S: null, t: 0, idle: 0, w: 0, h: 0, k: 1, fit: 1, cam: 1000,
@@ -193,6 +194,7 @@ function createHoloMap(fig, plan = null) {
     if (!S || !resize()) return;
     st.dirty = false;
     st.lastDraw = performance.now();
+    const compact = preview();
     const W = st.w, H = st.h, t = st.t, still = !!plan || reduced.matches;
     g.setTransform(st.k, 0, 0, st.k, 0, 0);
     g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.setLineDash([]);
@@ -284,7 +286,7 @@ function createHoloMap(fig, plan = null) {
       g.restore();
     }
     // 光幕竖线：越往上越淡
-    if (curtain > 0.01) {
+    if (curtain > 0.01 && !compact) {
       const segs = 4, lines = 28, yb = S.yBase;
       for (let k = 0; k < segs; k++) {
         const ya = yb - yb * k / segs, yc = yb - yb * (k + 1) / segs;
@@ -301,12 +303,14 @@ function createHoloMap(fig, plan = null) {
     const spin = still ? 0 : t * 0.18;
     g.strokeStyle = 'rgba(140,240,255,0.75)'; g.lineWidth = 1.6;
     g.beginPath(); ring(S.cx, S.yBase, S.cz, R, R, 72); g.stroke();
-    g.strokeStyle = 'rgba(140,240,255,0.22)'; g.lineWidth = 1;
-    g.beginPath(); ring(S.cx, S.yBase, S.cz, R * 1.1, R * 1.1, 72); ring(S.cx, S.yBase, S.cz, R * 0.55, R * 0.55, 48); g.stroke();
-    g.strokeStyle = 'rgba(140,240,255,0.5)'; g.lineWidth = 2;
-    g.beginPath();
-    for (let i = 0; i < 36; i++) { const a = i / 36 * TAU + spin; ring(S.cx, S.yBase, S.cz, R * 0.86, R * 0.86, 3, a, a + TAU / 90); }
-    g.stroke();
+    if (!compact) {
+      g.strokeStyle = 'rgba(140,240,255,0.22)'; g.lineWidth = 1;
+      g.beginPath(); ring(S.cx, S.yBase, S.cz, R * 1.1, R * 1.1, 72); ring(S.cx, S.yBase, S.cz, R * 0.55, R * 0.55, 48); g.stroke();
+      g.strokeStyle = 'rgba(140,240,255,0.5)'; g.lineWidth = 2;
+      g.beginPath();
+      for (let i = 0; i < 36; i++) { const a = i / 36 * TAU + spin; ring(S.cx, S.yBase, S.cz, R * 0.86, R * 0.86, 3, a, a + TAU / 90); }
+      g.stroke();
+    }
     g.strokeStyle = 'rgba(140,240,255,0.42)'; g.lineWidth = 1;
     g.beginPath();
     for (let i = 0; i < 72; i++) {
@@ -335,25 +339,27 @@ function createHoloMap(fig, plan = null) {
     }
 
     // 3) 深度标尺（总在柱体左缘）与盐跃层
-    const axX = S.cx - cyw * R * 1.14, axZ = S.cz + syw * R * 1.14;
-    const step = S.yBot < -90 ? 20 : 10;
-    g.strokeStyle = 'rgba(150,242,255,0.38)'; g.lineWidth = 1;
-    g.beginPath(); seg(axX, 0, axZ, axX, S.yBase, axZ);
-    const ticks = [];
-    for (let d = 0; d >= S.yBase; d -= step) {
-      if (!P(axX, d, axZ)) continue;
-      const major = d % (step * 2) === 0;
-      g.moveTo(qx, qy); g.lineTo(qx - (major ? 8 : 4), qy);
-      if (major) ticks.push([qx, qy, d]);
-    }
-    g.stroke();
-    for (const [x, y, d] of ticks) labels.push({ text: d ? '−' + -d + ' m' : '水面', x: x - 12, y: y + 4, pri: 8, font: '11px ' + HUDF.num, color: 'rgba(160,236,255,0.7)', align: 'right', fixed: true });
-    if (S.yBot < HALO_Y) {
-      g.setLineDash([4, 7]);
-      g.strokeStyle = 'rgba(120,180,255,0.26)'; g.lineWidth = 1;
-      g.beginPath(); ring(S.cx, HALO_Y, S.cz, R, R, 72); g.stroke();
-      g.setLineDash([]);
-      if (P(axX, HALO_Y, axZ)) labels.push({ text: '盐跃层', x: qx + 8, y: qy + 4, pri: 8, font: '11px ' + HUDF.cjk, color: 'rgba(140,190,255,0.75)', align: 'left', fixed: true });
+    if (!compact) {
+      const axX = S.cx - cyw * R * 1.14, axZ = S.cz + syw * R * 1.14;
+      const step = S.yBot < -90 ? 20 : 10;
+      g.strokeStyle = 'rgba(150,242,255,0.38)'; g.lineWidth = 1;
+      g.beginPath(); seg(axX, 0, axZ, axX, S.yBase, axZ);
+      const ticks = [];
+      for (let d = 0; d >= S.yBase; d -= step) {
+        if (!P(axX, d, axZ)) continue;
+        const major = d % (step * 2) === 0;
+        g.moveTo(qx, qy); g.lineTo(qx - (major ? 8 : 4), qy);
+        if (major) ticks.push([qx, qy, d]);
+      }
+      g.stroke();
+      for (const [x, y, d] of ticks) labels.push({ text: d ? '−' + -d + ' m' : '水面', x: x - 12, y: y + 4, pri: 8, font: '11px ' + HUDF.num, color: 'rgba(160,236,255,0.7)', align: 'right', fixed: true });
+      if (S.yBot < HALO_Y) {
+        g.setLineDash([4, 7]);
+        g.strokeStyle = 'rgba(120,180,255,0.26)'; g.lineWidth = 1;
+        g.beginPath(); ring(S.cx, HALO_Y, S.cz, R, R, 72); g.stroke();
+        g.setLineDash([]);
+        if (P(axX, HALO_Y, axZ)) labels.push({ text: '盐跃层', x: qx + 8, y: qy + 4, pri: 8, font: '11px ' + HUDF.cjk, color: 'rgba(140,190,255,0.75)', align: 'left', fixed: true });
+      }
     }
 
     // 4) 已探索体素雾点
@@ -421,7 +427,7 @@ function createHoloMap(fig, plan = null) {
           g.strokeStyle = `rgba(255,214,130,${0.75 * (1 - pulse)})`; g.lineWidth = 1.6;
           g.beginPath(); ring(c.x, 0, c.z, c.R * (1.15 + pulse * 0.9), c.R * (1.15 + pulse * 0.9), 40); g.stroke();
         }
-        if (e.name) labels.push({ key:'exit:'+c.id, text: e.name + (e.last ? ' · 入水点' : ''), x: lx, y: ly, pri: e.last ? 7 : 6, font: '600 13px ' + HUDF.cjk, color: e.last ? '#ffe2a8' : '#b6f7ff' });
+        if (e.name && (!compact || (S.explored && W>=360))) labels.push({ key:'exit:'+c.id, text: e.name + (e.last ? ' · 入水点' : ''), x: lx, y: ly, pri: e.last ? 7 : 6, font: '600 13px ' + HUDF.cjk, color: e.last ? '#ffe2a8' : '#b6f7ff' });
       }
     }
     const smallLabels = view.zoom >= 1.6 || S.nodes.length <= 14;
@@ -464,6 +470,7 @@ function createHoloMap(fig, plan = null) {
     const placed = [];
     g.shadowColor = 'rgba(70,200,255,0.75)'; g.shadowBlur = 7;
     for (const L of labels) {
+      if (compact && !L.fixed && (L.pri<5 || placed.length>=8)) continue;
       if (plan && !L.fixed && (L.x < 0 || L.x > W || L.y < 0 || L.y > H)) continue;
       g.font = L.font;
       const wd = Math.min(W - 16, g.measureText(L.text).width);
@@ -495,7 +502,7 @@ function createHoloMap(fig, plan = null) {
     g.globalCompositeOperation = 'destination-out';
     g.fillStyle = stripePat; g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'source-over';
-    if (st.glitch > 0) {
+    if (!compact && st.glitch > 0) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.globalAlpha = 0.75;
       for (let i = 0; i < 2; i++) {
@@ -674,6 +681,8 @@ function createHoloMap(fig, plan = null) {
       } else if (!still && !drag.mode && st.idle > 6) {
         view.yaw -= dt * 0.07 * smooth(6, 9, st.idle);
       }
+      // 主菜单只给空闲转动限帧，拖动、缩放和视角过渡保持即时响应。
+      if (!st.dirty && performance.now()-st.lastDraw < (MOBILE_RENDER?95:60) && preview()) return;
       if (st.glitch > 0) st.glitch -= dt;
       else if (!still && (st.nextGlitch -= dt) <= 0) { st.glitch = 0.07 + Math.random() * 0.09; st.nextGlitch = 7 + Math.random() * 9; }
       if ((still && !st.dirty && !game.coop?.trip.markers) || performance.now() - st.lastDraw < 4) return;

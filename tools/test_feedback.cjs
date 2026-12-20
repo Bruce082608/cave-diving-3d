@@ -45,6 +45,7 @@ async function test() {
       assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu))
       await p.waitForSelector('#loading.hidden',{timeout:90000})
       if (!touch) {
+        await p.click('#btnUpdates')
         assert.equal(await p.$eval('#updateLog[open] article h2',e=>e.textContent),require('./updates.cjs').archive()[0].title)
         await p.click('#notesClose')
       }
@@ -91,13 +92,13 @@ async function test() {
     await a.click('#mailSend')
     await b.waitForFunction(()=>document.querySelector('#mailPosts blockquote p')?.textContent.includes('<b>测试</b>'))
     assert(!await b.$('#mailPosts blockquote p b'))
-    await b.setViewport({width:360,height:740,hasTouch:true})
+    await b.setViewport({width:600,height:360,hasTouch:true})
     await shot(b,'postPhone')
     await b.tap('#mailSwitch')
     await b.waitForSelector('#mailBody',{visible:true})
     await shot(b,'postWrite')
     await b.tap('#mailClose')
-    await shot(b,'menu360')
+    await shot(b,'menu600')
     await b.setViewport({width:844,height:390,hasTouch:true})
     await b.tap('#btnFeedback')
     await b.waitForSelector('#feedbackDialog[open]')
@@ -125,7 +126,7 @@ async function test() {
     await a.waitForSelector('#feedbackDialog:not([open])')
     assert(await a.evaluate(()=>__G.paused && __G.state==='diving'))
     assert.deepEqual(errors,[])
-    console.log('PASS updates, lobby, author notification, public feedback/reply/hide, portrait, Esc')
+    console.log('PASS updates, lobby, author notification, public feedback/reply/hide, landscape, Esc')
   } finally {
     await browser.close()
     hosts.forEach(socket=>socket.terminate())

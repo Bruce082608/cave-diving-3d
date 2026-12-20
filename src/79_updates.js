@@ -138,7 +138,7 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
   },{passive:true});
   const button=$('btnUpdates');
   function checkLayout() {
-    if (!dialog.open) return;
+    if (!dialog.open || $('rotateHint')?.open) return;
     const index=mobile.matches && dialog.classList.contains('browsing');
     const exit=index ? $('notesReturn') : close;
     const r=exit.getBoundingClientRect();
@@ -165,10 +165,7 @@ function mountUpdates(issues=UPDATE_ARCHIVE) {
   button.onclick=open;
   let read=false;
   try { read=localStorage.getItem(key)===latest; } catch {}
-  if (!read && !game.coop) {
-    if (document.body.classList.contains('touch') || matchMedia('(pointer:coarse)').matches) button.classList.add('unread');
-    else if (!document.querySelector('dialog[open]')) open();
-  }
+  if (!read && !game.coop) button.classList.add('unread');
 }
 
 // 手记扉页上的单色洞潜速写，线条随纸面缩放。

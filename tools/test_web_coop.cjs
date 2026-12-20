@@ -35,6 +35,7 @@ async function run(browser, url) {
       assert(await page.$eval('#btnUpdates',b=>b.classList.contains('unread')))
       await page.tap('#btnCoop')
     } else {
+      await page.click('#btnUpdates')
       assert(await page.$eval('#updateLog',d=>d.open))
       await page.click('#notesClose')
       await page.click('#btnCoop')
@@ -96,7 +97,7 @@ async function run(browser, url) {
     if (initial.length===4) await pages[2].evaluateOnNewDocument(()=>{
       const schedule=window.setTimeout
       window.setTimeout=function(fn,delay,...args) {
-        if (delay===0 && document.getElementById('loadtxt')?.textContent==='编译着色器…') {
+        if (delay===0 && document.getElementById('loadbar')?.getAttribute('aria-valuenow')==='98') {
           window.setTimeout=schedule
           window.resumeCave=()=>schedule(fn,delay,...args)
           return
@@ -229,7 +230,7 @@ async function run(browser, url) {
     await host.select('#packBox [data-loop=diluent]','tx')
     await host.click('#packBox [data-bail]')
     assert(await host.evaluate(()=>__G.loadout.diluent==='tx' && __G.loadout.stageTx===1))
-    const sizes=[[1920,1080],[2560,1440],[1366,768],[1280,720],[844,390],[390,844],[1440,900]]
+    const sizes=[[1920,1080],[2560,1440],[1366,768],[1280,720],[844,390],[667,375],[1440,900]]
     async function panelSizes(selector,name) {
       for(const [width,height] of sizes) {
         await host.setViewport({width,height})
@@ -336,7 +337,7 @@ async function run(browser, url) {
     await host.waitForSelector('#packOverlay .packModal .kitTray .quickEditor',{visible:true})
     await host.click('#btnToggleCCR')
     assert(await host.evaluate(()=>__G.diver.ccrOn && __G.diver.active===0))
-    for(const [width,height] of [[1440,900],[1366,768],[844,390],[390,844]]) {
+    for(const [width,height] of [[1440,900],[1366,768],[844,390],[667,375]]) {
       await host.setViewport({width,height})
       const bounds=await host.evaluate(async()=>{
         await new Promise(requestAnimationFrame)
@@ -589,6 +590,7 @@ async function soloDiver(browser,url,loaded,errors){
   await page.setViewport({width:1280,height:720})
   await page.goto(url+'?debug&seed=5000',{waitUntil:'domcontentloaded',timeout:90000})
   await loaded(page)
+  await page.click('#btnUpdates')
   await page.click('#notesClose')
   await page.evaluate(()=>{ __dbg.setDifficulty('normal',true); __dbg.Dock.enter(0,false) })
   await page.waitForFunction(()=>__G.state==='shore' && !__dbg.Dock.busy,{timeout:30000})
@@ -959,6 +961,11 @@ async function testTeam(pages){
   await host.waitForFunction(()=>/远征队伍 · 3\/4 人/.test(document.querySelector('#pause:not(.hidden) #teamRoster')?.textContent||'') &&
     document.querySelector('#teamRoster').textContent.includes('遇难 · 已离队') && /水下 · \d+ms/.test(document.querySelector('#teamRoster').textContent))
   assert.equal(await leak(host),false)
+  await host.waitForFunction(()=>document.querySelector('.wristShell').getAnimations().every(a=>a.playState==='finished'))
+  assert(await host.$eval('#btnResume',b=>{
+    const r=b.getBoundingClientRect()
+    return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+  }))
   if(shots) await host.screenshot({path:shots+'team_pause.png'})
   await host.keyboard.press('Escape')
   console.log('PASS: team panel shows only water / shore / dead and the network; no depth, gas or cause leaks')

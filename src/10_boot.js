@@ -8,7 +8,12 @@ const DEBUG = QS.has('debug');
 
 function setLoad(text, frac) {
   if (text != null) $('loadtxt').textContent = text;
-  if (frac != null) $('loadfill').style.width = (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%';
+  if (frac != null) {
+    const value = frac >= 1 ? 100 : Math.floor(Math.max(0,frac)*100);
+    $('loadfill').style.width = value+'%';
+    $('loadPercent').textContent=value+'%';
+    $('loadbar').setAttribute('aria-valuenow',value);
+  }
 }
 function loadError(msg) { $('loaderr').innerHTML = msg; }
 
@@ -18,7 +23,7 @@ function loadError(msg) { $('loaderr').innerHTML = msg; }
 // （部分国产浏览器和 WebView 会拦截，以前会退到国外 CDN，在国内要卡一分钟才报错）。
 function loadEmbeddedThree() {
   if (typeof THREE_SRC !== 'string') throw new Error('缺少内嵌的 three.js');
-  setLoad('加载渲染引擎…', 0.02);
+  setLoad('准备潜水装备…', 0.02);
   const at = THREE_SRC.lastIndexOf('export{'), end = THREE_SRC.indexOf('}', at);
   if (at < 0 || end < 0) throw new Error('内嵌 three.js 缺少导出表');
   const props = THREE_SRC.slice(at + 7, end).split(',').map(s => {
@@ -114,6 +119,30 @@ const IS_TOUCH = QS.has('touch') ? QS.get('touch') !== '0'
   : SETTINGS.controls === 'touch' ? true : SETTINGS.controls === 'kbm' ? false
   : TOUCH_DEVICE;
 const MOBILE_RENDER = TOUCH_DEVICE || IS_TOUCH;
+// 使用浏览器顶层，避免手记、联机大厅等对话框挡住横屏提示。
+const needsLandscape = () => MOBILE_RENDER && innerHeight > innerWidth;
+if (MOBILE_RENDER) {
+  const hint = $('rotateHint');
+  hint.oncancel = e => e.preventDefault();
+  const watch = new MutationObserver(changes => {
+    if (changes.some(({target}) => target !== hint && target.tagName === 'DIALOG' && target.open)) {
+      hint.close();
+      hint.showModal();
+    }
+  });
+  function syncOrientation() {
+    if (needsLandscape() === hint.open) return;
+    if (needsLandscape()) {
+      hint.showModal();
+      watch.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+    } else {
+      watch.disconnect();
+      hint.close();
+    }
+  }
+  syncOrientation();
+  addEventListener('resize',syncOrientation);
+}
 // 操作提示里的按键名：触屏时换成按钮名
 // 传动作 id（见 11_keys.js），按玩家当前键位显示；触屏时换成按钮名
 const K = (k) => keyName(k);
