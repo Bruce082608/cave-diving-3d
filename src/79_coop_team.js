@@ -44,7 +44,7 @@ const CoopTeam = (() => {
     #coopTeam .sig:is(.poor,.weak) b:nth-child(1){background:#ff8a6a}
     #coopTeam .ms{min-width:3.2em;text-align:right;font:11.5px var(--f-num);color:var(--silt)}
     #coopTeam .net.lost .ms{color:#ff8a6a}
-    body:has(:is(#packOverlay,#panel,#mapView,#pause,#surface,#death):not(.hidden)) #coopTeam,body.wrist-mode #coopTeam{visibility:hidden}
+    body:has(:is(#packOverlay,#panel,#mapView,#laptop,#pause,#surface,#death):not(.hidden)) #coopTeam,body.wrist-mode #coopTeam{visibility:hidden}
     body.coopTeam:not(.touch) #achievementNotices{top:calc(var(--teamB,72px) + 10px)}
     /* 顶部提示条居中，收窄一些免得压到左上角的面板 */
     body.coopTeam:not(.touch,.guide-open) #signals{width:min(750px,65vw,calc(100vw - 600px))}

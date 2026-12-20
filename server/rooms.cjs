@@ -181,7 +181,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   }
   function remove(room, p, lost = false) {
     clearTimeout(p.timer)
-    p.synced=false; p.pose=null; p.listeners=[]
+    p.synced=false; p.chart=false; p.pose=null; p.listeners=[]
     p.socket = null
     room.players = room.players.filter(other => other !== p)
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。

@@ -40,6 +40,7 @@ const CoopChat = (() => {
       max-height:calc(100vh - var(--chatT,110px) - var(--chatB,260px));max-height:calc(100dvh - var(--chatT,110px) - var(--chatB,260px));
       z-index:40;justify-content:flex-end;pointer-events:none}
     #coopChat.game #chatLog{flex:0 1 auto;text-shadow:0 1px 2px #000,0 0 6px #000c}
+    body:has(:is(#laptop,#mapView):not(.hidden)) #coopChat.game:not(.typing){visibility:hidden}
     #coopChat.game:not(.typing) #chatLog{overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 2.5em);mask-image:linear-gradient(transparent,#000 2.5em)}
     #coopChat.game:not(.typing) #chatLog li.gone{opacity:0;transition:opacity 1.6s}
     #coopChat.game:not(.typing) #chatLog li.old{display:none}

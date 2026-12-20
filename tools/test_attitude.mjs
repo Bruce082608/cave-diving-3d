@@ -13,7 +13,7 @@ const { Attitude: A, Diver, WF, generateWorld, WORLD_CODE, squeezeAt } = vm.runI
   src('20_worldcode.js'), src('25_worldgen.js'), src('60_player.js'), src('61_attitude.js'),
   src('80_main.js').match(/function squeezeAt\(p\) [\s\S]+?\n}/)[0],
   '({Attitude,Diver,WF,generateWorld,WORLD_CODE,squeezeAt})'
-].join('\n'), { THREE, game, SETTINGS });
+].join('\n'), { THREE, game, SETTINGS, buoyReal:()=>true, Colliders:{resolve:()=>null} });
 const vec = () => new THREE.Vector3(), quat = () => new THREE.Quaternion();
 const near = (a, b, eps = 1e-6) => assert(Math.abs(a - b) < eps, `${a} != ${b}`);
 const fresh = (stage = 0, layout) => {
@@ -113,7 +113,36 @@ for (const seed of [2617, 2601, 123, 267, 54264, 726]) {
         const i = pts.findIndex(p=>p.y <= -depth), a=pts[i-1], b=pts[i];
         return vec().copy(a).lerp(b,(-depth-a.y)/(b.y-a.y));
       };
+      // 低画质仍要给 28 cm 碰撞半径留出横移、网格误差和转身余量。
+      for (let j=1;j<pts.length;j++) for (let k=0;k<20;k++) {
+        const center=vec().copy(pts[j-1]).lerp(pts[j],k/20);
+        for (const side of [0,.24,-.24]) {
+          assert(WF.field(center.x+side,center.y,center.z)>.285,seed+' '+sq.name+' x '+j);
+          assert(WF.field(center.x,center.y,center.z+side)>.285,seed+' '+sq.name+' z '+j);
+        }
+      }
+      // 用真实潜水员和碰撞场逐帧游过卡口，来回两次。只控制姿态、浮力和蹬蹼，不改位移。
       const pit=sq.kind==='hiddenAbyss';
+      const heavy=d;
+      for (const sign of [1,-1]) {
+        game.difficulty='real';
+        d=game.diver=new Diver({stage:4,ccr:1,diluent:'deep'});
+        d.pos.copy(at(pit?155:136)); d.pos.x+=.23;
+        d.lastDepth=d.depth;
+        const start=d.pos.y;
+        for(let frame=0;frame<400 && (start-d.pos.y)*sign<1.25;frame++) {
+          const hit=squeezeAt(d.pos), fit=A.squeeze(d,sq,1);
+          const dir=fit.axis.clone().multiplyScalar(sign);
+          d.yaw=Math.atan2(-dir.x,-dir.z); d.pitch=Math.asin(dir.y);
+          const state=A.reset(d);
+          state.body.multiply(new THREE.Quaternion().setFromAxisAngle(vec().set(0,0,1),A.squeeze(d,sq,1).turn));
+          d.bcd=4.6*(1.013+d.depth/10)-4.2;
+          d.update(1/30,{f:1,s:0,u:0,squeeze:hit.k},{squeeze:hit.k,passage:hit.sq,silt:0});
+          assert(WF.field(...d.pos.toArray())>.26);
+        }
+        assert((start-d.pos.y)*sign>=1.25,seed+' '+sq.name+' stuck '+sign);
+      }
+      d=game.diver=heavy;
       assert.equal(squeezeAt(at(pit?155:136)).sq,sq);
       // 已进入洞厅的同一段中心线，偏离井轴和重装横身均不得再受窄洞限制。
       for (const depth of pit?[166.5,168,170,172]:[139.25,139.5]) {

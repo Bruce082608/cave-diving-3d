@@ -246,7 +246,11 @@ function WORLD_CODE() {
           const k = 0.9, h = Math.max(k - Math.abs(ins - fy), 0) / k;
           ins = Math.min(ins, fy) - h * h * k * 0.25;
         }
-        const cd = (ex === 1 ? rr * Math.min(1, hs) * 0.8 : Math.min(rr, 1.7) * 0.7) - dU;
+        // 深井窄缝的噪声尖角不能吃掉中央通路。给低画质网格的插值留出余量，
+        // 网格化和碰撞共同使用同一个距离场，洞道中心、分支和种子保持原位。
+        const coreR = ex === 1 ? Math.max(cy < -100 ? .54 : 0, rr * Math.min(1, hs) * .8)
+          : Math.min(rr, 1.7) * .7;
+        const cd = coreR - dU;
         if (cd > core) core = cd;
       } else if (t === 1) {
         const rx = P[o + 4], ry = P[o + 5], rz = P[o + 6];

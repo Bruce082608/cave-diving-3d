@@ -212,9 +212,22 @@ function commonWorld(file,run,send) {
     }
   }
   // 只把高频包投递给选中该玩家的观察者。每 250ms 重算一次，每人最多接收八路。
+  let nextChart=0
   const timer=setInterval(()=>{
     const active=room.players.filter(p=>p.synced && p.pose && Date.now()-p.pose.at<2000)
-    for (const p of room.players) p.listeners=[]
+    // 地图只发低频位置，不把远处潜水员加入动作、碰撞、交接或语音的附近列表。
+    const time=Date.now()
+    let chart
+    for (const p of room.players) {
+      p.listeners=[]
+      if (!p.synced || !p.chart || (time<nextChart && !p.chartNew) || p.socket.bufferedAmount>12288) continue
+      chart??={type:'chart',run,points:active.filter(q=>!q.pose.bye &&
+        ['shore','entering','diving','exiting','surface'].includes(q.pose.state))
+        .map(q=>[q.id,...q.pose.p.map(x=>Math.round(x*10))])}
+      send(p.socket,chart)
+      p.chartNew=false
+    }
+    if (time>=nextChart) nextChart=time+750
     for (const p of active) {
       const near=[]
       for (const q of active) if (q!==p) {
@@ -236,6 +249,11 @@ function commonWorld(file,run,send) {
   }
   function packet(p,m,size) {
     if (!p.synced || m.v!==1) return
+    if (m.type==='chart') {
+      p.chartNew=!p.chart && m.on===true
+      p.chart=m.on===true
+      return
+    }
     if (m.type==='pose' && size<8192) return relay(p,m)
     if (m.type==='survey') return survey(p,m)
     if (m.type==='rope' || m.type==='glow') return place(p,m)

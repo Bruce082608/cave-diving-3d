@@ -200,7 +200,9 @@ const Attitude = (() => {
       a.passage = sq;
       a.inward = index <= (pts.length - 1) * 0.5 ? 1 : -1;
     }
-    return { axis, narrow, alignment, extent, clearance, progress, blocked, turn, advice, inward: a.inward };
+    const i=Math.min(pts.length-2,Math.floor(index));
+    const center=offset.copy(pts[i]).lerp(pts[i+1],index-i);
+    return { axis, center, narrow, alignment, extent, clearance, progress, blocked, turn, advice, inward: a.inward };
   }
   function limit(d, fit) {
     if (!fit || fit.progress >= 1 || !active(d)) return;

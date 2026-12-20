@@ -101,7 +101,7 @@ const DIFFICULTIES = {
   normal: { id: 'normal', name: '正常', map: true, nav: false, lineHint: 'always', placeNames: true, advice: true, lockBuoy: false,
     desc: '可自由滚转，可在设置中开启自动回正。水下有草图、无导航。到减压站后可快进。', buoy: 'real' },
   real: { id: 'real', name: '完全拟真', map: false, nav: false, lineHint: 'arrows', placeNames: true, advice: false, lockBuoy: true,
-    desc: '按住鼠标左键抬腕看表。无水下地图，不自动回正，浮力固定写实。到减压站后可快进，状态见腕表。', buoy: 'real' },
+    desc: '抬腕看表，无水下地图。安全出水或到达另一座天坑才保存测绘。写实浮力，不自动回正。', buoy: 'real' },
 };
 const DIFF = () => DIFFICULTIES[game.difficulty] || DIFFICULTIES.normal;
 // 远征的初始辅助只作用于本局，改音量等个人设置时不会把房主偏好存到本机。

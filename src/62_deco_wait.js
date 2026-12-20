@@ -8,7 +8,8 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (game.coop?.pending) return '正在交接装备';
   if (game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) return '操作中断';
   if (d.dead || d.hypoxia>.1 || d.co2>.65 || d.cns>=95 || d.vertigo>.35 || d.hpns>.65 || d.dcs>35 || d.sleepT>0 || d.jerk>.3) return '身体状态异常';
-  if (d.outOfGas || d.bar<=5) return '气量不足';
+  if (d.outOfGas || !d.gas) return '气瓶已空，请换气';
+  if (d.ccrOn && d.bar<=5) return '检查 CCR';
   if (!d.ccrOn && !gasSuits(d.gasDef.id,d.depth)) return '气体不匹配';
   const light=d.activeLightKind, L=d.light;
   if (d.squeezeFit?.blocked) return '身体受困';
@@ -16,7 +17,7 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (d.ccrOn) {
     const minutes=seconds*DECO_NORMAL_RATE;
     if (d.loopAlarm || d.loop.flushLeft || d.loop.scrub<minutes+2 || d.gas<15+minutes*2) return '检查 CCR';
-  } else if (d.gas-5*d.tanks[d.active].L<gasUse(d.sac||12,ambP(d.depth),seconds)) return '检查余气';
+  }
   if (light!=='off') {
     const bat=light==='dpv' ? d.dpvBat : L.bat[light==='backup' ? L.backupIdx : 0];
     const drain=seconds*100/((light==='backup' ? 16 : PRIMARY_MIN)*60);
@@ -58,7 +59,8 @@ function updateDecoSkip(d,dt,inp,env,events) {
   const mix=d.gasDef, P=ambP(d.depth);
   const done=()=>Math.ceil(d.ceil/3)*3<ff.stop;
   while (remaining>1e-7 && !done()) {
-    const step=Math.min(.2,remaining);
+    // 开放式允许只完成部分停留。临近耗尽时缩短最后一步，不把缺气后的时间也快进。
+    const step=Math.min(.2,remaining,!d.ccrOn && d.bar<2 ? .02 : Infinity);
     remaining-=step; ff.el+=step*DECO_NORMAL_RATE;
     d.diveTime+=step*TS; d.realTime+=step;
     d.exert=damp(d.exert,0,1.2,step);

@@ -195,7 +195,7 @@ async function meshCache(key, data) {
 async function meshWorld(world,h,N,onProgress) {
   const {jobs,nFine}=planChunks(world,h,N);
   // 同种子可能有不同联机生成记录。核对实际几何输入，网格算法或格式变化时递增版本。
-  const key=JSON.stringify([4, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
+  const key=JSON.stringify([5, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
   const cached=await meshCache(key);
   if (cached?.prims instanceof Float32Array && cached.prims.length===world.prims.length &&
       world.prims.every((v,i)=>v===cached.prims[i]) && Array.isArray(cached.rows) &&

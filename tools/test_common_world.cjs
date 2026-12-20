@@ -5,7 +5,33 @@ const path=require('node:path'),fs=require('node:fs'),os=require('node:os')
 const puppeteer=require('puppeteer-core')
 const {start}=require('../server/rooms.cjs')
 const {archive}=require('./updates.cjs')
+// 比高频动作上限多，另放一个断线超时、一名遇难者，确保订阅和附近名单彼此独立。
+async function crowd(){
+  const {commonWorld}=require('../server/common-world.cjs')
+  const replies=[]
+  const world=commonWorld(':memory:','demo',(socket,m)=>replies.push([socket,m]))
+  try {
+    const time=Date.now()
+    for(let i=0;i<14;i++) world.players.push({id:'u'+i,synced:true,socket:{bufferedAmount:0},
+      pose:{state:i===13?'dying':'diving',p:[i===11?330:i,-6,2],at:i===12?time-4000:time}})
+    const me=world.players[0]
+    world.packet(me,{v:1,type:'chart',on:true},80)
+    await new Promise(resolve=>setTimeout(resolve,360))
+    assert.equal(replies.length,1)
+    const [socket,msg]=replies[0]
+    assert.equal(socket,me.socket)
+    assert.equal(msg.points.length,12)
+    assert.deepEqual(msg.points.at(-1),['u11',3300,-60,20])
+    assert.equal(world.players.filter(p=>p.listeners.includes(me)).length,8)
+    assert(!world.players[11].listeners.includes(me))
+    world.packet(me,{v:1,type:'chart',on:false},80)
+    await new Promise(resolve=>setTimeout(resolve,950))
+    assert.equal(replies.length,1)
+    console.log('PASS 12 map positions, eight motion streams, stale/dead filtered, unsubscribe')
+  } finally { world.close() }
+}
 async function main(){
+  await crowd()
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cave-common-'))
   const browser=await puppeteer.launch({
     ...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
@@ -104,8 +130,58 @@ async function main(){
     await verify(b)
     assert(await a.evaluate(()=>__G.glowsticks.length===1 && __dbg.loadAllSlots()[0].seed===3061))
     console.log('PASS live map, rope, light, take/put, reconnect')
+    // 分隔超过动作半径。远处玩家应只出现在地图上，不能进入碰撞/语音列表。
+    const remote=await a.evaluate(()=>{
+      const c=__G.world.cenotes.slice().sort((u,v)=>Math.hypot(v.x,v.z)-Math.hypot(u.x,u.z))[0]
+      __dbg.tp(c.x,-5,c.z)
+      return __G.coop.room.me
+    })
+    await b.evaluate(()=>{
+      const {shore:s,Dock}=__dbg
+      __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.pcU)
+      __G.diver.pos.y=s.stand.y
+      Dock.update(0)
+      document.querySelector('#dockUse').click()
+      if (!document.querySelector('#btnPlanPlayers')?.onclick) throw Error('缺少规划图开关')
+      document.querySelector('#pcMap').click()
+    })
+    await b.waitForFunction(id=>__G.coop.chart.has(id) && performance.now()-(__G.coop.peers.get(id)?.at||0)>2200,{timeout:12000},remote)
+    await b.waitForSelector('#btnHoloPlayers',{visible:true})
+    if (process.env.CAVE_SHOTS) await b.screenshot({path:process.env.CAVE_SHOTS+'shore.png'})
+    await b.tap('#btnHoloPlayers')
+    await b.waitForFunction(()=>!__dbg.UI.showPlayers && !__G.coop.chart.size,{timeout:3000})
+    await b.evaluate(()=>{
+      document.querySelector('#pcClose').click()
+      const {shore:s,Dock}=__dbg
+      __G.diver.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
+      __G.diver.pos.y=s.stand.y
+      Dock.update(0)
+      document.querySelector('#dockUse').click()
+      __dbg.beginDiving()
+      __dbg.tp(s.drop.x,-5,s.drop.z)
+      __dbg.toggleMap(true)
+      const ctx=document.querySelector('#mapCanvas').getContext('2d'),fill=ctx.fillText
+      const peer=__G.coop.room.members.find(m=>m.id!==__G.coop.room.me)
+      window.seen={}
+      ctx.fillText=function(name,...args){
+        if (name===peer.name) seen[__dbg.UI.mapMode]=true
+        return fill.call(this,name,...args)
+      }
+    })
+    assert.equal(await b.$eval('#btnMapPlayers',n=>n.getAttribute('aria-pressed')),'false')
+    await b.tap('#btnMapPlayers')
+    await b.waitForFunction(()=>seen['2d'],{timeout:5000})
+    await b.tap('#btnMap3D')
+    await b.waitForFunction(()=>seen['3d'],{timeout:5000})
+    if (process.env.CAVE_SHOTS) await b.screenshot({path:process.env.CAVE_SHOTS+'map.png'})
+    await b.tap('#btnMapPlayers')
+    assert(await b.evaluate(()=>!__dbg.UI.showPlayers && ![...__dbg.UI.mapPlayers(__G.coop)].length))
+    await b.tap('#btnMapPlayers')
+    await b.waitForFunction(id=>__G.coop.chart.has(id),{timeout:5000},remote)
+    console.log('PASS far player outside action range, laptop and touch 2D/3D toggle')
     await a.close()
     await b.waitForFunction(()=>__G.coop.room.members.length===1)
+    assert(await b.evaluate(()=>!__G.coop.chart.size))
     await b.close()
     await new Promise(resolve=>server.close(resolve))
     await boot()

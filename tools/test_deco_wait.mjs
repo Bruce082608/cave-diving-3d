@@ -41,10 +41,21 @@ for(const mode of ['normal','real']) {
   assert(d.diveTime>60 && d.realTime>10 && Math.abs(d.diveTime-60*ff.el)<1e-6);
   assert.equal(game.timeWarp,false);
 }
-for(const change of [d=>d.switchToTank(0),d=>d.light.bat[0]=12,d=>d.tanks[1].bar=6,
+for(const change of [d=>d.switchToTank(0),d=>d.light.bat[0]=12,d=>d.tanks[1].bar=0,
   d=>d.co2=.9,d=>d.pos.y=-8,d=>d.squeezeFit={blocked:true},d=>d.violation=.2]) {
   const d=station(); change(d); update(d,.2,{},env,{});
   assert.equal(ff.on,false); assert.equal(d.diveTime,0);
+}
+for (const mode of ['normal','real']) {
+  const d=station(mode,false);
+  d.tanks[d.active].bar=1.5;
+  toggle(d); assert(ff.on);
+  const events={};
+  for(let i=0;ff.on && i<200;i++) update(d,.05,{},env,events);
+  assert(!ff.on && !game.timeWarp && d.diveTime>0 && d.outOfGas && d.gas===0);
+  assert(events.tankEmpty && d.hold===0 && d.plan.firstStop===6 && d.ffStatus.includes('换气'));
+  assert(d.switchTank() && !d.outOfGas);
+  toggle(d); assert(ff.on);
 }
 for (const mode of ['normal','real']) {
   const d=station(mode,false);

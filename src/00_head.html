@@ -122,6 +122,9 @@ button[disabled]{opacity:.3;pointer-events:none}
 .holoBtns button{padding:5px 12px;font-size:12px;letter-spacing:.12em;border-radius:999px;color:var(--holo);
   background:rgba(8,36,46,.38);border:1px solid var(--holoHair);text-shadow:0 0 8px rgba(100,225,255,.45)}
 .holoBtns button:hover{color:#eafdff;background:rgba(70,190,230,.2);border-color:rgba(154,244,255,.7);box-shadow:0 0 14px rgba(100,225,255,.35)}
+:is(#btnHoloPlayers,#btnPlanPlayers)[aria-pressed="true"]{color:#102024;background:#85e4d1}
+#planPage .holoBtns{flex-wrap:wrap;justify-content:center}
+#planPage .holoBtns button{white-space:nowrap}
 .holoBtns button:focus-visible{outline:1px solid var(--holo);outline-offset:2px}
 body.touch #menu #menuMapCanvas{touch-action:none}
 body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
@@ -1148,6 +1151,7 @@ body.touch:is(.wrist-mode,.observing) #tSys{right:calc(8px + var(--sr))}   /* �
 /* 情境键：只在能用时出现，按两列排在右手大键上方 */
 #tCtx{position:absolute;right:calc(10px + var(--sr));bottom:calc(max(8px,var(--sb)) + 2 * var(--act) + 18px);width:calc(2 * var(--act) + 8px);
   display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:6px}
+#tTank{order:-1;margin-right:auto}
 #tCtx .chip,#tCtx #returnGuide{height:30px;min-width:var(--act);padding:0 11px;border-radius:15px;font-size:12px}
 #tCtx #returnGuide{position:static;line-height:1.15;touch-action:none;white-space:pre;font-size:11px;padding:0 9px}
 /* 左手：充气 / 放气（写实浮力）与稳呼吸，摇杆在它右下方浮动出现 */
@@ -1862,6 +1866,7 @@ body.touch #dockUse::before{display:none}
   <div id="mapModeBar">
     <button class="sm active" id="btnMap2D" title="平面草图（快捷键 3 切换）">2D 平面</button>
     <button class="sm" id="btnMap3D" title="3D 立体地形图（快捷键 3 切换）">3D 立体</button>
+    <button class="sm hidden" id="btnMapPlayers" aria-pressed="true">玩家 · 开</button>
     <div id="map3dPresets" class="hidden">
       <span class="sep"></span>
       <button class="sm" id="btnMapIso" title="等轴立体视角">等轴</button>
@@ -1998,6 +2003,7 @@ body.touch #dockUse::before{display:none}
         <span><i class="ln sq"></i>极限窄洞</span>
       </div>
       <div class="holoBtns" role="group" aria-label="地图视角">
+        <button type="button" class="hidden" id="btnHoloPlayers" aria-pressed="true">玩家 · 开</button>
         <button type="button" data-holo="iso">等轴</button>
         <button type="button" data-holo="top">俯视</button>
         <button type="button" data-holo="side">侧视</button>
@@ -2007,7 +2013,7 @@ body.touch #dockUse::before{display:none}
     </div>
   </figure>
     </section>
-    <section id="logPage" class="card hidden"><div id="pcRecords"></div><details><summary>探索统计与近期潜次简表</summary><div id="menuStats"></div><div id="diveRows"></div></details></section>
+    <section id="logPage" class="card hidden"><button class="sm hidden" id="pcRouteReview"></button><div id="pcRecords"></div><details><summary>探索统计与近期潜次简表</summary><div id="menuStats"></div><div id="diveRows"></div></details></section>
   </div>
 </div>
 
@@ -2041,6 +2047,11 @@ body.touch #dockUse::before{display:none}
   </div></div>
 </div>
 
+<dialog id="routeReview" aria-labelledby="reviewTitle">
+  <header><strong id="reviewTitle"></strong><output id="reviewReadout"></output><button class="sm" id="reviewClose">关闭</button></header>
+  <canvas id="reviewMap" aria-label="个人游动轨迹俯视图与深度剖面"></canvas>
+  <label>入水<input type="range" min="0" step="1" id="reviewStep" aria-label="沿本潜路线查看位置与深度">出水</label>
+</dialog>
 <div id="surface" class="ov panel hidden"><div class="card" id="surfaceCard"></div></div>
 <dialog id="rescueDialog" aria-labelledby="rescueTitle"><h2 id="rescueTitle"></h2><p id="rescueDesc"></p><time id="rescueTime"></time><button id="rescueAccept" class="primary"></button></dialog>
 <div id="death" class="ov hidden" role="dialog" aria-modal="true" aria-labelledby="deathTitle"><canvas id="lastDive" aria-hidden="true"></canvas><article class="card" id="deathCard" tabindex="-1"></article></div>

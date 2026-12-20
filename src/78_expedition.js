@@ -50,6 +50,7 @@ function settleInterval(next,optional=false,onCancel) {
   const dialog=$('rescueDialog'), incident=Deco.ceilGF(game.diver.T,GF_HI)>.3;
   $('rescueTitle').textContent=incident ? '岸站救援 · 加压舱' : '上次下潜中断';
   $('rescueDesc').textContent=incident ? '本次记为事故。救援队已接管，转送加压舱并暂停远征一个游戏日。探索记录与布线保留。' : '已保留上次探索进度和组织负荷。请在岸上选择本次休息时长。';
+  if (game.difficulty==='real') $('rescueDesc').textContent=(incident?'本次记为事故，救援需要一个游戏日。':'本次潜水已中断。')+'未确认的测绘已作废，已铺的绳索保留。';
   $('rescueTime').textContent=incident ? `恢复结束：${clockLabel(game.clockMinutes+RESCUE_MINUTES)}` : clockLabel(game.clockMinutes);
   $('rescueAccept').textContent=incident ? '完成救援与恢复' : '选择休息时间';
   dialog.oncancel=e=>e.preventDefault();

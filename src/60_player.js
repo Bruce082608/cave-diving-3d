@@ -790,6 +790,17 @@ class Diver {
     }
     // 阻力
     this.vel.multiplyScalar(Math.exp(-((dpvPropelling ? this.driveGear.drag : 1.8) + 1.6 * (inp.squeeze || 0)) * dt));
+    // 贴着窄洞岩棱沿轴游动时向中间收肩。只修正横向速度，保留原本的姿态门槛和倒退方向。
+    const fit=this.squeezeFit;
+    if (fit && sqAmt>.32 && openNow<.5 && !lineTan && !this.tow?.active && Math.abs(thrust.dot(fit.axis))>.25) {
+      const pull=fit.center.clone().sub(this.pos);
+      pull.addScaledVector(fit.axis,-pull.dot(fit.axis));
+      const gap=pull.length();
+      if (gap>.08 && gap<.85) {
+        const weight=smooth(.32,.65,sqAmt)*smooth(.5,.28,openNow);
+        this.vel.addScaledVector(pull,dt*weight*Math.min(6,1.65/gap));
+      }
+    }
     Attitude.limit(this,this.squeezeFit);
     const prevPos = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);

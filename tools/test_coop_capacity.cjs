@@ -51,6 +51,15 @@ async function test() {
       p.on('pageerror',e=>{ console.error(e); errors.push(e.message) })
       await p.setViewport({width:1280,height:800})
       if (lan) await bridge(p,rooms)
+      else await p.evaluateOnNewDocument(()=>{
+        window.hubs=0
+        window.WebSocket=class extends WebSocket {
+          send(s) {
+            if (s.includes('"type":"hello"')) {window.hubs++; window.hub=this}
+            super.send(s)
+          }
+        }
+      })
       await p.evaluateOnNewDocument(()=>localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low'})))
       await p.goto('http://127.0.0.1:'+server.address().port+'/?debug&seed='+(2617+i),{waitUntil:'domcontentloaded'})
       await loaded(p)
@@ -62,6 +71,16 @@ async function test() {
       return p
     }))
     const [host,guest,late]=pages, initial=[host,guest]
+    if (!lan) {
+      await guest.waitForFunction(()=>window.hubs===1 && document.querySelector('.sharedWorld'))
+      await guest.evaluate(()=>{
+        // 模拟网络切换后常驻连接一直 OPEN 但收不到消息。
+        hub.onmessage=()=>{}
+        dispatchEvent(new Event('online'))
+      })
+      await guest.waitForFunction(()=>window.hubs===2 && document.querySelector('.sharedWorld'),{timeout:14000})
+      console.log('PASS stale lobby socket replaced')
+    }
     assert.equal(await host.$eval('#coopCapacity',e=>e.value),'4')
     await host.select('#coopCapacity','3')
     await host.click('#coopPrivate')
@@ -69,7 +88,11 @@ async function test() {
     await host.waitForSelector('#coopReady',{visible:true})
     const code=await host.$eval('#coopId',e=>e.value)
     const join=async p=>{
-      await p.type('#coopCode',code)
+      if (!lan && p===guest) {
+        const full=Array.from(code,c=>String.fromCharCode(c.charCodeAt(0)+0xfee0)).join('')
+        await p.focus('#coopCode')
+        await p.keyboard.sendCharacter(full.slice(0,4)+' — '+full.slice(4))
+      } else await p.type('#coopCode',code)
       await p.click('#coopJoin')
     }
     await join(guest)

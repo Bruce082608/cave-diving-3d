@@ -85,30 +85,51 @@ function browserRooms() {
       dial();
     });
   }
-  // 常驻连接断线后重连：开着大厅时每 2 秒一次，否则逐次加长到 1 分钟
+  // 大厅可见时优先恢复，后台逐次延长到 15 秒。
+  let hubDeadline, hubPulse, presenceStarted=false;
   function presence() {
+    presenceStarted=true;
     clearTimeout(hubRetry);
     if (hub) return;
     const ws=hub=new WebSocket(address());
+    // 移动网络切换后旧连接可能仍报告 OPEN，主动确认大厅还能双向传输。
+    function lost() {
+      if (hub!==ws) return;
+      clearTimeout(hubDeadline); clearInterval(hubPulse);
+      hub=null; ws.close();
+      if (watching) callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
+      hubRetry=setTimeout(presence,watching?1500:hubDelay);
+      hubDelay=Math.min(hubDelay*2,15000);
+    }
+    hubDeadline=setTimeout(lost,10000);
     ws.onopen=()=>{
+      if (hub!==ws) return;
+      clearTimeout(hubDeadline); hubDeadline=null;
+      hubPulse=setInterval(probeHub,12000);
       hubDelay=2000;
       ws.send(JSON.stringify({type:'hello'}));
       if (watching) ws.send(JSON.stringify({type:'browse'}));
     };
     ws.onmessage=({data})=>{
       if (hub!==ws) return;
+      clearTimeout(hubDeadline); hubDeadline=null;
       let e;
       try { e=JSON.parse(data); } catch { return; }
       if (e && (e.type==='lobby' || e.type==='invite' || e.type==='result')) callback?.(e);
     };
-    ws.onclose=()=>{
-      if (hub!==ws) return;
-      hub=null;
-      if (watching) callback?.({type:'lobby',rooms:[],total:0,error:'大厅连接中断，正在重新搜索…'});
-      hubRetry=setTimeout(presence,watching?2000:hubDelay);
-      hubDelay=Math.min(hubDelay*2,60000);
-    };
+    ws.onclose=lost;
   }
+  function probeHub() {
+    if (hub?.readyState!==WebSocket.OPEN || hubDeadline) return;
+    hub.send(JSON.stringify({type:'ping'}));
+    hubDeadline=setTimeout(hub.onclose,6000);
+  }
+  function wakeHub() {
+    if (!presenceStarted) return;
+    if (!hub) presence(); else probeHub();
+  }
+  addEventListener('online',wakeHub);
+  document.addEventListener('visibilitychange',()=>{ if (!document.hidden) wakeHub(); });
   // 旧进程持有的结算只能向旧进程领取。短连接只收本批凭证的回执，不转发旧大厅通知。
   function legacyResults(version,entries,receive) {
     if (!entries.length) return;
@@ -130,7 +151,7 @@ function browserRooms() {
   function browse(on) {
     watching=!!on;
     if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:watching?'browse':'unbrowse'}));
-    else if (watching && !hub) presence();
+    if (watching) wakeHub();
   }
   return {
     web:true,
@@ -150,7 +171,7 @@ function browserRooms() {
       return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
-      code=code.toUpperCase().replace(/[\s-]/g,'');
+      code=code.normalize('NFKC').toUpperCase().replace(/[\s\u200b-\u200f\u2010-\u2015-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
       return connect({type:'join',shared:1,recover:true,code,name});
     },

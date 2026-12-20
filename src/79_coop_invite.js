@@ -89,7 +89,7 @@ const CoopInvite = (() => {
     card.querySelector('.meta').textContent=`房主 ${shown.host||shown.from} · ${shown.diff} · ${shown.count}/${shown.capacity} 人`;
     const warn=card.querySelector('.warn');
     warn.hidden=!confirming;
-    warn.textContent='你正在水下。加入后这一潜会中断，结果和直接关掉页面相同，探索和布线都会保存。';
+    warn.textContent='加入会中断当前潜水。'+(game.pendingSurvey?'未确认的测绘会丢失，已铺的绳索保留。':'探索和布线都会保存。');
     card.querySelector('[data-act=join]').textContent=confirming?'确认加入':'加入';
     const bar=card.querySelector('i');
     bar.style.animation='none'; void bar.offsetWidth;

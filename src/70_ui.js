@@ -482,6 +482,34 @@ const UI = {
     return `rgba(${r},${gg},${b},${alpha})`;
   },
 
+  showPlayers:true,
+  syncPlayerButtons() {
+    for (const id of ['btnMapPlayers','btnHoloPlayers','btnPlanPlayers']) {
+      const b=$(id);
+      if (!b) continue;
+      b.onclick=togglePlayerMarkers;
+      b.classList.toggle('hidden',!game.coop?.trip.shared);
+      b.classList.toggle('active',this.showPlayers);
+      b.setAttribute('aria-pressed',String(this.showPlayers));
+      b.textContent=this.showPlayers?'玩家 · 开':'玩家 · 关';
+    }
+  },
+  *mapPlayers(team) {
+    const time=performance.now();
+    if (team.trip.shared) {
+      if (!this.showPlayers) return;
+      // 地图快照只用作投影。附近的玩家优先显示更新鲜的实时坐标。
+      for (const [slot,m] of team.room.members.entries()) {
+        if (m.id===team.room.me) continue;
+        const live=team.peers.get(m.id), sample=team.chart.get(m.id);
+        const near=live && time-live.at<500;
+        if (near ? live.bye || !RemoteDivers.visibleState(live.state) : !sample || time-sample.at>2300) continue;
+        yield [m.id,near?live.p:sample.p,slot];
+      }
+    } else for (const [id,p] of team.peers) {
+      if (id!==team.room.me && !p.bye && time-p.at<2000 && RemoteDivers.visibleState(p.state)) yield [id,p.p,p.slot];
+    }
+  },
   drawTeammates(g,project,width,height) {
     const team=game.coop;
     if (!team?.trip.markers || !team.started || team.reconnecting || team.detached) return;
@@ -489,17 +517,21 @@ const UI = {
     g.save();
     g.setLineDash([]); g.globalAlpha=1; g.globalCompositeOperation='source-over';
     g.font='600 13px "Microsoft YaHei",sans-serif'; g.textAlign='center'; g.textBaseline='middle';
-    for (const [id,p] of team.peers) {
-      if (id===team.room.me || p.bye || performance.now()-p.at>2000 || !RemoteDivers.visibleState(p.state)) continue;
-      const q=project(...p.p);
+    for (const [id,pos,slot] of this.mapPlayers(team)) {
+      const q=project(...pos);
       if (!q || q.x<0 || q.y<0 || q.x>width || q.y>height) continue;
-      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][p.slot%4]||'#fff';
+      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][slot%4]||'#fff';
       const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
       const x=clamp(q.x,w/2+2,width-w/2-2);
-      let y=q.y>28?q.y-19:q.y+19;
+      let y=null;
       for (const dy of [-19,19,-41,41,-63,63]) {
         const cy=q.y+dy;
         if (cy>=10 && cy<=height-10 && !labels.some(l=>Math.abs(cy-l.y)<21 && Math.abs(x-l.x)<(w+l.w)/2+2)) { y=cy; break; }
+      }
+      if (y===null) {
+        g.fillStyle=color; g.strokeStyle='#06202b'; g.lineWidth=2;
+        g.beginPath(); g.arc(q.x,q.y,4,0,Math.PI*2); g.fill(); g.stroke();
+        continue;
       }
       labels.push({x,y,w});
       g.strokeStyle=color; g.lineWidth=1.5;
@@ -513,6 +545,16 @@ const UI = {
     g.restore();
   },
   drawMap(game) {
+    // 首次收到全图位置时缩小到能容纳所有人的比例。手动拖动或缩放立即接管。
+    if (this.fitPlayers && game.coop?.chart.size) {
+      const p=game.diver.pos, half=$('mapCanvas').width*.42;
+      for (const {p:[x,y,z]} of game.coop.chart.values()) {
+        this.mapZoom=Math.min(this.mapZoom,half/Math.max(1,Math.abs(x-p.x),Math.abs(z-p.z)));
+        const r=Math.hypot(x-p.x,(y-p.y)*this.map3d.zScale,z-p.z);
+        this.map3d.zoom=Math.min(this.map3d.zoom,half/((1+half/960)*1.65*Math.max(1,r)));
+      }
+      this.fitPlayers=false;
+    }
     if (this.mapMode === '3d') this.drawMap3D(game);
     else this.drawMap2D(game);
   },

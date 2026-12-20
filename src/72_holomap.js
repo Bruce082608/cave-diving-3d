@@ -172,6 +172,13 @@ function createHoloMap(fig, plan = null) {
     const cp = Math.cos(DEF.pitch), sp = Math.sin(DEF.pitch);
     st.fit = Math.min(st.w * 0.9 / (2 * R), st.h * 0.7 / (Hc * cp + 2 * R * sp));
     st.cam = Math.max(st.w, st.h) * 2.6;
+    if (game.coop?.trip.shared && UI.showPlayers) {
+      const half=Math.min(st.w,st.h)*.41;
+      for (const {p:[x,y,z]} of game.coop.chart.values()) {
+        const r=Math.hypot(x-S.cx,(y-S.yMid)*ZS,z-S.cz);
+        st.fit=Math.min(st.fit,half/((1+half/st.cam)*Math.max(r,1)));
+      }
+    }
   }
 
   function resize() {
@@ -487,6 +494,10 @@ function createHoloMap(fig, plan = null) {
     }
     g.shadowBlur = 0; g.shadowColor = 'transparent';
 
+    if (game.coop?.trip.shared && UI.showPlayers && P(...game.diver.pos.toArray())) {
+      g.fillStyle='#ffffff'; g.strokeStyle='#096a71'; g.lineWidth=2;
+      g.beginPath(); g.arc(qx,qy,6,0,TAU); g.fill(); g.stroke();
+    }
     UI.drawTeammates(g,(x,y,z)=>P(x,y,z)?{x:qx,y:qy}:null,W,H);
     if (plan) return;
     // 10) 全息质感：扫描光带、扫描线、偶尔的信号撕裂
@@ -646,6 +657,7 @@ function createHoloMap(fig, plan = null) {
   return {
     // 主菜单与岸上电脑共用画布和交互，切换时按当前存档重建场景。
     show(game, host = fig.parentNode) {
+      UI.syncPlayerButtons();
       if (fig.parentNode !== host) host.insertBefore(fig, host.querySelector('#menuShout'));
       st.w = 0;                       // 下次绘制时重新装框
       view.zoom = 1; view.panX = view.panY = view.panZ = 0;

@@ -246,7 +246,7 @@ const CoopUI = (() => {
         <div id="coopMapBar"><span id="coopMapLabel"></span></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。水下探索会自动同步，结束每一潜时再汇总轨迹。进度只写回建房人选定的存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。完全拟真需安全出水或抵达另一座天坑才同步测绘，其他难度自动同步。进度只写回建房人选定的存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -359,6 +359,7 @@ const CoopUI = (() => {
       map='已汇总的测绘会写回你的存档。';
       if (room.members.length>1) map+=api.web?'房间解散后，请在这台设备上打开游戏接收后续进度。':'局域网离队后无法补收队友的后续测绘。';
     }
+    if (game.pendingSurvey) map+='本潜未确认的测绘会作废。';
     $('leaveNote').textContent='主动离开后无法恢复本次潜水。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
     if (room.shared) $('leaveNote').textContent='离开会结束本次潜水。服务器保留已同步的探索和放置物，下次从岸站出发。';
@@ -411,6 +412,9 @@ const CoopUI = (() => {
       return;
     }
     const r=api.room;
+    if (!r && inviteState==='sent') {
+      inviteState=''; $('coopError').textContent='';
+    }
     if ($('coopHome').hidden!==!!r) $('coopFace').scrollTop=0;
     CoopPlan.refresh();
     $('coopHome').hidden=!!r; $('coopRoom').hidden=!r;
@@ -464,6 +468,10 @@ const CoopUI = (() => {
       inviteState==='sent'?`已邀请 · ${left} 秒`:`稍候 · ${left} 秒`;
     b.title='向所有在线玩家发组队邀请，同一房间每分钟一次';
     if (left>0 && !inviteTimer) inviteTimer=setInterval(()=>{
+      if (modal.open && api.room?.id===inviteRoom && inviteState==='pending' && Date.now()>=inviteUntil) {
+        inviteState='';
+        error('尚未收到邀请回执，请检查连接后重试，也可以复制加入码。');
+      }
       if (!modal.open || Date.now()>=inviteUntil) { clearInterval(inviteTimer); inviteTimer=0; if (!modal.open) return; }
       liveBits();
     },1000);
@@ -472,8 +480,8 @@ const CoopUI = (() => {
     const r=api.room;
     if (!r || !status.web) return;
     $('coopError').textContent='';
-    // 等服务器回话前先锁 3 秒，免得连点
-    inviteRoom=r.id; inviteUntil=Math.max(inviteUntil,Date.now()+3000); inviteState='pending';
+    // 等待服务器回执期间防止连点。
+    inviteRoom=r.id; inviteUntil=Date.now()+6500; inviteState='pending';
     api.invite(); liveBits();
   }
   // 服务器回话：发出后全队共用冷却，并写进聊天；被拒时只告诉点按钮的人
@@ -485,6 +493,7 @@ const CoopUI = (() => {
     inviteState=typeof e.error==='string'?'wait':'sent';
     if (typeof e.error==='string') { $('coopError').textContent=e.error; liveBits(); return; }
     const count=Number.isSafeInteger(e.count)?e.count:0, who=typeof e.name==='string'?CoopChat.clean(e.name,12):'队友';
+    $('coopError').textContent=count?'邀请已发送 · 等待玩家加入':'当前没有其他在线玩家，可复制加入码发给好友';
     CoopChat.system(count?`${who} 向 ${count} 位在线玩家发出了组队邀请`:`${who} 发出了组队邀请，目前没有其他在线玩家`);
     liveBits();
   }
@@ -504,7 +513,7 @@ const CoopUI = (() => {
   function renderLobby() {
     if (!modal?.open || api.room || !roomsReady()) return;
     const q=$('lobbyFilter').value.trim().toLowerCase();
-    const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host}`.toLowerCase().includes(q));
+    const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host} ${r.id}`.toLowerCase().includes(q));
     const canJoin=r=>r.state==='open' || r.state==='refill';
     const joinable=match.filter(canJoin).length;
     $('lobbyScan').classList.toggle('off',!!lobbyError);
@@ -555,6 +564,7 @@ const CoopUI = (() => {
       return;
     }
     open();
+    if (status.web && /房间不存在|房间已关闭/.test(text)) text+='。请双方刷新到同一版本，再由房主重新建房并复制新码。';
     $('coopError').textContent=!roomsReady() || /no handler|EPIPE/i.test(text)?launchHint:text;
     $('coopError').scrollIntoView({block:'nearest'});
   }

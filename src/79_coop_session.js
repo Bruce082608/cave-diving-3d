@@ -6,7 +6,8 @@ const Coop = (() => {
   // 队伍面板只用到网络和去留：最近收到的各人姿态时间（回传测延迟）、往返延迟、离队记录和名字
   const recv=new Map(), links=new Map(), gone=new Map(), names=new Map();
   let room=null, trip=null, status={}, online=false, started=false, detached=false, leaving=false;
-  let terrain, reconnecting=false;
+  let terrain, reconnecting=false, chartOn=false;
+  const chart=new Map();
   function fingerprint(world) {
     let hash=world.seed|0;
     for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
@@ -62,6 +63,7 @@ const Coop = (() => {
       for (const id of room.ready) ready.add(id);
     }
     const members=new Set(ids());
+    for (const id of chart.keys()) if (!members.has(id)) chart.delete(id);
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.has(id)) {
       ready.delete(id); peers.delete(id); loaded.delete(id); recv.delete(id); links.delete(id);
     }
@@ -524,7 +526,7 @@ const Coop = (() => {
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
     if (e.type==='reconnecting') {
-      reconnecting=true; CoopVoice.sync(); release(); changed();
+      reconnecting=true; chartOn=false; chart.clear(); CoopVoice.sync(); release(); changed();
       return;
     }
     if (e.type==='reconnected') {
@@ -541,6 +543,20 @@ const Coop = (() => {
         packetAt=0;
       }
       CoopChat.system('已重新连接到房间');
+      return;
+    }
+    if (e.type==='chart' && trip?.shared && trip.run===e.run && chartOn) {
+      chart.clear();
+      const at=now();
+      for (const [id,x,y,z] of e.points) {
+        if (id!==room.me && names.has(id) && [x,y,z].every(Number.isSafeInteger))
+          chart.set(id,{p:[x/10,y/10,z/10],at});
+      }
+      if (game.mapOpen) UI.drawMap(game);
+      else if (Dock.computer) {
+        if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
+        else DivePlanner.redraw();
+      }
       return;
     }
     if (e.type==='world' && trip?.shared && trip.run===e.run) return worldUpdate(e);
@@ -652,6 +668,14 @@ const Coop = (() => {
     const mud=DiverWash.flush();
     if (mud.length && p.state==='diving') p.mud=mud;
     peers.set(room.me,p); broadcast({type:'pose',p});
+    if (trip.shared && !detached) {
+      const on=UI.showPlayers && (game.mapOpen || Dock.computer);
+      if (on!==chartOn) {
+        chartOn=on;
+        if (!on) chart.clear();
+        broadcast({type:'chart',on});
+      }
+    }
     // 大块数据排在本帧的动作之后。
     pumpReplay(time);
     if (time-surveyAt>=2000) {
@@ -773,6 +797,6 @@ const Coop = (() => {
     nameOf:id=>names.get(id)||nameOf(room,id),get links(){return links;},get gone(){return gone;},
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},
-    get pending(){return pending;},get peers(){return peers;},get book(){return book;}};
+    get pending(){return pending;},get peers(){return peers;},get chart(){return chart;},get book(){return book;}};
   return api;
 })();

@@ -167,6 +167,11 @@ const Dock = (() => {
     $('pcInputs').classList.toggle('hidden',tab!=='pcMap');
     if (tab === 'pcPlan') return;
     if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
+    $('pcRouteReview').classList.toggle('hidden',!game.lastRoute);
+    if (game.lastRoute) {
+      $('pcRouteReview').textContent='回看第 '+game.lastRoute.num+' 潜出水轨迹';
+      $('pcRouteReview').onclick=showRouteReview;
+    }
     $('pcRecords').innerHTML = DiveRecords.html();
     renderLogStats();
     const rows = $('diveRows'), names = { safe:'安全出水', dcs:'减压事故', lost:'遇难', abort:'中断' };
@@ -242,5 +247,5 @@ const Dock = (() => {
     if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
   };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
-  return {enter, update, walking, target, key, record, get busy() { return !!panel; }};
+  return {enter, update, walking, target, key, record, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
 })();
