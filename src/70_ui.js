@@ -493,7 +493,7 @@ const UI = {
       if (id===team.room.me || p.bye || performance.now()-p.at>2000 || !RemoteDivers.visibleState(p.state)) continue;
       const q=project(...p.p);
       if (!q || q.x<0 || q.y<0 || q.x>width || q.y>height) continue;
-      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][p.slot]||'#fff';
+      const color=['#ffb83e','#46e0cd','#ff7150','#89aaff'][p.slot%4]||'#fff';
       const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
       const x=clamp(q.x,w/2+2,width-w/2-2);
       let y=q.y>28?q.y-19:q.y+19;

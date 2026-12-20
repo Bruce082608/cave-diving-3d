@@ -4,6 +4,8 @@ After=network.target
 
 [Service]
 DynamicUser=yes
+StateDirectory=cave-rooms
+Environment=CAVE_WORLD_FILE=/var/lib/cave-rooms/common.sqlite
 WorkingDirectory=/opt/cave-rooms
 Environment=CAVE_ORIGIN=http://43.129.24.162:8080
 ExecStart=/opt/cave-rooms/node /opt/cave-rooms/server/rooms.cjs

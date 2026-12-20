@@ -69,8 +69,8 @@ async function main(){
       await once(ws,'open')
       ws.send(JSON.stringify({type:'create',public:true,name:'潜水员'+i,room:'夜潜小队 '+i}))
     }
-    await mobile.waitForFunction(()=>document.querySelectorAll('#lobbyList button').length===9)
-    await host.waitForFunction(()=>document.querySelectorAll('#lobbyList button').length===9)
+    await mobile.waitForFunction(()=>document.querySelectorAll('#lobbyList button:not(.sharedWorld)').length===9)
+    await host.waitForFunction(()=>document.querySelectorAll('#lobbyList button:not(.sharedWorld)').length===9)
     const visibleCards=p=>p.evaluate(()=>{
       const bottom=Math.min(...['coopFace','lobbyList'].map(id=>document.getElementById(id).getBoundingClientRect().bottom))
       return [...document.querySelectorAll('#lobbyList button')].filter(b=>b.getBoundingClientRect().bottom<=bottom).length

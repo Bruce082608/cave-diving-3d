@@ -4,7 +4,7 @@ function browserRooms() {
   let socket, room, callback, hub, hubRetry, hubDelay=2000, watching=false;
   let retry, heartbeat, connected=false, multicast=false, pingAt=0, latency=0;
   // 滚动更新期间，出发刷新和断线重连都要回到发放票据的房间进程。
-  let relayVersion='36';
+  let relayVersion='39';
   const address=(version=relayVersion)=>{
     const url=new URL('/coop', location.href);
     if (version) url.searchParams.set('client',version);
@@ -148,7 +148,7 @@ function browserRooms() {
     join(code,name='') {
       code=code.toUpperCase().replace(/[\s-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
-      return connect({type:'join',recover:true,code,name});
+      return connect({type:'join',shared:1,recover:true,code,name});
     },
     browse,presence,legacyResults,
     invite:()=>write({type:'invite'}),
@@ -156,7 +156,7 @@ function browserRooms() {
     result:(key,code,received=false)=>{
       if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:received?'received':'result',key,code}));
     },
-    catchup:()=>write({type:'catchup'}),
+    catchup:terrain=>write({type:'catchup',terrain}),
     ready:yes=>write({type:'ready',yes}),
     started:()=>write({type:'started'}),
     launch:()=>write({type:'launch'}),

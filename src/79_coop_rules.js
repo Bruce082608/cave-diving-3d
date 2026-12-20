@@ -1,4 +1,4 @@
-// 纯房间规则，不依赖 DOM 或 WebGL。只由当前房主串行裁决。
+// 纯房间规则，不依赖 DOM 或 WebGL。由房主或常驻图服务器串行裁决。
 const CoopRules = (() => {
   const vector = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) < 20000);
   const distance = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -60,3 +60,5 @@ const CoopRules = (() => {
   }
   return {vector, fresh, facing, empty, receipt, lastMove, decide};
 })();
+
+if (typeof module!=='undefined' && module.exports) module.exports=CoopRules;

@@ -372,7 +372,7 @@ async function boot() {
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
   // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
-  if (game.coop) RemoteDivers.prepare((Coop.room.capacity || 4) - 1);
+  if (game.coop) RemoteDivers.prepare(Coop.trip.shared ? 8 : (Coop.room.capacity || 4) - 1);
   const objects=new THREE.Group();
   objects.children=scene.children.filter(o=>o!==camera && !o.isLight);
   const worldPrograms=precompile(objects,camera,scene);
@@ -1999,7 +1999,7 @@ function dropGlow(specificItem = null) {
   }
   d.glows--;
   const pos = d.handPos(new THREE.Vector3()), dir = d.forward(new THREE.Vector3());
-  spawnGlow(pos,dir,Date.now(),game.coop?.glow(pos,dir));
+  spawnGlow(pos,game.coop?.trip.shared ? null : dir,Date.now(),game.coop?.glow(pos,dir));
   audio.click(0.08);
   UI.toast('已放下荧光棒，剩 ' + d.glows + ' 支');
   if (game.packOpen) renderDivePack();
@@ -2665,7 +2665,7 @@ function updateGlowsticks(dt) {
   for (let i=sticks.length-1;i>=0;i--) {
     const g=sticks[i];
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
-    g.strength=clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
+    g.strength=game.coop?.trip.shared ? 1 : clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
     if (!g.strength) {
       worldGroup.remove(g.mesh); g.mesh.material.dispose(); sticks.splice(i,1);
       continue;
@@ -2678,6 +2678,7 @@ function updateGlowsticks(dt) {
     }
     // 超出水下可见范围的棒仍独立计时，靠近时恢复局部照明。
     const dist2=g.pos.distanceToSquared(camera.position);
+    if (game.coop?.trip.shared) g.mesh.visible=dist2<80*80;
     if (dist2>=80*80) continue;
     g.litD2=dist2;
     near.push(g);

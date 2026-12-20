@@ -52,7 +52,7 @@ async function test() {
       assert.equal(await p.$eval('#btnFeedback',el=>el.textContent.trim()),'反馈信箱')
       await p.click('#btnCoop')
       await p.waitForSelector('#coopDialog[open]')
-      await p.waitForFunction(()=>document.querySelectorAll('#lobbyList button').length===6)
+      await p.waitForFunction(()=>document.querySelectorAll('#lobbyList button:not(.sharedWorld)').length===6)
       assert(await p.$eval('#lobbyList',el=>el.clientHeight>=el.querySelector('button').offsetHeight*2))
       await shot(p,'radio'+p.viewport().width)
       await p.click('#coopBack')

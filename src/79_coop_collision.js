@@ -21,7 +21,7 @@ const CoopCollision = (() => {
   // 从 from 扫到 to，命中时原地修改 to 和速度。岸上省略后两个参数。
   function sweep(from, to, forward, velocity) {
     const coop = game.coop, room = coop?.room, swimming = !!forward;
-    if (!coop?.started || coop.detached || !room || game.state !== (swimming ? 'diving' : 'shore')) return false;
+    if (!coop?.started || coop.trip?.shared || coop.detached || !room || game.state !== (swimming ? 'diving' : 'shore')) return false;
     move.subVectors(to, from);
     if (move.lengthSq() < 1e-18) return false;
     // 休闲仅缩小队员之间的水下接触范围，不影响岩壁碰撞或窄洞卡住判定。

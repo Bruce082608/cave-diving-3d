@@ -42,3 +42,5 @@ const CoopMotion=(()=>{
   }
   return {pack,unpack,velocity,lead};
 })();
+
+if (typeof module!=='undefined' && module.exports) module.exports=CoopMotion;

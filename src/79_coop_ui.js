@@ -60,6 +60,9 @@ const CoopUI = (() => {
       border:1px solid #679e935c;border-radius:6px;padding:7px 12px;color:var(--line)}
     #coopDialog #lobbyList button:hover:enabled,#coopDialog #lobbyList button:focus-visible{background:#28686070;border-color:#74cdb9}
     #coopDialog #lobbyList button:disabled{opacity:.62}
+    #coopDialog #lobbyList .sharedWorld{background:#15413d;border-color:#67cdb6}
+    #lobbyList .sharedWorld .rName{color:#94ffee;letter-spacing:.05em}
+    #lobbyList .sharedWorld .rSeats{margin:0;color:#caeee3}
     #lobbyList .rName{grid-area:name;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #lobbyList .rMeta{grid-area:meta;font-size:12px;color:var(--silt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #lobbyList .rSeats{grid-area:seats;display:flex;gap:4px;align-items:center;font:12px var(--f-num);color:#bde2d7}
@@ -271,6 +274,7 @@ const CoopUI = (() => {
     $('lobbyTitle').textContent='局域网公开房间';
     $('coopJoinHint').textContent='私密房间不在大厅显示，粘贴房主复制的完整加入码。';
     if (info.web) {
+      $('btnCoop').querySelector('small').textContent='全服共探';
       $('coopLan').textContent='创建房间';
       $('lobbyTitle').textContent='公开房间';
       $('coopJoinHint').textContent='私密房间不在大厅里显示，向房主要 8 位加入码。';
@@ -348,6 +352,11 @@ const CoopUI = (() => {
       count===members.length?'正在进入岸站':'等待队友载入';
     $('waitHint').textContent=api.reconnecting?'网络暂时中断，正在自动归队。':refill?'队伍已出发，连接后将自动进入岸站。':
       '你已载入。全员到齐后自动进入岸站，无需再次准备。';
+    if (r.shared) {
+      $('waitCount').textContent='全服共探 · 正常';
+      $('waitTitle').textContent=api.reconnecting?'正在重新连接':'正在读取常驻地图';
+      $('waitHint').textContent='从服务器同步探索进度、引导绳、荧光棒和存放的气瓶。';
+    }
     if (!refill) $('waitList').replaceChildren(...members.map(m=>{
       const row=document.createElement('div'), name=document.createElement('span'), state=document.createElement('b');
       row.style.setProperty('--seat',colors[api.trip.ids.indexOf(m.id)]);
@@ -371,6 +380,7 @@ const CoopUI = (() => {
     }
     $('leaveNote').textContent='主动离开后无法恢复本次潜水。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
+    if (room.shared) $('leaveNote').textContent='离开会结束本次潜水。服务器保留已同步的探索和放置物，下次从岸站出发。';
     dialog.showModal();
   }
   // 个人菜单和出水报告共用一份名单，状态和队伍面板一致。只在显示内容变化时更新节点。
@@ -389,7 +399,7 @@ const CoopUI = (() => {
       return [o.name+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
     const present=team.filter(o=>o.present).length;
-    const title=api.detached?'已离线 · 独自返程':`远征队伍 · ${present}/${api.room.capacity||4} 人`;
+    const title=api.detached?'已离线 · 独自返程':api.room.shared?`全服共探 · ${present} 人`:`远征队伍 · ${present}/${api.room.capacity||4} 人`;
     const key=title+JSON.stringify(rows);
     if (lastRoster===key) return;
     lastRoster=key;
@@ -429,8 +439,14 @@ const CoopUI = (() => {
     liveBits();
     CoopChat.sync();
     if (!r) {
-      $('coopTitle').textContent='好友远征'; $('coopCount').textContent='2–4 人';
+      $('coopTitle').textContent='好友远征'; $('coopCount').textContent=status.web?'':'2–4 人';
       renderLobby();
+      return;
+    }
+    if (r.shared) {
+      $('coopTitle').textContent='正在进入全服共探';
+      $('coopCount').textContent=r.members.length+' 人';
+      $('coopRoom').hidden=true;
       return;
     }
     const owner=r.me===r.host, members=r.members;
@@ -497,6 +513,7 @@ const CoopUI = (() => {
   // 列表没变时不重建卡片，免得打断点击。
   function lobby(e) {
     lobbyRooms=Array.isArray(e.rooms)?e.rooms.filter(r=>r && typeof r.id==='string'):[];
+    if (e.shared?.shared && status.web) lobbyRooms.unshift(e.shared);
     lobbyError=typeof e.error==='string'?e.error:'';
     online=Number.isSafeInteger(e.online)&&e.online>=0?e.online:lobbyError?null:online;
     liveBits();
@@ -505,7 +522,7 @@ const CoopUI = (() => {
   function renderLobby() {
     if (!modal?.open || api.room || !roomsReady()) return;
     const q=$('lobbyFilter').value.trim().toLowerCase();
-    const match=lobbyRooms.filter(r=>!q || `${r.name} ${r.host}`.toLowerCase().includes(q));
+    const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host}`.toLowerCase().includes(q));
     const canJoin=r=>r.state==='open' || r.state==='refill';
     const joinable=match.filter(canJoin).length;
     $('lobbyScan').classList.toggle('off',!!lobbyError);
@@ -524,6 +541,14 @@ const CoopUI = (() => {
       b.querySelector('.rSeats span').textContent=`${r.count}/${capacity} 人`;
       b.querySelector('.rAct').textContent=action;
       b.setAttribute('aria-label',`${r.name}，房主 ${r.host}，${r.count}/${capacity} 人，${action}`);
+      if (r.shared) {
+        b.className='sharedWorld';
+        b.querySelector('.rName').textContent='全服共探 · 常驻';
+        b.querySelector('.rMeta').textContent='正常 · 服务器自动存档';
+        b.querySelector('.rSeats').textContent=r.count+' 人在此 · 随时加入';
+        b.querySelector('.rAct').textContent='进入';
+        b.setAttribute('aria-label',`全服共探，常驻地图，正常难度，${r.count} 人在此，进入`);
+      }
       li.append(b); return li;
     });
     const note=text=>{ const li=document.createElement('li'); li.className='note'; li.textContent=text; return li; };
@@ -553,7 +578,7 @@ const CoopUI = (() => {
   }
   function hud(offline) {
     refreshRoster();
-    const text=api.reconnecting?'网络中断 · 正在自动归队…':offline?'已离线 · 独自返程':'';
+    const text=api.reconnecting?'网络中断 · 正在自动归队…':offline?(api.room.shared?'已离线 · 后续进度不保存':'已离线 · 独自返程'):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
   return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,invited,join,nick,roomMeta};

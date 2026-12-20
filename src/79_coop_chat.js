@@ -137,7 +137,7 @@ const CoopChat = (() => {
     else {
       const who=document.createElement('b'), slot=slotOf(line.from);
       who.textContent=line.name+(line.from===api?.room?.me?'（你）':'');
-      who.style.color=slot>=0?COLORS[slot]:'var(--silt)';
+      who.style.color=slot>=0?COLORS[slot%COLORS.length]:'var(--silt)';
       li.append(who,line.text);
     }
     const stick=log.scrollHeight-log.scrollTop-log.clientHeight<40;

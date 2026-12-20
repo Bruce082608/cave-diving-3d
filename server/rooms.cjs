@@ -1,5 +1,5 @@
 'use strict'
-// One in-memory relay behind the game's same-origin WebSocket endpoint.
+// Ordinary rooms live in memory. The public world persists independently in SQLite.
 // It also keeps the public lobby list and each room's recent chat.
 // 每个网页另开一条常驻连接：用于统计在线人数和接收全服组队邀请，不占房间座位。
 const { randomBytes, randomInt } = require('node:crypto')
@@ -78,8 +78,10 @@ function clean(text, max) {
 
 // 邀请：弹窗显示 45 秒；同一房间 60 秒最多发一次，全服任意两次之间至少隔 5 秒
 const INVITE_TTL = 45000
-function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir } = {}) {
+function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
+  const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send)
+  rooms.set(shared.id,shared)
   // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
   const results = new Map()
   let resultBytes=0
@@ -141,12 +143,12 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   const refill = room => room.allowRefill && room.started && room.players.length > 0 && room.players.length < room.capacity
   function lobby() {
     const order = {open: 0, refill: 1, full: 2, run: 3}
-    const list = [...rooms.values()].filter(r => r.public && r.players.length).map(r => ({
+    const list = [...rooms.values()].filter(r => !r.shared && r.public && r.players.length).map(r => ({
       id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
       state: r.players.length >= r.capacity ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
       capacity: r.capacity, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
-    return {type: 'lobby', rooms: list.slice(0, 60), total: list.length, online: presence.size}
+    return {type: 'lobby', shared:{shared:true,id:shared.id,name:shared.name,diff:shared.diff,count:shared.players.length,state:'open'}, rooms: list.slice(0, 60), total: list.length, online: presence.size}
   }
   function lobbyChanged(room) {
     if (room && !room.public) return
@@ -159,27 +161,33 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   }
   function publish(room) {
     const members = room.players.map(({id, name}) => ({id, name}))
+    if (room.shared) room.config.ids=members.map(m=>m.id)
     const ready = room.players.filter(p => p.ready).map(p => p.id)
     const fastPose = room.players.every(p=>p.fastPose)
     for (const p of room.players) {
-      send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, host:members[0].id, members, ready, slots:room.config?.ids,
-        name:room.name, public:room.public, capacity:room.capacity, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
+      send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, shared:room.shared, host:room.shared?null:members[0].id, members, ready, slots:room.config?.ids,
+        name:room.name, public:room.public, capacity:room.shared?undefined:room.capacity, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
     }
     lobbyChanged(room)
   }
   function discard(room, p) {
     clearTimeout(p.timer)
     room.returning.delete(p.key)
+    if (room.shared) {
+      if (!room.players.includes(p)) room.forget(p)
+      return
+    }
     if (!room.players.length && !room.returning.size && rooms.delete(room.id)) settle(room)
   }
   function remove(room, p, lost = false) {
     clearTimeout(p.timer)
+    p.synced=false; p.pose=null; p.listeners=[]
     p.socket = null
     room.players = room.players.filter(other => other !== p)
     // 只记身份，不留座位。空房从大厅消失，整队同时掉线也可以凭各自凭证回来。
     if (lost && p.key) {
       room.returning.set(p.key,p)
-      if (room.returning.size > room.capacity) discard(room,room.returning.values().next().value)
+      if (room.returning.size > (room.shared ? 1024 : room.capacity)) discard(room,room.returning.values().next().value)
       p.timer = setTimeout(() => discard(room,p), recovery).unref()
     } else discard(room,p)
     publish(room)
@@ -196,7 +204,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }, grace).unref()
   }
   ws.on('connection', (socket, request) => {
-    let room, player, caughtUp = false, bytes = 0, frames = 0, voices = 0, epoch = Date.now()
+    let room, player, caughtUp = false, bytes = 0, frames = 0, voices = 0, writes = 0, epoch = Date.now()
     request.socket.setNoDelay(true)
     socket.lastSeen = Date.now()
     socket.on('pong', () => { socket.lastSeen = Date.now() })
@@ -250,12 +258,14 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         player.socket?.close()
       } else {
         if (m.type !== 'create' && m.type !== 'join') return fail('请求无效')
-        if (room.run && !(refill(room) && m.recover)) return fail('远征已出发，暂无补位名额')
-        if (!room.players.length && m.type !== 'create') return fail('房间已关闭')
+        if (room.shared && (!m.recover || m.shared!==1)) return fail('请从新版大厅进入全服共探')
+        if (!room.shared && room.run && !(refill(room) && m.recover)) return fail('远征已出发，暂无补位名额')
+        if (!room.shared && !room.players.length && m.type !== 'create') return fail('房间已关闭')
         if (room.players.length >= room.capacity) return fail('房间已满')
         const id = token().slice(0,12)
         player = {id, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
-        if (room.run) {
+        if (room.shared) player.refill=true
+        else if (room.run) {
           // 先复用离队者的座位，否则追加新座位。现有队员的颜色和岸站站位不变。
           const ids = room.config.ids
           const slot = ids.findIndex(old => !room.players.some(p => p.id === old))
@@ -275,6 +285,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         if (m.type === 'create') room.name = clean(m.room, 16) || player.name + '的远征'
       }
       clearTimeout(deadline)
+      player.synced=false
       player.socket = socket
       player.fastPose = m.fastPose===1
       publish(room)
@@ -339,7 +350,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }
     socket.on('message', (buf, binary) => {
       if (socket.readyState !== WebSocket.OPEN) return
-      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = voices = 0 }
+      if (Date.now() - epoch >= 1000) { epoch = Date.now(); frames = bytes = voices = writes = 0 }
       if (binary || ++frames > 240 || (bytes += buf.length) > 512 * 1024) return socket.terminate()
       let m
       try { m = JSON.parse(buf) } catch { return fail('请求无效') }
@@ -380,9 +391,26 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         const d = m.data
         if (++voices > 45 || buf.length > 640 || !Number.isSafeInteger(d.n) ||
             typeof d.audio !== 'string' || !/^[A-Za-z0-9+/]{324}$/.test(d.audio)) return
+        if (room.shared) return room.relay(player,d)
         for (const target of room.players) {
           if (target === player || target.ticket || (m.to !== '*' && target.id !== m.to)) continue
           try { send(target.socket,{type:'packet',from:player.id,data:d}) } catch { socket.terminate() }
+        }
+        return
+      }
+      if (room.shared) {
+        try {
+          if (m.type==='catchup' && !caughtUp) {
+            caughtUp=true
+            room.catchup(player,m.terrain)
+          } else if (m.type==='packet' && m.data?.run===room.run) {
+            // 常驻图额外限制写盘频率，动作包与语音独立计数。
+            if (m.data.type!=='pose' && ++writes>32) return socket.terminate()
+            room.packet(player,m.data,buf.length)
+          }
+        } catch (err) {
+          console.error('常驻图同步失败',err)
+          socket.terminate()
         }
         return
       }
@@ -446,7 +474,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       else if (socket.readyState === WebSocket.OPEN) socket.ping()
     }
   }, heartbeat)
-  server.on('close', () => { clearInterval(pulse); clearTimeout(lobbyTimer); for (const key of results.keys()) forget(key) })
+  server.on('close', () => { shared.close(); clearInterval(pulse); clearTimeout(lobbyTimer); for (const key of results.keys()) forget(key) })
   return server.listen(port, '127.0.0.1')
 }
 module.exports = { start, clean }

@@ -9,7 +9,7 @@ const Dock = (() => {
   function teamStart(d) {
     const ids = Coop.trip.ids, i = ids.indexOf(Coop.room.me);
     const left = i % 2 === 0, near = i === 0 || i === 3;
-    const u = near ? -.5 : -3.65, v = left ? -.23 : .97;
+    const u = Coop.trip.shared ? -.5-(Math.floor(i/2)%6)*.63 : near ? -.5 : -3.65, v = left ? -.23 : .97;
     d.pos.copy(sh.origin).addScaledVector(sh.u, u).addScaledVector(sh.v, v);
     d.pos.y = sh.stand.y;
     const dir = sh.u.clone().multiplyScalar(-2.075-u).addScaledVector(sh.v, .37-v);

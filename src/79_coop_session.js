@@ -42,7 +42,8 @@ const Coop = (() => {
       if (!trip) { CoopChat.system(`${m.name} 离开了房间`); continue; }
       // 正常离开会先发一帧告别姿态；没有告别就是断线
       const p=peers.get(m.id), why=p?.bye?'left':'lost';
-      gone.set(m.id,{why,state:p?.state||''});
+      if (next.shared) { names.delete(m.id); notices.delete(m.id); }
+      else gone.set(m.id,{why,state:p?.state||''});
       CoopChat.system(why==='left'?`${m.name} 离开了远征`:`${m.name} 断开连接`);
     }
     if (prior.host!==next.host && after.has(prior.host)===false) CoopChat.system(`${nameOf(next,next.host)} 接任房主`);
@@ -60,11 +61,11 @@ const Coop = (() => {
       ready.clear();
       for (const id of room.ready) ready.add(id);
     }
-    const members=ids();
-    for (const id of [...ready,...peers.keys(),...loaded]) if (!members.includes(id)) {
+    const members=new Set(ids());
+    for (const id of [...ready,...peers.keys(),...loaded]) if (!members.has(id)) {
       ready.delete(id); peers.delete(id); loaded.delete(id); recv.delete(id); links.delete(id);
     }
-    if (trip && prior && (prior.host!==room.host || prior.members.length!==room.members.length || prior.members.some(m=>!members.includes(m.id)))) {
+    if (!room.shared && trip && prior && (prior.host!==room.host || prior.members.length!==room.members.length || prior.members.some(m=>!members.has(m.id)))) {
       lastSync=0;
       toast(prior.host!==room.host?'房主已变更，继续远征':'队伍人数变化');
       if (host()) {
@@ -191,8 +192,8 @@ const Coop = (() => {
     broadcast({type:'launch',config}); depart(config);
   }
   function depart(config,ticket,reconnect) {
-    if (trip || !room || !config || !Array.isArray(config.ids) || config.ids.length>(room.capacity||4) || !config.ids.includes(room.me) ||
-        !config.ids.includes(room.host) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
+    if (trip || !room || !config || !Array.isArray(config.ids) || (!room.shared && config.ids.length>(room.capacity||4)) || !config.ids.includes(room.me) ||
+        (!room.shared && !config.ids.includes(room.host)) || !Number.isInteger(config.seed) || !Object.hasOwn(DIFFICULTIES,config.difficulty) || typeof config.run!=='string') return;
     // 局域网每个节点都保留建房快照，即使房主在载入期间更换也以它为准。
     if (!net.web && room.plan?.locked) {
       const {seed,gen,map,markers,setup}=room.plan;
@@ -258,6 +259,7 @@ const Coop = (() => {
       terrain=fingerprint(game.world);
       CoopMap.baseline();
       loaded.add(room.me); changed();
+      if (trip.shared) net.catchup(terrain);
     }
     // 运动期间每 40 ms 采样一次。只在出发后使用高频时钟。
     setInterval(tick,trip && net.web?40:65);
@@ -266,11 +268,14 @@ const Coop = (() => {
     if (started || !online || !trip) return;
     started=true; CoopUI.close(); Dock.enter(0,false);
     finishLoading();
-    if (host()) net.started?.();
-    else if (trip.refill) send(room.host,{type:'sync'});
-    net.catchup?.();
+    if (!trip.shared) {
+      if (host()) net.started?.();
+      else if (trip.refill) send(room.host,{type:'sync'});
+      net.catchup?.();
+    }
     CoopChat.sync();
-    toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
+    if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
+    else toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
     CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」打字或开麦' : `远征开始。按 ${CoopChat.keyLabel} 打字或开麦，Esc 收起`);
   }
   async function leave() {
@@ -296,7 +301,7 @@ const Coop = (() => {
     if (trip && started) {
       detached=true; release(); peers.clear(); pending=null;
       room={...room,host:room.me,members:room.members.filter(m=>m.id===room.me)};
-      toast('连接中断 · 可在本地继续返程');
+      toast(trip.shared?'已离线 · 后续探索和放置不会保存，可独自返程':'连接中断 · 可在本地继续返程');
       CoopChat.system((reason||'连接中断')+'，可独自返程');
     } else if (trip) { leave(); }
     else { room=null; selected=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
@@ -346,7 +351,7 @@ const Coop = (() => {
   function applyBook(next) {
     if (!next || !Number.isSafeInteger(next.rev) || next.rev<=book.rev || !Array.isArray(next.receipts) || !Array.isArray(next.tanks) ||
       !next.tanks.every(t=>validKit(t) && (t.owner!==null || (R.vector(t.np) && R.vector(t.dir)))) ||
-      !Array.isArray(next.moves) || next.moves.length>4 || !next.moves.every(m=>m && (m.id===m.from || m.id===m.to) &&
+      !Array.isArray(next.moves) || (!trip.shared && next.moves.length>4) || !next.moves.every(m=>m && (m.id===m.from || m.id===m.to) &&
         Number.isSafeInteger(m.rev) && m.rev<=next.rev && CoopTrade.valid(m.item))) return;
     const move=R.lastMove(next,room.me), previous=book.rev;
     book=next;
@@ -365,14 +370,16 @@ const Coop = (() => {
       }
       pending=null;
     }
+    const byKey=new Map(book.tanks.map(t=>[t.key,t]));
     for (const st of [...game.staged]) {
-      const t=book.tanks.find(b=>b.key===st.netKey);
+      const t=byKey.get(st.netKey);
       if (t?.owner===room.me && !d.tanks.some(k=>k.netKey===t.key)) pickStaged(st,true);
       else if (!t || t.owner!==null || t.version!==st.version) {
         worldGroup.remove(st.mesh,st.tether); game.staged.splice(game.staged.indexOf(st),1);
       }
     }
-    for (const t of book.tanks) if (t.owner===null && !game.staged.some(s=>s.netKey===t.key)) {
+    const stagedKeys=new Set(game.staged.map(s=>s.netKey));
+    for (const t of book.tanks) if (t.owner===null && !stagedKeys.has(t.key)) {
       const np=new THREE.Vector3(...t.np), st=addStaged(np,t.bar,t.L,new THREE.Vector3(...t.dir),t.gas);
       Object.assign(st,{netKey:t.key,version:t.version,line:LineIndex.nearest(np,.1,new THREE.Vector3())?.seg.line});
     }
@@ -388,6 +395,7 @@ const Coop = (() => {
     applyBook(next); broadcast({type:'book',book});
   }
   function request(kind,tank,hook) {
+    if (trip.shared && detached) return toast('已离线，无法更改常驻地图的气瓶');
     if (reconnecting) return toast('正在重连，请稍后再操作气瓶');
     if (pending) return toast('正在确认上一次装备操作');
     sample();
@@ -406,10 +414,12 @@ const Coop = (() => {
       p.busy=game.paused || game.packOpen || !!game.corpseOpen || game.stagePickerOpen || decoFF.on;
       if (pending.kind==='give') p.offer=CoopTrade.offer(game.diver,pending.key);
     }
-    if (host()) decide(room.me,pending,p); else send(room.host,{type:'request',op:pending,p});
+    if (host()) decide(room.me,pending,p); else send(trip.shared?'*':room.host,{type:'request',op:pending,p});
   }
   function lineUpdate(line) {
     if (!trip || !started) return;
+    // 系上起点后原地收线不算布线，不向常驻存档写入孤立的绳结。
+    if (trip.shared && line.pts.length<2) return;
     line.netId ||= ++serial;
     if (reconnecting) return;
     const index=line.published||0, pts=line.pts.slice(index).map(p=>p.toArray());
@@ -417,18 +427,21 @@ const Coop = (() => {
     line.published=line.pts.length;
   }
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
+  const sharedGlows=new Set();
   let glowSeq=0;
   function glow(p,f) {
     const id=room.me+':'+(++glowSeq);
+    if (trip.shared) sharedGlows.add(id);
     broadcast({type:'glow',id,p:p.toArray(),f:f.toArray()});
     return id;
   }
   function receiveGlow(from,m) {
     if (!R.vector(m.p) || (m.f!=null && !R.vector(m.f))) return;
-    const age=m.age??0;
+    const age=trip.shared?0:m.age??0;
     if (!Number.isFinite(age) || age<0 || age>=GLOW_LIFETIME) return;
     if (m.id!=null && (typeof m.id!=='string' || !/^[a-f0-9]{12}:\d{1,12}$/.test(m.id) ||
-        (from!==room.host && !m.id.startsWith(from+':')) || game.glowsticks.some(g=>g.id===m.id))) return;
+        (from!==room.host && !m.id.startsWith(from+':')) || (trip.shared?sharedGlows.has(m.id):game.glowsticks.some(g=>g.id===m.id)))) return;
+    if (trip.shared) sharedGlows.add(m.id);
     spawnGlow(new THREE.Vector3(...m.p), m.f ? new THREE.Vector3(...m.f) : null, Date.now()-age, m.id);
   }
   const catchups=new Map();
@@ -442,7 +455,7 @@ const Coop = (() => {
     for (const g of [...game.glowsticks]) {
       if (!g.id || (!all && !g.id.startsWith(room.me+':'))) continue;
       const age=Math.max(0,Date.now()-g.litAt);
-      if (age<GLOW_LIFETIME) yield {type:'glow',id:g.id,p:g.pos.toArray(),age};
+      if (trip.shared || age<GLOW_LIFETIME) yield {type:'glow',id:g.id,p:g.pos.toArray(),age};
     }
     if (!all) return;
     for (const [key,line] of lines) {
@@ -467,7 +480,7 @@ const Coop = (() => {
     if (m.author && from===room.host && /^[a-f0-9]{12}$/.test(m.author)) from=m.author;
     if (from===room.me) return;
     const id=from+':'+m.id;
-    if (!lines.has(id) && m.index===0 && lines.size<2048) {
+    if (!lines.has(id) && m.index===0 && (trip.shared || lines.size<2048)) {
       const line={pts:[],exitAtStart:true,permanent:false}; lines.set(id,line); game.lines.push(line);
     }
     const l=lines.get(id);
@@ -476,8 +489,35 @@ const Coop = (() => {
       l.pts.push(new THREE.Vector3(...pt));
       if (l.pts.length>1) LineIndex.addSeg(l,l.pts.length-2);
     }
-    rebuildLaidLines();
+    if (trip.shared) {
+      if (!rebuildTimer) rebuildTimer=setTimeout(()=>{ rebuildTimer=0; rebuildLaidLines(); },150);
+    } else rebuildLaidLines();
     scheduleMapUpdate();
+  }
+  let rebuildTimer=0, initialTanks=[];
+  function worldUpdate(e) {
+    const m=e.map;
+    if (m) {
+      if (m.cells || m.trails) heardSurvey(e.from,m);
+      for (const [key,pts,offset=0] of m.ropes||[]) {
+        const [from,id]=key.split(':');
+        for (let i=0;i<pts.length;i+=64) appendLine(from,{id:Number(id),index:offset+i,pts:pts.slice(i,i+64)});
+      }
+      for (const g of m.glows||[]) receiveGlow(g.id.split(':')[0],g);
+    }
+    if (e.clearOwner) book.tanks=book.tanks.filter(t=>t.owner!==e.clearOwner);
+    if (e.reset) initialTanks=[];
+    if (e.tanks) initialTanks.push(...e.tanks);
+    if (e.book) {
+      let tanks=e.done?initialTanks:book.tanks;
+      if (e.tank) tanks=[...tanks.filter(t=>t.key!==e.tank.key),e.tank];
+      applyBook({...e.book,tanks});
+      if (e.done) initialTanks=[];
+    }
+    if (e.done) {
+      if (rebuildTimer) { clearTimeout(rebuildTimer); rebuildTimer=0; rebuildLaidLines(); }
+      start();
+    }
   }
   function event(e) {
     if (!roomsReady() || leaving || detached) return;
@@ -488,10 +528,11 @@ const Coop = (() => {
     if (e.type==='reconnected') {
       reconnecting=false; lastSync=0;
       setRoom(e.room);
+      if (trip?.shared && terrain) net.catchup(terrain);
       if (started) {
-        net.catchup?.();
+        if (!trip.shared) net.catchup?.();
         if (host()) net.started?.();
-        else send(room.host,{type:'sync'});
+        else if (!trip.shared) send(room.host,{type:'sync'});
         for (const line of game.lines) if (line.netId) line.published=line.pts.length;
         if (net.web) queueLines('*',false);
         else for (const id of ids()) if (id!==room.me) queueLines(id,false);
@@ -500,6 +541,7 @@ const Coop = (() => {
       CoopChat.system('已重新连接到房间');
       return;
     }
+    if (e.type==='world' && trip?.shared && trip.run===e.run) return worldUpdate(e);
     if (e.type==='surveyAck' && trip?.run===e.run) {
       if (outbox[0]?.seq===e.seq) outbox.shift();
       return;
@@ -550,7 +592,7 @@ const Coop = (() => {
       else send(from,{type:'busy'});
       return;
     }
-    if (m.run!==trip.run || !ids().includes(from)) return;
+    if (m.run!==trip.run || (!trip.shared && !ids().includes(from))) return;
     if (m.type==='loaded' || (owner && m.type==='go')) {
       // 载入较快的一端会重发 loaded；只在本端地图就绪后确认。
       if (!terrain) return;
@@ -593,6 +635,7 @@ const Coop = (() => {
       return;
     }
     if (!started) {
+      if (trip.shared) return;
       if (time-lastSync>400) {
         lastSync=time; broadcast({type:'loaded',terrain});
         if (host() && ids().every(id=>loaded.has(id))) { broadcast({type:'go',terrain}); start(); }
@@ -646,6 +689,12 @@ const Coop = (() => {
     const time=now(), list=[];
     // 短时网络抖动只延缓显示更新，不放宽气瓶交易的时效。
     for (const [id,p] of peers) if (id!==room.me && RemoteDivers.visibleState(p.state) && time-p.at<2000) list.push(p);
+    if (trip.shared) {
+      const pos=game.diver.pos;
+      const d=p=>(p.p[0]-pos.x)**2+(p.p[1]-pos.y)**2+(p.p[2]-pos.z)**2;
+      list.sort((a,b)=>d(a)-d(b));
+      if (list.length>8) list.length=8;
+    }
     RemoteDivers.update(dt,list);
   }
   const outbox=[], notices=new Map();
@@ -719,7 +768,7 @@ const Coop = (() => {
     get reconnecting(){return reconnecting;},
     get latency(){return net.latency||0;},
     glow,
-    nameOf:id=>nameOf(room,id),get links(){return links;},get gone(){return gone;},
+    nameOf:id=>names.get(id)||nameOf(room,id),get links(){return links;},get gone(){return gone;},
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},
     get pending(){return pending;},get peers(){return peers;},get book(){return book;}};

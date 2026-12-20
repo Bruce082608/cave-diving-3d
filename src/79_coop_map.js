@@ -156,6 +156,10 @@ const CoopMap = (() => {
         const t=asTrail(f);
         t.shared=true;
         game.trails.push(t); changed=true;
+        if (game.coop?.trip.shared && game.trails.length>60) {
+          const old=game.trails.findIndex(trail=>trail.shared && trail!==game.curTrail);
+          if (old>=0) game.trails.splice(old,1);
+        }
       }
     }
     return changed || cells || places ? {cells,places} : null;

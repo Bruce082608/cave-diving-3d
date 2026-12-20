@@ -1,0 +1,246 @@
+'use strict'
+// 常驻图只允许一个房间进程写入。地形与起始补给按联机洗牌 #2617 固定，换图必须迁移存档。
+const {DatabaseSync}=require('node:sqlite')
+const {mkdirSync}=require('node:fs')
+const path=require('node:path')
+const R=require('../src/79_coop_rules.js')
+const Motion=require('../src/79_coop_motion.js')
+const terrain='contact-v2:1:36276:3005511883'
+const seed=2617
+const point=p=>R.vector(p) && p.every(v=>Math.abs(v)<600)
+const keyOK=k=>typeof k==='string' && /^(?:[a-f0-9]{12}|station):\d{1,12}$/.test(k)
+const tank=t=>t && keyOK(t.key) && t.L===11 && Number.isFinite(t.bar) && t.bar>=0 && t.bar<=207 &&
+  ['air','tx','deep','ean','o2'].includes(t.gas)
+const distance=(a,b)=>Math.hypot(...a.map((x,i)=>x-b[i]))
+const ints=(a,max)=>Array.isArray(a) && a.length<=max && a.every(Number.isSafeInteger)
+function validItem(i) {
+  if (i.type==='tank') return tank(i)
+  if (!/^gear:\d+$/.test(i.key) || !Number.isFinite(i.amount)) return false
+  return i.type==='dpv'?i.amount>=0 && i.amount<=100:i.type==='reel'?i.amount>0 && i.amount<=50:
+    i.type==='glow'?Number.isInteger(i.amount) && i.amount>0 && i.amount<=10:i.type==='bat' && i.amount===1
+}
+function fits({space:c},i) {
+  return c && Number.isInteger(c.free) && c.free>=0 && c.free<=16 && (i.type==='dpv'? !c.dpv && c.free>=4:
+    c.free>=1 || (i.type==='reel' && c.reel>=i.amount))
+}
+function commonWorld(file,run,send) {
+  if (file!==':memory:') mkdirSync(path.dirname(file),{recursive:true})
+  const db=new DatabaseSync(file)
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+    CREATE TABLE IF NOT EXISTS world(terrain TEXT PRIMARY KEY,seed INTEGER);
+    CREATE TABLE IF NOT EXISTS survey(kind TEXT,k INTEGER,UNIQUE(kind,k));
+    CREATE TABLE IF NOT EXISTS objects(key TEXT PRIMARY KEY,data TEXT);
+    CREATE TABLE IF NOT EXISTS tanks(key TEXT PRIMARY KEY,data TEXT);
+    CREATE TABLE IF NOT EXISTS trails(data TEXT UNIQUE);`)
+  function transaction(fn) {
+    db.exec('BEGIN IMMEDIATE')
+    try { fn(); db.exec('COMMIT') } catch(e) { db.exec('ROLLBACK'); throw e }
+  }
+  const putTank=db.prepare('INSERT OR REPLACE INTO tanks VALUES(?,?)')
+  const takeTank=db.prepare('DELETE FROM tanks WHERE key=?')
+  const meta=db.prepare('SELECT * FROM world').get()
+  if (meta && (meta.terrain!==terrain || meta.seed!==seed)) throw Error('常驻图地形与存档不一致')
+  if (!meta) transaction(()=>{
+    db.prepare('INSERT INTO world VALUES(?,?)').run(terrain,seed)
+    for (let i=0;i<3;i++) {
+      const key='station:'+i
+      putTank.run(key,JSON.stringify({key,version:1,owner:null,gas:'air',L:11,bar:207,
+        np:[-5.5784493,-2.34-i*1.12,-6.7189815],dir:[0,-1,0]}))
+    }
+  })
+  const room={id:'CAVEDEEP',name:'全服共探',public:true,shared:true,players:[],returning:new Map(),
+    chat:[],seq:0,run,diff:'normal',started:true,allowRefill:true,capacity:Infinity,
+    config:{run,shared:true,seed,difficulty:'normal',setup:{buoyancy:'real',autoLevel:false},markers:true,ids:[]}}
+  let book={...R.empty(),rev:1,tanks:db.prepare('SELECT data FROM tanks').all().map(r=>JSON.parse(r.data))}
+  const mark=db.prepare('INSERT OR IGNORE INTO survey VALUES(?,?)')
+  const saveTrail=db.prepare('INSERT OR IGNORE INTO trails VALUES(?)')
+  const getObject=db.prepare('SELECT data FROM objects WHERE key=?')
+  const saveObject=db.prepare('INSERT INTO objects VALUES(?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data')
+  function survey(p,m) {
+    if (!Number.isSafeInteger(m.seq) || m.seq<1 || !ints(m.cells,16000) || !ints(m.disc,4096) || !ints(m.sq,4096)) return
+    if (m.seq>(p.surveySeq||0)) {
+      const map={cells:[],disc:[],sq:[],trails:[]}
+      transaction(()=>{
+        let k=0,last=0
+        for (const d of m.cells) {
+          k+=d
+          if (k>=-16777216 && k<33554432 && mark.run('cells',k).changes) { map.cells.push(k-last); last=k }
+        }
+        for (const [kind,n] of [['disc',79],['sq',11]]) for (const i of m[kind])
+          if (i>=0 && i<n && mark.run(kind,i).changes) map[kind].push(i)
+        if (Array.isArray(m.trails)) for (const t of m.trails.slice(-60)) {
+          if (!ints(t,60000) || t.length<6 || t.length%3) continue
+          const data=JSON.stringify(t)
+          if (data.length<=128*1024 && saveTrail.run(data).changes) map.trails.push(t)
+        }
+        if (map.trails.length) db.exec('DELETE FROM trails WHERE rowid NOT IN (SELECT rowid FROM trails ORDER BY rowid DESC LIMIT 60)')
+      })
+      p.surveySeq=m.seq
+      if (Object.values(map).some(a=>a.length)) share(p,map)
+    }
+    send(p.socket,{type:'surveyAck',run,seq:m.seq})
+  }
+  function share(p,map) {
+    for (const other of room.players) if (other!==p && other.synced) send(other.socket,{type:'world',run,from:p.id,map})
+  }
+  function place(p,m) {
+    if (m.type==='glow') {
+      if (!keyOK(m.id) || !m.id.startsWith(p.id+':') || !point(m.p)) return
+      const key='g'+m.id
+      if (getObject.get(key)) return
+      const glow={id:m.id,p:m.p}
+      saveObject.run(key,JSON.stringify(glow))
+      share(p,{glows:[glow]})
+      return
+    }
+    if (!Number.isSafeInteger(m.id) || m.id<=0 || !Number.isInteger(m.index) || m.index<0 ||
+        !Array.isArray(m.pts) || !m.pts.length || m.pts.length>64 || !m.pts.every(point)) return
+    const key=p.id+':'+m.id, row=getObject.get(key), pts=row?JSON.parse(row.data):[]
+    if (m.index>pts.length || m.index+m.pts.length<=pts.length || m.index+m.pts.length>8192) return
+    const index=pts.length
+    for (const a of m.pts.slice(index-m.index)) {
+      if (pts.length && distance(pts.at(-1),a)>50) return
+      pts.push(a.map(v=>Math.round(v*100)/100))
+    }
+    saveObject.run(key,JSON.stringify(pts))
+    share(p,{ropes:[[key,pts.slice(index),index]]})
+  }
+  // 分页读取，加载期间仍接收增量。引导绳按行读取后立刻发送，后续增量按下标续接。
+  const page=db.prepare('SELECT rowid,* FROM objects WHERE rowid>? ORDER BY rowid LIMIT 8')
+  function* snapshot() {
+    let cursor=0
+    const cells=db.prepare('SELECT rowid,* FROM survey WHERE rowid>? ORDER BY rowid LIMIT 8000')
+    for (;;) {
+      const rows=cells.all(cursor)
+      if (!rows.length) break
+      const map={cells:[],disc:[],sq:[]}
+      let last=0
+      for (const {kind,k} of rows) {
+        map[kind].push(kind==='cells'?k-last:k)
+        if (kind==='cells') last=k
+      }
+      cursor=rows.at(-1).rowid
+      yield map
+    }
+    for (const {data} of db.prepare('SELECT data FROM trails ORDER BY rowid').all()) yield {trails:[JSON.parse(data)]}
+    cursor=0
+    for (;;) {
+      const rows=page.all(cursor)
+      if (!rows.length) break
+      const ropes=[],glows=[]
+      let bytes=0
+      for (const {rowid,key,data} of rows) {
+        if (bytes && bytes+data.length>192*1024) break
+        bytes+=data.length
+        cursor=rowid
+        if (key.startsWith('g')) glows.push(JSON.parse(data))
+        else ropes.push([key,JSON.parse(data)])
+      }
+      yield {ropes,glows}
+    }
+  }
+  function catchup(p,hash) {
+    if (hash!==terrain) return send(p.socket,{type:'error',message:'常驻地图版本不一致，请刷新游戏后重试'})
+    const socket=p.socket, it=snapshot()
+    p.loading=true
+    let initial,offset=0
+    p.synced=true
+    function pump() {
+      if (socket!==p.socket || socket.readyState!==1) return
+      try {
+        let budget=24
+        while (budget-- && socket.bufferedAmount<192*1024) {
+          const {done,value}=it.next()
+          if (done) {
+            // 以同一版气瓶清单结束载入。跨批次发生取放则从新版重新读。
+            if (initial!==book.tanks) { initial=book.tanks; offset=0 }
+            if (offset<initial.length) {
+              send(socket,{type:'world',run,reset:offset===0,tanks:initial.slice(offset,offset+256)})
+              offset+=256
+              continue
+            }
+            p.loading=false
+            send(socket,{type:'world',run,book:personal(p),reset:!offset,done:true})
+            return
+          }
+          send(socket,{type:'world',run,map:value})
+        }
+        setTimeout(pump,25).unref()
+      } catch(e) { console.error(e); socket.terminate() }
+    }
+    pump()
+  }
+  function clearCarried(p) {
+    if (!p.carried) return
+    p.carried=false
+    book.tanks=book.tanks.filter(t=>t.owner!==p.id)
+    for (const q of room.players) if (q.synced) send(q.socket,{type:'world',run,clearOwner:p.id})
+  }
+  function forget(p) {
+    clearCarried(p)
+    book.receipts=book.receipts.filter(r=>r.id!==p.id)
+    book.moves=book.moves.filter(r=>r.id!==p.id)
+  }
+  // 客户端只用自己的回执与交接结果。取放时向其他人只发送发生变化的气瓶。
+  function personal(p) {
+    return {rev:book.rev,moves:book.moves.filter(m=>m.id===p.id),receipts:book.receipts.filter(r=>r.id===p.id)}
+  }
+  function request(p,{op,p:pose}) {
+    if (!op || !pose || !Array.isArray(pose.kit) || pose.kit.length>5 || !pose.kit.every(tank)) return
+    if (pose.offer) {
+      const {type,key,amount,dented}=pose.offer
+      pose.offer={type,key,amount,dented:dented===true}
+    }
+    const peer=room.players.find(x=>x.id===op.peer)?.pose
+    const next=R.decide(book,p.id,op,{...pose,at:Date.now()},Date.now(),5,
+      np=>point(np) && point(op.dir) && book.tanks.every(t=>t.owner!==null || distance(t.np,np)>=1),
+      {peer,clear:()=>true,valid:validItem,fits})
+    const t=next.tanks!==book.tanks ? next.tanks.at(-1) : null
+    if (t) {
+      if (t.owner===null) putTank.run(t.key,JSON.stringify(t))
+      else {
+        takeTank.run(t.key)
+        room.players.find(x=>x.id===t.owner).carried=true
+      }
+    }
+    const changed=next!==book
+    book=next
+    for (const other of room.players) {
+      if (!other.synced || other.loading) continue
+      if (other!==p && !t && (!changed || other.id!==op.peer)) continue
+      send(other.socket,{type:'world',run,book:personal(other),tank:t})
+    }
+  }
+  // 只把高频包投递给选中该玩家的观察者。每 250ms 重算一次，每人最多接收八路。
+  const timer=setInterval(()=>{
+    const active=room.players.filter(p=>p.synced && p.pose && Date.now()-p.pose.at<2000)
+    for (const p of room.players) p.listeners=[]
+    for (const p of active) {
+      const near=[]
+      for (const q of active) if (q!==p) {
+        const a=p.pose.p,b=q.pose.p,d=(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2
+        if (d<80**2) near.push({q,d})
+      }
+      for (const {q} of near.sort((a,b)=>a.d-b.d).slice(0,8)) q.listeners.push(p)
+    }
+  },250).unref()
+  function relay(p,m) {
+    if (!p.synced || m.v!==1) return
+    if (m.type==='pose') {
+      const a=Motion.unpack(m.p)
+      if (!a || !point(a.p) || !R.vector(a.f) || !Array.isArray(a.kit) || a.kit.length>5 || !a.kit.every(tank)) return
+      p.pose={...a,at:Date.now()}
+      if (a.state==='shore') clearCarried(p)
+    }
+    for (const q of p.listeners||[]) if (q.synced) send(q.socket,{type:'packet',from:p.id,data:m})
+  }
+  function packet(p,m,size) {
+    if (!p.synced || m.v!==1) return
+    if (m.type==='pose' && size<8192) return relay(p,m)
+    if (m.type==='survey') return survey(p,m)
+    if (m.type==='rope' || m.type==='glow') return place(p,m)
+    if (m.type==='request' && size<8192) request(p,m)
+  }
+  return Object.assign(room,{catchup,forget,packet,relay,close(){clearInterval(timer);db.close()}})
+}
+module.exports={commonWorld,terrain}

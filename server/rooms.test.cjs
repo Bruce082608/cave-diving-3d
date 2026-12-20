@@ -484,3 +484,107 @@ test('online pages are counted; a public room invites everyone with room and ser
   a.close()
   while ((await watcher.read('lobby')).online!==1) {}
 })
+
+test('全服共探：空服常驻、50 人直接出发、附近动作与语音、全图测绘、并发取瓶', {timeout:15000},async t=>{
+  const enter=await setup(t)
+  const watcher=await enter('browse')
+  const {shared}=await watcher.read('lobby')
+  assert.equal(shared.count,0)
+  assert.equal(shared.diff,'normal')
+  const code=shared.id, {terrain}=require('./common-world.cjs')
+  const legacy=await enter('join',{code,recover:true})
+  assert.match((await legacy.read('error')).message,/新版/)
+  async function join(i) {
+    const a=await enter('join',{code,recover:true,shared:1,name:'队员'+i})
+    const {room}=await a.read('room'), {config,ticket}=await a.read('launch')
+    assert.equal(room.host,null)
+    assert.equal(config.difficulty,'normal')
+    assert.equal(config.shared,true)
+    assert(config.ids.includes(room.me))
+    const b=await enter('resume',{code,ticket})
+    const {room:r}=await b.read('room')
+    assert.equal(r.me,room.me)
+    b.send('catchup',{terrain})
+    const tanks=[]
+    for (;;) {
+      const e=await b.read('world')
+      if (e.tanks) tanks.push(...e.tanks)
+      if (e.done) break
+    }
+    const packet=(type,fields)=>b.send('packet',{to:'*',data:{type,run:config.run,v:1,...fields}})
+    return {...b,packet,id:r.me,tanks}
+  }
+  const group=await Promise.all(Array.from({length:50},(_,i)=>join(i)))
+  const [a,b]=group
+  while ((await watcher.read('lobby')).shared.count!==50) {}
+  const poses=n=>group.forEach((p,i)=>p.packet('pose',{p:{p:[i===49?200:i,0,0],f:[1,0,0],at:1,n,state:'diving',kit:[]}}))
+  poses(1)
+  await new Promise(resolve=>setTimeout(resolve,600))
+  poses(2)
+  const near=new Set()
+  while (near.size<8) {
+    const {from,data}=await a.read('packet')
+    if (data.p.n===2) near.add(from)
+  }
+  const closest=new Set(group.slice(1,9).map(p=>p.id))
+  assert.deepEqual(near,closest)
+  for (const member of group) member.packet('voice',{n:1,audio:'A'.repeat(324)})
+  const heard=new Set()
+  while (heard.size<8) {
+    const {from,data}=await a.read('packet')
+    assert.equal(data.type,'voice')
+    heard.add(from)
+  }
+  assert.deepEqual(heard,closest)
+  a.packet('survey',{seq:1,cells:[-12,87],disc:[4],sq:[2],trails:[]})
+  assert.equal((await a.read('surveyAck')).seq,1)
+  assert.deepEqual((await group[49].read('world')).map.cells,[-12,87])
+  const st=a.tanks[0]
+  for (const p of [a,b]) p.packet('request',{op:{kind:'take',key:st.key,version:1,seq:1},p:{kit:[],p:st.np,state:'diving',stages:0}})
+  async function receipt(p){
+    for (;;) {
+      const {book}=await p.read('world')
+      if (book?.receipts.length) return book.receipts[0]
+    }
+  }
+  const replies=await Promise.all([receipt(a),receipt(b)])
+  assert.equal(replies.filter(r=>!r.error).length,1)
+  const next=await join(51)
+  assert.equal(next.tanks.filter(t=>t.owner===null).length,2)
+  assert.equal(next.tanks.find(t=>t.key===st.key).owner,replies.find(r=>!r.error).id)
+  for (const p of [...group,next]) p.send('leave')
+  while ((await watcher.read('lobby')).shared.count!==0) {}
+  const late=await join(52)
+  assert(!late.tanks.some(t=>t.key===st.key))
+})
+
+test('常驻图分批回放超过普通远征容量的测绘和布线，重传不会复制放置物', {timeout:5000},async t=>{
+  const {commonWorld,terrain}=require('./common-world.cjs')
+  const received=[]
+  const room=commonWorld(':memory:','test',(_,event)=>received.push(event))
+  t.after(()=>room.close())
+  const p={id:'012345abcdef',synced:true,socket:{bufferedAmount:0,readyState:1}}
+  const put=m=>room.packet(p,{...m,v:1},128)
+  const pts=Array.from({length:36},(_,i)=>[i,-2,3])
+  for (let id=1;id<=620;id++) put({type:'rope',id,index:0,pts})
+  put({type:'rope',id:1,index:0,pts})
+  put({type:'rope',id:1,index:35,pts:[[35,-2,3],[36,-2,3]]})
+  for (let i=0;i<2;i++) put({type:'glow',id:p.id+':1',p:[0,-10,0]})
+  put({type:'glow',id:'123456abcdef:2',p:[0,-10,0]})
+  const cells=Array(16000).fill(1)
+  cells[0]=-14000
+  put({type:'survey',seq:1,cells,disc:[1],sq:[0],trails:[]})
+  room.catchup(p,'wrong')
+  assert.equal(received.at(-1).type,'error')
+  room.catchup(p,terrain)
+  while(!received.at(-1).done) await new Promise(resolve=>setTimeout(resolve,30))
+  const maps=received.filter(e=>e.map).map(e=>e.map)
+  const ropes=new Map(maps.flatMap(m=>m.ropes||[]))
+  assert.equal(ropes.size,620)
+  assert.equal(ropes.get(p.id+':1').length,37)
+  assert.equal(maps.flatMap(m=>m.glows||[]).length,1)
+  assert.deepEqual(maps.flatMap(m=>{
+    let k=0
+    return (m.cells||[]).map(d=>k+=d)
+  }),Array.from({length:16000},(_,i)=>i-14000))
+})

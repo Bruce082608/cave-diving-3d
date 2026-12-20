@@ -192,7 +192,7 @@ const RemoteDivers = (() => {
       else if (weight>.001) swimArm(body,limb,d.stroke,weight,false,false);
       if (s<0 && d.watch>.001) swimArm(body,limb,d.stroke,clamp(d.watch,0,1)*wet,false,true);
     }
-    if (d.slot!==p.slot) d.setColor(colors[p.slot]);
+    if (d.slot!==p.slot) d.setColor(colors[p.slot%colors.length]);
     d.slot=p.slot;
   }
   const targetRotation = new THREE.Quaternion(), angles = new THREE.Euler();

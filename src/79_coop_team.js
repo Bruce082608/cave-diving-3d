@@ -74,12 +74,16 @@ const CoopTeam = (() => {
   }
 
   // 一名队员当前该怎么显示：水下、岸上或遇难，外加网络。离队的人保留是否遇难。
-  function describe(id,time=performance.now()) {
+  function describe(id,time=performance.now(),index) {
     const room=api.room, trip=api.trip, me=id===room.me;
-    const order=trip?trip.ids:room.members.map(m=>m.id), slot=order.indexOf(id);
-    const present=room.members.some(m=>m.id===id), p=api.peers.get(id), g=api.gone.get(id);
-    const o={id,name:api.nameOf(id),me,present,host:present && id===room.host,color:COLORS[slot]||'#8e9a90',
+    const order=trip?trip.ids:room.members.map(m=>m.id), slot=index??order.indexOf(id);
+    const present=room.shared && !api.detached ? slot>=0 : room.members.some(m=>m.id===id), p=api.peers.get(id), g=api.gone.get(id);
+    const o={id,name:api.nameOf(id),me,present,host:present && id===room.host,color:COLORS[slot%COLORS.length]||'#8e9a90',
       tone:'',label:'',short:'',signal:'',rtt:0};
+    if (room.shared && !me && (!p || time-p.at>=2000)) {
+      o.remote=true; o.label=o.short='未在附近显示';
+      return o;
+    }
     if (!present) {
       const dead=PLACE[g?.state]==='遇难';
       o.tone=dead?'dead':'off';
@@ -137,20 +141,21 @@ const CoopTeam = (() => {
   function list(time=performance.now()) {
     if (!api?.room) return [];
     const ids=api.trip?api.trip.ids:api.room.members.map(m=>m.id);
-    return ids.map(id=>describe(id,time));
+    return ids.map((id,i)=>describe(id,time,i));
   }
   function update() {
     if (!root || !api?.room || !api.trip) return;
     const time=performance.now(), rows=list(time);
-    if (api.started) events(rows);
+    if (api.started && !api.room.shared) events(rows);
     const show=api.started && !!game.coop && SHOWN.includes(game.state);
     if (root.hidden===show) { root.hidden=!show; document.body.classList.toggle('coopTeam',show); last=''; }
     if (!show || time-drawn<240) return;
     drawn=time;
     const present=rows.filter(o=>o.present).length;
-    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':`<b>${present} / ${api.room.capacity||4} 人</b>`;
+    const head=api.detached?'<b class="off">已离线 · 独自返程</b>':api.room.shared?`<b>${present} 人</b>`:`<b>${present} / ${api.room.capacity||4} 人</b>`;
     for (const [id,until] of flashing) if (until<time) flashing.delete(id);
-    const html=`<header><span>远征队伍</span>${head}</header>`+rows.map(o=>row(o,flashing.has(o.id))).join('');
+    const nearby=api.room.shared?rows.filter(o=>!o.remote).sort((a,b)=>Number(b.me)-Number(a.me)).slice(0,4):rows;
+    const html=`<header><span>${api.room.shared?'全服共探':'远征队伍'}</span>${head}</header>`+nearby.map(o=>row(o,flashing.has(o.id))).join('');
     if (html===last) return;
     last=html; root.innerHTML=html;
     if (IS_TOUCH) {
