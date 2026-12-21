@@ -3018,7 +3018,7 @@ function updateDecoCard(d, atStop, dt) {
   const c = decoCard;
   if (!c.el) c.el = $('decoCard');
   const stop = d.plan.firstStop, off = d.depth - stop;
-  const show = !game.observer && d.violation<=0 && stop>0 && off<9 && off> -1.6;
+  const show = !game.observer && !d.plan.pending && !d.plan.invalid && d.violation<=0 && stop>0 && off<9 && off> -1.6;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
   const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
@@ -3308,7 +3308,7 @@ function updateDiving(dt, elapsed) {
   if (!W.d90 && d.depth > 90) { W.d90 = true; advise('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
   if (!W.d105 && d.depth > 105) { W.d105 = true; advise('105 m —— 紧跟引导绳，留足返程的气', 'bad', 6500); }
   if (!W.d125 && d.depth > 125) { W.d125 = true; advise('125 m —— 握住引导绳，准备往回走', 'bad', 6500); }
-  const ccrCo2Risk = d.ccrOn && d.loop.scrub<9;
+  const ccrCo2Risk = d.ccrOn && (d.loop.scrub<9 || d.gasDef.pco2>.025);
   const alarm=d.loopAlarm || (d.ccrOn && d.loop.scrub<=27?'吸收剂余量低':d.ccrOn && d.loop.scrub<=54?'检查吸收剂余量':'');
   if (alarm && alarm!==d.loopWarning) {
     audio.beep(d.loopAlarm?2900:1650,d.loopAlarm?3:2);
@@ -3557,16 +3557,17 @@ function updateDiving(dt, elapsed) {
 function readDiveInstruments(d) {
   const tank = d.tanks[d.active];
   const startBar = tank.loop?(d.loop.offO2?STAGE_BAR:CCR.pressure):tank.back ? START_BAR : STAGE_BAR;
-  const gasPerMinute = gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
+  const gasPerMinute = d.ccrOn?null:gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
+  const {dedicated,shared}=d.bailoutBreakdown;
   return {
     computer: {
       gas: d.gasDef, ccrOn: d.ccrOn, lift: d.lift, gasBad: d.gasUnder > 2 || d.gasOver > 2,
       clockMinutes: game.clockMinutes,
       depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
-      narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
+      narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ndlPending:!!d.prediction?.ndl, ascRate: d.ascRate,
     },
     tanks: d.tanks,
-    pressure: { po2:d.po2, loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:d.bailoutL, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
+    pressure: { po2:d.po2, loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:dedicated+shared, bailoutShared:shared, bailoutDedicated:dedicated, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
   };
 }
 
@@ -4187,19 +4188,21 @@ function updateLoopPanel(ov,d) {
   if (fault) state=fault;
   else if (unsafe) state=g.po2<.16?'氧分压过低':'氧分压过高';
   else if (g && l.flushLeft) state='冲洗 · 补氧中';
-  else if (g && g.po2<g.target-.005) state='浅水限压';
-  else if (g && g.po2>g.target+.005) state='稀释气含氧偏高';
+  else if (g && g.po2<CCR.target(l,d.depth)-.06) state='补氧中';
+  else if (g && g.po2>CCR.target(l,d.depth)+.06) state='高于目标';
+  else if (g && g.target>CCR.dryP(d.depth)) state='浅水限压';
   put('controller',(g?'CCR':'开放式 OC')+' · '+state,!!fault || unsafe,!!g && state!=='循环中');
-  put('loopGas',g?(l.offDil?'稀释 '+g.mix+' · ':'')+'含氧 '+Math.round(g.fO2*100)+'% · '+densityLabel(g,d.depth):'');
+  put('loopGas',g?(l.offDil?'稀释 '+g.mix+' · ':'')+'O₂ '+Math.round(g.fO2*100)+'% · He '+Math.round(g.fHe*100)+'% · N₂ '+Math.round(g.fN2*100)+'% · CO₂ '+(g.fCO2*100).toFixed(2)+'% · '+densityLabel(g,d.depth):'');
   put('loopValue',g?g.po2.toFixed(2):'—',unsafe,!!g && g.po2>1.4);
-  if (g) CCR.cells(l,g.po2).forEach((v,i)=>put('cell'+i,v.toFixed(2),false,i===2 && l.sensor));
+  if (g) CCR.cells(l,g.po2).forEach((v,i)=>put('cell'+i,v.toFixed(2),false,CCR.cellFault(l,i)));
   for (const [port,value] of [['offO2',CCR.oxygenBar(l)],['offDil',CCR.diluentBar(l)]])
-    put(port,Math.round(value)+' bar',value<15,value<50);
+    put(port,Math.round(value)+' bar · 可供 '+Math.floor(CCR.stock(l,port,d.depth))+' L',value<15,value<50);
   put('supplies','吸收罐 '+CCR.scrubText(l),l.scrub<=27,l.scrub<=54);
-  put('bailout',d.bailoutL>0?'本深度 OC '+Math.floor(d.bailoutL)+' L':'本深度无可用 OC',!d.bailoutL);
+  const {dedicated,shared}=d.bailoutBreakdown;
+  put('bailout',d.bailoutL>0?'本深度 OC 独立 '+Math.floor(dedicated)+' L'+(shared?' · 共用 '+Math.floor(shared)+' L':''):'本深度无可用 OC',!d.bailoutL);
   const flush=ov.querySelector('#loopFlush');
   if (flush) {
-    const cost=CCR.flushCost(d.depth), short=CCR.diluentBar(l)*(l.offDil?.L || l.L)<cost;
+    const cost=CCR.flushCost(d.depth), short=CCR.stock(l,'offDil',d.depth)<cost+Math.max(0,CCR.capacity(d.depth,l)-CCR.total(l));
     flush.disabled=!g || !!CCR.failure(l) || l.leak || !!l.flushLeft || short;
     put('flush',l.flushLeft?'补氧中':short?'稀释气不足':'冲洗 −'+Math.ceil(cost)+' L');
   }
@@ -4219,8 +4222,8 @@ function loopPanel(d) {
   const sp=(l.sp || CCR.defaultSP).toFixed(2);
   return `<div class="loopSetup loopFeeds">
     <div class="loopMonitor">
-      <div><span>回路 PO₂ · bar</span><strong data-live="loopValue"></strong></div>
-      ${d.ccrOn ? [0,1,2].map(i=>`<div><span>探头 ${i+1}${i===2 && l.sensor?' !':''}</span><strong data-live="cell${i}"></strong></div>`).join('') :
+      <div><span>模拟回路 PO₂ · bar</span><strong data-live="loopValue"></strong></div>
+      ${d.ccrOn ? [0,1,2].map(i=>`<div><span>探头 ${i+1}${CCR.cellFault(l,i)?' !':''}</span><strong data-live="cell${i}"></strong></div>`).join('') :
         '<span>回路已停用</span>'}
     </div>
     <div class="loopPorts">${source('offO2','供氧')}${source('offDil','稀释')}</div>

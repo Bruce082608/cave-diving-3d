@@ -6,6 +6,10 @@ const dir = path.join(__dirname, 'src');
 const files = fs.readdirSync(dir).filter(f => /^\d\d_.*\.(html|js)$/.test(f)).sort();
 let out = '';
 for (const f of files) {
+  if (f === '78_plan_jobs.js') {
+    const worker = require('./tools/planner_worker.cjs').plannerWorkerSource(dir);
+    out += `const PLANNER_WORKER_SOURCE = ${JSON.stringify(worker).replace(/</g,'\\u003c')};\n`;
+  }
   if (f === '79_updates.js') {
     const issues = require('./tools/updates.cjs').archive();
     out += `const UPDATE_ARCHIVE = ${JSON.stringify(issues).replace(/</g, '\\u003c')};\n`;

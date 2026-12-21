@@ -15,7 +15,7 @@ const Nav = {
   get pinStore() { return game.observer || this.divePins; },
   resetSession() {
     this.divePins = { pins: [], pinId: 0 };
-    this.returnTimer=0; this.autoShown=false;
+    this.returnTimer=0; this.returnJob=null; this.returnState=null; this.autoShown=false;
     this.eta=''; this.g=null;
     $('returnGuide')?.classList.add('hidden');
     this.planPin = game.state === 'entering' && DIFF().id === 'normal' ? DivePlanner.markerFor(game.lastCenote) : null;
@@ -275,39 +275,69 @@ const Nav = {
   },
   // 只对已知可达的水路估时。按携带气瓶的适用深度分段记账，
   // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
+  returnSnapshot(d) {
+    return {dist:d.dist,realTime:d.realTime,stages:d.stages,driveGear:{speed:d.driveGear?.speed},
+      dpvHeld:d.dpvHeld,motorMinutes:d.motorMinutes,ccrOn:d.ccrOn,loop:d.ccrOn?CCR.copy(d.loop):null,
+      tanks:d.tanks.filter(b=>!b.loop).map(b=>({...b})),depth:d.depth,stress:d.stress,sac:d.sac};
+  },
   returnEstimate(d,pts,finsOnly=false) {
+    return Deco.run(this.returnEstimateSteps(this.returnSnapshot(d),pts,finsOnly));
+  },
+  // 每个子步骤与同步模型使用相同的时间划分；长线段不能成为一个不受预算控制的任务。
+  *returnEstimateSteps(d,pts,finsOnly=false) {
     const speed=clamp(d.dist/Math.max(1,d.realTime),.85,1.7);
     const fin=11*(1-.06*d.stages), motor=(d.driveGear?.speed || 24)*(1-.04*d.stages);
     let ride=d.dpvHeld && !finsOnly ? d.motorMinutes || 0 : 0;
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
     const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
-    let time=0, margin=Infinity;
+    let time=0, margin=Infinity,loopFault=false,maxDepth=d.depth;
     const legs=[];
     for(let i=1;i<pts.length;i++){
       const a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(Math.abs(a.y-b.y)/2));
       const len=a.distanceTo(b)/n;
       for(let k=1;k<=n;k++){
         const depth=Math.max(0,-lerp(a.y,b.y,k/n)), driven=Math.min(ride,len/motor);
+        maxDepth=Math.max(maxDepth,depth);
         const swim=Math.max(0,len-driven*motor)/rate;
         ride-=driven; time+=swim+driven;
-        if(loop) CCR.consume(loop,depth,swim+driven,1.1+.4*d.stress);
+        if(loop) {
+          if(!loopFault) {
+            const min=swim+driven,work=1.1+.4*d.stress,start=loop.depth;
+            if(min<=0) CCR.consume(loop,depth,0,work);
+            else {
+              const n=Math.ceil(min/CCR.maxStep),dt=min/n,delta=depth-start;
+              for(let j=1;j<=n;j++){
+                const at=start+delta*j/n;
+                CCR.tick(loop,at,dt,work);
+                if(CCR.predictionFault(loop,CCR.mix(loop,at))){loopFault=true;break;}
+                if(j%8===0)yield;
+              }
+            }
+          }
+        }
         else {
           const mid=Math.max(0,-lerp(a.y,b.y,(k-.5)/n));
           const need=ambP(mid)*(Math.max(21,d.sac||0)*swim+Math.max(13,d.sac||0)*driven);
           const options=bottles.filter(b=>gasSuits(b.gas,mid));
           legs.push({need,options});
         }
+        yield;
       }
     }
     if(loop){
       const ratio=(start,end)=>start===end ? Infinity : start/Math.max(.001,start-end);
-      margin=Math.min(ratio(d.bar,CCR.oxygenBar(loop)),ratio(CCR.diluentBar(d.loop),CCR.diluentBar(loop)),ratio(d.loop.scrub,loop.scrub));
-      if(CCR.failure(loop)) margin=0;
+      const supplyRatio=(port)=> {
+        const start=CCR.stock(d.loop,port,maxDepth);
+        const used=loop.account[port==='offO2'?'oxygen':'diluent']-d.loop.account[port==='offO2'?'oxygen':'diluent'];
+        return used<=1e-8?Infinity:start/used;
+      };
+      margin=Math.min(supplyRatio('offO2'),supplyRatio('offDil'),ratio(d.loop.scrub,loop.scrub));
+      if(loopFault||CCR.predictionFault(loop)) margin=0;
     } else {
       // 单独检查每段的储备。浅水空气再多，也无法抵消深段缺少的三混气。
       legs.sort((a,b)=>a.options.length-b.options.length);
-      const enough=factor=>{
+      const enough=function*(factor){
         const stock=new Map(bottles.map(b=>[b,b.bar*b.L]));
         for(const {need,options} of legs){
           let left=need*factor;
@@ -317,25 +347,59 @@ const Nav = {
             if(left<.001) break;
           }
           if(left>.001) return false;
+          yield;
         }
         return true;
       };
-      margin=enough(1.55)?1.55:enough(1.2)?1.2:0;
+      margin=(yield*enough(1.55))?1.55:(yield*enough(1.2))?1.2:0;
     }
     const sec=Math.ceil(time*60/TS);
     return {margin,eta:Math.floor(sec/60)+'分'+String(sec%60).padStart(2,'0')+'秒'};
+  },
+  *returnPair(snapshot,pts) {
+    const est=yield*this.returnEstimateSteps(snapshot,pts);
+    const fins=snapshot.dpvHeld&&snapshot.motorMinutes>0?yield*this.returnEstimateSteps(snapshot,pts,true):null;
+    return {est,fins};
+  },
+  returnSignature(d) {
+    const l=d.loop;
+    return [d,game.lines?.length,game.discovered?.size,d.ccrOn,d.active,d.outOfGas,d.dpvHeld,d.dpvGear,d.dpvFault,d.dpvBat<=12,d.dpvBat<=25,
+      l?.offO2,l?.offDil,l?.sp,l?.leak,l?.flood,l?.injectionFault,l?.solenoidFault,l?.sensor,l?.sensorQuorum,
+      l?.sensorFaults?.join(','),d.ccrOn?CCR.predictionFault(l):'',...d.tanks];
   },
   checkReturn(dt,d) {
     const el=$('returnGuide');
     const visible=game.hud && !game.mapOpen && !game.packOpen && !game.paused && !d.dead && d.depth>2 && !game.corpseOpen;
     el.classList.toggle('hidden',!visible);
+    if(!visible){this.returnJob=null;this.returnState=null;this.returnTimer=0;return;}
+    const signature=this.returnSignature(d),state=this.returnState;
+    const changed=state&&(signature.length!==state.signature.length||signature.some((v,i)=>v!==state.signature[i])||
+      d.pos.distanceToSquared(state.pos)>100);
+    if(changed){this.returnJob=null;this.returnState=null;this.returnTimer=0;}
     this.returnTimer-=dt;
-    if(!visible || this.returnTimer>0) return;
-    this.returnTimer=3;
-    const best=this.nearestExit();
-    const est=best && this.returnEstimate(d,best.pts);
+    if(!this.returnJob && this.returnTimer<=0) {
+      const best=this.nearestExit();
+      this.returnTimer=3;
+      this.returnState={signature,pos:d.pos.clone()};
+      if(!best){this.publishReturn(el,null,null,null);return;}
+      this.returnJob={best,work:this.returnPair(this.returnSnapshot(d),best.pts.map(p=>p.clone()))};
+      this.eta='';
+      el.dataset.level='0';
+      el.textContent=IS_TOUCH?'评估中':K('homeNav')+'  返程评估中';
+    }
+    const job=this.returnJob;if(!job)return;
+    const now=()=>typeof performance!=='undefined'?performance.now():Date.now(),deadline=now()+1.5;
+    for(let i=0;i<64;i++){
+      const r=job.work.next();
+      if(r.done){
+        this.returnJob=null;this.returnTimer=3;
+        this.publishReturn(el,job.best,r.value.est,r.value.fins);return;
+      }
+      if(now()>=deadline)break;
+    }
+  },
+  publishReturn(el,best,est,fins) {
     this.eta=est?.eta || '';
-    const fins=est && d.dpvHeld && d.dpvBat>0 ? this.returnEstimate(d,best.pts,true) : null;
     const level=!est ? 0 : est.margin<1.2 ? 2 : est.margin<1.55 || fins?.margin<1.2 ? 1 : 0;
     if(level===0) this.autoShown=false;
     if(level===2 && !this.autoShown && best.cost>5){
