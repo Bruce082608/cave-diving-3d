@@ -2330,7 +2330,7 @@ const hallucFX = createHallucFX();
 // ---------- 主循环 ----------
 let scrapeLv = 0, scrapeHold = 0, scrapeTgt = 0, dpvNeedBatCd = 0;
 let hudTimer = 0, cullTimer = 0, exploreTimer = 0, caveSoundT = 8, beepT = 0, heartT = 0, hudShook = false;
-const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 0, -1);
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), lightDir = new THREE.Vector3(0, 0, -1), beamDir = new THREE.Vector3(0, 0, -1);
 let exposure = 1, bounceInit = false;
 // 全局照明（自由观察模式）：固定曝光、远雾密度与颜色（颜色须与 40_render 的 CD_FLOOD_FOG 一致）
 const FLOOD_EXPOSURE = 1.0, FLOOD_FOG_DEN = 0.0085, FLOOD_FOG = [0.05, 0.095, 0.105];
@@ -2642,6 +2642,9 @@ function updateLightsAndWater(dt, day, abyssDark) {
       tmpV.lerp(lensPos, abyssDark);
     }
   }
+  // 看表时灯跟着左手转开：光束从抬起的灯头射出，前方只剩外圈的散光。
+  const turn = Wrist.lampTurn(), raised = turn > 0 ? Wrist.lampPose() : null;
+  if (raised) tmpV.lerp(raised.pos, turn);
   let clearance = I > 0 ? WF.field(tmpV.x, tmpV.y, tmpV.z) : 0.3;
   if (clearance < 0.14) {
     let lo = 0, hi = 1;
@@ -2658,17 +2661,21 @@ function updateLightsAndWater(dt, day, abyssDark) {
   const want = lightAim.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(14).add(camera.position).sub(tmpV).normalize();
   // HPNS 手抖：黑暗里光束一直在颤
   const trem = game.state === 'diving' ? d.tremor || 0 : 0;
-  if (trem > 0) {
+  const shake = v => {
     const a = trem * 0.022;
-    want.x += hpnsTremor(game.t, 0.3) * a; want.y += hpnsTremor(game.t, 2.9) * a; want.z += hpnsTremor(game.t, 5.2) * a;
-    want.normalize();
-  }
+    v.x += hpnsTremor(game.t, 0.3) * a; v.y += hpnsTremor(game.t, 2.9) * a; v.z += hpnsTremor(game.t, 5.2) * a;
+    return v.normalize();
+  };
+  if (trem > 0) shake(want);
+  // lightDir 是视线带迟滞的朝向，推进器跟着它；beamDir 是灯真正照的方向。
   lightDir.lerp(want, 1 - Math.exp(-dt * (trem > 0 ? 9 + 30 * trem : 9))).normalize();
+  beamDir.copy(lightDir);
+  if (raised) beamDir.lerp(trem > 0 ? shake(raised.dir) : raised.dir, turn).normalize();
   flashlight.position.copy(tmpV);
-  flashlight.target.position.copy(tmpV).addScaledVector(lightDir, 10);
+  flashlight.target.position.copy(tmpV).addScaledVector(beamDir, 10);
   flashlight.intensity = I; flashlight.angle = ang; flashlight.penumbra = pen; flashlight.color.setRGB(col.x, col.y, col.z);
   const spillD = clamp(clearance - 0.06, 0.05, 0.3);
-  spill.position.copy(tmpV).addScaledVector(lightDir, spillD);
+  spill.position.copy(tmpV).addScaledVector(beamDir, spillD);
   spill.intensity = I > 0 ? 0.9 * I / PRIMARY_I : 0;
   corona.position.copy(tmpV); corona.target.position.copy(flashlight.target.position);
   corona.intensity = I * (activeKind === 'backup' ? 0.12 : 0.2); corona.color.copy(flashlight.color);
@@ -2686,11 +2693,12 @@ function updateLightsAndWater(dt, day, abyssDark) {
     if (lightTraceTime <= 0) {
       lightTraceTime = MOBILE_RENDER ? 1 / 15 : 0;
       // 主光束 + 四条边缘光线：几何平均距离用于眼睛适应。
-      lightTraceHit = traceField(tmpV, lightDir, 45);
-      let logSum = Math.log(Math.max(0.6, lightTraceHit));
+      // 抬腕时光斑落在侧壁上，眼睛看的仍是表盘和前方，所以曝光继续按正前方的距离算，表盘不会忽明忽暗。
+      lightTraceHit = traceField(tmpV, beamDir, 45);
+      let logSum = Math.log(Math.max(0.6, raised ? traceField(tmpV, lightDir, 45) : lightTraceHit));
       for (let r = 1; r < 5; r++) logSum += Math.log(Math.max(0.6, traceField(tmpV, aimRay(lightDir, ang * 0.8, r), 45)));
       game.lightHitT = Math.exp(logSum / 5);
-      bounceTarget.copy(tmpV).addScaledVector(lightDir, lightTraceHit - 1);
+      bounceTarget.copy(tmpV).addScaledVector(beamDir, lightTraceHit - 1);
     }
     if (lightTraceHit < 45) {
       bounce.position.lerp(bounceTarget, bounceInit ? 1 - Math.exp(-dt * 12) : 1); bounceInit = true;
@@ -2700,7 +2708,7 @@ function updateLightsAndWater(dt, day, abyssDark) {
     } else bounce.intensity = 0;
   } else { bounce.intensity = 0; bounceInit = false; lightTraceTime = 0; game.lightHitT = 30; }
   U.uLPos.value.copy(flashlight.position);
-  U.uLDir.value.copy(lightDir);
+  U.uLDir.value.copy(beamDir);
   U.uLCone.value.set(Math.cos(ang), Math.cos(ang * (1 - pen)));
   U.uLCol.value.set(col.x, col.y, col.z).multiplyScalar(I / Math.PI);
   const sv = silt ? silt.vis : 0;
@@ -2716,7 +2724,7 @@ let handSway = 0, handSwitchPulse = 0, handTension = 0;
 function updateHand(dt) {
   const d = game.diver;
   _hq.copy(camera.quaternion).invert();
-  _hv.copy(lightDir).applyQuaternion(_hq);                 // 相机空间里的光束方向
+  _hv.copy(beamDir).applyQuaternion(_hq);                 // 相机空间里的光束方向
   _hm.lookAt(_hz.set(0, 0, 0), _hv, _hup);
   handLight.quaternion.setFromRotationMatrix(_hm).multiply(handRest);
   const kick = d.kicking ? (d.boosting ? 1 : 0.55) : 0.15;

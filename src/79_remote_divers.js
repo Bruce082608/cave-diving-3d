@@ -3,6 +3,9 @@ const RemoteDivers = (() => {
   const pool = [], colors = [0xffb83e, 0x46e0cd, 0xff7150, 0x89aaff];
   const forward = new THREE.Vector3(), offset = new THREE.Vector3(), origin = new THREE.Vector3();
   const predicted = new THREE.Vector3();
+  // 光束方向；看表时跟着左手上的灯转开。lampAxis 是灯在手骨坐标系里的朝向。
+  const beam = new THREE.Vector3(), lampAxis = new THREE.Vector3();
+  { const a=new THREE.Vector3(0,0,-1).applyEuler(handLight.userData.lightBody.rotation); lampAxis.set(a.x,a.z,-a.y); }
   const lamp = new THREE.Vector3(0, .109, -.139);
   const range = 36, angle = .16;
   let darkAdapt=0;
@@ -108,7 +111,7 @@ const RemoteDivers = (() => {
       if (watch) {
         dir.set(-.102,-.216,-.184);
         backDir.set(-.246,-.06,.04);
-        angles.set(.1,-1.36,0);
+        angles.set(0,-.67,0);   // 手腕前压的角度与第一人称一致，双方看到的光斑落在同一处
       }
     }
     upper.setFromUnitVectors(down,dir.normalize());
@@ -259,14 +262,16 @@ const RemoteDivers = (() => {
     const power=clamp(p.light,0,1)*(dpv?DPV_I:PRIMARY_I)*fade*(1-.8*U.uFlood.value);
     lens.visible=false;
     if (power<=0 || p.state!=='diving') return;
+    beam.copy(forward);
     if (d.torch.scale.x>.5) {
+      if (d.watch>.001) beam.lerp(dir.copy(lampAxis).applyQuaternion(d.torch.getWorldQuaternion(inv)),smooth(0,.62,d.watch)).normalize();
       const ll = handLight.userData.lensLocal;
       d.torch.localToWorld(ll ? origin.set(ll.x, ll.z, -ll.y) : origin.set(0,-.153,-.067));
     }
     else origin.copy(lamp).applyQuaternion(root.quaternion).add(root.position);
     lens.position.copy(origin).sub(root.position).applyQuaternion(inv.copy(root.quaternion).invert());
     if (WF.field(origin.x, origin.y, origin.z) < .04) return;
-    const hit=traceField(origin,forward,backup?21:range);
+    const hit=traceField(origin,beam,backup?21:range);
     spot.angle=dpv ? .175 : backup ? .12 : angle;
     spot.penumbra=backup ? .4 : .55;
     if (dpv) spot.color.setRGB(.95,.99,1);
@@ -276,13 +281,13 @@ const RemoteDivers = (() => {
     lens.material.emissive.copy(spot.color);
     lens.material.emissiveIntensity=power*.085;
     spot.position.copy(origin);
-    spot.target.position.copy(origin).add(forward);
+    spot.target.position.copy(origin).add(beam);
     spot.distance=Math.min(backup?21:range,hit*1.36+.45);
     spot.intensity=power*smooth(.08,.54,hit)*Math.exp(-U.uTurb.value*hit);
     if (hit>.1 && U.uPeerCount.value<3) {
       const i=U.uPeerCount.value++;
       U.uPeerLamp.value[i].set(origin.x,origin.y,origin.z,hit);
-      U.uPeerAxis.value[i].set(forward.x,forward.y,forward.z,Math.tan(spot.angle)*1.24);
+      U.uPeerAxis.value[i].set(beam.x,beam.y,beam.z,Math.tan(spot.angle)*1.24);
       const c=spot.color;
       U.uPeerRGB.value[i].set(c.r,c.g,c.b).multiplyScalar(power*(1.25+darkAdapt*1.4));
     }

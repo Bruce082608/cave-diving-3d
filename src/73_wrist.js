@@ -119,6 +119,80 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   }
 }
 
+// 表镜划痕图：R 是深浅，GB 存「深浅 ×（cos2θ, sin2θ）」。这样抗锯齿边缘和缩小后的贴图都能正确混合走向。
+function wristScratches() {
+  const c = document.createElement('canvas'), w = c.width = 1024, h = c.height = 630;
+  const g = c.getContext('2d', { alpha: false });
+  let seed = 4907;
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const ink = (angle, k, spread = 1) => {
+    const v = f => Math.round(128 + 127 * spread * f(2 * angle));
+    return `rgba(255,${v(Math.cos)},${v(Math.sin)},${k.toFixed(3)})`;
+  };
+  g.fillStyle = 'rgb(0,128,128)'; g.fillRect(0, 0, w, h);
+  // 每道划痕是一条微弯的细线，深浅断续，两头渐隐。画布 y 轴朝下，走向按贴图坐标（y 轴朝上）记录。
+  const hairline = (x, y, angle, length, width, depth, bend) => {
+    const X = x + Math.cos(angle) * length, Y = y - Math.sin(angle) * length;
+    const line = g.createLinearGradient(x, y, X, Y), stops = Math.max(3, Math.round(length / 30));
+    for (let i = 0; i <= stops; i++) line.addColorStop(i / stops, ink(angle, i % stops ? depth * (.35 + .65 * rnd()) : 0));
+    g.strokeStyle = line; g.lineWidth = width;
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo((x + X) / 2 + Math.sin(angle) * length * bend, (y + Y) / 2 + Math.cos(angle) * length * bend, X, Y);
+    g.stroke();
+  };
+  // 袖口和岩壁多半蹭在边角，中间的读数区留得更干净。
+  for (let i = 0; i < 120; i++) {
+    const x = rnd() * w, y = rnd() * h;
+    const edge = Math.max(Math.abs(x / w - .5), Math.abs(y / h - .5)) * 2;
+    if (rnd() > .22 + .78 * edge * edge) continue;
+    const angle = rnd() < .7 ? .42 + (rnd() - .5) * .8 : rnd() * Math.PI;
+    hairline(x, y, angle, 16 + 96 * rnd() * rnd(), .8 + .6 * rnd(), .25 + .45 * rnd(), (rnd() - .5) * .12);
+  }
+  for (const [x, y, angle, length, width, depth, bend] of [
+    [70, 470, .55, 330, 1.5, .85, -.03], [610, 150, .30, 290, 1.3, .75, .025],
+    [742, 592, .74, 240, 1.6, .9, -.02], [236, 118, -.35, 180, 1.2, .65, .04], [828, 330, 1.18, 150, 1.2, .65, .02]
+  ]) hairline(x, y, angle, length, width, depth, bend);
+  for (let i = 0; i < 26; i++) {
+    const side = rnd() < .5, near = Math.pow(rnd(), 2) * .16, far = rnd() < .5;
+    const u = side ? (far ? 1 - near : near) : rnd(), v = side ? rnd() : (far ? 1 - near : near);
+    g.fillStyle = ink(0, .35 + .5 * rnd(), 0);
+    g.beginPath(); g.arc(u * w, v * h, .8 + 1.1 * rnd(), 0, 7); g.fill();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  return map;
+}
+// 屏幕自发光，划痕只在顺着反光方向时才亮：转腕时亮痕会绕着反光点滑动，正对着读数时几乎看不见。
+function wristGlass(map) {
+  const mat = new THREE.MeshBasicMaterial({ map, toneMapped: false });
+  mat.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { uScratch: { value: wristScratches() }, uLCol: U.uLCol, uDayCol: U.uDayCol, uCamDay: U.uCamDay });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vEye, vKey;')
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        {
+          mat3 face = mat3(normalize(modelViewMatrix[0].xyz), normalize(modelViewMatrix[1].xyz), normalize(modelViewMatrix[2].xyz));
+          vEye = -mvPosition.xyz * face;
+          vKey = (vec3(.05, .13, .05) - mvPosition.xyz) * face;
+        }`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vEye, vKey;
+        uniform sampler2D uScratch; uniform vec3 uLCol, uDayCol; uniform float uCamDay;`)
+      .replace('#include <map_fragment>', `
+        vec3 mark = texture2D(uScratch, vMapUv).rgb;
+        vec2 axis = (mark.gb * 255. - 128.) / 127.;
+        diffuseColor.rgb *= texture2D(map, vMapUv + mark.r * vec2(.0014, -.0018)).rgb * (1. - .34 * mark.r);
+        vec2 tilt = normalize(normalize(vEye) + normalize(vKey)).xy;
+        // 反光方向在划痕走向上的分量：为零时整条划痕最亮。
+        float across = max(0., .5 * (dot(tilt, tilt) * mark.r + axis.x * (tilt.x * tilt.x - tilt.y * tilt.y) + 2. * axis.y * tilt.x * tilt.y) / max(mark.r, .01));
+        float glint = exp(-across * 45.) * exp(-dot(tilt, tilt) * 3.);
+        vec3 lit = min(uLCol * .0068 + uDayCol * uCamDay * .28, vec3(.45)) + vec3(.004, .005, .006);
+        diffuseColor.rgb += mark.r * lit * (.16 + .85 * glint);`);
+  };
+  return mat;
+}
+
 function buildWristDisplay(arm) {
   const T = THREE, V = T.Vector3, mats = DiverHands.wristMaterials();
   const face = document.createElement('canvas');
@@ -169,7 +243,7 @@ function buildWristDisplay(arm) {
     }
     box(.048, .0012, .001, mats.seamLine, 0, s*.040, .056);
   }
-  const screen = add(new T.PlaneGeometry(.117, .072), new T.MeshBasicMaterial({map, toneMapped:false}), 0, 0, .0568);
+  const screen = add(new T.PlaneGeometry(.117, .072), wristGlass(map), 0, 0, .0568);
   body.layers.set(1);
   // 划水袖筒与徒手左手前臂上的表与抬腕共用网格、材质和实时屏幕。
   const swimWatch=body.clone();
@@ -210,7 +284,7 @@ function buildWristDisplay(arm) {
       new T.Matrix4().makeBasis(new V(0, -1, 0), new V(0, 0, 1), new V(-1, 0, 0))
     );
     free = body.quaternion.clone().multiply(align)
-      .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.22, -.12, .08)));
+      .multiply(new T.Quaternion().setFromEuler(new T.Euler(-.66, -.12, .08)));   // 手腕向前压，灯头斜照右前方
   } else {
     free = body.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler(.72, -.12, -.03)))
       .multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, -1).normalize(), Math.PI));
@@ -230,6 +304,7 @@ const Wrist = (() => {
   const pos = new THREE.Vector3(), scale = new THREE.Vector3(), rot = new THREE.Quaternion();
   const dockPos = new THREE.Vector3(), dockScale = new THREE.Vector3(), dockRot = new THREE.Quaternion();
   const angles = new THREE.Euler(0, 0, 0, 'ZXY');
+  const lampPos = new THREE.Vector3(), lampDir = new THREE.Vector3();
   let display, progress = 0, screenTimer = 0;
   // 第一次玩完全拟真：真正抬过一次腕之前，一直提示怎么看表；抬起过就记住，以后不再提示。
   const HINT_KEY = 'wuguang_wrist_hint_v1';
@@ -333,6 +408,14 @@ const Wrist = (() => {
     mask.set(.5 - pos.x / (2 * pos.z * f * aspect), .5 - pos.y / (2 * pos.z * f), radius);
     if (!dpvRig.visible || progress > .1) { arm.setTriggerPull(0); arm.setSwitchPulse(0); }
   }
-  return {update, reset, syncHint, get raised() { return progress >= .9; },
+  // 主灯就在左手背上。抬腕时光束从灯头位置射出并跟着手转开，放下手再照回前方。
+  // 返回光束交给手的程度：0 完全跟随视线，1 完全跟随灯头。
+  function lampTurn() { return root.visible ? smooth(0, .62, progress) : 0; }
+  function lampPose() {
+    const lens = dpvRig.userData.headLens;
+    lens.getWorldPosition(lampPos); lens.getWorldDirection(lampDir);
+    return {pos: lampPos, dir: lampDir};
+  }
+  return {update, reset, syncHint, lampTurn, lampPose, get raised() { return progress >= .9; },
     get progress() { return progress; }, get visible() { return root.visible; }};
 })();

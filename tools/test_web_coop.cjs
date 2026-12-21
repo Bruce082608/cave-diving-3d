@@ -375,6 +375,21 @@ async function run(browser, url) {
       },{timeout:12000},yaw)
       await capture(host,'beam_'+name)
     }
+    // 队友抬腕看表时，主灯跟着左手转向右前方，两边看到的光束方向一致；放下手后回到正前方。
+    await guest.evaluate(([x,y,z])=>{ __dbg.tp(x,y,z-2,0); __G.keys.Wrist=true },hall)
+    const turned=()=>host.evaluate(()=>{ const a=__dbg.U.uPeerAxis.value[0]; return __dbg.U.uPeerCount.value===1 && [a.x,a.y,a.z] })
+    await host.waitForFunction(()=>__dbg.U.uPeerCount.value===1 && __dbg.U.uPeerAxis.value[0].x>.66 && [...__G.coop.peers.values()].some(p=>p.id && p.watch===1))
+    await new Promise(r=>setTimeout(r,350))
+    await capture(host,'beam_watch')
+    const seen=await turned(), own=await guest.evaluate(()=>{
+      const {flashlight:f,camera:c}=__dbg
+      return f.target.position.clone().sub(f.position).normalize().toArray()
+    })
+    const apart=Math.acos(Math.min(1,seen.reduce((sum,v,i)=>sum+v*own[i],0)))*180/Math.PI
+    console.log('Raised lamp: teammate view, own view, apart (deg)',seen,own,apart)
+    assert(own[0]>.6 && own[2]<-.6 && apart<6,'队友看到的光束和本人一致')
+    await guest.evaluate(()=>{ __G.keys.Wrist=false })
+    await host.waitForFunction(()=>__dbg.U.uPeerCount.value===1 && __dbg.U.uPeerAxis.value[0].z<-.995)
     await lamp(guest)
     await host.waitForFunction(()=>__dbg.U.uPeerCount.value===0)
     await capture(host,'beam_dark')

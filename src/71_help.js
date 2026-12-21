@@ -37,7 +37,7 @@ const Help = (() => {
       ${HUD_MARKS.map(([n, x, y, t]) => `<span class="hDot" style="left:${x}%;top:${y}%" title="${t}">${n}</span>`).join('')}
     </figure>
     <ol class="hLegend">${HUD_MARKS.map(([n, , , t, d]) => `<li><span class="hDot">${n}</span><b>${t}</b><span>${d}</span></li>`).join('')}</ol>
-    <p class="hNote">所有难度都可按住鼠标左键（触屏按住「看表」）抬起左腕，松开放下。完全拟真模式仅在左腕显示潜水电脑和瓶压，没有 ① ② 和提示类文字。</p>`;
+    <p class="hNote">所有难度都可按住鼠标左键（触屏按住「看表」）抬起左腕，松开放下。主灯握在左手，看表时光束会跟着转向右前方。完全拟真模式仅在左腕显示潜水电脑和瓶压，没有 ① ② 和提示类文字。</p>`;
   }
 
   // 键盘示意：按功能分组上色，悬停显示说明。键位跟随玩家设置。
