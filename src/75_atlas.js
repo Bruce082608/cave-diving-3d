@@ -31,12 +31,8 @@ const ATLAS_HALLS = new Map([['巨人厅','pillars'],['大教堂','arches'],['�
 class DiveAtlas {
   constructor(records) {
     this.found=new Map();
-    for(const r of Array.isArray(records)?records:[]){
-      if(!ATLAS_BY_ID.has(r?.id) || !Number.isFinite(r.depth)) continue;
-      const photo=typeof r.photo==='string' && r.photo.length<=9000 &&
-        /^data:image\/(webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(r.photo)?r.photo:null;
-      this.found.set(r.id,{id:r.id,depth:r.depth,photo});
-    }
+    this.merge(records);
+    this.attempted=new Set();
     this.progress=new Map();
     this.hits=new Map();
     this.nearby=new Set();
@@ -48,7 +44,26 @@ class DiveAtlas {
     this.test=new THREE.Vector3();
     this.matrix=new THREE.Matrix4();
   }
+  merge(records) {
+    for(const r of Array.isArray(records)?records:[]){
+      if(!ATLAS_BY_ID.has(r?.id) || !Number.isFinite(r.depth)) continue;
+      const photo=typeof r.photo==='string' && r.photo.length<=9000 &&
+        /^data:image\/(webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(r.photo)?r.photo:null;
+      const old=this.found.get(r.id);
+      const date=Number.isFinite(r.date)&&r.date>0&&r.date<8640000000000000?r.date:null;
+      const difficulty=['casual','normal','real'].includes(r.difficulty)?r.difficulty:null;
+      const coop=typeof r.coop==='boolean'?r.coop:null;
+      if(!old || (old.date && date && date<old.date))
+        this.found.set(r.id,{id:r.id,depth:r.depth,photo:photo||old?.photo||null,date,difficulty,coop});
+      else if(!old.photo && photo) old.photo=photo;
+    }
+  }
+  wanted(id){
+    const r=this.found.get(id);
+    return !r || (!r.photo&&!this.attempted.has(id)) || CareerDive.revisit(id);
+  }
   reset() {
+    CareerDive.observe([],0);
     this.progress.clear();
     this.hits.clear();
   }
@@ -57,7 +72,7 @@ class DiveAtlas {
     for(const [key] of this.progress) if(!this.hits.has(key)) this.progress.delete(key);
     const added=[];
     for(const [key,id] of this.hits){
-      if(this.found.has(id)) continue;
+      if(!this.wanted(id)) continue;
       const time=(this.progress.get(key)||0)+dt;
       if(time+.000001<.5) this.progress.set(key,time);
       else if(!added.includes(id)) added.push(id);
@@ -67,7 +82,7 @@ class DiveAtlas {
   }
   // 以灯头为起点，取主光锥与目标轴线最接近的部位，检查到表面的遮挡。
   sample(id,key,r) {
-    if(this.found.has(id)) return;
+    if(!this.wanted(id)) return;
     const {origin:o,direction:dir}=this.ray;
     const p=this.q;
     if(this.a.equals(this.b)) p.copy(this.a);
@@ -107,7 +122,7 @@ class DiveAtlas {
     }
     for(const i of ids){
       const c=Colliders.list[i];
-      if(!c.atlas || this.found.has(c.atlas)) continue;
+      if(!c.atlas || !this.wanted(c.atlas)) continue;
       this.a.set(c.ax,c.ay,c.az);
       this.b.set(c.bx,c.by,c.bz);
       this.sample(c.atlas,c,c.r);
@@ -147,7 +162,7 @@ class DiveAtlas {
     // 洞厅必须照到本厅岩面，游进大厅本身不算发现。
     for(const n of game.world.nodes){
       const id=ATLAS_HALLS.get(n.name);
-      if(!id || this.found.has(id) || o.distanceToSquared(n)>42**2) continue;
+      if(!id || !this.wanted(id) || o.distanceToSquared(n)>42**2) continue;
       const d=traceField(o,dir,this.range);
       if(d>=this.range) continue;
       const p=this.a.copy(o).addScaledVector(dir,d);
@@ -157,18 +172,32 @@ class DiveAtlas {
     }
   }
   update(dt,active) {
-    if(!active || !U.uLCol.value.x || this.found.size===ATLAS_ENTRIES.length){
+    if(!active || !U.uLCol.value.x || game.observer){
       this.reset();
       return;
     }
+    if(this.found.size===ATLAS_ENTRIES.length && !ATLAS_ENTRIES.some(e=>this.wanted(e.id))) return;
     this.scan();
+    CareerDive.observe(this.hits,dt);
     const ids=this.advance(dt);
     if(!ids.length) return;
-    const photo=this.photo();
+    for(const id of ids) CareerDive.scan(id);
+    const fresh=ids.filter(id=>!this.found.has(id));
+    const needs=ids.filter(id=>!this.found.get(id)?.photo&&!this.attempted.has(id));
+    if(!needs.length) return;
+    const photo=this.photo(),date=Date.now();
     const depth=Math.round(Math.max(0,-camera.position.y)*10)/10;
-    for(const id of ids) this.found.set(id,{id,depth,photo});
-    achievementNotice('图鉴点亮 · '+ids.map(id=>ATLAS_BY_ID.get(id).name).join('、'));
-    writeSave();
+    for(const id of needs){
+      this.attempted.add(id);
+      const old=this.found.get(id);
+      if(old) old.photo=photo;
+      else this.found.set(id,{id,depth,photo,date,difficulty:game.difficulty,coop:!!game.coop});
+    }
+    if(fresh.length){
+      const names=fresh.slice(0,2).map(id=>ATLAS_BY_ID.get(id).name).join('、');
+      achievementNotice(names+(fresh.length>2?' +'+(fresh.length-2):''),'atlas');
+    }
+    if(fresh.length||photo) DiveProfile.collected();
   }
   photo() {
     // 后处理完成后只截取一次灯斑附近的画面。小图限制大小，避免多个存档挤占空间。
@@ -240,7 +269,8 @@ function openAtlas(paused=false) {
       <figure>${r?.photo?`<img src="${r.photo}" alt="${current.name}首次发现时的画面">`:atlasSketch()}
       <figcaption>${r?`初见　${r.depth.toFixed(1)} m`:'寻找线索'}　·　${current.habitat}</figcaption></figure>
       <p>${r?current.note:'用主灯或备用手电持续照亮同一个目标 <b>0.5 秒</b>，即可点亮条目，留下首次发现时的照片和深度。'}</p>
-      ${game.coop?'<small>联机远征期间，发现仅在本次远征中保留。</small>':''}`;
+      ${r?'<small>'+[r.date?new Date(r.date).toLocaleDateString():null,DIFFICULTIES[r.difficulty]?.name,
+        r.coop===null?null:r.coop?'联机远征':'单人潜水'].filter(Boolean).join('　·　')+'</small>':''}`;
     $('atlasLeaf').scrollTop=0;
   }
   function select(e){current=e;render();}

@@ -21,7 +21,7 @@ const {DiveAtlas,Colliders,entries}=vm.runInNewContext([
   '({DiveAtlas,Colliders,entries:ATLAS_ENTRIES})'
 ].join('\n'),{THREE,U,fish,game,wallLife,deepLife,abyssFish:null,camera:{position:origin},
   WF:{field:(x,y,z)=>blocked && z<-1.4 && z>-1.9 ? -1 : 3}, traceField:()=>5,
-  achievementNotice(){calls++;}, writeSave(){saved++;}});
+  achievementNotice(){calls++;}, CareerDive:{revisit:()=>false,observe(){},scan(){}}, DiveProfile:{collected(){saved++;}}});
 assert.equal(entries.length,new Set(entries.map(e=>e.id)).size);
 assert.ok(entries.every(e=>e.name && e.note && e.habitat));
 const atlas=new DiveAtlas();

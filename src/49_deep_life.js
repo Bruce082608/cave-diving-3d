@@ -283,6 +283,7 @@ class DeepLife {
       const nose=this.nose.set(dx,dy,dz).normalize().multiplyScalar(.84*f.size).add(pos);
       if(!f.bitten && (distance<.86 || nose.distanceTo(p)<.82) && fishClear(pos,p,.04)){
         f.bitten=true;
+        CareerDive.bite();
         // 沿远离玩家的切向游走。反转时补偿累计角度，防止位置跳变。
         if(dx*aim.x+dy*aim.y+dz*aim.z>0){
           f.offset+=2*this.time*f.speed;

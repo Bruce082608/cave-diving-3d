@@ -1,4 +1,4 @@
-// 个人进度只在单机写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
+// 生涯档案只在本人设备写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
 const Coop = (() => {
   const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
   const R = CoopRules, key='coop.departure.v1', protocol=1;
@@ -49,6 +49,16 @@ const Coop = (() => {
     }
     if (prior.host!==next.host && after.has(prior.host)===false) CoopChat.system(`${nameOf(next,next.host)} 接任房主`);
   }
+  // 仅公布称号标记，不发送图鉴、勋章清单或统计。
+  const witnesses=new Set();
+  const decorated=id=>id===room?.me ? DiveProfile.witness() :
+    witnesses.has(id)||room?.members.some(m=>m.id===id&&m.witness);
+  function publishTitle(){
+    if(!room || !online || !DiveProfile.witness()) return;
+    if(net.web){if(!room.members.find(m=>m.id===room.me)?.witness) net.witness();}
+    else broadcast({type:'witness'});
+    changed();
+  }
   function setRoom(next) {
     if (!next || leaving || detached) return;
     const prior=room;
@@ -63,6 +73,8 @@ const Coop = (() => {
       for (const id of room.ready) ready.add(id);
     }
     const members=new Set(ids());
+    for(const id of witnesses) if(!members.has(id)) witnesses.delete(id);
+    if(online && !net.web && (!prior || next.members.some(m=>!prior.members.some(p=>p.id===m.id)))) publishTitle();
     for (const id of chart.keys()) if (!members.has(id)) chart.delete(id);
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.has(id)) {
       ready.delete(id); peers.delete(id); loaded.delete(id); recv.delete(id); links.delete(id);
@@ -247,6 +259,7 @@ const Coop = (() => {
       if (!trip) { setTimeout(checkResults,800); setInterval(checkResults,8000); }
     }
     online=true;
+    publishTitle();
     if (status.error) CoopUI.error(status.error);
     else if (!trip && net.web) CoopInvite.resume();
     if (trip) {
@@ -368,9 +381,13 @@ const Coop = (() => {
         const idx=d.tanks.findIndex(t=>t.netKey===pending.key);
         if (idx>0) {
           if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
-          if (book.tanks.some(t=>t.key===pending.key && t.bar>3)) earnAchievement('stageTank');
+          const st=book.tanks.find(t=>t.key===pending.key && t.owner===null && t.version===pending.version+1);
+          if(st) CareerDive.network(st.key,st.version,new THREE.Vector3(...st.np),st.bar);
         }
         UI.toast('气瓶已系上引导绳'); audio.clank(.35);
+      } else if(pending.kind==='take'){
+        const st=book.tanks.find(t=>t.key===pending.key && t.owner===room.me && t.version===pending.version+1);
+        if(st) CareerDive.take(st.key,pending.version,st.bar);
       }
       pending=null;
     }
@@ -605,6 +622,7 @@ const Coop = (() => {
     if (!room || e.type!=='packet' || !e.data || e.from===room.me || !room.members.some(m=>m.id===e.from)) return;
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
+    if(!net.web && m.type==='witness'){witnesses.add(from);changed();return;}
     if (m.type==='voice') {
       if (!online || reconnecting || m.run!==(trip?.run||'')) return;
       return CoopVoice.receive(from,m);
@@ -808,7 +826,7 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,release,chat,browse,survey,saveMap,
+  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

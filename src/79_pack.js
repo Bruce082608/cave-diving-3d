@@ -148,6 +148,7 @@ function restoreStaged(st) {
   const tank = addStaged(np, st.bar, st.L, dir, st.gas || 'air', st.placedDive || 0);
   tank.line = near?.seg.line;
   tank.supply = !!st.supply;
+  tank.cacheReady = st.cacheReady===true;
 }
 
 // 出发平台的固定补给绳。与玩家布线分开保存，取走的瓶不会在下次下水时补满。

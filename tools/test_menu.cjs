@@ -146,12 +146,12 @@ async function run(browser) {
       assert.equal(await page.$eval('#medalPage', el=>el.textContent),'1 / 2');
       assert.equal(await page.$eval('.achievementList', list=>list.children.length),8);
       await click('#medalTurn');
-      assert.equal(await page.$eval('.secretMedal b', el=>el.textContent),'？？？');
+      assert.equal(await page.$eval('.secrets b', el=>el.textContent),'？？？');
       assert(await page.$eval('.achievementList', el=>el.hidden));
       await click('#medalTurn');
-      assert(await page.$eval('.secretMedal', el=>el.hidden));
+      assert(await page.$eval('.secrets', el=>el.hidden));
       await page.evaluate(() => {
-        for (const id of ['firstDive','safeReturn','newExit','layLine','stageTank','stagedPickup','hundredMeters','abyssEmissary']) {
+        for (const id of ['homeWater','firstLight','crossing','reelReturn','grottoReturn','expedition','deepReturn','cartographer']) {
           __G.achievements.add(id);
         }
         __G.dives = 1;

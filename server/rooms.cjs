@@ -153,7 +153,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   function lobby() {
     const order = {open: 0, refill: 1, full: 2, run: 3}
     const list = [...rooms.values()].filter(r => !r.shared && r.public && r.players.length).map(r => ({
-      id: r.id, name: r.name, host: r.players[0].name, count: r.players.length, diff: r.diff,
+      id: r.id, name: r.name, host: r.players[0].name, witness:r.players[0].witness, count: r.players.length, diff: r.diff,
       state: r.players.length >= r.capacity ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
       capacity: r.capacity, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
@@ -169,7 +169,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }, 250)
   }
   function publish(room) {
-    const members = room.players.map(({id, name}) => ({id, name}))
+    const members = room.players.map(({id, name, witness}) => witness ? {id,name,witness:true} : {id,name})
     if (room.shared) room.config.ids=members.map(m=>m.id)
     const ready = room.players.filter(p => p.ready).map(p => p.id)
     const fastPose = room.players.every(p=>p.fastPose)
@@ -272,7 +272,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         if (!room.shared && !room.players.length && m.type !== 'create') return fail('房间已关闭')
         if (room.players.length >= room.capacity) return fail('房间已满')
         const id = token().slice(0,12)
-        player = {id, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
+        player = {id, witness:m.witness===true, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
         if (room.shared) player.refill=true
         else if (room.run) {
           // 先复用离队者的座位，否则追加新座位。现有队员的颜色和岸站站位不变。
@@ -394,6 +394,11 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       }
       if (player.socket !== socket || player.ticket) return
       if (m.type === 'leave') { remove(room,player); return socket.close() }
+      if (m.type === 'witness' && !player.witness) {
+        player.witness=true
+        publish(room)
+        return
+      }
       if (m.type === 'chat') return chat(m)
       // 只在同一房间、同一次远征中实时转发，不进入聊天历史。
       if (m.type === 'packet' && m.data?.run === (room.run || '') && m.data?.type === 'voice') {

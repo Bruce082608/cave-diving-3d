@@ -84,7 +84,7 @@ for (const seed of [2617, 2601]) {
   assert.equal(calls.length,count);
   assert.ok(!life.stones.count && !life.fish.count && U.uFluorite.value.every(v=>v.w===0));
   assert.ok(restoreAchievements({achievements:['abyssEmissary']},world).has('abyssEmissary'));
-  assert.equal(Object.values(ACHIEVEMENTS).at(-1).name,'凝视深渊');
+  assert.equal(Object.values(ACHIEVEMENTS).at(-1).name,'黑暗中的制图师');
   // 隐藏成就不占八枚主徽章，也不能提前解锁自由观察模式。
   game.achievements=new Set();
   game.dives=1;
@@ -94,7 +94,7 @@ for (const seed of [2617, 2601]) {
   assert.match(achievementsHTML(game.achievements),/？？？/);
   const all=new Set(Object.keys(ACHIEVEMENTS));
   assert.ok(hasAllAchievements(all));
-  all.delete('layLine');
+  all.delete('reelReturn');
   all.add(hidden);
   assert.equal(mainAchievementCount(all),7);
   assert.ok(!hasAllAchievements(all));

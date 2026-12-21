@@ -714,7 +714,7 @@ button.diffCard small{margin-top:3px;font-size:12px;color:color-mix(in srgb,var(
 
 /* ---------- HUD ---------- */
 #hud{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:none;z-index:10}
-body.wrist-mode :is(#computer,#spg,#warn,#decoCard:not(.wristWarp),#prompt,#desktopShortcuts,#info,#status,#achievementNotices,#btnPGauges,.quickHelp){display:none!important}
+body.wrist-mode :is(#computer,#spg,#warn,#decoCard:not(.wristWarp),#prompt,#desktopShortcuts,#info,#status,#btnPGauges,.quickHelp){display:none!important}
 body.wrist-mode #quickHud :is(kbd,span){display:none}
 body.wrist-mode #quickHud .quickSlot{height:40px;background:#06121780;border-color:#bfdfda33;box-shadow:none}
 body.wrist-mode #quickHud .quickSlot.equipped{border-color:var(--beam)}
@@ -1948,7 +1948,7 @@ body.touch #dockUse::before{display:none}
       <button id="btnAtlas">洞潜图鉴<small id="atlasLabel"></small></button>
       <button id="btnObserve" disabled>自由观察模式<small id="observeLock"><span id="observeProgress"></span>　集齐主成就解锁</small></button>
       <button data-home>← 返回</button>
-      <div id="diveTotals">累计潜水 <b id="totalDiveTime">00:00:00</b>　实际水下 <b id="activeDiveTime">00:00:00</b></div>
+      <div id="diveTotals">累计潜水 <b id="totalDiveTime">00:00:00</b>　实际水下 <b id="activeDiveTime">00:00:00</b><div id="careerStats"></div><strong id="careerBadge" hidden>✦ 无光带的见证者 ✦</strong></div>
       <div id="censusTotal" hidden></div>
     </nav>
     <nav class="mbtns hidden" aria-label="设置与帮助" id="optionsNav">

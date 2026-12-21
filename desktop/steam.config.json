@@ -1,0 +1,27 @@
+{
+  "appId": 480,
+  "productName": "I'll Handle the Panicking",
+  "productNameZh": "我来负责惊慌失措",
+  "exeName": "CaveDive.exe",
+  "version": "1.0.0",
+  "companyName": "Cave Diving 3D",
+  "copyright": "Copyright (c) 2026",
+  "achievements": {
+    "homeWater": "ACH_HOME_WATER",
+    "firstLight": "ACH_FIRST_LIGHT",
+    "reelReturn": "ACH_REEL_RETURN",
+    "expedition": "ACH_EXPEDITION",
+    "crossing": "ACH_CROSSING",
+    "grottoReturn": "ACH_GROTTO_RETURN",
+    "deepReturn": "ACH_DEEP_RETURN",
+    "cartographer": "ACH_CARTOGRAPHER",
+    "catfishHunter": "ACH_CATFISH_HUNTER",
+    "sharkDance": "ACH_SHARK_DANCE",
+    "strata": "ACH_STRATA",
+    "needle": "ACH_NEEDLE",
+    "navigator": "ACH_NAVIGATOR",
+    "abyssEmissary": "ACH_ABYSS_EMISSARY",
+    "whaleLight": "ACH_WHALE_LIGHT",
+    "daylight": "ACH_DAYLIGHT"
+  }
+}

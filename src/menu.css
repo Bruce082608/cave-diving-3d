@@ -494,31 +494,10 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 #medalTurn{font:inherit;padding:.35em .8em;color:#ffe1a3;border:1px solid #d6b16b88;
   background:#0c232a77;border-radius:4px;letter-spacing:.06em;min-width:7em}
 #medalTurn:hover,#medalTurn:focus-visible{background:#b2894544;border-color:#ffdb92}
-.achievementBook .secretMedal{
-  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:1.5cqh;color:#bfcdca;font-size:clamp(13px,1.5cqw,19px)
-}
-.secretMedal i{
-  display:grid;place-items:center;border:5px double currentColor;border-radius:50%;
-  width:min(31dvh,29cqw,240px);aspect-ratio:1;font:700 min(19dvh,18cqw,135px)/1 Georgia,serif;
-  background:radial-gradient(circle at 38% 28%,#37585a,#12272b 64%,#07161d);
-  text-shadow:0 3px 4px #000b;box-shadow:0 7px 12px #0009,inset 0 0 0 5px #0006,inset 0 0 0 6px #dfc79a88
-}
-.secretMedal.unlocked i{
-  border:5px solid transparent;
-  background:radial-gradient(circle at 38% 28%,#2b5657,#12272b 66%,#07161d) padding-box,
-    linear-gradient(125deg,#8f5425,#ffdd87 19%,#bd853c 37%,#fff1b1 68%,#8f5725) border-box;
-  box-shadow:0 7px 13px #0009,inset 0 0 0 2px #241407,inset 0 0 0 3px #d3b277
-}
-.secretMedal svg{width:96%;filter:drop-shadow(1px 2px 1px #0009)}
-.secretMedal b{font:600 1.5em var(--f-serif);letter-spacing:.12em;margin-top:.4em}
-.achievementBook .secretMedal.unlocked{color:var(--beam)}
-.secretMedal span{color:#d4ddd8}
 @media(max-width:560px){
   .achievementBook footer{font-size:11px;gap:.6em;letter-spacing:0}
   .achievementBook nav{gap:.45em}
   #medalTurn{min-width:6em;padding:.5em .25em}
-  .secretMedal i{width:48cqw;font-size:28cqw}
 }
 
 /* 洞潜图鉴：沿用存档本，左页索引，右页为首次照明的现场照片。 */

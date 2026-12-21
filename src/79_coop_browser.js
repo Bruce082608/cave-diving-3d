@@ -168,12 +168,12 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
+      return connect({type:'create',witness:DiveProfile.witness(),recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
       code=code.normalize('NFKC').toUpperCase().replace(/[\s\u200b-\u200f\u2010-\u2015-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
-      return connect({type:'join',shared:1,recover:true,code,name});
+      return connect({type:'join',witness:DiveProfile.witness(),shared:1,recover:true,code,name});
     },
     browse,presence,legacyResults,
     invite:()=>write({type:'invite'}),
@@ -182,6 +182,7 @@ function browserRooms() {
       if (hub?.readyState===WebSocket.OPEN) hub.send(JSON.stringify({type:received?'received':'result',key,code}));
     },
     catchup:terrain=>write({type:'catchup',terrain}),
+    witness:()=>write({type:'witness'}),
     ready:yes=>write({type:'ready',yes}),
     started:()=>write({type:'started'}),
     launch:()=>write({type:'launch'}),

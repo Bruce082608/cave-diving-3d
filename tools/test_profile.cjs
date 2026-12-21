@@ -17,9 +17,9 @@ async function run() {
       localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low'}))
       if (!localStorage.getItem('wuguang_cave_slots_v3')) {
         localStorage.setItem('wuguang_cave_slots_v3',JSON.stringify([
-          {seed:2617,difficulty:'normal',dives:2,achievements:['firstDive','safeReturn','newExit','layLine'],
+          {seed:2617,difficulty:'normal',dives:2,atlas:[{id:'cat',depth:24}],achievements:['firstDive','safeReturn','newExit','layLine'],
             history:[{num:1,seconds:59},{num:2,seconds:120}],divelog:{list:[{n:1,time:60,p:[]},{n:2,time:120,p:[]}]}},
-          {seed:3061,dives:1,achievements:['firstDive','stageTank','stagedPickup','abyssEmissary','catfishHunter','invalid'],
+          {seed:3061,dives:1,atlas:[{id:'col',depth:16}],achievements:['firstDive','stageTank','stagedPickup','hundredMeters','abyssEmissary','catfishHunter','invalid'],
             divelog:{open:{n:1,time:3600,p:[]}}}
         ]))
       }
@@ -46,8 +46,8 @@ async function run() {
     await p.click('#notesClose')
     assert.equal(await p.$eval('#totalDiveTime',e=>e.textContent),'01:03:00')
     assert.equal(await p.$eval('#activeDiveTime',e=>e.textContent),'00:00:00')
-    assert(await p.evaluate(()=>__G.achievements.size===8 && __G.achievements.has('catfishHunter')
-      && !__G.achievements.has('invalid') && document.getElementById('btnObserve').disabled))
+    assert(await p.evaluate(()=>__G.achievements.size===2 && __G.atlas.found.size===2 && __G.achievements.has('catfishHunter')
+      && !__G.achievements.has('invalid') && !document.getElementById('btnObserve').disabled))
     await p.click('#btnArchive')
     for (const [width,height] of [[1280,800],[844,390],[740,360]]) {
       await p.setViewport({width,height})
@@ -104,13 +104,25 @@ async function run() {
     })
     assert(result.moved>.04 && !result.fit && !result.stuck,JSON.stringify(result))
     assert.deepEqual(result.first,result.second)
-    assert(result.first.achievements.includes('hundredMeters'))
+    assert(result.first.depth>=155 && !result.first.achievements.includes('deepReturn'))
+    await p.evaluate(()=>localStorage.setItem('wuguang_cave_slots_v3','[]'))
     assert(Math.abs(result.first.seconds-3781.5)<.001 && Math.abs(result.first.active-.25)<.001)
     assert(result.depth>164.5 && result.free, JSON.stringify(result))
     await load(3)
-    assert(await p.evaluate(()=>__G.slot===2 && __G.dives===0 && __G.achievements.has('catfishHunter')
+    assert(await p.evaluate(()=>__G.slot===2 && __G.dives===0 && __G.atlas.found.get('cat').depth===24 && __G.achievements.has('catfishHunter')
       && !document.getElementById('btnObserve').disabled))
     assert.equal(await p.$eval('#totalDiveTime',e=>e.textContent),'01:03:11')
+    await p.click('#btnArchive')
+    await p.click('#btnObserve')
+    await p.waitForSelector('#btnLaunchDive',{visible:true})
+    await p.click('#btnLaunchDive')
+    await p.waitForFunction(()=>__G.observer && __G.state==='diving')
+    assert(await p.evaluate(async()=>{
+      const {audio,earnAchievement}=__dbg
+      const sounds=await Promise.all([...audio.collectionSounds.values()])
+      return !earnAchievement('homeWater') && sounds.length===2 &&
+        sounds.every(b=>b.duration>1 && b.getChannelData(0).some(v=>Math.abs(v)>.05))
+    }))
     assert.deepEqual(errors,[])
     console.log('PASS archive merge, secret medal, shaft release, paused timers and new slot')
   } finally { await browser.close() }

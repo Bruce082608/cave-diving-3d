@@ -109,9 +109,8 @@ function writeSave() {
     loadout: game.loadout, loadoutGrid: game.loadoutGrid, discSq: [...game.discSq],
     history: game.history,
     supplyInstalled: true,
-    staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, supply: st.supply || undefined })),
+    staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, cacheReady: st.cacheReady || undefined, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
-    achievements: [...game.achievements], atlas: [...game.atlas.found.values()],
     difficulty: game.difficulty, setup: game.diveSetup,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
@@ -119,13 +118,7 @@ function writeSave() {
   try {
     const slots = loadAllSlots();
     slots[game.slot] = data;
-    try { saveAllSlots(slots); }
-    catch (err) {
-      if (err.name !== 'QuotaExceededError' || !data.atlas.some(r => r.photo)) throw err;
-      // 优先保留游戏进度与图鉴记录，空间不足时仅省略当前存档的缩略图。
-      data.atlas = data.atlas.map(({id,depth}) => ({id,depth}));
-      saveAllSlots(slots);
-    }
+    saveAllSlots(slots);
     localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
   } catch (e) {
     // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
@@ -405,7 +398,7 @@ async function boot() {
     (save.discSq || []).forEach(i => game.discSq.add(i));
     (save.staged || []).forEach(restoreStaged);
     (save.corpses || []).forEach(cp => addCorpseFromData(cp));
-    game.atlas = new DiveAtlas(save.atlas);
+
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
   }
   DiveProfile.load(loadAllSlots());
@@ -702,7 +695,7 @@ function renderEntryModal() {
   $('btnEntryBack').onclick = showMenu;
 }
 function openDiveEntry(observing = false) {
-  if (observing && !hasAllAchievements(game.achievements)) return;
+  if (observing && !canObserve()) return;
   observationEntry = observing;
   observationCenote = game.lastCenote;
   guideOnEntry = !DiveGuide.seen;
@@ -891,6 +884,7 @@ for(const b of document.querySelectorAll('#menu [data-home],#surveyBack')) b.onc
 
 function showMenu() {
   if (game.coop?.started) { CoopUI.confirmLeave(); return; }
+  CareerDive.cancel();
   game.state = 'menu';
   resetFrameTiming();
   syncIdleMusic();
@@ -910,7 +904,6 @@ function showMenu() {
   DiveProfile.render();
   Census.refresh();
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
-  $('atlasLabel').textContent = game.atlas.found.size + ' / ' + ATLAS_ENTRIES.length;
 }
 function renderLogStats() {
   const w = game.world;
@@ -1091,7 +1084,8 @@ function beginDiving() {
   requestGameFrame();
   DiveGuide.begin(game.world.cenotes[game.lastCenote]);
   Census.dive();
-  if (earnAchievement('firstDive')) writeSave();
+  game.atlas.attempted.clear();
+  CareerDive.begin(); writeSave();
 }
 
 // 入水后提示怎么滚转（休闲模式保持水平，不提示）。按难度各提示一次：真正滚转约 0.6 s 或显示满 18 s 后记住。
@@ -1135,7 +1129,7 @@ function updateRollTip(dt, inp) {
 
 // 自由观察使用独立的相机潜水员，退出后恢复存档的原有装备与生理数据。
 function startObservation(cenId) {
-  if (game.observer || !hasAllAchievements(game.achievements)) return;
+  if (game.observer || !canObserve()) return;
   game.observer = { diver: game.diver, shore: shores[cenId] || shores[0], pins: [], pinId: 0 };
   game.diver = new Diver();
   game.state = 'diving';
@@ -1350,7 +1344,7 @@ function surfaceCard(cen, dcsNote) {
   Dock.record(dcsNote ? 'dcs' : 'safe', cen.id);
   game.pendingRest = casualDive() ? '' : dcsNote ? 'rescue' : 'rest';
   game.lastCenote = cen.id;
-  if (!dcsNote) earnAchievement('safeReturn');
+  CareerDive.surface(cen,!dcsNote);
   endDive();
   showSurfaceReport(cen, dcsNote);
 }
@@ -1572,6 +1566,7 @@ function die(cause) {
   game.pendingSurvey=null;
   game.lastReport = DiveLog.finish(cause, game.diver);
   $('achievementNotices').replaceChildren();
+  CareerDive.cancel();
   game.state = 'dying'; game.deathT = 0; game.deathCause = cause;
   Census.death();
   game.coop?.release();
@@ -2095,8 +2090,7 @@ function stopReel() {
   d.syncReelInv();
   audio.click(0.15);
   UI.toast('布线结束，余线 ' + Math.round(d.reel.left) + ' m');
-  if (line.pts.reduce((length, p, i, pts) => i ? length + p.distanceTo(pts[i - 1]) : length, 0) >= 5
-    && earnAchievement('layLine') && game.state === 'diving') writeSave();
+  if(game.state==='diving') CareerDive.line(line);
   if (game.packOpen) renderDivePack();
 }
 function dropGlow(specificItem = null) {
@@ -2577,8 +2571,10 @@ function frame(dt, elapsed = dt) {
     fishActive && d.dpvThrust > .1);
   if (abyssFish) abyssFish.update(dt, camera, fishActive,FLOW_LOD.view);
   if (whaleFall) {
+    const dormant=whaleFall.wake.value<0;
     whaleFall.update(fishActive ? dt : 0, camP, post.h);
     U.uFall.value.w = whaleFall.wake.value;
+    if(dormant&&fishActive&&!game.observer&&!d.dead&&whaleFall.wake.value>=0) DiveProfile.awaken();
   }
   deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null,FLOW_LOD.view);
   updateGlowsticks(dt);
@@ -3105,7 +3101,7 @@ function updateDiving(dt, elapsed) {
   if (ev.motor && wristMode()) audio.beep(d.dpvFault?900:1500,2);
   if (ev.motor) UI.toast(ev.motor,d.dpvFault?'bad':'warn',4500);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
-  DiveProfile.tick(d.diveTime - previousDiveTime, elapsed);
+  DiveProfile.tick(d.diveTime - previousDiveTime, elapsed, d.dist-previousDist, d.maxDepth);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
     sqState.nextAdvice=game.t+2.5;
@@ -3252,7 +3248,8 @@ function updateDiving(dt, elapsed) {
 
   // 探索与发现
   const abyss = game.world.hiddenAbyss;
-  let saveProgress = !d.dead && d.depth >= 100 && earnAchievement('hundredMeters');
+  let saveProgress = false;
+  if(!d.dead) CareerDive.sample(p);
   const survey=game.pendingSurvey || game;
   exploreTimer -= dt;
   if (exploreTimer <= 0) {
@@ -3262,10 +3259,9 @@ function updateDiving(dt, elapsed) {
     if (Math.hypot(p.x - lastP[0], p.y - lastP[1], p.z - lastP[2]) > (casualDive()?1.6:3)) tr.push([p.x, p.y, p.z]);
     let reached=null;
     for (const n of game.world.nodes) {
-      // 队友先测绘了出口，本人游到时仍可解锁成就。
       const known = game.discovered.has(n.id) || survey.discovered.has(n.id);
       const checkpoint=game.pendingSurvey && n.type==='cenote' && n.id!==game.lastCenote;
-      if (!n.name || (known && !checkpoint && !(n.type==='cenote' && n.id!==0 && !game.achievements.has('newExit')))) continue;
+      if (!n.name || (known && !checkpoint)) continue;
       let inside;
       // 下层洞厅可能恰好在井口正下方，只有进入井底附近才算发现出口。
       if (n.type === 'cenote') inside = p.y >= n.cen.bottom - 2 && Math.hypot(p.x - n.x, p.z - n.z) < n.cen.R + 4;
@@ -3274,7 +3270,6 @@ function updateDiving(dt, elapsed) {
       else inside = ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 0.8;
       if (inside) {
         if (checkpoint) reached=n.id;
-        if (n.type === 'cenote' && n.id !== 0) saveProgress = earnAchievement('newExit') || saveProgress;
         if (known) continue;
         survey.discovered.add(n.id); game.diveDisc++;
         const depth = '深度 ' + (-n.y).toFixed(1) + ' m';
@@ -3302,7 +3297,8 @@ function updateDiving(dt, elapsed) {
       game.lastSurveyExit=reached;
     }
   }
-  if (!d.dead && !game.achievements.has('abyssEmissary') && atHiddenAbyssFloor(abyss, p)) {
+  if (!d.dead && !CareerDive.current?.floor && atHiddenAbyssFloor(abyss, p)) {
+    CareerDive.floor();
     (game.pendingSurvey || game).explore.mark(p.x, p.y, p.z);
     saveProgress = earnAchievement('abyssEmissary') || saveProgress;
   }
@@ -4854,7 +4850,7 @@ function pickStaged(st, confirmed = false) {
   }
   audio.clank(0.3);
   UI.toast('取下' + tank.name + '（' + GASES[gas].short + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
-  if (!st.supply && st.bar > 3 && st.placedDive < game.dives && earnAchievement('stagedPickup')) writeSave();
+  if(!game.coop) { CareerDive.pickup(st); writeSave(); }
   if (game.packOpen) renderDivePack();
 }
 
@@ -4910,10 +4906,11 @@ function stageTank(specificTank = null, target = null) {
   const t = d.tanks[idx], tName = t.name;
   if (game.coop) return Coop.request('put',t,hook);
   if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
-  addStaged(hook.np, t.bar, t.L, hook.dir, t.gas || 'air').line = view.line;
+  const placed=addStaged(hook.np,t.bar,t.L,hook.dir,t.gas||'air');
+  placed.line=view.line; CareerDive.place(placed);
   audio.clank(0.35);
   UI.toast(tName + '已挂上引导绳');
-  if (t.bar > 3 && earnAchievement('stageTank')) writeSave();
+  writeSave();
   if (game.packOpen) renderDivePack();
 }
 // 换气提示：气瓶名、余量、气体和适用深度；这个深度不适合时直接说该怎么办
@@ -5386,7 +5383,7 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
-    Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, Nav, TouchLayout,
+    DiveProfile, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, Nav, TouchLayout,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },

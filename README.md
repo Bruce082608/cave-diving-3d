@@ -254,7 +254,7 @@
 
 还有更多：**🐟 鱼群**（天坑里的银线鱼、金鳍条纹鲷、斑点梭鱼，洞厅里的蓝纹长鳍鱼和盲洞脂鲤，用手电扫过去看看谁会躲开）、**🔦 装备**（五种呼吸气体、CCR 循环呼吸器、水下推进器、主灯 + 备用灯）、**🔭 自由观察模式**（集齐 8 个主成就后解锁，穿墙、全局照明，随便看）。
 
-**成就和时长**在同一浏览器、同一游戏地址的所有存档与联机模式间共用。主成就和隐藏成就都会合并，换图或删档不会清空个人记录。主菜单的「累计潜水」按潜水电脑计时，首次升级时从现存日志补记。「实际水下」从第 31 期起按实际经过的时间累计，不计岸上、暂停和自由观察。
+**成就、图鉴和时长**在同一浏览器、同一游戏地址的所有存档与联机模式间共用。首次升级合并已有勋章记录和各存档图鉴，保留原有自由观察权限。新版 8 项主成就、8 项隐藏成就和 24 项图鉴只记录本人操作，换图、退房或删档都不会清空。悬停、键盘聚焦或触屏点按勋章即可查看条件或线索。主菜单的「累计潜水」按潜水电脑计时，首次升级时从现存日志补记。「实际水下」从第 31 期起按实际经过的时间累计，不计岸上、暂停和自由观察。
 
 ## CCR 闭式循环呼吸器
 
@@ -518,6 +518,8 @@ node build.js
 《零能见度》的低鼓、弦乐和锣声余响使用 Versilian Studios 的 [VCSL](https://github.com/sgossner/VCSL/blob/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e/LICENSE) 和 [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/440300901dfe9275fd84e0b7763af1f8443ae62e/LICENSE) 实录单音（CC0 1.0）。
 
 深水皱腮鲨的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
+
+成就与图鉴的音效来自 Versilian Studios LLC 发布的 [Versilian Community Sample Library](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e)（CC0 1.0）。成就声 [medal.mp3](assets/sfx/medal.mp3) 取自 Bass Drum 1 的 `BDrumNew_hit_v7_rr1_Sum.wav`、Gong 1 的 `gong_2_mp.wav` 和 Tubular Bells 1 的 `chimes_D3_ff_rr1.wav`。图鉴声 [fieldnote.mp3](assets/sfx/fieldnote.mp3) 取自 Hand Chimes 的 `sus_A4_r01_main.wav` 和 Glockenspiel 的 `glock_medium_C5_01.wav`。两段实录经裁切、变速、均衡、空间混响与分层混音后随游戏内嵌。
 
 永寂深渊巨鱼的四段叫声（`assets/music/abyss1.mp3` 至 `abyss4.mp3`）由以下水下实录剪辑、变速和混音而成。录音来自 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch, 2023（[录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals)，[署名表第 4、5、7、8 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=4)）。
 

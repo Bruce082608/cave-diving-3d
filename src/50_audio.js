@@ -37,6 +37,22 @@ class AudioEngine {
     this.startAir();
     this.musicSys = new MusicSystem(this);
     this.ok = true;
+    this.collectionSounds = new Map();
+    for (const [name, bytes] of Object.entries(COLLECTION_SFX)) {
+      this.collectionSounds.set(name, ctx.decodeAudioData(b64ToArrayBuffer(bytes)).catch(()=>null));
+    }
+  }
+  async collection(name) {
+    if (!this.ok) return;
+    const buffer = await this.collectionSounds.get(name);
+    if (!buffer) return;
+    const ctx=this.ctx, src=ctx.createBufferSource(), gain=ctx.createGain();
+    src.buffer=buffer;
+    gain.gain.value=name==='medal' ? .72 : .31;
+    src.connect(gain); gain.connect(this.body);
+    const t=Math.max(ctx.currentTime,this.nextCollection||0);
+    src.start(t);
+    this.nextCollection=t+(name==='medal'?1.1:.45);
   }
   applyVolumes() {
     if (!this.ctx) return;
