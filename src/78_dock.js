@@ -113,7 +113,9 @@ const Dock = (() => {
       button.innerHTML = active ? (IS_TOUCH ? '' : '<kbd>' + K('interact') + '</kbd>') + actions[active] : '';
     }
   }
+  let quickJobs=null;
   function close() {
+    quickJobs?.close();
     $('laptop').classList.add('hidden');
     $('panel').classList.add('hidden');
     panel = ''; game.keys = {};
@@ -160,13 +162,15 @@ const Dock = (() => {
     game.history.length = Math.min(50, game.history.length);
   }
   function page(tab) {
+    if(tab!=='pcMap')quickJobs?.close();
     for (const [button,content] of [['pcPlan','pcRoute'],['pcMap','planPage'],['pcLog','logPage']]) {
       $(button).setAttribute('aria-pressed', String(button === tab));
       $(content).classList.toggle('hidden', button !== tab);
     }
     $('pcInputs').classList.toggle('hidden',tab!=='pcMap');
-    if (tab === 'pcPlan') return;
-    if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
+    if(tab==='pcPlan'){DivePlanner.resume($('pcRoute'));return;}
+    DivePlanner.suspend();
+    if (tab === 'pcMap') { mixOptions(); estimate(); HoloMap.show(game, $('planPage')); return; }
     $('pcRouteReview').classList.toggle('hidden',!game.lastRoute);
     if (game.lastRoute) {
       $('pcRouteReview').textContent='回看第 '+game.lastRoute.num+' 潜出水轨迹';
@@ -188,30 +192,48 @@ const Dock = (() => {
     }
     $('logPage').scrollTop = 0;
   }
-  function estimate() {
-    const depth = Number($('planDepth').value), minutes = Number($('planTime').value), gas = $('planMix').value==='ccr'
-      ? CCR.mix(CCR.create(game.loadout.ccr?game.loadout.diluent:CCR.recommend(depth),game.loadout.setpoint),depth)
-      : GASES[$('planMix').value];
-    $('planMeters').textContent = depth + ' m'; $('planMinutes').textContent = minutes + ' min';
-    if (casualDive()) {
-      const input=$('planInputs');
-      input.querySelector('small').textContent='休闲　/　定深用气估算';
-      input.querySelector('small:last-child').textContent='休闲模式无需减压。只估算定深停留，不计往返。水下需手动换瓶。';
-      const liters=gas.loop ? CCR.consume({...gas.loop,depth},depth,minutes,.7).oxygen : 13*ambP(depth)*minutes;
-      $('estimate').textContent=(gas.loop?'预计耗氧 ':'预计耗气 ')+Math.ceil(liters)+' L';
-      $('mixNote').textContent=densityLabel(gas,depth)+(depth>gas.max || depth<gas.min ? ' · 超出所选气体的适用范围' : '');
-      return;
+  // 定深估算里也能选当前带着的自配气。
+  function mixOptions() {
+    const select=$('planMix'), was=select.value;
+    select.querySelectorAll('[data-mix]').forEach(o=>o.remove());
+    for (const id of new Set(game.loadout.mixes || [])) {
+      if (!GASES[id]?.custom) continue;
+      const o=new Option('自配混合气 · '+GASES[id].mix,id); o.dataset.mix=''; select.add(o);
     }
-    const T = game.diver.T.slice();
-    const ndl = Deco.ndl(T, depth, gas);
-    Deco.step(T, depth, minutes, gas);
-    const plan = Deco.plan(T, depth, 0, gas);
-    const metric = (key,val) => `<div><dt>${key}</dt><dd>${val}</dd></div>`;
-    $('estimate').innerHTML = metric('起始免减压时间', ndl >= 999 ? '≥ 999 min' : ndl.toFixed(1) + ' min') +
-      metric('首个减压站', plan.firstStop ? `${plan.firstStop} m · ${plan.firstTime} min` : '无需停留') +
-      metric('预计上升时间', (plan.truncated ? '≥ ' : '') + Math.ceil(plan.tts) + ' min');
-    const packed = gas.loop ? game.loadout.ccr : (!game.loadout.ccr && gas.id==='air') || Object.keys(TANK_ITEM_GAS).some(k => TANK_ITEM_GAS[k] === gas.id && game.loadout[k]);
-    $('mixNote').textContent = [gas.loop && 'CCR · '+gas.mix+'稀释', densityLabel(gas,depth),densityAt(gas,depth)>5.2 && '注意呼吸负荷', !packed && '装备中未携带该气体', (depth>gas.max || depth<gas.min) && '超出游戏内气体适用范围'].filter(Boolean).join(' · ');
+    select.value=was; if (select.selectedIndex<0) select.value='air';
+  }
+  function estimate() {
+    const depth=Number($('planDepth').value),minutes=Number($('planTime').value),mix=$('planMix').value;
+    $('planMeters').textContent=depth+' m';$('planMinutes').textContent=minutes+' min';
+    const input={type:'quick',depth,minutes,mix,game:{difficulty:game.difficulty,
+      loadout:{...game.loadout},diver:{T:Array.from(game.diver.T)}}};
+    if(casualDive()) {
+      const el=$('planInputs');
+      el.querySelector('small').textContent='休闲　/　定深用气估算';
+      el.querySelector('small:last-child').textContent='休闲模式无需减压。只估算定深停留，不计往返。水下需手动换瓶。';
+    }
+    $('estimate').textContent='后台计算中…';$('mixNote').textContent='';
+    if(!quickJobs)quickJobs=createPlannerJobs(createPlannerWorker);
+    const paint=r=>{
+      const {casual,ccr,ndl,plan,fault,usage,density,packed,outside}=r;
+      if(casual) {
+        $('estimate').textContent=ccr?(fault?'定深预测中断 · '+fault:'耗氧 '+Math.ceil(usage.oxygen)+' L · 稀释 '+Math.ceil(usage.diluent)+' L · 吸收剂 '+usage.scrub.toFixed(1)+' 参考单位'):'预计耗气 '+Math.ceil(r.liters)+' L';
+      } else {
+        const metric=(key,val)=>`<div><dt>${key}</dt><dd>${val}</dd></div>`;
+        $('estimate').innerHTML=metric('起始免减压时间',ndl==null?'预测不可用':ndl>=999?'≥ 999 min':ndl.toFixed(1)+' min')+
+          metric('首个减压站',plan.invalid?'预测不可用':plan.firstStop?`${plan.firstStop} m · ${plan.firstTime} min`:'无需停留')+
+          metric('预计上升时间',plan.invalid?plan.invalid:(plan.truncated?'≥ ':'')+Math.ceil(plan.tts)+' min')+
+          (usage&&!fault?metric('定深耗氧 / 稀释',Math.ceil(usage.oxygen)+' / '+Math.ceil(usage.diluent)+' L')+metric('吸收剂用量',usage.scrub.toFixed(1)+' 参考单位'):'');
+      }
+      $('mixNote').textContent=casual?density.toFixed(2)+' g/L'+(outside?' · 超出所选气体的适用范围':''):
+        [ccr&&'CCR · 预充定深估算（不含下降）',density.toFixed(2)+' g/L',density>5.2&&'注意呼吸负荷',!packed&&'装备中未携带该气体',outside&&'超出游戏内气体适用范围'].filter(Boolean).join(' · ');
+    };
+    quickJobs.request(input,paint,()=>{
+      $('estimate').textContent='后台估算暂不可用';
+      const button=document.createElement('button');button.className='sm';button.textContent='手动计算';
+      button.onclick=()=>paint(computeQuickEstimate(input));
+      $('estimate').appendChild(button);
+    });
   }
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   $('planMix').add(new Option('CCR · 动态回路','ccr'));
@@ -219,6 +241,7 @@ const Dock = (() => {
   for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
   $('pcRest').onclick = () => {
     const laptop = $('laptop');
+    quickJobs?.close();
     laptop.classList.add('hidden');
     const restore = () => {
       laptop.classList.remove('hidden');
@@ -231,7 +254,11 @@ const Dock = (() => {
       $('pcRoute').scrollTop=0;
       page('pcPlan'); DivePlanner.mount($('pcRoute'));
       $('pcTitle').textContent=sh.cen.name+'　/　岸站';
-    },true,restore);
+    },true,()=>{
+      restore();
+      // 打开休息时钟时停掉了后台估算，取消后要重新算一次。
+      if($('pcMap').getAttribute('aria-pressed')==='true')estimate();
+    });
   };
   function mapInputs(show) {
     $('planPage').classList.toggle('mapOnly',!show);

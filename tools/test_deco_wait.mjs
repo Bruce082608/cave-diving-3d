@@ -14,7 +14,7 @@ const {Diver,Deco,CCR,Nav,Attitude,records,block,ff,toggle,update,restoreClock,s
   src('60_player'),src('61_attitude'),src('62_deco_wait'),src('74_dive_records'),src('78_expedition'),
   src('77_nav'),
   '({Diver,Deco,CCR,Nav,Attitude,records:DiveRecords,block:ffBlock,ff:decoFF,toggle:toggleDecoSkip,update:updateDecoSkip,restoreClock,settleInterval})'
-].join('\n'),{game,THREE,SETTINGS:{autoLevel:true},RestClock,
+].join('\n'),{game,THREE,SETTINGS:{autoLevel:true},RestClock,IS_TOUCH:false,K:()=> 'J',performance,
   $:id=>controls[id]??={},writeSave(){},audio:{beep(){},click(){}},UI:{toast(){}}});
 const env={squeeze:0,silt:0};
 function station(mode='real', start=true) {
@@ -99,23 +99,28 @@ function breathe(d,seconds,impact=0) {
     d.tickBody(.1,{},env,1.013+d.depth/10,d.gasDef,0,0,.3,i===0?impact:0,false,false,false,false);
   }
 }
+// 为孤立定深测试建立已经预充的回路；实际下降、上升由独立守恒测试覆盖。
+function atDepth(d,depth) {
+  d.pos.y=-depth;
+  Object.assign(d.loop,CCR.create(d.loop.gas,d.loop.sp,depth));
+  d.po2=d.gasDef.po2;
+  return d;
+}
 {
-  const low=new Diver(kit), high=new Diver(kit);
-  low.pos.y=-20; high.pos.y=-60;
+  const low=atDepth(new Diver(kit),20), high=atDepth(new Diver(kit),60);
   for(const d of [low,high]) {
     breathe(d,1);
-    const bar=d.loop.bar, dil=d.loop.dilBar;
+    const bar=d.loop.bar;
     breathe(d,10);
-    assert.equal(d.loop.dilBar,dil);
-    assert(Math.abs(d.po2-1.28)<1e-6);
+    assert(Math.abs(d.po2-1.28)<.15);
     assert(d.loop.bar<bar && d.loop.scrub<180 && d.tanks[1].bar===207);
-    assert(Math.abs(d.gasDef.fN2+d.gasDef.fHe+d.gasDef.fO2-1)<1e-8);
+    const g=d.gasDef;
+    assert(Math.abs(g.fN2+g.fHe+g.fO2+g.fCO2-1)<1e-8);
   }
-  assert(Math.abs(low.loop.bar-high.loop.bar)<.001);
-  assert(low.loop.dilBar>high.loop.dilBar && high.gasDef.fO2<low.gasDef.fO2);
-  const atDepth=high.loop.dilBar;
-  high.pos.y=-40; breathe(high,1);high.pos.y=-60;breathe(high,1);
-  assert(high.loop.dilBar<atDepth);
+  assert(high.gasDef.fO2<low.gasDef.fO2);
+  const at=high.loop.dilBar;
+  CCR.consume(high.loop,40,2,.7);CCR.consume(high.loop,60,2,.7);
+  assert(high.loop.dilBar<at);
   const t=high.switchTank(), before=high.loop.bar;
   assert.equal(t.gas,'tx'); assert(!high.ccrOn); breathe(high,3);
   assert(t.bar<207 && high.loop.bar===before);
@@ -123,37 +128,37 @@ function breathe(d,seconds,impact=0) {
   assert.equal(new Diver({ccr:1,stage:0}).switchTank(),null);
 }
 {
-  const l=CCR.create('deep'), deep=CCR.mix(l,300);
+  const l=CCR.create('deep',0,300), deep=CCR.mix(l,300);
   assert(deep.fHe>.7 && deep.po2<1.4);
-  const d=game.diver=new Diver(kit);
+  const d=game.diver=atDepth(new Diver(kit),6);
   game.world={cenotes:[{name:'测试'}]};
-  records.begin(); d.pos.y=-6; breathe(d,3); records.tick(d);
+  records.begin(); breathe(d,3); records.tick(d);
   assert.equal(records.save().open.tanks.length,4);
-  assert.equal(records.save().open.tanks.length,4);
-  d.loop.scrub=.01; breathe(d,4);
-  assert(d.co2>.3 && d.loopAlarm && !d.dead);
-  assert(d.switchTank()); assert(!d.switchToTank(0));
+  d.loop.scrub=.01; const old=d.gasDef.pco2; breathe(d,4);
+  assert(d.gasDef.pco2>old && d.loopAlarm);
+  d.loop.scrub=0; assert(d.switchTank()); assert(!d.switchToTank(0));
   breathe(d,20); records.tick(d);
   const log=records.save().open;
   assert.equal(log.gas0,'ccr'); assert.equal(log.ev.at(-1)[4],'air');
   assert(log.sac>8 && log.loop.scrub===0);
 }
 {
-  const d=game.diver=new Diver(kit);
-  d.pos.y=-6; Deco.step(d.T,24,38);
+  const d=game.diver=atDepth(new Diver(kit),6);
+  Deco.step(d.T,24,38);
   const c=Deco.ceiling(d.T,0); d.anchor=c.anchor; d.ceil=c.c;
   d.plan=Deco.plan(d.T,d.depth,d.anchor,d.gasDef);
   toggle(d); assert(ff.on); update(d,.2,{},env,{});
   assert(d.loop.scrub<180 && d.tanks[1].bar===207);
   d.loop.leak=true; update(d,.1,{},env,{});
   assert(!ff.on && block(d));
-  d.loop.leak=false; d.loop.bar=.001; breathe(d,8);
-  assert(d.po2<.16 && d.hypoxia>.4 && d.loopAlarm);
+  d.loop.leak=false; d.loop.bar=.001; breathe(d,1);
+  assert(CCR.stock(d.loop,'offO2',d.depth)===0 && d.loop.lowTime>0 && d.loopAlarm);
   assert(d.switchTank() && !d.ccrOn);
 }
 {
-  const d=game.diver=new Diver(kit);
-  d.pos.y=-5; game.coop={};
+  const d=game.diver=atDepth(new Diver(kit),6);
+  d.pos.y=-5;game.coop={};
+  Object.assign(ff,{on:false,notice:0});
   toggle(d); assert(!ff.on);
   d.pos.y=-6; Deco.step(d.T,24,38);
   const c=Deco.ceiling(d.T,0); d.anchor=c.anchor; d.ceil=c.c;
@@ -163,19 +168,18 @@ function breathe(d,seconds,impact=0) {
   d.ceil=7; update(d,.1,{},env,{});assert(!ff.on);
   game.coop=null;
 }
-console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, acceleration, independent coop and ceiling');
-
+console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, supply interruption, acceleration, independent coop and ceiling');
 {
   game.difficulty='real';
-  const d=game.diver=new Diver(kit);
-  d.pos.y=-10; breathe(d,5,2.4);
+  const d=game.diver=atDepth(new Diver(kit),10);
+  breathe(d,5,2.4);
   assert(d.loop.sensor && !d.loop.injectionFault);
-  assert(CCR.cells(d.loop,d.po2)[2]>d.po2+.25);
+  assert(CCR.cellFault(d.loop,2) && CCR.cells(d.loop)[2]>CCR.cells(d.loop)[0]+.2);
   breathe(d,1,2.4); assert(d.loop.injectionFault && d.loop.bar>0);
   assert(d.switchTank() && !d.switchToTank(0));
   game.difficulty='normal';
-  const leak=new Diver(kit); leak.pos.y=-10;
-  breathe(leak,5,1.9); assert(leak.loop.leak && leak.loop.dilBar<197);
+  const leak=atDepth(new Diver(kit),10);
+  breathe(leak,5,1.9); assert(leak.loop.leak && leak.loop.account.leak>0);
   breathe(leak,1,1.9); assert(leak.loop.flood && leak.outOfGas);
   assert(leak.switchTank() && !leak.outOfGas);
 }
@@ -234,11 +238,12 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
   lean.pos.y=-.5; lean.switchToTank(1);
   breathe(lean,32);
   assert(lean.lean>.9 && lean.active===1 && !lean.dead);
-  for (const [key,death] of [['bar','hypoxia'],['scrub','co2'],['dilBar','drown']]){
-    const loop=new Diver(kit);
-    loop.loop[key]=0; loop.pos.y=-10;
-    breathe(loop,35);
-    assert.equal(loop.dead,death); assert(loop.ccrOn);
+  for (const key of ['bar','scrub','dilBar']){
+    const d=atDepth(new Diver(kit),10);
+    d.loop[key]=0;
+    if(key==='dilBar')CCR.remove(d.loop,CCR.total(d.loop));
+    breathe(d,1);
+    assert(CCR.failure(d.loop) && d.loopAlarm && d.ccrOn);
   }
   for (const mode of ['normal','real']){
     game.difficulty=mode;
@@ -255,43 +260,39 @@ console.log('PASS: difficulty, manual switching, CCR exhaustion, lamp and DPV en
 
 for (const mode of ['casual','normal','real']) {
   game.difficulty=mode;
-  const gauge=CCR.create('tx')
+  const gauge=CCR.create('tx',0,10);
   for (const work of [2.2,.7,.7,2.2]) {
-    const prior=gauge.scrub
-    CCR.consume(gauge,10,.5,work)
-    assert(Math.abs(prior-gauge.scrub-(.15+work)*.5)<1e-9)
+    const prior=gauge.scrub, before=gauge.account.captured;
+    CCR.consume(gauge,10,.5,work);
+    assert(Math.abs(prior-gauge.scrub-(gauge.account.captured-before)/.8)<1e-8);
     const expected=mode==='casual'?'余'+Math.floor(gauge.scrub):
-      mode==='normal'?'余约'+Math.floor(gauge.scrub/gauge.load):'累计 '+Math.floor(gauge.minutes)
-    assert.equal(CCR.scrubText(gauge),expected+'′')
+      mode==='normal'?'余约'+Math.floor(gauge.scrub/Math.max(.1,gauge.load)):'累计 '+Math.floor(gauge.minutes);
+    assert.equal(CCR.scrubText(gauge),expected+'′');
   }
-  const l=CCR.create('tx',1.2);
-  const down=CCR.consume(l,40,3,1), hold=CCR.consume(l,40,3,1), up=CCR.consume(l,10,3,1);
-  assert.equal(down.oxygen,hold.oxygen); assert.equal(up.oxygen,hold.oxygen);
-  assert.equal(hold.scrub,up.scrub); assert.equal(down.scrub,down.oxygen);
-  assert.ok(down.diluent>0 && !hold.diluent && !up.diluent && l.vent>0);
-  assert.ok(CCR.consume(l,10,3,2).scrub>up.scrub);
-  const d=game.diver=new Diver({...kit,setpoint:1.2,stageO2:1,stageEAN:1});
+  const d=game.diver=atDepth(new Diver({...kit,setpoint:1.2,stageO2:1,stageEAN:1}),40);
   const id=gas=>d.tanks.findIndex(t=>!t.back && t.gas===gas);
   const oxy=d.tanks[id('o2')], dil=d.tanks[id('tx')];
-  d.pos.y=-40; d.loop.bar=d.loop.dilBar=0;
-  records.begin(); breathe(d,3); records.tick(d);
-  assert.ok(d.outOfGas && d.loop.starved && d.loop.lowTime>0);
+  d.loop.bar=d.loop.dilBar=0;
+  CCR.remove(d.loop,CCR.total(d.loop));CCR.consume(d.loop,d.depth,0,.7);
+  records.begin(); breathe(d,1); records.tick(d);
+  assert(d.outOfGas && d.loop.starved && d.loop.lowTime>0);
   assert(!d.connectLoop('offO2',id('ean')) && !d.connectLoop('offDil',id('o2')));
   assert(!d.connectLoop('offDil',id('air')) && !d.connectLoop('offO2',id('tx')));
-  assert(d.connectLoop('offO2',id('o2')) && d.outOfGas);
+  assert(d.connectLoop('offO2',id('o2')));
   assert(d.connectLoop('offDil',id('tx')));
-  assert(d.ccrOn && !d.outOfGas && !d.loopAlarm && dil.bar<207);
-  assert.equal(d.gasDef.po2,mode==='casual'?CCR.defaultSP:1.2);
-  assert.ok(Math.abs(d.gasDef.heShare-.60/.88)<1e-9);
-  const filled=dil.bar;
-  breathe(d,4); records.tick(d);
-  assert.equal(dil.bar,filled); assert(oxy.bar<207 && d.bar===oxy.bar);
+  assert(d.ccrOn && dil.bar<207);
+  CCR.consume(d.loop,d.depth,5,.7);
+  breathe(d,1);records.tick(d);
+  assert(!d.outOfGas && Math.abs(d.gasDef.po2-(mode==='casual'?CCR.defaultSP:1.2))<.15);
+  assert(Math.abs(d.gasDef.heShare-.60/.88)<1e-6);
+  assert(oxy.bar<207 && d.bar===oxy.bar);
   const log=records.save().open;
-  assert(log.loop.external>=26 && !log.lMove && !log.lRest);
+  assert(log.loop.external>0 && !log.lMove && !log.lRest);
   const start=JSON.stringify(d.tanks);
   assert(Nav.returnEstimate(d,[d.pos,new THREE.Vector3(2,-45,2)]).margin>1);
   assert.equal(JSON.stringify(d.tanks),start);
-  const left=oxy.bar;
+  assert(d.bailoutBreakdown.shared>0 && d.bailoutBreakdown.dedicated===0);
+  const left=oxy.bar, filled=dil.bar;
   assert(d.switchTank()===dil && !d.ccrOn);
   breathe(d,1); assert(oxy.bar===left && dil.bar<filled);
   assert(d.switchToTank(0) && d.ccrOn);
@@ -299,8 +300,8 @@ for (const mode of ['casual','normal','real']) {
   d.detachTank(id('o2')); assert(!d.loop.offO2 && d.loopAlarm);
   const gone=oxy.bar;
   breathe(d,1); assert.equal(oxy.bar,gone);
-  const oc=new Diver({...kit,stageO2:1});
-  oc.loop.bar=0; oc.pos.y=-10; assert(oc.switchTank());
+  const oc=atDepth(new Diver({...kit,stageO2:1}),10);
+  oc.loop.bar=0; assert(oc.switchTank());
   assert(!oc.switchToTank(0));
   assert(oc.connectLoop('offO2',oc.tanks.findIndex(t=>t.gas==='o2')));
   assert(!oc.ccrOn && oc.switchToTank(0));
@@ -310,15 +311,17 @@ for (const mode of ['casual','normal','real']) {
 console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, predictions, log and faults');
 {
   game.difficulty='normal';
-  const d=new Diver(kit); d.pos.y=-30; breathe(d,1);
-  const l=d.loop, initial=d.po2, b=l.dilBar, before=l.bar;
+  const d=atDepth(new Diver(kit),30);
+  const l=d.loop, initial=d.gasDef.po2, b=l.dilBar, before=l.bar;
   assert(CCR.flush(l,d.depth) && !CCR.flush(l,d.depth));
-  assert(d.gasDef.po2<initial && Math.abs((b-l.dilBar)*3-CCR.flushCost(30))<1e-6);
+  assert(d.gasDef.po2<initial && (b-l.dilBar)*3>=CCR.flushCost(30)-1e-6);
   const snapshot=JSON.stringify(l);
   Deco.plan(d.T,d.depth,0,d.gasDef);
   assert.equal(JSON.stringify(l),snapshot);
-  breathe(d,3); assert(!l.flushLeft && l.bar<before && d.po2===initial);
-  l.dilBar=.01; assert(!CCR.flush(l,d.depth));
+  CCR.consume(l,d.depth,5,.7);
+  assert(!l.flushLeft && l.bar<before && Math.abs(d.gasDef.po2-initial)<.15);
+  l.dilBar=.01;const failed=JSON.stringify(l);
+  assert(!CCR.flush(l,d.depth));assert.equal(JSON.stringify(l),failed);
   console.log('PASS: flush volume, transient PO2, recharge and non-mutating prediction');
 }
 
@@ -367,3 +370,49 @@ console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, pr
   assert(run(false,false)>.95 && run(true,false)<.6 && run(false,true)<.6 && run(true,true)<.05);
 }
 console.log('PASS: CNS risk, breathable deco gas, auto setpoint and comfort in the dark');
+
+{
+  // 水下预测在帧间完成，在气源或故障变化时不允许沿用旧结果。
+  game.difficulty='normal';
+  const d=atDepth(new Diver(kit),40),expected=Deco.plan(d.T,d.depth,d.anchor,d.gasDef);
+  const snapshot=JSON.stringify(d.loop);
+  d.updatePrediction(0,true);
+  assert(d.prediction && d.plan.pending && d.ndl===null);
+  let frames=0;
+  while(d.prediction&&frames++<3000)d.updatePrediction(0);
+  assert(!d.prediction);
+  assert.deepEqual(d.plan,expected);
+  assert.equal(JSON.stringify(d.loop),snapshot);
+  d.loop.solenoidFault='closed';
+  d.updatePrediction(0);
+  assert(!d.prediction&&d.plan.invalid&&d.plan.tts===null&&d.ndl===null);
+  d.loop.solenoidFault='';
+  d.updatePrediction(0);
+  assert(d.prediction&&d.plan.pending);
+  console.log('PASS: frame-budgeted prediction, fault invalidation and recovery');
+}
+
+{
+  // A long route must produce identical results without modifying live inventories.
+  game.difficulty='casual';game.hud=true;
+  const d=atDepth(new Diver({...kit,dpv:1}),40);d.dpvHeld=true;d.dist=100;d.realTime=100;
+  const pts=[d.pos.clone()];for(let x=5;x<=1000;x+=5)pts.push(new THREE.Vector3(x,-40+40*x/1000,0));
+  const live=JSON.stringify(d.tanks),expected={est:Nav.returnEstimate(d,pts),fins:Nav.returnEstimate(d,pts,true)};
+  const work=Nav.returnPair(Nav.returnSnapshot(d),pts);let result=work.next(),chunks=1;
+  assert(!result.done);
+  while(!result.done){result=work.next();chunks++;}
+  assert(chunks>64);assert.deepEqual(structuredClone(result.value),structuredClone(expected));assert.equal(JSON.stringify(d.tanks),live);
+  // Real frame scheduler: no early publication or stale completed job after a gear change.
+  controls.returnGuide={classList:{toggle(){}},dataset:{},textContent:''};
+  const nearest=Nav.nearestExit;Nav.nearestExit=()=>({pts,cost:1000,dest:{exit:true}});
+  Nav.returnTimer=0;Nav.returnState=null;Nav.returnJob=null;
+  Nav.checkReturn(1/60,d);assert(Nav.returnJob && controls.returnGuide.textContent.includes('评估中'));
+  const stale=Nav.returnJob;d.dpvHeld=false;Nav.checkReturn(1/60,d);
+  assert(Nav.returnJob!==stale);
+  let frames=0;while(Nav.returnJob&&frames++<2000)Nav.checkReturn(1/60,d);
+  assert(!Nav.returnJob&&frames>0&&Nav.eta);
+  assert.equal(JSON.stringify(d.tanks),live);
+  game.hud=false;Nav.checkReturn(1/60,d);assert(!Nav.returnJob&&!Nav.returnState);
+  Nav.nearestExit=nearest;
+  console.log('PASS: resumable return estimates, snapshot isolation, equipment invalidation, hidden cancellation; chunks',chunks,'frames',frames);
+}

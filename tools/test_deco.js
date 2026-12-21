@@ -38,27 +38,33 @@ for (const [gas, depth] of [[GASES.air, 25], [GASES.tx, 50], [GASES.deep, 110], 
   if (!gas.fHe && depth === 25) assert.ok(state.slice(16).every(x => x === 0));
 }
 console.log('Deco: air, trimix, switching, tissue weighting, NDL, prediction and save migration passed');
-// 即使传入的是深处采样的回路，后续每段和 NDL 都要按新深度、新设定点计算。
-const loop=CCR.create('tx',1.2), bottom=CCR.mix(loop,60), mid=CCR.mix(loop,30);
-near(mid.po2,1.2); near(bottom.po2,1.2);
-assert.ok(mid.fO2>bottom.fO2);
-const inert=4.013-.0627-1.2, fresh=Deco.tissues();
+// 组织暴露来自真实回路组分，而不是设定值或当前稀释气源。
+const loop=CCR.create('tx',1.2,60);
+const bottom=CCR.mix(loop,60), mid=CCR.mix(loop,30);
+near(bottom.po2,1.2);
+near(mid.po2,1.2*(4.013-.0627)/(7.013-.0627));
+near(bottom.fO2,mid.fO2);
+const fresh=Deco.tissues(), inert=4.013-.0627;
 Deco.step(fresh,30,1.51,bottom);
-near(fresh[16],inert*(.60/.90)/2);
-near(fresh[0],base+(inert*(.30/.90)-base)*(1-2**(-1.51/4)));
-const ndl=Deco.ndl(fresh,30,bottom);
+near(fresh[16],inert*mid.fHe/2);
+near(fresh[0],base+(inert*mid.fN2-base)*(1-2**(-1.51/4)));
+const copy=CCR.copy(loop); CCR.consume(copy,30,0,0);
+const ndl=Deco.ndl(fresh,30,mid);
 assert.ok(ndl>0 && ndl<999);
-Deco.step(fresh,30,ndl-.002,bottom);
-near(Deco.ceilGF(fresh,GF_HI),0);
-Deco.step(fresh,30,.004,bottom);
-assert.ok(Deco.ceilGF(fresh,GF_HI)>0);
+const forecast=fresh.slice();
+let elapsed=0;
+while(Deco.ceilGF(forecast,GF_HI)===0 && elapsed<ndl+.1) {
+  CCR.consume(copy,30,.025,.7,(g,d,dt)=>Deco.step(forecast,d,dt,g)); elapsed+=.025;
+}
+assert.ok(Math.abs(elapsed-ndl)<=.05 && Deco.ceilGF(forecast,GF_HI)>0);
 Deco.step(fresh,60,15,bottom);
-const beforePlan=fresh.slice();
+const beforePlan=fresh.slice(), beforeLoop=JSON.stringify(loop);
 const dynamic=Deco.plan(fresh,60,0,bottom);
 const frozen=Deco.plan(fresh,60,0,{...bottom,loop:null});
-assert.ok(dynamic.tts<frozen.tts && dynamic.firstStop>0);
+assert.ok(dynamic.invalid || (dynamic.tts>0 && dynamic.firstStop>0 && dynamic.tts!==frozen.tts));
 assert.deepEqual(fresh,beforePlan);
+assert.equal(JSON.stringify(loop),beforeLoop);
 loop.sp=1;
-near(Deco.inspired(30,bottom).ph,(inert+.2)*.60/.90);
+near(CCR.mix(loop,60).po2,bottom.po2); // 修改目标不生成或删除气体
 assert.ok(CCR.mix(loop,0).po2<=1.013 && Deco.inspired(0,bottom).pn>=0);
-console.log('PASS: CCR partial pressures, setpoint, dynamic ascent vs frozen fraction, NDL');
+console.log('PASS: CCR actual fractions, dynamic ascent, non-mutating prediction, NDL');

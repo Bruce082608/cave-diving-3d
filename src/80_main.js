@@ -1042,7 +1042,7 @@ function startDive(cenId, guide) {
   lockPointer();
   if (wristMode()) return;
   const lo = game.loadout;
-  const kit = [lo.ccr?'CCR · '+CCR.presets[d.loop.gas].label:'主背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
+  const kit = [lo.ccr?'CCR · '+CCR.presets[d.loop.gas].label:'主背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + (k === 'stageMix' ? '（' + (lo.mixes || []).map(id => GASES[id]?.mix).join('、') + '）' : '') + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
   ct.innerHTML = '<b>' + c.name + '</b><i>第 ' + game.dives + ' 次下潜</i><div class="kit">' + kit.map(t => '<span>' + t + '</span>').join('') + '</div>';
   ct._t1 = setTimeout(() => { ct.style.transition = 'opacity 1.2s'; ct.style.opacity = 1; }, 600);
   ct._t2 = setTimeout(() => { ct.style.opacity = 0; }, 3400);
@@ -3031,7 +3031,7 @@ function updateDecoCard(d, atStop, dt) {
   const c = decoCard;
   if (!c.el) c.el = $('decoCard');
   const stop = d.plan.firstStop, off = d.depth - stop;
-  const show = !game.observer && d.violation<=0 && stop>0 && off<9 && off> -1.6;
+  const show = !game.observer && !d.plan.pending && !d.plan.invalid && d.violation<=0 && stop>0 && off<9 && off> -1.6;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
   const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
@@ -3323,7 +3323,7 @@ function updateDiving(dt, elapsed) {
   if (!W.d90 && d.depth > 90) { W.d90 = true; advise('90 m —— 别用力蹬蹼，慢慢呼吸', 'bad', 6000); }
   if (!W.d105 && d.depth > 105) { W.d105 = true; advise('105 m —— 紧跟引导绳，留足返程的气', 'bad', 6500); }
   if (!W.d125 && d.depth > 125) { W.d125 = true; advise('125 m —— 握住引导绳，准备往回走', 'bad', 6500); }
-  const ccrCo2Risk = d.ccrOn && d.loop.scrub<9;
+  const ccrCo2Risk = d.ccrOn && (d.loop.scrub<9 || d.gasDef.pco2>.025);
   const alarm=d.loopAlarm || (d.ccrOn && d.loop.scrub<=27?'吸收剂余量低':d.ccrOn && d.loop.scrub<=54?'检查吸收剂余量':'');
   if (alarm && alarm!==d.loopWarning) {
     audio.beep(d.loopAlarm?2900:1650,d.loopAlarm?3:2);
@@ -3582,16 +3582,17 @@ function updateDiving(dt, elapsed) {
 function readDiveInstruments(d) {
   const tank = d.tanks[d.active];
   const startBar = tank.loop?(d.loop.offO2?STAGE_BAR:CCR.pressure):tank.back ? START_BAR : STAGE_BAR;
-  const gasPerMinute = gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
+  const gasPerMinute = d.ccrOn?null:gasUse(d.sac ?? 12, ambP(d.depth), 60 / TS);
+  const {dedicated,shared}=d.bailoutBreakdown;
   return {
     computer: {
       gas: d.gasDef, ccrOn: d.ccrOn, lift: d.lift, gasBad: d.gasUnder > 2 || d.gasOver > 2,
       clockMinutes: game.clockMinutes,
       depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
-      narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ascRate: d.ascRate,
+      narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ndlPending:!!d.prediction?.ndl, ascRate: d.ascRate,
     },
     tanks: d.tanks,
-    pressure: { po2:d.po2, loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:d.bailoutL, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
+    pressure: { po2:d.po2, loop:d.ccrOn?d.loop:null, alarm:d.loopAlarm, bailout:d.ccrOn && d.bestTankFor(d.depth)>=0, bailoutL:dedicated+shared, bailoutShared:shared, bailoutDedicated:dedicated, bar: d.bar, startBar, turn: startBar * 2 / 3, remainMin: d.ccrOn?null:d.gas / Math.max(1, gasPerMinute), name: tank.name },
   };
 }
 
@@ -3713,8 +3714,8 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
-    return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
+    const sub = isTankItem(it.type) ? GASES[itemGas(it)].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
+    return `${packItemSVG(it.type)}<span class="piLabel">${it.type === 'stageMix' ? GASES[itemGas(it)].mix : def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
     const pct = clamp(d.dpvBat, 0, 100), batR = Math.round(pct);
@@ -3725,7 +3726,7 @@ function packItemInnerHTML(it, mode) {
       `<span class="piMeter"><i data-live-bar="dpv-grid-bat" style="width:${pct}%;background:${col}"></i></span>`;
   }
   if (isTankItem(it.type)) {
-    const t = it.tankRef || { name: '侧挂瓶', bar: 0, gas: TANK_ITEM_GAS[it.type] };
+    const t = it.tankRef || { name: '侧挂瓶', bar: 0, gas: itemGas(it) };
     const g = GASES[t.gas] || GASES.air;
     const idx = d.tanks.indexOf(t);
     const active = idx >= 0 && idx === d.active;
@@ -3735,7 +3736,7 @@ function packItemInnerHTML(it, mode) {
     const fit = gasSuits(t.gas, d.depth);
     const badge=active?'正在吸':d.feeding(t)?(t===d.loop.offO2?'供氧':'稀释'):'';
     return `${badge ? '<span class="piBadge">'+badge+'</span>' : ''}${packItemSVG(it.type)}` +
-      `<span class="piLabel">${g.short}瓶</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
+      `<span class="piLabel">${g.custom ? g.mix : g.short + '瓶'}</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
       `<span class="piMeter"><i data-live-bar="tank-${it.id}" style="width:${pct}%;background:${col}"></i></span>` +
       `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${d.hasCCR?'OC ':''}${g.range}</span>`;
   }
@@ -3765,7 +3766,7 @@ function packGridHTML(items, mode) {
     const d = game.diver;
     const active = mode === 'dive' && ((isTankItem(it.type) && it.tankRef && dTankIndex(it.tankRef) === d.active)
       || (it.type === 'dpv' && d.dpvOn) || (it.type === 'ccr' && d.ccrOn));
-    return `<div class="packItem${active ? ' active' : ''}" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}" title="${PACK_ITEMS[it.type].name}" style="${packItemRectStyle(it.x, it.y, it.w, it.h)}">${packItemInnerHTML(it, mode)}</div>`;
+    return `<div class="packItem${active ? ' active' : ''}" data-id="${it.id}" data-type="${it.type}"${it.type === 'stageMix' ? ` data-gas="${itemGas(it)}"` : ''} data-w="${it.w}" data-h="${it.h}" title="${PACK_ITEMS[it.type].name}" style="${packItemRectStyle(it.x, it.y, it.w, it.h)}">${packItemInnerHTML(it, mode)}</div>`;
   }).join('');
   return `<div class="packGrid" data-mode="${mode}" style="--pack-cols:${PACK_W};--pack-rows:${PACK_H}"><div class="packCells">${cells.join('')}</div><div class="packItems">${els}</div></div>`;
 }
@@ -4029,6 +4030,38 @@ function addLoadoutItem(el, items, key) {
   renderPack(el);
 }
 
+// 自配气瓶逐瓶设定配比。选常用配比是快捷入口，也可以直接填百分比。
+function mixEditorHTML(items) {
+  const tanks = items.filter(it => it.type === 'stageMix');
+  if (!tanks.length) return '';
+  const pct = v => Math.round(v * 100);
+  return `<div class="mixEditor">${tanks.map((it, i) => {
+    const g = GASES[it.gas], o2 = pct(g.fO2), he = pct(g.fHe);
+    const known = MIX_CHOICES.some(([a, b]) => mixId(a, b) === it.gas);
+    return `<div class="loopSetup" data-mix="${i}"><b>自配瓶 ${i + 1}</b>
+      <label>配比 <select data-mix-preset aria-label="自配瓶 ${i + 1} 常用配比">${known ? '' : '<option value="" selected>自定义</option>'}${MIX_CHOICES.map(([a, b]) => {
+        const id = mixId(a, b);
+        return `<option value="${id}" ${id === it.gas ? 'selected' : ''}>${GASES[id].mix}</option>`;
+      }).join('')}</select></label>
+      <label>O₂ <input type="number" data-mix-o2 min="${MIX_O2[0]}" max="${MIX_O2[1]}" step="1" value="${o2}" aria-label="自配瓶 ${i + 1} 氧气百分比">%</label>
+      <label>He <input type="number" data-mix-he min="0" max="${Math.min(MIX_HE, 100 - o2)}" step="1" value="${he}" aria-label="自配瓶 ${i + 1} 氦气百分比">%</label>
+      <span>N₂ ${100 - o2 - he}%</span><small>适用 ${g.range}</small></div>`;
+  }).join('')}<p>适用深度按氧分压、氮醉和呼吸阻力估算。岸站规划只用标准气配装，自配瓶需自行核对用气。</p></div>`;
+}
+function bindMixEditor(el, items) {
+  const tanks = items.filter(it => it.type === 'stageMix');
+  el.querySelectorAll('[data-mix]').forEach(row => {
+    const it = tanks[+row.dataset.mix], o2 = row.querySelector('[data-mix-o2]'), he = row.querySelector('[data-mix-he]');
+    const set = (gas, focus) => {
+      it.gas = gas;
+      syncLoadoutFromItems(items); renderPack(el);
+      el.querySelector(`[data-mix="${row.dataset.mix}"] [${focus}]`)?.focus({preventScroll:true});
+    };
+    row.querySelector('[data-mix-preset]').onchange = e => { if (e.target.value) set(e.target.value, 'data-mix-preset'); };
+    o2.onchange = () => set(mixId(o2.valueAsNumber || GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-o2');
+    he.onchange = () => set(mixId(o2.valueAsNumber || GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-he');
+  });
+}
 function renderPack(el) {
   if (!el) return;
   const preview = new Diver(game.loadout, game.loadoutGrid);
@@ -4048,6 +4081,7 @@ function renderPack(el) {
       <small class="${nTanks?'':'loopDanger'}">${nTanks?'应急瓶 × '+nTanks+' · 核对返程气量':'未携带应急瓶'}</small>
       <button class="sm" data-bail>配齐应急气</button>
     </div>`:''}
+    ${mixEditorHTML(items)}
     <div class="packLayout">
       ${rigHTML(preview, el.id)}
       <div class="packGridCol">
@@ -4075,6 +4109,7 @@ function renderPack(el) {
     lo[node.dataset.loop]=node.dataset.loop==='setpoint'?Number(node.value):node.value;
     syncLoadoutFromItems(items); renderPack(el);
   });
+  bindMixEditor(el, items);
   const bail=el.querySelector('[data-bail]');
   if (bail) bail.onclick=()=>{
     const order=['stage','stageTx','stageDeep'].slice(0,['air','tx','deep'].indexOf(preview.loop.gas)+1);
@@ -4212,19 +4247,21 @@ function updateLoopPanel(ov,d) {
   if (fault) state=fault;
   else if (unsafe) state=g.po2<.16?'氧分压过低':'氧分压过高';
   else if (g && l.flushLeft) state='冲洗 · 补氧中';
-  else if (g && g.po2<g.target-.005) state='浅水限压';
-  else if (g && g.po2>g.target+.005) state='稀释气含氧偏高';
+  else if (g && g.po2<CCR.target(l,d.depth)-.06) state='补氧中';
+  else if (g && g.po2>CCR.target(l,d.depth)+.06) state='高于目标';
+  else if (g && g.target>CCR.dryP(d.depth)) state='浅水限压';
   put('controller',(g?'CCR':'开放式 OC')+' · '+state,!!fault || unsafe,!!g && state!=='循环中');
-  put('loopGas',g?(l.offDil?'稀释 '+g.mix+' · ':'')+'含氧 '+Math.round(g.fO2*100)+'% · '+densityLabel(g,d.depth):'');
+  put('loopGas',g?(l.offDil?'稀释 '+g.mix+' · ':'')+'O₂ '+Math.round(g.fO2*100)+'% · He '+Math.round(g.fHe*100)+'% · N₂ '+Math.round(g.fN2*100)+'% · CO₂ '+(g.fCO2*100).toFixed(2)+'% · '+densityLabel(g,d.depth):'');
   put('loopValue',g?g.po2.toFixed(2):'—',unsafe,!!g && g.po2>1.4);
-  if (g) CCR.cells(l,g.po2).forEach((v,i)=>put('cell'+i,v.toFixed(2),false,i===2 && l.sensor));
+  if (g) CCR.cells(l,g.po2).forEach((v,i)=>put('cell'+i,v.toFixed(2),false,CCR.cellFault(l,i)));
   for (const [port,value] of [['offO2',CCR.oxygenBar(l)],['offDil',CCR.diluentBar(l)]])
-    put(port,Math.round(value)+' bar',value<15,value<50);
+    put(port,Math.round(value)+' bar · 可供 '+Math.floor(CCR.stock(l,port,d.depth))+' L',value<15,value<50);
   put('supplies','吸收罐 '+CCR.scrubText(l),l.scrub<=27,l.scrub<=54);
-  put('bailout',d.bailoutL>0?'本深度 OC '+Math.floor(d.bailoutL)+' L':'本深度无可用 OC',!d.bailoutL);
+  const {dedicated,shared}=d.bailoutBreakdown;
+  put('bailout',d.bailoutL>0?'本深度 OC 独立 '+Math.floor(dedicated)+' L'+(shared?' · 共用 '+Math.floor(shared)+' L':''):'本深度无可用 OC',!d.bailoutL);
   const flush=ov.querySelector('#loopFlush');
   if (flush) {
-    const cost=CCR.flushCost(d.depth), short=CCR.diluentBar(l)*(l.offDil?.L || l.L)<cost;
+    const cost=CCR.flushCost(d.depth), short=CCR.stock(l,'offDil',d.depth)<cost+Math.max(0,CCR.capacity(d.depth,l)-CCR.total(l));
     flush.disabled=!g || !!CCR.failure(l) || l.leak || !!l.flushLeft || short;
     put('flush',l.flushLeft?'补氧中':short?'稀释气不足':'冲洗 −'+Math.ceil(cost)+' L');
   }
@@ -4243,8 +4280,8 @@ function loopPanel(d) {
   };
   return `<div class="loopSetup loopFeeds">
     <div class="loopMonitor">
-      <div><span>回路 PO₂ · bar</span><strong data-live="loopValue"></strong></div>
-      ${d.ccrOn ? [0,1,2].map(i=>`<div><span>探头 ${i+1}${i===2 && l.sensor?' !':''}</span><strong data-live="cell${i}"></strong></div>`).join('') :
+      <div><span>模拟回路 PO₂ · bar</span><strong data-live="loopValue"></strong></div>
+      ${d.ccrOn ? [0,1,2].map(i=>`<div><span>探头 ${i+1}${CCR.cellFault(l,i)?' !':''}</span><strong data-live="cell${i}"></strong></div>`).join('') :
         '<span>回路已停用</span>'}
     </div>
     <div class="loopPorts">${source('offO2','供氧')}${source('offDil','稀释')}</div>
@@ -4367,7 +4404,7 @@ function renderDivePack(soft = false) {
       <div class="packGridCol">
         <div class="packHead"><span>背包　<b>${usedCells}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
         ${packGridHTML(d.inv, 'dive')}
-        ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}" data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
+        ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}"${it.type === 'stageMix' ? ` data-gas="${itemGas(it)}"` : ''} data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
     </div>
   </div>${QuickBar.editorHTML()}</div></div>`;
@@ -4452,7 +4489,7 @@ function stageAssets() {
     mAl: pm({ color: 0x33373b, roughness: 0.66, metalness: 0.15 }),
     mBand: { air: pm({ color: 0x4f5456, roughness: 0.85 }), tx: pm({ color: 0x5e500a, roughness: 0.85 }),
       deep: pm({ color: 0x62280c, roughness: 0.85 }), ean: pm({ color: 0x155438, roughness: 0.85 }),
-      o2: pm({ color: 0x204965, roughness: 0.85 }) },
+      o2: pm({ color: 0x204965, roughness: 0.85 }), mix: pm({ color: 0x44306b, roughness: 0.85 }) },
     mDark: pm({ color: 0x1c1d1f, roughness: 0.6 }), mCord: pm({ color: 0xc9761a, roughness: 0.8 }),
   };
   return stageParts;
@@ -4461,7 +4498,7 @@ function stageAssets() {
 function addStaged(np, bar, L, dir, gas = 'air', placedDive = game.dives) {
   const A = stageAssets();
   const g = new THREE.Group();
-  const body = new THREE.Mesh(A.body, A.mAl), band = new THREE.Mesh(A.band, A.mBand[gas] || A.mBand.air);
+  const body = new THREE.Mesh(A.body, A.mAl), band = new THREE.Mesh(A.band, A.mBand[GASES[gas]?.custom ? 'mix' : gas] || A.mBand.air);
   band.position.y = 0.05;
   const valve = new THREE.Mesh(A.valve, A.mDark); valve.position.y = 0.39;
   const reg = new THREE.Mesh(A.reg, A.mDark); reg.position.set(0.04, 0.43, 0);
@@ -4650,14 +4687,14 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
     if (!t) return false;
     if (d.stages >= STAGE_MAX) { if (!silent) UI.toast('身上已经挂了 ' + d.stages + ' 个侧挂瓶，挂不下了', 'warn'); return false; }
     l.tanks.splice(idx, 1);
-    const gas = t.gas || 'air', type = GAS_TANK_ITEM[gas], def = PACK_ITEMS[type];
+    const gas = t.gas || 'air', type = tankItemOf(gas), def = PACK_ITEMS[type];
     const tank = { name: '', short: '', L: t.L || STAGE_L, bar: t.bar, gas };
     d.tanks.push(tank); d.renumber();
     let slot = PackGrid.findSlot(d.inv, def.w, def.h);
     if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
     if (slot) { const it = PackGrid.makeItem(type, slot.x, slot.y); it.tankRef = tank; d.inv.push(it); }
     else d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
-    if (!silent) { audio.clank(0.35); UI.toast('从遗体取回' + tank.name + '（' + GASES[gas].short + ' · ' + Math.round(t.bar) + ' bar）'); }
+    if (!silent) { audio.clank(0.35); UI.toast('从遗体取回' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(t.bar) + ' bar）'); }
     return true;
   }
   if (kind === 'dpv') {
@@ -4834,7 +4871,7 @@ function pickStaged(st, confirmed = false) {
   if (game.coop && !confirmed) return Coop.request('take',st);
   worldGroup.remove(st.mesh, st.tether);
   game.staged.splice(game.staged.indexOf(st), 1);
-  const gas = st.gas || 'air', type = GAS_TANK_ITEM[gas], def = PACK_ITEMS[type];
+  const gas = st.gas || 'air', type = tankItemOf(gas), def = PACK_ITEMS[type];
   const tank = { name: '', short: '', L: st.L, bar: st.bar, gas };
   if (game.coop) tank.netKey = st.netKey;
   d.tanks.push(tank);
@@ -4849,7 +4886,7 @@ function pickStaged(st, confirmed = false) {
     d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
   }
   audio.clank(0.3);
-  UI.toast('取下' + tank.name + '（' + GASES[gas].short + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
+  UI.toast('取下' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
   if(!game.coop) { CareerDive.pickup(st); writeSave(); }
   if (game.packOpen) renderDivePack();
 }

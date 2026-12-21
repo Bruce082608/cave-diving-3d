@@ -569,7 +569,7 @@ const DiverHands = (() => {
       const depth = Math.max(0, data.depth ?? 24.6);
       const timeSec = Math.max(0, Math.floor(data.diveTime ?? 845));
       const bar = Math.max(0, Math.round(data.bar ?? 158));
-      const ndl = data.ndl ?? 28;
+      const ndl = data.ndl===undefined ? 28 : data.ndl;
       const ceil = data.ceil ?? 0;
       const bat = clampVal(data.bat ?? 84, 0, 100);
       const po2 = data.po2 ?? 0.73;
@@ -635,7 +635,7 @@ const DiverHands = (() => {
         ctx.fillText('NDL', 16, 110);
         ctx.fillStyle = ndl < 8 ? '#ffae38' : '#3ee6a8';
         ctx.font = 'bold 30px Consolas, monospace';
-        ctx.fillText(ndl >= 99 ? '99+' : `${Math.max(0, Math.round(ndl))}`, 16, 142);
+        ctx.fillText(ndl==null?'—':ndl >= 99 ? '99+' : `${Math.max(0, Math.round(ndl))}`, 16, 142);
       }
 
       ctx.fillStyle = '#538a96';

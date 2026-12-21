@@ -3,11 +3,11 @@ const packItemSVG = (() => {
   const defs = Object.entries(GEAR_IMAGES).map(([id, [w,h,data]]) =>
     `<image id="kit-${id}" width="${w}" height="${h}" href="data:image/webp;base64,${data}"/>`
   ).join('');
-  // 复用空气瓶的透明轮廓与金属明暗；高氧单带、纯氧双带，小图也能区分。
+  // 复用空气瓶的透明轮廓与金属明暗；高氧单带、纯氧双带、自配三带，小图也能区分。
   const [w, h] = GEAR_IMAGES.stage;
-  const deco = ['stageEAN', 'stageO2'].map(type => {
+  const deco = ['stageEAN', 'stageO2', 'stageMix'].map(type => {
     const gas = GASES[TANK_ITEM_GAS[type]];
-    const bands = type === 'stageEAN' ? 'M0 .38H1V.6H0Z' : 'M0 .34H1V.46H0Z M0 .52H1V.64H0Z';
+    const bands = type === 'stageEAN' ? 'M0 .38H1V.6H0Z' : type === 'stageMix' ? 'M0 .34H1V.42H0Z M0 .46H1V.54H0Z M0 .58H1V.66H0Z' : 'M0 .34H1V.46H0Z M0 .52H1V.64H0Z';
     return `<g id="kit-${type}">
       <use href="#kit-stage"/>
       <g mask="url(#kit-stage-mask)" fill="${gas.color}">
@@ -42,8 +42,8 @@ const packItemSVG = (() => {
   return type => {
     if (type==='ccr') return loopIcon;
     const id = type === 'backup1' || type === 'backup2' ? 'backup' : type;
-    const [w,h] = GEAR_IMAGES[id === 'stageEAN' || id === 'stageO2' ? 'stage' : id];
+    const [w,h] = GEAR_IMAGES[['stageEAN','stageO2','stageMix'].includes(id) ? 'stage' : id];
     return `<svg class="gearArt" viewBox="0 0 ${w} ${h}" aria-hidden="true"><use href="#kit-${id}"/></svg>`;
   };
 })();
-function tankSVG(gasId) { return packItemSVG(GAS_TANK_ITEM[gasId] || 'stage'); }
+function tankSVG(gasId) { return packItemSVG(tankItemOf(gasId)); }

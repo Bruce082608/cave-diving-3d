@@ -226,8 +226,9 @@ const DiveGuide = {
         ceil:this.step === 2 ? 5.1 : 0, plan:{ firstStop:this.step === 2 ? 6 : 0, firstTime:2, tts:5 } };
       if (pressure.loop) {
         // 教学示例独立于玩家的回路，避免故障演示改动真实潜水数据。
-        const loop=CCR.create('air');
+        const loop=CCR.create('air',0,sample.depth);
         Object.assign(loop,{sensor:this.readout.face==='pressure',minutes:15,bar:180,dilBar:145});
+        CCR.consume(loop,sample.depth,.1,.7);
         const gas=CCR.mix(loop,sample.depth);
         drawWristFace(ctx,{computer:{...sample,ccrOn:true,gas,po2:gas.po2},
           pressure:{loop,bar:loop.bar,alarm:loop.sensor?'氧传感器偏差':'',bailout:true,bailoutL:1800}},false);

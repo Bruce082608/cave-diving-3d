@@ -102,7 +102,8 @@ function bindPackTips(root, dive) {
       if (def) {
         const action = dive ? (type==='ccr'?'双击切换呼吸系统，主机仅可在岸上卸下':def.gas ? '拖到气源换气，拖到绳上存放，拖出窗口丢弃' : '双击使用，拖出窗口丢弃') :
           (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖入装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
-        const desc = dive && def.gas ? GASES[def.gas].mix + ' · 开放式适用 ' + GASES[def.gas].range : def.desc;
+        const gas = GASES[el.dataset.gas || def.gas];
+        const desc = gas && (dive || el.dataset.gas) ? gas.mix + ' · 开放式适用 ' + gas.range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;
       }
       const art = el.querySelector('.gearArt')?.outerHTML || (el.hasAttribute('data-bkp') ? packItemSVG('backup') : '');
@@ -238,7 +239,7 @@ function rigHTML(d, scope = 'dive') {
   const bar = t => Math.max(0, Math.round(t.bar));
   const side = d.tanks.slice(1).map((t, i) => {
     const gas = GASES[t.gas];
-    const label = d.tanks.some(other => other !== t && !other.back && other.gas === t.gas) ? t.short : gas.short;
+    const label = d.tanks.some(other => other !== t && !other.back && GASES[other.gas]?.short === gas.short) ? t.short : gas.short;
     return `<button ${preview ? 'disabled' : ''} data-side="${i+1}" aria-label="${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i+1}" data-tip="${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
       ${tankSVG(t.gas)}<span style="color:${gas.color};white-space:nowrap">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
   }).join('');

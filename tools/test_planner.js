@@ -11,9 +11,9 @@ const game = {world:{cenotes,nodes},lines:[line],trails:[],staged:[],discovered:
   explore:{cells:new Set(),has:()=>true},loadout:{glow:2,reel:3},diver:{cns:0}};
 // 在测试上下文中取出纯计算入口，正式版不暴露内部状态。
 const source = read('78_planner.js')
-  .replace('return { html, onChange', 'return { compute:calculate, apply, gasHTML, simulate, verdict, html, onChange');
+  .replace('return { html, onChange', 'return { compute:calculate, apply, gasHTML, simulate, verdict, summaryHTML, html, onChange');
 const {planner,records,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM} = vm.runInNewContext([
-  math,read('60_player.js'),read('74_dive_records.js'),read('77_nav.js'),read('77_plan_map.js'),source,
+  math,read('60_player.js'),read('74_dive_records.js'),read('77_nav.js'),read('77_plan_map.js'),read('78_plan_engine.js'),source,
   '({planner:DivePlanner,records:DiveRecords,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM})'
 ].join('\n'),{game,console,THREE:{Vector3:class {}},WF:{field:()=>1},discoveredCenotes:()=>cenotes,DIFF:()=>({id:game.difficulty||'normal'}),
   packItemSVG:k=>k,cenoteOptionLabel:c=>c.name,$:id=>['pcRoute','logPage'].includes(id)?{addEventListener(){}}:null});
@@ -134,7 +134,9 @@ for (const g of ['ean','o2']) {
   assert.ok(deco.prof.every((pt,i)=>pt[3]!==g || (gasSuits(g,pt[1]) && gasSuits(g,deco.prof[i-1][1]))));
 }
 assert.match(planner.html(),/data-pl="ean" checked/);
-assert.match(planner.html(),/再休息 12 小时/);
+assert.match(planner.html(),/后台计算/);
+assert.equal(planner.apply('final'),false); // 待计算状态不能应用旧装备
+assert.match(planner.summaryHTML(planner.compute()),/再休息 12 小时/);
 assert.equal(planner.apply('final'),true);
 assert.equal(game.loadout.stageEAN,1); assert.equal(game.loadout.stageO2,1);
 assert.ok(packUsed(game.loadout)<=16);
