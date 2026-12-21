@@ -894,11 +894,22 @@ const DivePlanner = (() => {
     last = { r };
     return r;
   }
+  function setStart(id) {
+    if (S.target?.key === 'exit:' + id) S.target = null;
+    S.cen = id;
+  }
+  // 页头切换跳水点时，规划跟着从新的天坑起算。
+  function start(id) {
+    setStart(id);
+    const root = $('pcRoute');
+    if (!chart) return;
+    rerender(root);
+    if (root.querySelector('.plRoute').classList.contains('hidden')) showPage(root, 'route');
+  }
   function html(dockCen = null) {
     if (dockCen != null) {
       // 穿越后在出口重新打开电脑，不把脚下的井口当作下一潜的目的地。
-      if (S.target?.key === 'exit:' + dockCen) S.target = null;
-      S.cen = dockCen;
+      setStart(dockCen);
     }
     const r = calculate();
     return `<div class="planner">
@@ -933,6 +944,7 @@ const DivePlanner = (() => {
     if (persist) writeSave();
   }
   function refreshMap() {
+    Dock.sites();
     if (!chart) return;
     const root=$('pcRoute'), cen=root.querySelector('[data-pl=cen]');
     const options=discoveredCenotes();
@@ -961,7 +973,7 @@ const DivePlanner = (() => {
     if (k === 'target') {
       const c = last.r.cands.find(c => c.key === el.value);
       S.target = c ? { key: c.key, x: last.r.g.V[c.v].x, y: last.r.g.V[c.v].y, z: last.r.g.V[c.v].z } : (el.value === 'pick' ? S.target : null);
-    } else if (k === 'cen') { S.cen = parseInt(el.value, 10) || 0; }
+    } else if (k === 'cen') { S.cen = parseInt(el.value, 10) || 0; Dock.moveTo(S.cen); }
     else if (el.type === 'checkbox') S[k] = el.checked;
     else if (k === 'reserve') S[k] = el.value;
     else if (el.type === 'number' && el.value !== '') {
@@ -977,7 +989,7 @@ const DivePlanner = (() => {
     const page = e.target.closest('[data-pl-page]');
     if (page) { showPage(root, page.dataset.plPage); return true; }
     const act = e.target.closest('[data-pl-act]');
-    if (act && act.dataset.plAct.startsWith('cen:')) { S.cen = +act.dataset.plAct.slice(4); rerender(root); return true; }
+    if (act && act.dataset.plAct.startsWith('cen:')) { S.cen = +act.dataset.plAct.slice(4); Dock.moveTo(S.cen); rerender(root); return true; }
     if (act) {
       if (!apply(act.dataset.plAct)) return true;
       writeSave();
@@ -1010,7 +1022,7 @@ const DivePlanner = (() => {
     game.loadout = {...PackGrid.toLoadout(items),diluent:ev.sim.loop?.gas,setpoint:ev.sim.loop?.sp ?? game.loadout.setpoint}; game.loadoutGrid = PackGrid.toLayout(items);
     game.lastCenote = r.cenId;
     active = { cen: r.cenId, label: step ? '备气潜水' : '计划', prof: DiveRecords.thin(ev.sim.prof, 160).map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) };
-    if (game.state === 'shore') $('pcTitle').textContent = game.world.cenotes[r.cenId].name + '　/　已配装';
+    Dock.moveTo(r.cenId);
     if ($('nextCen')) $('nextCen').value = String(r.cenId);
     if (step) active.at = {x:step.at.x, y:step.at.y, z:step.at.z};
     return true;
@@ -1046,7 +1058,7 @@ const DivePlanner = (() => {
     }
     return route.map(({x, y, z}) => ({x, y, z}));
   }
-  return { html, onChange, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor, routeFor };
+  return { html, onChange, start, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor, routeFor };
 })();
 
 // 规划和日志只在岸站笔记本中使用，重绘内容后继续复用委托事件。

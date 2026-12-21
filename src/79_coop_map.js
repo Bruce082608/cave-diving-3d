@@ -73,7 +73,11 @@ const CoopMap = (() => {
     Object.assign(save, {
       cells: unpackInts(m.cells, 400000),
       discSq: ints(m.sq, 4096) ? m.sq.filter(i => i >= 0) : [],
-      laid: (Array.isArray(m.laid) ? m.laid.slice(0, 600) : []).map(a => unpackPts(a, 100)).filter(Boolean),
+      laid: (Array.isArray(m.laid) ? m.laid.slice(0, 600) : []).map((a, i) => {
+        // 全队用建房地图里的序号指认同一条旧绳
+        const pts = unpackPts(a, 100);
+        return pts && Object.assign(pts, { key: 'base:' + i });
+      }).filter(Boolean),
       trails: (Array.isArray(m.trails) ? m.trails.slice(-60) : []).map(a => unpackPts(a, 10)).filter(Boolean),
     });
     // 地点编号要等洞穴生成后才能核对

@@ -12,7 +12,7 @@ const maxPlayers = 4
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = () => Array.from({length: 8}, () => alphabet[randomInt(alphabet.length)]).join('')
 const token = () => randomBytes(16).toString('hex')
-const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'unrope', 'glow', 'permit', 'survey', 'sync'])
+const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'unrope', 'glow', 'unglow', 'permit', 'survey', 'sync'])
 // 出发时房主附带的洞穴生成记录：每次打乱的排列和用掉的随机数个数，客机照此复现房主的单机洞穴
 const validGen = gen => Array.isArray(gen) && gen.length <= 8 && gen.every(g => g === null ||
   (g && Array.isArray(g.p) && g.p.length <= 512 && g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n)))
@@ -28,15 +28,24 @@ function lockedWorld(m) {
 }
 
 // 只累计本次远征的新增内容，初始地图始终保持不变。用于补位、断线和建房人提前离开。
-function surveyLog() {
-  const cells=new Set(), disc=new Set(), sq=new Set(), trails=[], ropes=new Map(), cut=new Map()
+function surveyLog(laid) {
+  const cells=new Set(), disc=new Set(), sq=new Set(), trails=[], ropes=new Map(), cut=new Map(), taken=new Set()
   let trailBytes=0, points=0
   const ints=(a,n)=>Array.isArray(a) && a.length<=n && a.every(Number.isSafeInteger)
+  // 建房存档带来的旧绳以序号指认。坐标是 0.01 米精度的逐点差分。
+  function base(key) {
+    const a=/^base:\d{1,3}$/.test(key) && Array.isArray(laid) && laid[key.slice(5)]
+    if (!ints(a,60000) || a.length<6 || a.length%3) return
+    const p=[0,0,0], pts=[]
+    a.forEach((d,i)=>{ p[i%3]+=d; if (i%3===2) pts.push(p.map(v=>v/100)) })
+    return pts
+  }
   function record(from,m) {
     if (m.type==='rope') {
       if (!Number.isSafeInteger(m.id) || !Number.isInteger(m.index) || !Array.isArray(m.pts) ||
           m.pts.length>64 || !m.pts.every(p=>Array.isArray(p) && p.length===3 && p.every(v=>Number.isFinite(v) && Math.abs(v)<20000))) return
       const key=from+':'+m.id, line=ropes.get(key)||[]
+      if (cut.has(key)) return
       if (m.index<0 || m.index>line.length || (!line.length && ropes.size>=600)) return
       for (const p of m.pts.slice(line.length-m.index)) {
         if (points>=20000 || line.length>=8192) break
@@ -46,13 +55,18 @@ function surveyLog() {
       if (line.length) ropes.set(key,line)
       return
     }
-    // 收回的绳只能由布线的人发起。留一份记录，归队者和提前离开的建房人据此删掉。
+    // 全队都能收绳和荧光棒。留一份记录，归队者和提前离开的建房人据此删掉。
     if (m.type==='unrope') {
-      const key=from+':'+m.id, line=ropes.get(key)
+      const key=typeof m.key==='string'?m.key:from+':'+m.id
+      if (cut.has(key)) return
+      const laying=ropes.get(key), line=laying||base(key)
       if (!line) return
-      ropes.delete(key)
-      points-=line.length
-      if (cut.size<600) cut.set(key,line)
+      if (laying) { ropes.delete(key); points-=line.length }
+      if (cut.size<1200) cut.set(key,line)
+      return
+    }
+    if (m.type==='unglow') {
+      if (typeof m.id==='string' && /^[a-f0-9]{12}:\d{1,12}$/.test(m.id) && taken.size<4000) taken.add(m.id)
       return
     }
     if (m.type!=='survey') return
@@ -74,7 +88,7 @@ function surveyLog() {
   function snapshot() {
     const sorted=[...cells].sort((a,b)=>a-b)
     return {cells:sorted.map((v,i)=>i?v-sorted[i-1]:v),disc:[...disc],sq:[...sq],
-      trails:trails.map(x=>x.t),ropes:[...ropes],cut:[...cut]}
+      trails:trails.map(x=>x.t),ropes:[...ropes],cut:[...cut],taken:[...taken]}
   }
   return {record,snapshot}
 }
@@ -343,7 +357,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
       if (room.world) {
         config.markers=room.world.markers
-        room.log=surveyLog()
+        room.log=surveyLog(room.world.map.laid)
       }
       if (room.plan) config.setup=room.plan.setup
       else if (['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean')

@@ -276,7 +276,7 @@ const Coop = (() => {
       terrain=fingerprint(game.world);
       CoopMap.baseline();
       loaded.add(room.me); changed();
-      if (trip.shared) net.catchup(terrain);
+      if (trip.shared) reloadWorld();
     }
     // 运动期间每 40 ms 采样一次。只在出发后使用高频时钟。
     setInterval(tick,trip && net.web?40:65);
@@ -447,21 +447,44 @@ const Coop = (() => {
     for (let i=0;i<pts.length;i+=64) broadcast({type:'rope',id:line.netId,index:index+i,pts:pts.slice(i,i+64)});
     line.published=line.pts.length;
   }
-  // 只能收自己这次布的绳。收绳先通知队友和服务器，再从本机移除。
-  const cutKeys=new Set();
+  // 谁布的绳和荧光棒都能收，包括建房存档带来的旧绳。先通知队友和服务器，再从本机移除。
+  const cutKeys=new Set(), takenGlows=new Set();
+  const lineKey=l=>l.netKey || (l.netId?room.me+':'+l.netId:'');
   function cutBlock(line) {
     if (!trip || detached) return '';
-    if (!line.netId) return '联机时只能收自己这次布的绳';
-    return reconnecting?'网络中断，重新连接后再收绳':'';
+    if (reconnecting) return '网络中断，重新连接后再收';
+    return line && now()-line.grew<8000 ? '队友正在布这条绳，稍后再收' : '';
   }
   function cutLine(line) {
-    if (trip && started && !detached && line.netId) broadcast({type:'unrope',id:line.netId});
+    const key=trip && started && !detached && lineKey(line);
+    if (!key) return;
+    cutKeys.add(key); lines.delete(key);
+    broadcast({type:'unrope',id:line.netId,key});
+    scheduleMapUpdate();
   }
   function heardCut(key) {
+    if (typeof key!=='string' || !/^(?:base|[a-f0-9]{12}):\d{1,12}$/.test(key)) return;
     cutKeys.add(key);
-    const line=lines.get(key);
+    const line=lines.get(key)||game.lines.find(l=>lineKey(l)===key), d=game.diver;
     lines.delete(key);
-    if (line && LineRetrieve.drop(line)) scheduleMapUpdate();
+    if (!line) return;
+    const laying=d.reel.laying && d.reel.line===line, held=d.onLine && d.lineInfo?.seg.line===line;
+    if (laying) { d.reel.laying=false; d.reel.line=null; reelLineMesh.visible=false; }
+    LineRetrieve.drop(line,false);
+    rebuildSoon(); scheduleMapUpdate();
+    if (laying) UI.toast('正在布的绳被队友收走了，请重新系线','warn',5000);
+    else if (held) UI.toast('手中的引导绳被队友收走了','warn',5000);
+  }
+  function takeGlow(g) {
+    if (!trip || !started || detached || !g.id) return;
+    takenGlows.add(g.id);
+    broadcast({type:'unglow',id:g.id});
+  }
+  function heardTake(id) {
+    if (typeof id!=='string') return;
+    takenGlows.add(id);
+    const g=game.glowsticks.find(g=>g.id===id);
+    if (g) removeGlow(g);
   }
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
   const sharedGlows=new Set();
@@ -478,6 +501,7 @@ const Coop = (() => {
     if (!Number.isFinite(age) || age<0 || age>=GLOW_LIFETIME) return;
     if (m.id!=null && (typeof m.id!=='string' || !/^[a-f0-9]{12}:\d{1,12}$/.test(m.id) ||
         (from!==room.host && !m.id.startsWith(from+':')) || (trip.shared?sharedGlows.has(m.id):game.glowsticks.some(g=>g.id===m.id)))) return;
+    if (takenGlows.has(m.id)) return;
     if (trip.shared) sharedGlows.add(m.id);
     spawnGlow(new THREE.Vector3(...m.p), m.f ? new THREE.Vector3(...m.f) : null, Date.now()-age, m.id);
   }
@@ -486,6 +510,11 @@ const Coop = (() => {
     function* chunks(line,id,author) {
       for (let index=0;index<line.pts.length;index+=64)
         yield {type:'rope',author,id,index,pts:line.pts.slice(index,index+64).map(p=>p.toArray())};
+    }
+    // 局域网没有服务器留存收回记录，由归队者和房主补发。
+    if (!net.web) {
+      for (const key of cutKeys) yield {type:'unrope',key};
+      for (const id of takenGlows) yield {type:'unglow',id};
     }
     for (const line of game.lines) if (line.netId) yield* chunks(line,line.netId);
     // 传递已燃时长，避免队友设备之间的时钟偏差。重发不重新点亮。
@@ -519,7 +548,7 @@ const Coop = (() => {
     const id=from+':'+m.id;
     if (cutKeys.has(id)) return;
     if (!lines.has(id) && m.index===0 && (trip.shared || lines.size<2048)) {
-      const line={pts:[],exitAtStart:true,permanent:false}; lines.set(id,line); game.lines.push(line);
+      const line={pts:[],exitAtStart:true,permanent:false,netKey:id}; lines.set(id,line); game.lines.push(line);
     }
     const l=lines.get(id);
     if (!l || !Number.isSafeInteger(m.index) || m.index<0 || m.index>l.pts.length || m.index>8192 || m.index+m.pts.length<=l.pts.length) return;
@@ -527,22 +556,35 @@ const Coop = (() => {
       l.pts.push(new THREE.Vector3(...pt));
       if (l.pts.length>1) LineIndex.addSeg(l,l.pts.length-2);
     }
-    if (trip.shared) {
-      if (!rebuildTimer) rebuildTimer=setTimeout(()=>{ rebuildTimer=0; rebuildLaidLines(); },150);
-    } else rebuildLaidLines();
+    l.grew=now();
+    rebuildSoon();
     scheduleMapUpdate();
   }
-  let rebuildTimer=0, initialTanks=[];
+  let rebuildTimer=0, initialTanks=[], listed=null;
+  function rebuildSoon() {
+    if (!trip.shared) return rebuildLaidLines();
+    if (!rebuildTimer) rebuildTimer=setTimeout(()=>{ rebuildTimer=0; rebuildLaidLines(); },150);
+  }
+  // 归队后对照服务器的完整清单，拿掉断线期间被别人收走的绳和荧光棒。自己布的由服务器单独通知。
+  function reloadWorld() { listed=new Set(); net.catchup(terrain); }
+  function reconcile() {
+    if (!listed) return;
+    for (const key of [...lines.keys()]) if (!listed.has(key)) heardCut(key);
+    for (const g of [...game.glowsticks]) if (g.id && !g.id.startsWith(room.me+':') && !listed.has(g.id)) heardTake(g.id);
+    listed=null;
+  }
   function worldUpdate(e) {
     const m=e.map;
     if (m) {
       if (m.cells || m.trails) heardSurvey(e.from,m);
       for (const [key,pts,offset=0] of m.ropes||[]) {
         const [from,id]=key.split(':');
+        listed?.add(key);
         for (let i=0;i<pts.length;i+=64) appendLine(from,{id:Number(id),index:offset+i,pts:pts.slice(i,i+64)});
       }
       for (const key of m.unrope||[]) heardCut(key);
-      for (const g of m.glows||[]) receiveGlow(g.id.split(':')[0],g);
+      for (const g of m.glows||[]) { listed?.add(g.id); receiveGlow(g.id.split(':')[0],g); }
+      for (const id of m.unglow||[]) heardTake(id);
     }
     if (e.clearOwner) book.tanks=book.tanks.filter(t=>t.owner!==e.clearOwner);
     if (e.reset) initialTanks=[];
@@ -554,6 +596,7 @@ const Coop = (() => {
       if (e.done) initialTanks=[];
     }
     if (e.done) {
+      reconcile();
       if (rebuildTimer) { clearTimeout(rebuildTimer); rebuildTimer=0; rebuildLaidLines(); }
       start();
     }
@@ -567,7 +610,7 @@ const Coop = (() => {
     if (e.type==='reconnected') {
       reconnecting=false; lastSync=0;
       setRoom(e.room);
-      if (trip?.shared && terrain) net.catchup(terrain);
+      if (trip?.shared && terrain) reloadWorld();
       if (started) {
         if (!trip.shared) net.catchup?.();
         if (host()) net.started?.();
@@ -604,6 +647,7 @@ const Coop = (() => {
     if (e.type==='catchup' && started && trip.run===e.run) {
       heardSurvey(null,e.map);
       for (const [key] of e.map.cut||[]) heardCut(key);
+      for (const id of e.map.taken||[]) heardTake(id);
       for (const [key,pts] of e.map.ropes) {
         const [from,id]=key.split(':');
         for (let index=0;index<pts.length;index+=64) appendLine(from,{id:Number(id),index,pts:pts.slice(index,index+64)});
@@ -669,7 +713,8 @@ const Coop = (() => {
       case 'request': if (host()) { acceptPose(from,m.p); decide(from,m.op,peers.get(from)); } break;
       case 'book': if (owner) applyBook(m.book); break;
       case 'rope': appendLine(from,m); break;
-      case 'unrope': if (Number.isSafeInteger(m.id)) heardCut(from+':'+m.id); break;
+      case 'unrope': heardCut(m.key ?? from+':'+m.id); break;
+      case 'unglow': heardTake(m.id); break;
       case 'glow': receiveGlow(from,m); break;
       case 'survey': heardSurvey(from,m); break;
     }
@@ -826,7 +871,7 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,release,chat,browse,survey,saveMap,
+  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

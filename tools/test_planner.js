@@ -16,7 +16,7 @@ const {planner,records,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM} = vm.run
   math,read('60_player.js'),read('74_dive_records.js'),read('77_nav.js'),read('77_plan_map.js'),source,
   '({planner:DivePlanner,records:DiveRecords,Deco,packUsed,gasSuits,restedBody,GAS_TANK_ITEM})'
 ].join('\n'),{game,console,THREE:{Vector3:class {}},WF:{field:()=>1},discoveredCenotes:()=>cenotes,DIFF:()=>({id:game.difficulty||'normal'}),
-  packItemSVG:k=>k,cenoteOptionLabel:c=>c.name,$:id=>['pcRoute','logPage'].includes(id)?{addEventListener(){}}:null});
+  packItemSVG:k=>k,cenoteOptionLabel:c=>c.name,Dock:{moveTo(){},sites(){}},$:id=>['pcRoute','logPage'].includes(id)?{addEventListener(){}}:null});
 game.diver.T = Deco.tissues();
 const original = [...game.diver.T];
 const calc = (key='exit:1',options={}) => {

@@ -48,6 +48,23 @@ const Dock = (() => {
       });
     }));
   }
+  // 页头列出已发现的天坑。换跳水点后，合上电脑就站到那座平台。
+  function sites() {
+    const list = discoveredCenotes(), pick = $('pcEntry');
+    if ([...pick.options].map(o => o.text).join() !== list.map(c => c.name).join()) pick.replaceChildren(...list.map(c => new Option(c.name, c.id)));
+    pick.value = String(game.lastCenote);
+    pick.disabled = list.length < 2;
+    $('pcSite').title = pick.disabled ? '探索到新的天坑后可在这里切换' : '';
+    $('pcClose').textContent = game.lastCenote === sh.cen.id ? '离开电脑' : '前往跳水点';
+  }
+  // 页头、规划表单和「更换入水点」共用，单机与联机都只改自己的位置。
+  function moveTo(id) {
+    if (panel !== 'computer' || !discoveredCenotes().some(c => c.id === id)) return;
+    game.lastCenote = id;
+    sites();
+    HoloMap.refresh();
+    writeSave();
+  }
   function menu() {
     if (!walking()) return;
     if (game.coop) { pause(); return; }
@@ -119,7 +136,7 @@ const Dock = (() => {
     panel = ''; game.keys = {};
     DivePlanner.unmount();
     $('pcRoute').replaceChildren(); $('pcRecords').replaceChildren();
-    // 配装可同时选择另一座已发现的天坑。关闭电脑后从对应平台出发。
+    // 电脑里换过跳水点，合上后从对应平台出发。
     if (game.lastCenote !== sh.cen.id) { enter(game.lastCenote,guide); return; }
     updateClickHint(); resetDesktopLook(45); lockPointer();
   }
@@ -134,7 +151,7 @@ const Dock = (() => {
     } else {
       camera.position.copy(sh.targets.computer).addScaledVector(sh.v, .62);
       camera.lookAt(sh.targets.computer);
-      $('pcTitle').textContent = sh.cen.name + '　/　岸站';
+      sites();
       $('laptop').classList.remove('hidden');
       mapInputs(innerWidth>720 && innerHeight>540 && !casualDive());
       $('pcRoute').innerHTML = DivePlanner.html(sh.cen.id);
@@ -230,7 +247,7 @@ const Dock = (() => {
       $('pcRoute').innerHTML=DivePlanner.html(DivePlanner.save().S.cen);
       $('pcRoute').scrollTop=0;
       page('pcPlan'); DivePlanner.mount($('pcRoute'));
-      $('pcTitle').textContent=sh.cen.name+'　/　岸站';
+      sites();
     },true,restore);
   };
   function mapInputs(show) {
@@ -246,6 +263,7 @@ const Dock = (() => {
     b.textContent=full?'↙':'⛶';
     if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
   };
+  $('pcEntry').onchange = e => { const id = Number(e.target.value); moveTo(id); DivePlanner.start(id); };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
-  return {enter, update, walking, target, key, record, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
+  return {enter, update, walking, target, key, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
 })();

@@ -37,7 +37,7 @@ const config = {seed:2617, difficulty:'normal'}
 test('creation fixes world across leadership changes and only creator can collect the final map', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const world={...config,setup:{buoyancy:'easy',autoLevel:true},markers:true,
-    gen:[{p:[0,1],n:1}],map:{v:1,cells:[12,5],disc:[0],sq:[],laid:[],trails:[]}}
+    gen:[{p:[0,1],n:1}],map:{v:1,cells:[12,5],disc:[0],sq:[],laid:[[100,-200,300,150,0,0]],trails:[]}}
   const creator=await enter('create',{world,public:true,recover:true})
   const {key,code}=await creator.read('receipt')
   const original=(await creator.read('room')).room
@@ -72,11 +72,21 @@ test('creation fixes world across leadership changes and only creator can collec
     assert.equal((await guest.read('surveyAck')).seq,1)
   }
   send(guest,{type:'rope',id:1,index:0,pts:[[0,0,0],[1,2,3]]})
-  // 布错的绳由布线人收回。别人用同样的编号收不掉。
+  // 只报编号等于收自己的绳；带完整编号可收队友的绳、建房地图里的旧绳和荧光棒。
   send(guest,{type:'rope',id:2,index:0,pts:[[4,0,0],[5,2,3]]})
-  send(guest,{type:'unrope',id:2})
+  send(guest,{type:'rope',id:3,index:0,pts:[[7,0,0],[8,2,3]]})
+  while ((await host.read('packet')).data.id!==3) {}
+  const mate=lb.config.ids.find(id=>id!==la.config.ids[0])
   send(host,{type:'unrope',id:1})
+  send(host,{type:'unrope',key:mate+':2'})
+  for (const key of ['base:0','base:0','base:9','nobody:1']) send(host,{type:'unrope',key})
+  send(host,{type:'unglow',id:mate+':1'})
   assert.equal((await guest.read('packet')).data.type,'unrope')
+  while ((await guest.read('packet')).data.type!=='unglow') {}
+  // 作者归队时重发的绳不会复活
+  send(guest,{type:'rope',id:2,index:0,pts:[[4,0,0],[5,2,3]]})
+  send(guest,{type:'unrope',id:3})
+  while ((await host.read('packet')).data.type!=='unrope') {}
   guest.send('leave')
   await host.read('room')
   const replacement=await enter('join',{code,recover:true})
@@ -89,7 +99,8 @@ test('creation fixes world across leadership changes and only creator can collec
   assert.deepEqual(map.cells,[-3,12])
   assert.equal(map.trails.length,1)
   assert.equal(map.ropes.length,1)
-  assert.deepEqual(map.cut.map(([key,pts])=>[key.split(':')[1],pts]),[['2',[[4,0,0],[5,2,3]]]])
+  assert.deepEqual(map.cut,[[mate+':2',[[4,0,0],[5,2,3]]],['base:0',[[1,-2,3],[2.5,-2,3]]],[mate+':3',[[7,0,0],[8,2,3]]]])
+  assert.deepEqual(map.taken,[mate+':1'])
   send(diver,{type:'survey',cells:[9,2],sq:[7]})
   diver.send('leave')
   await host.read('packet')
@@ -589,14 +600,27 @@ test('常驻图分批回放超过普通远征容量的测绘和布线，重传�
   assert.equal(ropes.size,620)
   assert.equal(ropes.get(p.id+':1').length,37)
   assert.equal(maps.flatMap(m=>m.glows||[]).length,1)
-  // 收绳：只删自己这次布的，删完不再回放
-  room.packet({...p,id:'fedcba543210'},{type:'unrope',id:2,v:1},64)
+  // 谁都能收别人的绳和荧光棒，但要游到跟前；作者重发也不会复活，删完不再回放
+  const other={...p,id:'fedcba543210',pose:{state:'diving',p:[18,-60,3],at:Date.now()}}
+  room.players.push(p,other)
+  const clear=m=>room.packet(other,{...m,v:1},64)
+  clear({type:'unrope',id:2}); clear({type:'unrope',key:p.id+':2'})
+  other.pose.p=[18.5,-6,3]
+  received.length=0
+  clear({type:'unrope',key:p.id+':4'}); clear({type:'unrope',key:p.id+':4'}); clear({type:'unglow',id:p.id+':1'})
+  assert.deepEqual(received.map(e=>e.map),[{unrope:[p.id+':4']}])
+  other.pose.p=[0,-10,1]
+  clear({type:'unglow',id:p.id+':1'}); clear({type:'unglow',id:'gx'})
+  assert.deepEqual(received.at(-1).map,{unglow:[p.id+':1']})
   put({type:'unrope',id:3})
+  put({type:'rope',id:4,index:0,pts}); put({type:'glow',id:p.id+':1',p:[0,-10,0]})
   received.length=0
   room.catchup(p,terrain)
   while(!received.at(-1)?.done) await new Promise(resolve=>setTimeout(resolve,30))
   const left=new Map(received.flatMap(e=>e.map?.ropes||[]))
-  assert(left.has(p.id+':2') && !left.has(p.id+':3') && left.size===619)
+  assert(left.has(p.id+':2') && !left.has(p.id+':3') && !left.has(p.id+':4') && left.size===618)
+  assert(!received.some(e=>e.map?.glows?.length))
+  assert.deepEqual(received[0].map,{unrope:[p.id+':4',p.id+':3'],unglow:[p.id+':1']})
   assert.deepEqual(maps.flatMap(m=>{
     let k=0
     return (m.cells||[]).map(d=>k+=d)

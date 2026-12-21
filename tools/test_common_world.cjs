@@ -129,7 +129,7 @@ async function main(){
     assert.equal(await b.evaluate(()=>__G.coop.room.me),id)
     await verify(b)
     assert(await a.evaluate(()=>__G.glowsticks.length===1 && __dbg.loadAllSlots()[0].seed===3061))
-    // 收绳：队友布的收不了；自己的收回后所有人和服务器都不再有
+    // 收绳：自己和队友的都能收，收回后所有人和服务器都不再有
     const errand=await b.evaluate(()=>{
       const {LineIndex,LineRetrieve,THREE}=__dbg, d=__G.diver
       const at=d.pos.clone(), pts=[1,2,3].map(i=>new THREE.Vector3(at.x+i,at.y-1,at.z))
@@ -140,7 +140,7 @@ async function main(){
       window.mine=line
       return {theirs:__G.coop.cutBlock(theirs),mine:__G.coop.cutBlock(line)}
     })
-    assert(errand.theirs.includes('自己') && errand.mine==='')
+    assert(errand.mine==='' && !errand.theirs.includes('自己'))
     await a.waitForFunction(()=>__G.lines.some(l=>!l.permanent && l.pts.length===3))
     await b.evaluate(()=>{ __G.coop.cutLine(mine); __dbg.LineRetrieve.drop(mine) })
     await a.waitForFunction(()=>!__G.lines.some(l=>!l.permanent && l.pts.length===3))
@@ -195,6 +195,32 @@ async function main(){
     await b.tap('#btnMapPlayers')
     await b.waitForFunction(id=>__G.coop.chart.has(id),{timeout:5000},remote)
     console.log('PASS far player outside action range, laptop and touch 2D/3D toggle')
+    // 断线期间别人清走的绳和荧光棒，归队后从地图上消失；自己布的也不会重发回来
+    await b.evaluate(()=>{
+      const at=__G.diver.pos, line={pts:[1,2,3,4].map(i=>new __dbg.THREE.Vector3(at.x+i,at.y,at.z)),permanent:false,exitAtStart:true}
+      __G.lines.push(line); __G.coop.lineUpdate(line); __G.diver.glows=1; __dbg.dropGlow()
+    })
+    await a.waitForFunction(()=>__G.lines.some(l=>!l.permanent && l.pts.length===4) && __G.glowsticks.length===2)
+    await b.evaluate(()=>roomSocket.close())
+    await b.waitForFunction(()=>__G.coop.reconnecting)
+    const cleared=await a.evaluate(async()=>{
+      const wait=ms=>new Promise(r=>setTimeout(r,ms))
+      for (const l of __G.lines.filter(l=>!l.permanent)) {
+        const p=l.pts[1]
+        __dbg.tp(p.x,p.y,p.z); await wait(130)
+        __G.coop.cutLine(l); __dbg.LineRetrieve.drop(l)
+      }
+      for (const g of [...__G.glowsticks]) {
+        __dbg.tp(g.pos.x,g.pos.y,g.pos.z); await wait(130)
+        __G.coop.takeGlow(g); __dbg.removeGlow(g)
+      }
+      return [__G.lines.filter(l=>!l.permanent).length,__G.glowsticks.length]
+    })
+    assert.deepEqual(cleared,[0,0])
+    await b.waitForFunction(()=>!__G.coop.reconnecting && !__G.coop.detached && !__G.lines.some(l=>!l.permanent) && !__G.glowsticks.length,{timeout:12000})
+    await new Promise(r=>setTimeout(r,900))
+    for (const p of [a,b]) assert(await p.evaluate(()=>!__G.lines.some(l=>!l.permanent) && !__G.glowsticks.length))
+    console.log('PASS anyone clears lines and lights, offline author cannot restore them')
     await a.close()
     await b.waitForFunction(()=>__G.coop.room.members.length===1)
     assert(await b.evaluate(()=>!__G.coop.chart.size))
@@ -202,7 +228,8 @@ async function main(){
     await new Promise(resolve=>server.close(resolve))
     await boot()
     const c=await enter(0)
-    await verify(c)
+    await c.waitForFunction(()=>__G.explore.cells.has(-19222) && __G.discovered.has(52) && __G.staged.length===3 &&
+      !__G.lines.some(l=>!l.permanent) && !__G.glowsticks.length,{timeout:12000})
     assert.deepEqual(errors,[])
     console.log('PASS empty world, restart, persistent objects and survey')
   } finally {

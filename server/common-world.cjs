@@ -84,17 +84,35 @@ function commonWorld(file,run,send) {
   function share(p,map) {
     for (const other of room.players) if (other!==p && other.synced) send(other.socket,{type:'world',run,from:p.id,map})
   }
+  // 谁布的绳和荧光棒都能收，但要亲自游到跟前。自己这次放的不查距离。
+  function beside(p,pts) {
+    const pose=p.pose
+    if (pose?.state!=='diving' || Date.now()-pose.at>5000) return false
+    return pts.some((b,i)=>{
+      const a=pts[i-1]||b, ab=b.map((v,k)=>v-a[k]), ap=pose.p.map((v,k)=>v-a[k])
+      const len=ab.reduce((s,v)=>s+v*v,0), t=len?Math.max(0,Math.min(1,ap.reduce((s,v,k)=>s+v*ab[k],0)/len)):0
+      return Math.hypot(...ap.map((v,k)=>v-ab[k]*t))<12
+    })
+  }
+  // 作者断线归队时会重发自己的布设。记下已被收走的编号，直到作者彻底离开。
+  const gone=new Set()
+  function clear(p,m) {
+    const glow=m.type==='unglow', id=glow?m.id:m.key ?? p.id+':'+m.id
+    if (!keyOK(id)) return
+    const key=(glow?'g':'')+id, row=getObject.get(key)
+    if (!row) return
+    const data=JSON.parse(row.data)
+    if (!id.startsWith(p.id+':') && !beside(p,glow?[data.p]:data)) return
+    takeObject.run(key)
+    if ([...room.players,...room.returning.values()].some(q=>id.startsWith(q.id+':'))) gone.add(key)
+    share(p,glow?{unglow:[id]}:{unrope:[id]})
+  }
   function place(p,m) {
-    // 编号里带着本次进入的身份，只能收自己这次布的绳。
-    if (m.type==='unrope') {
-      const key=p.id+':'+m.id
-      if (Number.isSafeInteger(m.id) && takeObject.run(key).changes) share(p,{unrope:[key]})
-      return
-    }
+    if (m.type==='unrope' || m.type==='unglow') return clear(p,m)
     if (m.type==='glow') {
       if (!keyOK(m.id) || !m.id.startsWith(p.id+':') || !point(m.p)) return
       const key='g'+m.id
-      if (getObject.get(key)) return
+      if (gone.has(key) || getObject.get(key)) return
       const glow={id:m.id,p:m.p}
       saveObject.run(key,JSON.stringify(glow))
       share(p,{glows:[glow]})
@@ -102,7 +120,9 @@ function commonWorld(file,run,send) {
     }
     if (!Number.isSafeInteger(m.id) || m.id<=0 || !Number.isInteger(m.index) || m.index<0 ||
         !Array.isArray(m.pts) || !m.pts.length || m.pts.length>64 || !m.pts.every(point)) return
-    const key=p.id+':'+m.id, row=getObject.get(key), pts=row?JSON.parse(row.data):[]
+    const key=p.id+':'+m.id
+    if (gone.has(key)) return
+    const row=getObject.get(key), pts=row?JSON.parse(row.data):[]
     if (m.index>pts.length || m.index+m.pts.length<=pts.length || m.index+m.pts.length>8192) return
     const index=pts.length
     for (const a of m.pts.slice(index-m.index)) {
@@ -114,8 +134,10 @@ function commonWorld(file,run,send) {
   }
   // 分页读取，加载期间仍接收增量。引导绳按行读取后立刻发送，后续增量按下标续接。
   const page=db.prepare('SELECT rowid,* FROM objects WHERE rowid>? ORDER BY rowid LIMIT 8')
-  function* snapshot() {
+  function* snapshot(p) {
     let cursor=0
+    const lost=[...gone].filter(k=>k.replace(/^g/,'').startsWith(p.id+':'))
+    if (lost.length) yield {unrope:lost.filter(k=>k[0]!=='g'),unglow:lost.filter(k=>k[0]==='g').map(k=>k.slice(1))}
     const cells=db.prepare('SELECT rowid,* FROM survey WHERE rowid>? ORDER BY rowid LIMIT 8000')
     for (;;) {
       const rows=cells.all(cursor)
@@ -148,7 +170,7 @@ function commonWorld(file,run,send) {
   }
   function catchup(p,hash) {
     if (hash!==terrain) return send(p.socket,{type:'error',message:'常驻地图版本不一致，请刷新游戏后重试'})
-    const socket=p.socket, it=snapshot()
+    const socket=p.socket, it=snapshot(p)
     p.loading=true
     let initial,offset=0
     p.synced=true
@@ -185,6 +207,7 @@ function commonWorld(file,run,send) {
   }
   function forget(p) {
     clearCarried(p)
+    for (const k of gone) if (k.replace(/^g/,'').startsWith(p.id+':')) gone.delete(k)
     book.receipts=book.receipts.filter(r=>r.id!==p.id)
     book.moves=book.moves.filter(r=>r.id!==p.id)
   }
@@ -263,7 +286,7 @@ function commonWorld(file,run,send) {
     }
     if (m.type==='pose' && size<8192) return relay(p,m)
     if (m.type==='survey') return survey(p,m)
-    if (m.type==='rope' || m.type==='unrope' || m.type==='glow') return place(p,m)
+    if (['rope','unrope','glow','unglow'].includes(m.type)) return place(p,m)
     if (m.type==='request' && size<8192) request(p,m)
   }
   return Object.assign(room,{catchup,forget,packet,relay,close(){clearInterval(timer);db.close()}})

@@ -1,6 +1,8 @@
-// 收回自己布的引导绳：握住绳，按住收绳键，按绳长收 1.5–6 秒。永久主绳和队友布的绳不能动。
+// 握住布设的绳，按住收回键，按绳长收 1.5–6 秒；松开绳时，同一个键逐根收回身边的荧光棒。
+// 联机时谁布的都能收，永久主绳不能动。
 const LineRetrieve = (() => {
-  let t=0, line=null, told=0;
+  let t=0, line=null, stick=null, mode='', told=0;
+  const REACH=1.8, PICK=.5;
   const length=l=>l.pts.reduce((s,p,i)=>i?s+p.distanceTo(l.pts[i-1]):0,0);
   function held(d) {
     const l=d.onLine && !d.reel.laying && d.lineInfo?.seg.line;
@@ -9,7 +11,7 @@ const LineRetrieve = (() => {
   // 返回不能收的原因；空串表示可以收
   function blocked(l) {
     const reason=game.coop?.cutBlock?.(l);
-    if (reason) return reason;
+    if (reason || !l) return reason||'';
     const at=new THREE.Vector3();
     // 气瓶还挂在这条绳上，且旁边没有别的绳能接住它。
     const tied=game.staged.some(st=>LineIndex.nearest(st.np,.35,at)?.seg.line===l && !LineIndex.nearest(st.np,.35,at,l));
@@ -30,16 +32,40 @@ const LineRetrieve = (() => {
     d.syncReelInv();
     return take;
   }
-  // 从世界里拿掉一条绳，自己收绳和收到队友收绳时共用
-  function drop(l) {
+  function nearGlow(d) {
+    if (d.onLine || game.observer) return null;
+    let best=null, dist=REACH*REACH;
+    for (const g of game.glowsticks) {
+      const q=g.pos.distanceToSquared(d.pos);
+      if (q<dist) { best=g; dist=q; }
+    }
+    return best;
+  }
+  function pocket(d) {
+    let it=d.inv.find(i=>i.type==='glow' && (i.sticks??GLOW_PACK)<GLOW_PACK);
+    if (!it) {
+      let slot=PackGrid.findSlot(d.inv,1,1);
+      if (!slot && PackGrid.compact(d.inv)) slot=PackGrid.findSlot(d.inv,1,1);
+      if (!slot) return false;
+      it=PackGrid.makeItem('glow',slot.x,slot.y);
+      it.sticks=0;
+      d.inv.push(it);
+    }
+    it.sticks++; d.glows++;
+    return true;
+  }
+  // 从世界里拿掉一条绳，自己收绳和收到队友收绳时共用。成批删除由调用者最后重画一次。
+  function drop(l,redraw=true) {
     const i=game.lines.indexOf(l);
     if (i<0) return false;
     game.lines.splice(i,1);
     LineIndex.removeLine(l);
     const d=game.diver;
     if (d.lineInfo?.seg.line===l) { d.onLine=false; d.lineInfo=null; }
-    rebuildLaidLines();
-    if (game.mapOpen) UI.drawMap(game);
+    if (redraw) {
+      rebuildLaidLines();
+      if (game.mapOpen) UI.drawMap(game);
+    }
     return true;
   }
   function finish(l) {
@@ -52,25 +78,43 @@ const LineRetrieve = (() => {
     if (game.packOpen) renderDivePack();
     if (!game.coop) writeSave();
   }
+  function pick(g) {
+    const d=game.diver;
+    game.coop?.takeGlow(g);
+    removeGlow(g);
+    const kept=pocket(d);
+    audio.click(.08);
+    UI.toast(kept?'已收回荧光棒，共 '+d.glows+' 支':'荧光棒已收走，背包放不下');
+    if (game.packOpen) renderDivePack();
+    else if (game.mapOpen) UI.drawMap(game);
+  }
   function update(dt) {
-    const d=game.diver, l=game.observer?null:held(d);
-    if (!l || !game.keys.retrieve || l!==(line||l)) { t=0; line=null; return; }
-    if (!line) {
-      const reason=blocked(l);
+    const d=game.diver;
+    if (!game.keys.retrieve || game.observer) { t=0; line=stick=null; mode=''; return; }
+    // 一次按住只做一件事。收完荧光棒接着收下一根，中途抓到绳不会顺手把绳也收掉。
+    const l=mode!=='glow' && held(d), g=!l && mode!=='line' && nearGlow(d), target=l||g||null;
+    if (target!==(line||stick)) { t=0; line=stick=null; }
+    if (!target) return;
+    if (!line && !stick) {
+      const reason=blocked(l||null);
       if (reason) {
         if (game.t>told) { told=game.t+2.5; UI.toast(reason,'warn',3500); }
         return;
       }
-      line=l;
-      audio.click(.1);
+      if (l) { line=l; mode='line'; audio.click(.1); }
+      else { stick=g; mode='glow'; }
     }
     t+=dt;
-    if (t>=duration(l)) { t=0; line=null; finish(l); }
+    if (line ? t<duration(line) : t<PICK) return;
+    t=0; line=stick=null;
+    if (l) finish(l); else pick(g);
   }
   const duration=l=>clamp(1.2+length(l)/25,1.5,6);
   return {
     update,drop,length,
     get ready() { return !!held(game.diver); },
+    get glow() { return !!nearGlow(game.diver); },
+    get picking() { return !!stick; },
     get progress() { return line?clamp(t/duration(line),0,1):0; },
   };
 })();

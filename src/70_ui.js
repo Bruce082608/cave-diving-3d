@@ -1193,7 +1193,7 @@ function renderShortcuts() {
     [k('light') + ' / ' + k('backup'), '主灯 / 备用灯'],
     [k('swap') + ' / ' + k('stage'), '换气 / 挂瓶'],
     [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
-    [k('retrieve'), '握绳时收绳'],
+    [k('retrieve'), '收绳 / 荧光棒'],
     [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
     casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],

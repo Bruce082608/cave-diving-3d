@@ -345,7 +345,7 @@ async function boot() {
   warningSigns = buildWarningSigns(world, worldGroup, signMat);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
-    if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false }; game.lines.push(l); LineIndex.addLine(l); }
+    if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false, netKey: arr.key }; game.lines.push(l); LineIndex.addLine(l); }
   }
   rebuildLaidLines();
 
@@ -2121,6 +2121,11 @@ function spawnGlow(pos, dir = null, litAt = Date.now(), id = null) {
   worldGroup.add(mesh);
   game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, litAt, id, strength:1});
 }
+function removeGlow(g) {
+  const i=game.glowsticks.indexOf(g);
+  if (i<0) return;
+  worldGroup.remove(g.mesh); g.mesh.material.dispose(); game.glowsticks.splice(i,1);
+}
 function interact() {
   const d = game.diver;
   if (DiveGuide.needsRelease) {
@@ -2397,10 +2402,9 @@ function frame(dt, elapsed = dt) {
   if (game.state === 'menu' || game.state === 'surface' || game.state === 'loading' || game.state === 'shore') {
     if (game.state === 'shore') Dock.update(dt);
     else if (game.state !== 'surface') placeMenuCamera(game.t);
-    if (game.state === 'menu') {
-      HoloMap.tick(dt);
-      if (audio.musicSys) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }
-    }
+    if (game.state === 'menu') HoloMap.tick(dt);
+    // 岸上整备接着放《岸灯》。出水、遇难和联机刷新后都从这里重新响起，跳水时由 start() 淡出。
+    if (audio.musicSys && (game.state === 'menu' || game.state === 'shore')) { audio.musicSys.startMenu(); audio.musicSys.updateMenu(); }
     U.uLCol.value.set(0, 0, 0);
     flashlight.intensity = 0; spill.intensity = 0;
     exposure = damp(exposure, 0.85, 2, dt);
@@ -2793,10 +2797,7 @@ function updateGlowsticks(dt) {
     const g=sticks[i];
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
     g.strength=game.coop?.trip.shared ? 1 : clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
-    if (!g.strength) {
-      worldGroup.remove(g.mesh); g.mesh.material.dispose(); sticks.splice(i,1);
-      continue;
-    }
+    if (!g.strength) { removeGlow(g); continue; }
     g.mesh.material.color.copy(glowColor).multiplyScalar(g.strength);
     if (!g.settled) {
       g.vel.multiplyScalar(Math.exp(-dt * 1.5)); g.vel.y -= 0.12 * dt;
@@ -3470,8 +3471,9 @@ function updateDiving(dt, elapsed) {
     if (!wristMode()) {
       let prompt = '';
       if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
-      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开';
+      else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开' + (LineRetrieve.ready && !IS_TOUCH ? ' · <kbd>' + K('retrieve') + '</kbd> 按住收绳' : '');
       else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('interact') + '</kbd> 握住引导绳';
+      if (!atCen && !d.onLine && !IS_TOUCH && LineRetrieve.glow) prompt += (prompt ? ' · ' : '') + '<kbd>' + K('retrieve') + '</kbd> 按住收回荧光棒';
       for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
       const sign = readWarningSign(d);
       if (sign && !atCen && !game.timeWarp) prompt = sign;
@@ -3483,6 +3485,7 @@ function updateDiving(dt, elapsed) {
           : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
       if (LineRetrieve.progress) prompt = '正在收绳 ' + Math.round(LineRetrieve.progress * 100) + '%';
+      else if (LineRetrieve.picking) prompt = '正在收回荧光棒';
       if (d.tow) prompt='<kbd>'+K('interact')+'</kbd> 解除拖带 · '+(d.tow.active?(d.tow.lead?'牵引中':'跟随中'):'等待接受');
       else if (game.coop && CoopTrade.target()) prompt = '<kbd>' + K('interact') + '</kbd> 交接装备 · 拖带队友';
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
@@ -5259,8 +5262,9 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tTank',true);
   tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
   tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));
-  tbShow('tRetrieve', LineRetrieve.ready);
-  tbSet('tRetrieve', LineRetrieve.progress ? '收绳 ' + Math.round(LineRetrieve.progress * 100) + '%' : '按住收绳', LineRetrieve.progress ? 'act' : '');
+  tbShow('tRetrieve', LineRetrieve.ready || LineRetrieve.glow);
+  tbSet('tRetrieve', LineRetrieve.progress ? '收绳 ' + Math.round(LineRetrieve.progress * 100) + '%' : LineRetrieve.ready ? '按住收绳' : '收荧光棒',
+    LineRetrieve.progress || LineRetrieve.picking ? 'act' : '');
   tbShow('tGear',d.dpvHeld && !casualDive());
   tbSet('tGear',d.dpvFault || d.driveGear.name,d.dpvFault?'lit':'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
@@ -5373,8 +5377,8 @@ document.addEventListener('visibilitychange', () => {
   syncIdleMusic();
 });
 addEventListener('pointerdown', () => { if (audio.ctx && audio.ctx.state !== 'running' && !document.hidden) audio.ctx.resume(); }, true);
-// 主菜单背景音乐：浏览器要求先有一次用户操作才能出声 —— 在菜单上第一次点击或按键时就初始化音频
-const unlockMenuAudio = () => { if (!audio.ok && game.state === 'menu' && !document.hidden) audio.init(); };
+// 浏览器要求先有一次用户操作才能出声。联机出发会刷新页面并直接到岸上，所以菜单和岸上的第一次点击或按键都初始化音频。
+const unlockMenuAudio = () => { if (!audio.ok && ['menu', 'shore'].includes(game.state) && !document.hidden) audio.init(); };
 addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydown', unlockMenuAudio, true);
 
 if (DEBUG) {
@@ -5383,7 +5387,7 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
-    DiveProfile, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, Nav, TouchLayout,
+    DiveProfile, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
