@@ -30,6 +30,9 @@ for (const g of Object.values(GASES)) {
   g.narcF = (g.fN2 + 0.23 * g.fHe) / 0.79;                  // 相对空气的麻醉性
   g.range = g.max >= 999 ? g.min + ' m 以深' : g.min + '–' + g.max + ' m';
 }
+// 开放式气体的安全氧分压。推荐深度只影响麻醉和提示，能不能呼吸看这里。
+const PO2_LOW = .18, PO2_HIGH = 1.6;
+const lowLimit = g => Math.max(0,(PO2_LOW/g.fO2-1.013)*10);   // 比这个深度浅就会缺氧
 const TANK_ITEM_GAS = { stage:'air', stageTx:'tx', stageDeep:'deep', stageEAN:'ean', stageO2:'o2' };
 const GAS_TANK_ITEM = Object.fromEntries(Object.entries(TANK_ITEM_GAS).map(([key,gas])=>[gas,key]));
 const isTankItem = (type) => !!TANK_ITEM_GAS[type];
@@ -38,7 +41,8 @@ const gasUse = (sac, pressure, dt) => sac / 60 * pressure * TS * dt;
 
 // 游戏预设，超深稀释气仅用于虚构的深渊。瓶容以水面升计，时间均为潜水分钟。
 const CCR = {
-  volume:3, pressure:200, lifetime:180, bagL:6.5, defaultSP:1.28, setpoints:[1,1.2,0,1.3],
+  // sp 为 0 表示默认 1.28，AUTO 表示自动：浅水 0.7，下潜后 1.28，再按 CNS 逐级降低。
+  volume:3, pressure:200, lifetime:180, bagL:6.5, defaultSP:1.28, AUTO:-1, setpoints:[-1,.7,1,1.2,0,1.3],
   presets:{
     air:{label:'空气',oxygen:.21,helium:0,max:30},
     tx:{label:'TX 10/60',oxygen:.10,helium:.60,max:100},
@@ -50,8 +54,18 @@ const CCR = {
     return {name:'CCR 氧气',short:'氧',back:true,loop:true,gas:dil,L:this.volume,bar:this.pressure,
       dilBar:this.pressure,scrub:this.lifetime,depth:0,minutes:0,leak:false,flood:false,
       sp:!casualDive() && this.setpoints.includes(sp)?sp:0,starved:false,missing:0,lowTime:0,sensor:false,injectionFault:false,
-      offO2:null,offDil:null,vent:0,external:0,flushLeft:0,flushes:0,load:.85};
+      offO2:null,offDil:null,vent:0,external:0,flushLeft:0,flushes:0,load:.85,deep:false,cut:0};
   },
+  target(l) {
+    if (l.sp!==this.AUTO) return l.sp || this.defaultSP;
+    return !l.deep || l.cut>1 ? .7 : l.cut ? 1 : this.defaultSP;
+  },
+  // 自动档分级降低，CNS 回落一段再恢复，避免在边界上来回跳。
+  adapt(l,cns,depth) {
+    if (depth>15) l.deep=true;
+    l.cut=cns>=80 || (l.cut>1 && cns>=70)?2:cns>=60 || (l.cut && cns>=50)?1:0;
+  },
+  spText(sp) { return sp===this.AUTO?'自动':(sp || this.defaultSP).toFixed(2); },
   // 外接瓶直接引用背包里的同一个瓶。模拟返程时必须连同供气瓶一起复制。
   copy(l) {
     return {...l,offO2:l.offO2 && {...l.offO2},offDil:l.offDil && {...l.offDil}};
@@ -81,7 +95,7 @@ const CCR = {
   },
   mix(loop,depth) {
     const p=ambP(depth), g=this.diluent(loop);
-    const target=loop.sp || this.defaultSP;
+    const target=this.target(loop);
     // 不能凭空去掉稀释气自带的氧，浅处不超过环境压。断氧后回路氧逐渐耗尽。
     const set=clamp(target,g.oxygen*p,p-.0627);
     const po2=(set-(set-g.oxygen*p)*loop.flushLeft)*Math.exp(-loop.lowTime/9);
@@ -104,7 +118,7 @@ const CCR = {
   recover(l,depth,portion) {
     if (!l.flushLeft || l.injectionFault) return;
     const p=ambP(depth), floor=p*this.diluent(l).oxygen;
-    const perBag=Math.max(0,Math.min(l.sp||this.defaultSP,p-.0627)-floor)*this.bagL;
+    const perBag=Math.max(0,Math.min(this.target(l),p-.0627)-floor)*this.bagL;
     const amount=Math.min(l.flushLeft,portion);
     if (perBag>0) l.flushLeft=Math.max(0,l.flushLeft-this.draw(l,'offO2',amount*perBag)/perBag);
     else l.flushLeft=0;
@@ -184,8 +198,8 @@ const DPV_GEARS = [
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
   stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  get desc() { return `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>${K('swap')}</kbd> 换气；拖到引导绳或按 <kbd>${K('stage')}</kbd> 存放`; } },
-  stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${GASES.tx.min} m 浅会缺氧` },
-  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${GASES.deep.min} m 浅会缺氧` },
+  stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${Math.ceil(lowLimit(GASES.tx))} m 浅会缺氧` },
+  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${Math.ceil(lowLimit(GASES.deep))} m 浅会缺氧` },
   stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
   stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
   ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
@@ -392,18 +406,30 @@ const cnsLimit = (po2) => {
   return 45;
 };
 
+// 氧分压高于 0.6 时按单次限值累计；换回低氧气体后按 90 分钟半衰期恢复，水下和岸上一致。
+const CNS_HALF = 90;
+function cnsStep(cns,po2,min) {
+  const lim=cnsLimit(po2);
+  return isFinite(lim)?cns+100/lim*min:cns*Math.pow(.5,min/CNS_HALF);
+}
+// 过了 100% 不会立刻抽搐，而是累积风险，积满才失去意识。氧分压越高积得越快：
+// 1.28 时约一小时，1.6 时约十二分钟，2.0 以上不到两分钟；0.8 以下或 CNS 回到 100% 以内时消退。
+function oxRiskStep(risk,cns,po2,min) {
+  if (cns<100 || po2<=.8) return Math.max(0,risk-min/20);
+  return Math.min(1,risk+Math.exp((po2-1.28)*5)/60*(1+(cns-100)/60)*min);
+}
 // 规划器、时钟预览、实际休息统一使用这段模型；预览不改变当前潜水员。
 function restedBody(T,cns,minutes) {
   const next = Float64Array.from(T);
   Deco.step(next,0,minutes);
-  return {T:next,cns:cns*Math.pow(.5,minutes/90)};
+  return {T:next,cns:cns*Math.pow(.5,minutes/CNS_HALF)};
 }
 
 class Diver {
   constructor(loadout, savedGrid) {
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
     this.yaw = 0; this.pitch = 0; this.vy = 0; this.vp = 0; this.roll = 0;
-    this.cns = 0;
+    this.cns = 0; this.oxRisk = 0;
     this.resetDive(true, loadout, savedGrid);
   }
   resetDive(full, loadout, savedGrid) {
@@ -455,6 +481,7 @@ class Diver {
     if (this.ccrOn) this.po2=this.gasDef.po2;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
     this.hpns = 0; this.hpnsAcute = 0; this.hpnsDepth = 0; this.hpnsHold = 0;   // 高压神经综合征：总程度 / 下降过快积下的急性部分 / 身体已适应的深度 / 重度持续时间
+    this.oxRisk = 0;   // CNS 超过 100% 后累积的抽搐风险
     this.tremor = 0; this.jerk = 0; this.jerkX = 0; this.jerkY = 0; this.sleepT = 0; this.sleep = 0; this.fumble = 0;
     this.ear = 0; this.vertigo = 0; this.spinDir = 1;   // 持续快速上升：中耳/鼻窦压力失衡（耳鸣、耳闷）→ 压力性眩晕；本身不致命
     this.calm = false;
@@ -674,7 +701,7 @@ class Diver {
     // ---- 当前气体与深度是否匹配 ----
     const gas = this.gasDef;
     this.gasOver = Math.max(0, depth - gas.max);     // 比适用深度深多少
-    this.gasUnder = Math.max(0, gas.min - depth);    // 比适用深度浅多少
+    this.gasUnder = this.ccrOn ? 0 : Math.max(0, lowLimit(gas) - depth);    // 比能安全呼吸的深度浅多少
     const overK = smooth(0, 20, this.gasOver);
     // ---- 视角（氮醉与碳醉协同引起延迟、漂移与方向感迷失，越深越明显；三混气体里的氦大大减轻氮醉） ----
     const pN2 = P * 0.79 * gas.narcF;
@@ -930,12 +957,17 @@ class Diver {
     this.fumble = smooth(0.3, 1.0, hp) * 0.7;       // 抓绳、挂瓶、系线时手抖没抓住的几率
     // 肌肉突然抽一下：身体被猛推一下
     this.jerk = Math.max(0, this.jerk - dt * 4);
-    if (hp > 0.45 && this.sleepT <= 0 && Math.random() < smooth(0.45, 1.0, hp) * 0.25 * dt) {
+    const twitch = (k) => {
       const a = Math.random() * Math.PI * 2;
       this.jerk = 1; this.jerkX = Math.cos(a); this.jerkY = Math.sin(a);
-      this.vel.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).setLength(0.55 + 0.4 * hp));
+      this.vel.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).setLength(0.55 + 0.4 * k));
       hpnsJerk = true;
-    }
+    };
+    if (hp > 0.45 && this.sleepT <= 0 && Math.random() < smooth(0.45, 1.0, hp) * 0.25 * dt) twitch(hp);
+    // 氧中毒前兆：先是偶尔抽动，越接近抽搐越频繁
+    const ox = casual ? 0 : smooth(0.15, 0.95, this.oxRisk);
+    if (ox > 0 && Math.random() < (0.05 + 0.4 * ox) * dt) twitch(ox);
+    this.tremor = Math.max(this.tremor, ox * 0.55);
     // 打盹：短暂失去意识，画面变黑、声音发闷
     if (this.sleepT > 0) this.sleepT = Math.max(0, this.sleepT - dt);
     else if (hp > 0.65 && Math.random() < smooth(0.65, 1.05, hp) * 0.12 * dt) { this.sleepT = 0.3 + Math.random() * 0.5; hpnsSleep = true; }
@@ -966,9 +998,9 @@ class Diver {
 
     // ---- 氧中毒 / 碳醉（高碳酸血症） / 幻觉强度 ----
     this.po2 = gas.fO2 * P;
-    const lim = cnsLimit(this.po2);
-    if (isFinite(lim)) this.cns += 100 / lim * dtMin;
-    else this.cns = Math.max(0, this.cns - dtMin * 100 / 720);
+    this.cns = cnsStep(this.cns, this.po2, dtMin);
+    this.oxRisk = casual ? 0 : oxRiskStep(this.oxRisk, this.cns, this.po2, dtMin);
+    if (this.loop) CCR.adapt(this.loop, this.cns, nd);
 
     // 深水气体密度急剧增大 → 呼吸阻力与 CO2 滞留（碳醉），用力游动/恐慌会迅速加重；停下来按住 V 稳呼吸或上浮可缓解
     // 三混气体密度低，呼吸阻力小；用空气潜到超出适用深度时 CO2 滞留明显加快
@@ -985,7 +1017,8 @@ class Diver {
 
     // ---- 压力（心理） ----
     let ds = -0.028;
-    if (env.dark) ds += 0.12;
+    // 握住绳、看得见荧光棒都能稳住人。两样都有时，关灯省电也不会越来越慌。
+    if (env.dark) ds += 0.12 * (this.onLine && env.glow ? 0 : this.onLine || env.glow ? 0.3 : 1);
     ds += 0.035 * smooth(0.3, 1.2, env.silt);   // 泥云让人心慌，但不是一瞬间就慌到顶
     if (env.lost) ds += 0.012;
     if (this.hasCCR ? this.loopAlarm : this.tanks[0].bar < START_BAR * 2 / 3 * 0.75) ds += 0.006;
@@ -1025,8 +1058,8 @@ class Diver {
     else if (this.breathPhase === 'out' && this.breathT > this.breathDur * 0.58) {
       this.breathPhase = 'in'; this.breathT = 0; this.breathDur = 60 / bpm; events.inhale = true;
     }
-    // 在太浅的地方吸低氧的三混气体：缺氧慢慢加重（没有气饿感），换回合适的气体后较快恢复
-    const leanT = this.ccrOn ? 1-smooth(.07,.18,this.po2) : this.gasUnder > 0 ? smooth(0, gas.min >= 90 ? 55 : 25, this.gasUnder) : 0;
+    // 在太浅的地方吸低氧的三混气体：按实际氧分压缺氧（没有气饿感），换回合适的气体后较快恢复
+    const leanT = this.ccrOn ? 1-smooth(.07,.18,this.po2) : 1-smooth(.1,.17,this.po2);
     this.lean = damp(this.lean, this.outOfGas ? 0 : leanT, leanT > this.lean ? 0.3 : 0.8, dt);
     if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
     this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
@@ -1055,7 +1088,7 @@ class Diver {
     const lossOfOxygen = this.ccrOn && !this.bar;
     const spentScrubber = this.ccrOn && !this.loop.scrub;
     if (!casual && this.dcs > 100 && !this.dead) this.dead = 'dcs';
-    if (!casual && this.cns >= 100 && !this.dead) this.dead = 'cns';
+    if (!casual && this.oxRisk >= 1 && !this.dead) this.dead = 'cns';
     if ((!casual || spentScrubber) && this.co2Hold > 16 && !this.dead) this.dead = 'co2';
     if ((!casual || lossOfOxygen) && this.leanHold > 15 && !this.dead) this.dead = 'hypoxia';
     if (!casual && this.hpnsHold > 15 && !this.dead) this.dead = 'hpns';

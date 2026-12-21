@@ -193,6 +193,16 @@ const CoopMap = (() => {
     }
     // 早退时一根绳可能只保存了一截。沿相同起点和走向续接，避免叠两条绳。
     const prefix=(a,b)=>a.length<=b.length && a.every((v,i)=>v===b[i]);
+    // 远征途中收回的绳，存档里提前写入的部分也要拿掉。
+    for (const [,pts] of Array.isArray(m.cut)?m.cut:[]) {
+      if (!Array.isArray(pts) || pts.length<2 || !pts.every(CoopRules.vector)) continue;
+      const f=pts.flat(), index=laid.findIndex(a=>a.length>=6 && (prefix(a,f) || prefix(f,a)));
+      if (index<0) continue;
+      laid.splice(index,1);
+      changed=true;
+      const line=live && game.lines.find(l=>!l.permanent && l.pts.length>=2 && (prefix(flat(l).flat().map(r2),f) || prefix(f,flat(l).flat().map(r2))));
+      if (line) LineRetrieve.drop(line);
+    }
     for (const [,pts] of m.ropes) {
       if (pts.length<2 || !pts.every(CoopRules.vector)) continue;
       const f=pts.flat();

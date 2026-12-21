@@ -129,7 +129,23 @@ async function main(){
     assert.equal(await b.evaluate(()=>__G.coop.room.me),id)
     await verify(b)
     assert(await a.evaluate(()=>__G.glowsticks.length===1 && __dbg.loadAllSlots()[0].seed===3061))
-    console.log('PASS live map, rope, light, take/put, reconnect')
+    // 收绳：队友布的收不了；自己的收回后所有人和服务器都不再有
+    const errand=await b.evaluate(()=>{
+      const {LineIndex,LineRetrieve,THREE}=__dbg, d=__G.diver
+      const at=d.pos.clone(), pts=[1,2,3].map(i=>new THREE.Vector3(at.x+i,at.y-1,at.z))
+      const line={pts,permanent:false,exitAtStart:true}
+      __G.lines.push(line); LineIndex.addSeg(line,0); LineIndex.addSeg(line,1)
+      __G.coop.lineUpdate(line)
+      const theirs=__G.lines.find(l=>!l.permanent && l.pts.length===5)
+      window.mine=line
+      return {theirs:__G.coop.cutBlock(theirs),mine:__G.coop.cutBlock(line)}
+    })
+    assert(errand.theirs.includes('自己') && errand.mine==='')
+    await a.waitForFunction(()=>__G.lines.some(l=>!l.permanent && l.pts.length===3))
+    await b.evaluate(()=>{ __G.coop.cutLine(mine); __dbg.LineRetrieve.drop(mine) })
+    await a.waitForFunction(()=>!__G.lines.some(l=>!l.permanent && l.pts.length===3))
+    await verify(a); await verify(b)
+    console.log('PASS live map, rope, light, take/put, reconnect, reel-in')
     // 分隔超过动作半径。远处玩家应只出现在地图上，不能进入碰撞/语音列表。
     const remote=await a.evaluate(()=>{
       const c=__G.world.cenotes.slice().sort((u,v)=>Math.hypot(v.x,v.z)-Math.hypot(u.x,u.z))[0]

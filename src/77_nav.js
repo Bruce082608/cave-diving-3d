@@ -11,6 +11,7 @@ const Nav = {
   tgt: new THREE.Vector3(), _v: new THREE.Vector3(),
   shown: false,
   planPin: null,         // 正常模式的只读规划点，不参与自动导航
+  planRoute: null,       // 岸上规划的整条路线，下水时冻结，只画在地图上
   divePins: { pins: [], pinId: 0 },
   get pinStore() { return game.observer || this.divePins; },
   resetSession() {
@@ -18,6 +19,7 @@ const Nav = {
     this.returnTimer=0; this.autoShown=false;
     this.eta=''; this.g=null;
     $('returnGuide')?.classList.add('hidden');
+    this.planRoute = game.state === 'entering' && DIFF().map ? DivePlanner.routeFor(game.lastCenote) : null;
     this.planPin = game.state === 'entering' && DIFF().id === 'normal' ? DivePlanner.markerFor(game.lastCenote) : null;
     this.clear();
   },
@@ -419,17 +421,28 @@ const Nav = {
     const cv = g.canvas;
     if (game.state !== 'diving' || cv.id !== 'mapCanvas' || !cv.clientWidth) return;
     const nav = this.enabled(), goal = nav ? this.dest : DIFF().id === 'normal' && this.planPin;
-    if (!nav && !goal) return;
     const scale = cv.width/cv.clientWidth;
-    if (nav && this.path) {
-      g.save(); g.lineJoin='round'; g.lineCap='round'; g.beginPath();
+    const trace = pts => {
+      g.lineJoin='round'; g.lineCap='round'; g.beginPath();
       let pen=false;
-      for (const p of this.path) {
+      for (const p of pts) {
         const q=UI.mapProj(p.x,p.y,p.z);
         if (!q) { pen=false; continue; }
         if (pen) g.lineTo(q.x,q.y); else g.moveTo(q.x,q.y);
         pen=true;
       }
+    };
+    // 计划路线画在导航线下面，去程和返程走同一条线。
+    if (this.planRoute) {
+      const dark = UI.mapMode==='3d';
+      g.save(); trace(this.planRoute);
+      g.strokeStyle=dark?'#04161ccc':'#f4f1e4d9'; g.lineWidth=5*scale; g.stroke();
+      g.strokeStyle=dark?'#6ff0dc':'#007e86'; g.lineWidth=2.6*scale; g.setLineDash([9*scale,6*scale]); g.stroke();
+      g.restore();
+    }
+    if (!nav && !goal) return;
+    if (nav && this.path) {
+      g.save(); trace(this.path);
       g.strokeStyle='#351819cc'; g.lineWidth=4*scale; g.stroke();
       g.strokeStyle='#ff8059'; g.lineWidth=2.4*scale; g.setLineDash([6*scale,4*scale]); g.stroke();
       g.restore();

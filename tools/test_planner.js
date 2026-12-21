@@ -44,6 +44,11 @@ const mid = calc('point',{target:{key:'point',...point(157.5)}});
 assert.equal(mid.ev.sim.dist,167.5);
 assert.equal(planner.markerFor(0).x,157.5);
 assert.equal(planner.markerFor(1),null);
+{
+  const path=planner.routeFor(0);
+  assert.equal(path[0].x,0); assert.equal(path.at(-1).x,157.5); assert(path.length>=3);
+  assert.equal(planner.routeFor(1),null);
+}
 planner.load(JSON.parse(JSON.stringify(planner.save())));
 assert.equal(planner.markerFor(0).x,157.5);
 assert.equal(calc('point').ev.sim.through,false); // 另一座井的正下方，不是出水口
@@ -159,7 +164,17 @@ game.staged=[middle];
 game.diver.cns=25;
 game.restMinutes=0;
 const longCruise=calc('exit:1',fast);
-assert.ok(longCruise.ev.sim.cns>100 && !planner.apply('support:0'));
+// 略过 100% 只提示风险，照样能配装；照计划走会抽搐时才拦下。
+assert.ok(longCruise.ev.sim.cnsMax>100 && longCruise.ev.sim.oxMax<1);
+assert(planner.verdict(longCruise).items.some(t=>t.includes('累积抽搐风险')));
+// 同时给出能照做的办法：从哪一站开始改吸空气，CNS 降到多少、要带多少。
+assert(longCruise.oxygen.some(t=>/返程到 \d+ m 以浅改吸开放式空气：CNS 峰值约 \d+%.*个侧挂瓶/.test(t)),longCruise.oxygen.join());
+if (process.env.SHOW) console.log(longCruise.oxygen);
+assert.equal(planner.apply('support:0'),true);
+game.diver.cns=90;
+const seizure=calc('exit:1',fast);
+assert.ok(seizure.ev.sim.oxMax>=1 && !planner.apply('support:0'));
+assert(planner.verdict(seizure).items.some(t=>t.includes('途中会抽搐')));
 // 保持 24 m/min 巡航，从较低的残余负荷开始验证多次运送。
 game.diver.cns=15;
 for (const interval of [0,45,720]) {

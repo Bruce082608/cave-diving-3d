@@ -130,13 +130,13 @@ const DivePlanner = (() => {
   function simulate(route, p, T0, cns0, bailout=null) {
     const end = route.at(-1), through = end.surface != null && end.surface !== route[0].surface;
     const loop=p.ccr ? (bailout ? CCR.copy(bailout.loop) : CCR.create(CCR.recommend(Math.max(...route.map(r=>r.depth))),p.sp)) : null;
-    const sampling=!bailout && (loop || p.dpv);
+    const sampling=!bailout && !p.airAt && (loop || p.dpv);
     let motor=0;
     const resources={oxygen:0,diluent:0,scrub:0}, checks=[];
     const T = Float64Array.from(T0);
     const casual=casualDive();
     const initial = casual ? {anchor:0,c:0} : Deco.ceiling(T, bailout?.anchor||0), low = casual ? 0 : Deco.ceilGF(T, GF_LO);
-    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
+    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, ox = 0, oxMax = 0, airL = 0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
     let ticks = 0, violation = Math.max(0,ceil-depth);
     const hs = { hpns: 0, hpnsAcute: 0, hpnsDepth: 0 };
     let hpnsMax = 0, peakDensity=0;
@@ -170,18 +170,23 @@ const DivePlanner = (() => {
         wps.push({ t, depth, text: `换${GASES[g].short}（${GASES[g].mix}）`, gas });
       }
     };
+    const back = phase => phase === 'out' || phase === 'deco';
     const step = (dt, nd, phase, s, rest = phase === 'bottom' || phase === 'deco') => {
       if (++ticks > 20000 || decoMin >= 2000) throw new Error('行程或减压等待超出模拟上限，请缩短路线。');
       if (!rest && p.dpv) motor+=dt;
       selectGas(nd, phase);
-      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, gd = loop ? CCR.mix(loop,mid) : GASES[g];
+      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, airRest = p.airAt && back(phase) && Math.max(depth,nd) <= p.airAt + .01;
+      if (loop) CCR.adapt(loop,cns,mid);
+      // airRest：试算“这个深度以浅改吸空气”，只用于给出 CNS 建议，不进入配气。
+      const gd = airRest ? GASES.air : loop ? CCR.mix(loop,mid) : GASES[g];
       // 与实际下潜共用氮、氦双组分组织模型，不能再传旧版的等效惰性气体比例。
       Deco.step(T, mid, dt, gd);
       peakDensity=Math.max(peakDensity,densityAt(gd,mid));
-      const po2 = gd.fO2 * P, lim = cnsLimit(po2);
-      cns = isFinite(lim) ? cns + 100 / lim * dt : Math.max(0, cns - dt * 100 / 720);
-      cnsMax = Math.max(cnsMax, cns);
-      if (loop) {
+      const po2 = gd.fO2 * P;
+      cns = cnsStep(cns, po2, dt); cnsMax = Math.max(cnsMax, cns);
+      ox = oxRiskStep(ox, cns, po2, dt); oxMax = Math.max(oxMax, ox);
+      if (airRest) airL += (rest?p.sacRest:p.sac)*p.stress*P*dt;
+      else if (loop) {
         const used=CCR.consume(loop,nd,dt,clamp((rest ? .7 : p.dpv ? .85 : 1.1)*p.stress,.7,2.2));
         for (const k in used) resources[k]+=used[k];
       } else {
@@ -265,7 +270,7 @@ const DivePlanner = (() => {
         total[g]=oc.total[g]; use[g]=oc.use[g]; inPos[g]=oc.inPos[g];
       }
     }
-    return { motor, checks, loop, resources, exits, through, t, T, cns, cns0, low, violation, cnsMax, hpnsMax, peakDensity, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
+    return { motor, checks, loop, resources, exits, through, t, T, cns, cns0, low, violation, cnsMax, oxMax, airL, hpnsMax, peakDensity, decoMin, use, total, inPos, prof, wps, dist: end.s, maxDepth: Math.max(...route.map(r => r.depth)) };
   }
 
   // ---------- 气量核算与备气计划 ----------
@@ -365,7 +370,7 @@ const DivePlanner = (() => {
         free -= carry[g];
         pre[g] = rows[g].stages - carry[g]; preTotal += pre[g];
       }
-      result = { p, sim, cave, rows, carry, pre, bats, batsNeed, cap, preTotal };
+      result = { p, sim, cave, rows, carry, pre, bats, batsNeed, cap, preTotal, start:body };
       carried = cap - free + cargo;
       if (carried > cap || params(carried, plain).vh === p.vh) return result;
     }
@@ -493,7 +498,7 @@ const DivePlanner = (() => {
       };
       const estimates = casualDive()?[estimate(now,0)]:[estimate(now, 0), compare(360), compare(720)];
       if (!casualDive() && (S.ean || S.o2)) estimates.push(compare(0, true));
-      const result=Object.assign(res, now, {route, estimates});
+      const result=Object.assign(res, now, {route, estimates, oxygen:oxygenPlan(route, now.ev)});
       if (now.ev.p.dpv || now.ev.p.ccr) {
         try { result.scenarios=assess(result); }
         catch (e) { result.assessError=e.message; }
@@ -505,6 +510,25 @@ const DivePlanner = (() => {
     }
   }
 
+  // CNS 偏高时给出两种能照做的办法：调自动氧分压，或从哪一站开始改吸空气。
+  function oxygenPlan(route, ev) {
+    if (casualDive() || ev.sim.cnsMax<75) return [];
+    const run=change=>simulate(route,{...ev.p,...change},ev.start.T,ev.start.cns), tips=[];
+    const peak=s=>'CNS 峰值约 '+Math.round(s.cnsMax)+'%'+(s.oxMax>=1?'，仍会抽搐':'')+'，减压 '+Math.round(s.decoMin)+'′';
+    if (ev.p.ccr && ev.p.sp!==CCR.AUTO) {
+      const s=run({sp:CCR.AUTO});
+      if (s.oxMax<ev.sim.oxMax || s.cnsMax<ev.sim.cnsMax-5) tips.push('把目标 SP 设为自动：'+peak(s)+'。');
+    }
+    let best=null;
+    for (const at of [6,9,12,15,18]) {
+      const s=run({airAt:at});
+      if (!best || s.cnsMax<best.s.cnsMax-1) best={at,s};
+      if (s.cnsMax<75) break;
+    }
+    if (best && best.s.cnsMax<ev.sim.cnsMax-5)
+      tips.push('返程到 '+best.at+' m 以浅改吸开放式空气：'+peak(best.s)+'，需空气约 '+L(best.s.airL)+'（'+Math.ceil(best.s.airL/STAGE_LITERS)+' 个侧挂瓶）。');
+    return tips;
+  }
   function retreat(c,p) {
     const exit=simulate(c.path,p,c.T,c.cns,c);
     return Object.assign(exit,{start:c.s,fromDepth:c.depth,forward:c.forward,length:c.length,
@@ -523,7 +547,8 @@ const DivePlanner = (() => {
       const light=(1+ev.bats-spareMotor)*torchMinutes()*TS-minutes;
       if (light<0) failures.push('主灯不足');
       if (!casualDive() && motor>1) failures.push('动力不足');
-      if (!casualDive() && x.cnsMax>=100) failures.push('CNS 过高');
+      if (!casualDive() && x.oxMax>=1) failures.push('CNS 过高，会抽搐');
+      else if (!casualDive() && x.cnsMax>=100) failures.push('CNS 超过 100%');
       if (x.violation>.4) failures.push('超出天花板');
       let litres=0,short=0;
       if (x.loop) {
@@ -599,12 +624,13 @@ const DivePlanner = (() => {
         if (u.oxygen>=CCR.volume*CCR.pressure || u.diluent>=CCR.volume*CCR.pressure || u.scrub>=CCR.lifetime)
           issues.push('CCR 氧气、稀释气或吸收剂续航不足');
         else if (sim.loop.scrub<27 || sim.loop.bar<30 || sim.loop.dilBar<30) caution.push('CCR 余量偏低');
-        if (sim.exits.some(x=>x.cnsMax>=100 || x.violation>.4)) (casualDive()?caution:issues).push(casualDive()?'应急撤离时氧暴露偏高':'应急撤离时氧暴露或减压违规');
+        if (sim.exits.some(x=>x.oxMax>=1 || x.violation>.4)) (casualDive()?caution:issues).push(casualDive()?'应急撤离时氧暴露偏高':'应急撤离时氧暴露或减压违规');
       }
       if (sim.violation > .4) issues.push('超出游戏减压天花板');
       if (sim.peakDensity>5.2) caution.push('气体密度峰值 '+sim.peakDensity.toFixed(2)+' g/L，注意呼吸负荷');
       if (sim.low > .01) caution.push(`入水时仍有 GF 低值负荷 ${sim.low.toFixed(2)} m`);
-      if (sim.cnsMax >= 75) (!casualDive() && sim.cnsMax >= 100 ? issues : caution).push(`CNS 峰值 ${Math.round(sim.cnsMax)}%`);
+      if (sim.cnsMax >= 75) (!casualDive() && sim.oxMax >= 1 ? issues : caution).push(`CNS 峰值 ${Math.round(sim.cnsMax)}%`+
+        (casualDive() || sim.cnsMax < 100 ? '' : sim.oxMax >= 1 ? '，途中会抽搐' : '，超过 100% 后会累积抽搐风险'));
       if (sim.hpnsMax >= .45) (!casualDive() && sim.hpnsMax >= .95 ? issues : caution).push(`高压神经综合征峰值 ${Math.round(sim.hpnsMax*100)}%`);
       if (ev.batsNeed > ev.bats) issues.push(`备用电池需 ${ev.batsNeed} 块，最多带 ${ev.bats} 块`);
       if (ev.unstable) issues.push('负重和耗气估算未收敛');
@@ -613,6 +639,7 @@ const DivePlanner = (() => {
     });
     if (r.assessError) warn.push('撤离推演未完成，建议缩短路线。');
     for (const x of r.scenarios||[]) if (x.failures.length) warn.push(x.name+' · '+x.failures.join('，'));
+    if (r.oxygen?.length) warn.push(...r.oxygen.map(t=>'降低 CNS · '+t));
     const n = r.support?.steps.length || 0;
     if (n || GAS_ORDER.some(g => r.ev.rows[g].stages < Math.ceil((r.ev.rows[g].need-r.ev.rows[g].backL)/STAGE_LITERS))) {
       warn.push('依赖沿途存气，需确认绳上挂点和取瓶时的空位。');
@@ -660,7 +687,7 @@ const DivePlanner = (() => {
     }).join('');
     const {loop,resources:u,exits}=ev.sim;
     const worst=exits?.reduce((a,b)=>!a || b.t>a.t?b:a,null);
-    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释 · 目标 PO₂ ${loop.sp || CCR.defaultSP}</h3>
+    const info=loop?`<h3>CCR · ${CCR.presets[loop.gas].label}稀释 · 目标 PO₂ ${CCR.spText(loop.sp)}</h3>
       <p>氧气 ${L(u.oxygen)} / 600 L　·　稀释气 ${L(u.diluent)} / 600 L　·　吸收剂 ${mm(u.scrub)} / 180′</p>
       ${worst?`<p>模拟 ${exits.length} 个故障点，最长撤离从沿程 ${Math.round(worst.start)} m、深 ${Math.round(worst.fromDepth)} m 处开始，需 ${mm(worst.t)}，含减压 ${mm(worst.decoMin)}。各气种按最大随身需求备瓶。</p>`:''}`:'';
     return `${info}<h3>${loop?'开放式应急撤离':'气量核算'} <small>预留 ${ev.p.reserve > .4 ? '1/2' : '1/3'}</small></h3>
@@ -1005,7 +1032,21 @@ const DivePlanner = (() => {
     const p = r.route?.at(-1);
     return p ? {x:p.x,y:p.y,z:p.z} : null;
   }
-  return { html, onChange, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor };
+  // 本潜的计划路线：去目标的整条路；备气潜水只到挂瓶点。
+  function routeFor(cenId) {
+    const at = entryPin?.cen === cenId ? entryPin.at : active?.cen === cenId ? active.at : null;
+    if (!S.target || S.cen !== cenId) return null;
+    const r = last?.r.g === graph() && last.r.cenId === cenId ? last.r : calculate();
+    let route = r.route;
+    if (!route || route.length < 2) return null;
+    if (at) {
+      let end = 0, best = Infinity;
+      route.forEach((p, i) => { const d = Math.hypot(p.x-at.x, p.y-at.y, p.z-at.z); if (d < best) { best = d; end = i; } });
+      route = [...route.slice(0, end + 1), at];
+    }
+    return route.map(({x, y, z}) => ({x, y, z}));
+  }
+  return { html, onChange, refreshMap, redraw:()=>chart?.redraw(), onClick, readProfile, activeFor, save, load, mount, unmount, markerFor, routeFor };
 })();
 
 // 规划和日志只在岸站笔记本中使用，重绘内容后继续复用委托事件。

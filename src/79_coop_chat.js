@@ -67,7 +67,8 @@ const CoopChat = (() => {
       max-height:min(28dvh,calc(100dvh - var(--chatT,120px) - 6px));justify-content:flex-start;width:min(var(--chatW),var(--chatFit,100vw))}
     body.touch #coopChat.game.typing{top:max(8px,env(safe-area-inset-top));max-height:calc(100dvh - 16px);--chatW:min(420px,60vw)}
     body.touch #coopChat.game.typing #chatLog{max-height:30dvh}
-    body.touch #chatPill{bottom:auto;top:var(--pillT,40%)}`;
+    body.touch #chatPill{bottom:auto;top:var(--pillT,40%)}
+    body.touch.tFlip :is(#chatPill,#coopChat.game){left:auto;right:max(14px,env(safe-area-inset-right))}`;
     document.head.append(style);
     document.body.insertAdjacentHTML('beforeend',`<aside id="coopChat" aria-label="队伍聊天">
       <div id="chatHead"><span>队伍聊天</span><button id="chatClose" type="button">收起 ×</button></div>
@@ -210,11 +211,13 @@ const CoopChat = (() => {
     let t=Math.max(90,...above.map(y=>y+16)), b=24;
     if (IS_TOUCH) {
       // 触屏：聊天按钮放在潜水电脑和充排气按钮下方，消息列在按钮下面
-      const bottoms=['computer','tLeft'].map(id=>$(id)).filter(el=>el?.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
+      const flip=document.body.classList.contains('tFlip');
+      const bottoms=[flip?'spg':'computer','tLeft'].map(id=>$(id)).filter(el=>el?.getClientRects().length).map(el=>el.getBoundingClientRect().bottom);
       t=Math.max(56,...bottoms)+8;
       // 消息列不要压到底部物品栏上
       const dock=$('tDock'), dr=dock?.getClientRects().length ? dock.getBoundingClientRect() : null;
-      const fit=dr && dr.top<t+38+H*.28 ? Math.max(150,dr.left-root.getBoundingClientRect().left-10) : 0;
+      const side=root.getBoundingClientRect();
+      const fit=dr && dr.top<t+38+H*.28 ? Math.max(150,flip?side.right-dr.right-10:dr.left-side.left-10) : 0;
       const p=`${t}|${fit}`;
       if (placed===p) return;
       placed=p;

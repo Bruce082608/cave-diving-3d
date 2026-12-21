@@ -145,8 +145,28 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 #feedbackDialog #mailSend:hover{background:#16716b}
 #mailResult{font-size:.88em;font-weight:600;color:#812e18}
 #mailResult:empty{display:none}
-#feedbackDialog #mailAuth,#feedbackDialog #mailNotify{border:0;background:none;padding:.2em 0;text-decoration:underline;text-underline-offset:3px}
-#mailLogin input{flex:1}
+#feedbackDialog #mailNotify{border:0;background:none;padding:.2em 0;text-decoration:underline;text-underline-offset:3px}
+#feedbackDialog header #mailAuth{margin-left:auto;padding:.3em .85em;font-size:max(12px,1.2cqw);color:#ffe7bd;background:#0b3536d9;border:1px solid #d9b77099;border-radius:5px;white-space:nowrap}
+#feedbackDialog header #mailAuth:hover{background:#185552}
+#feedbackDialog.author header #mailAuth{color:#0e2b29;background:#ffd98f}
+#feedbackDialog #mailLogin{position:absolute;inset:0;margin:auto;width:min(380px,82cqw);height:max-content;flex-direction:column;gap:.7em;padding:1.3em 1.5em;
+  color:#ecf4e8;background:#0c2f30;border:1px solid #7ea79d;border-radius:12px;box-shadow:0 24px 70px #000c;z-index:2}
+#mailLogin h3{margin:0;color:#ffe0a4;font:600 1.3em/1.2 var(--f-serif);letter-spacing:.1em}
+#mailLogin p{margin:0;color:#b9cfc6;font-size:.9em}
+#feedbackDialog #mailKey{width:100%;padding:.6em .7em;font-size:max(16px,1em);color:#f5f1de;background:#041d1f;border-color:#7ea79d}
+#feedbackDialog #mailLogin input::placeholder{color:#89a39b}
+#mailLoginNote{min-height:1.5em;color:#ffcf8c;font-size:.9em}
+#feedbackDialog #mailLogin .primary{background:#ffd98f;color:#142b27;font-weight:600}
+#feedbackDialog #mailLogin button{padding:.45em 1.3em;font-size:.95em}
+#mailBatch{margin-top:.5em;padding:.35em .5em;border-radius:5px;background:#ffd98f1f}
+#mailPicked{flex:1;text-align:center;font-size:.85em;color:#ffd598}
+#mailBatch button:disabled{opacity:.45}
+#mailScroll i{font-style:normal;font-size:.76em;line-height:1.6;padding:0 .6em;border-radius:99px;margin-right:auto;color:#0d2c2a;background:#9fd3c4}
+#mailScroll i[data-status=done]{background:#ffd98f}
+#mailScroll i[data-status=declined]{color:#d9e2dc;background:#5b6e69}
+#mailScroll .mailNotice{padding:.8em .9em;margin:.5em .4em .3em 0;border:1px solid #e6c27a8c;border-radius:6px;background:#ffc76517}
+#mailScroll .mailNotice b{color:#ffda88}
+#mailScroll article .mailVote[aria-pressed=true],#mailScroll article .mailPick[aria-pressed=true]{color:#0e2b29;background:#ffd98f;border-color:#ffd98f}
 @media(max-height:600px),(max-width:880px){
   #feedbackDialog{font-size:13px}
   #feedbackDialog form,#feedbackDialog aside{gap:.33em}
@@ -155,10 +175,10 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 }
 @media(max-width:610px){
   #feedbackDialog{font-size:15px;width:min(100vw,660px);height:min(94dvh,119vw);background-size:157% 100%;background-position:left center}
-  #feedbackDialog header{inset:7% 6% 80% 22%}
+  #feedbackDialog header{inset:5% 6% 80% 22%}
   #feedbackDialog h2{font-size:4.4cqw}
   #feedbackDialog header span{font-size:max(10px,2.52cqw);max-width:41cqw;line-height:1.35}
-  #feedbackDialog #mailSwitch{display:block!important;padding:.32em .45em;font-size:3.3cqw;background:#0b3536}
+  #feedbackDialog #mailSwitch{display:block!important;white-space:nowrap;padding:.32em .45em;font-size:3.3cqw;background:#0b3536}
   #feedbackDialog #mailClose{font-size:6cqw;width:9cqw;height:9cqw;background:#942e1c;border-radius:50%}
   #feedbackDialog section,#feedbackDialog aside{inset:23% 2% 12% 12.6%;padding:2.7cqw}
   #feedbackDialog aside{display:none;background:#edd5a8}
@@ -200,14 +220,18 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu h1{width:min(39vw,77dvh,920px);aspect-ratio:880/155;background:var(--prop-lettering) left center/contain no-repeat;
   white-space:nowrap;overflow:hidden;text-indent:110%;margin:0 0 0 -.45vw;filter:drop-shadow(0 3px 6px #0009)}
 #menu .sub{font-size:clamp(12px,1.02vw,22px);color:#cae2dc;letter-spacing:.2em;display:flex;align-items:center;margin:.65dvh 0 8dvh;text-shadow:0 2px 6px #000}
+#menu .sub{position:relative}
+#census{position:absolute;top:calc(100% + .75em);left:0;white-space:nowrap;font-size:.92em;letter-spacing:.08em;color:#f0cf95}
 #menu .sub i{width:1.58em;height:1em;margin-right:1.18em;transform:rotate(-6deg);background:linear-gradient(34deg,#bf402e 43%,#f2efe2 44% 56%,#bf402e 57%)}
 .mbtns{display:flex;align-items:flex-start;flex-direction:column}
 #menu button{background:none;border:0;border-radius:0;text-align:left;padding:0;position:relative;color:#dbe7e4;text-shadow:0 2px 6px #000}
 #menu .mbtns button{letter-spacing:.15em;min-height:clamp(42px,6.35dvh,92px);font-size:clamp(18px,min(1.55vw,2.84dvh),38px)}
 #menu #btnContinue{font-size:clamp(21px,min(1.98vw,3.67dvh),46px);font-weight:bold;min-height:clamp(48px,7.8dvh,112px)}
 #menu #btnCoop svg{display:none}
-.mbtns small,#diveTotals,#menu .warnline{font:400 clamp(12px,1vw,21px)/1.6 var(--f-sans);letter-spacing:.055em;color:#aec9c6}
+.mbtns small,#diveTotals,#censusTotal,#menu .warnline{font:400 clamp(12px,1vw,21px)/1.6 var(--f-sans);letter-spacing:.055em;color:#aec9c6}
 .mbtns small{margin-left:1.4em}
+#censusTotal{margin-top:.5em}
+#censusTotal b{color:#f0cf95;font-weight:600}
 #diveTotals,#menu .warnline{max-width:37vw;margin-top:1.2em}
 #menu #btnObserve[disabled]{opacity:.7}
 #menu .mbtns button::before{content:"";position:absolute;top:50%;left:-1.65em;transform:translateY(-50%);width:.95em;height:.81em;opacity:0;
@@ -268,7 +292,9 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 @media (max-height:650px) and (orientation:landscape){
   #menu{padding-block:max(4dvh,env(safe-area-inset-top)) max(1dvh,env(safe-area-inset-bottom))}
   #menu h1{width:min(37vw,66dvh)}
-  #menu .sub{margin:0 0 3dvh;font-size:11px}
+  #menu .sub{margin:0 0 3dvh;font-size:11px;letter-spacing:.12em}
+  /* 矮屏没有第二行的位置，人数接在地点后面 */
+  #census{position:static;margin-left:1.2em;letter-spacing:.04em}
   #menu #btnContinue{font-size:20px;min-height:44px}
   #menu .mbtns button{font-size:16px;min-height:clamp(36px,10.9dvh,47px)}
   #menu #titleFoot button{font-size:12px}

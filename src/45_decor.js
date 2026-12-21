@@ -958,6 +958,13 @@ const LineIndex = {
           let arr = this.map.get(k); if (!arr) this.map.set(k, arr = []); arr.push(idx);
         }
   },
+  removeLine(line) {
+    for (const [k, arr] of this.map) {
+      const left = arr.filter(i => this.segs[i].line !== line);
+      if (left.length === arr.length) continue;
+      if (left.length) this.map.set(k, left); else this.map.delete(k);
+    }
+  },
   nearest(p, maxD, out, skip = null) {
     const cs = this.cell;
     const arr = this.map.get(Math.floor(p.x / cs) + ',' + Math.floor(p.y / cs) + ',' + Math.floor(p.z / cs));

@@ -345,7 +345,7 @@ const UI = {
         g.fillStyle=color; g.font='600 '+size+'px '+J; g.fillText(txt,cx,y,133);
       };
       g.textAlign='center'; g.textBaseline='middle';
-      const po2=d.po2, target=(l.sp || CCR.defaultSP).toFixed(2);
+      const po2=d.po2, target=(l.sp===CCR.AUTO?'自动 ':'')+CCR.target(l).toFixed(2);
       line('CCR   SP '+target,30,12,'#85dcff');
       line('PO₂ '+po2.toFixed(2),51,22,po2<.16 || po2>1.6?red:po2>1.4?gold:mint);
       line(d.alarm || (l.flushLeft?'冲洗 · 补氧中':'稀释 '+CCR.diluent(l).label),71,12,d.alarm?red:l.flushLeft?gold:'#c2dbdf');
@@ -557,6 +557,26 @@ const UI = {
     }
     if (this.mapMode === '3d') this.drawMap3D(game);
     else this.drawMap2D(game);
+    this.drawMapSelf(game);
+  },
+  // 自己被拖出或放大到画面外时，在边缘画箭头指过去。点箭头就能回来。
+  mapLost: null,
+  drawMapSelf(game) {
+    this.mapLost=null;
+    const cv=$('mapCanvas'), p=game.diver.pos, S=cv.width;
+    if (!this.mapProj || !cv.clientWidth) return;
+    const q=this.mapProj(p.x,p.y,p.z), k=S/cv.clientWidth, pad=30*k, mid=S/2;
+    if (q && q.x>=8*k && q.x<=S-8*k && q.y>=8*k && q.y<=S-8*k) return;
+    // 3D 里转到镜头后方时没有投影，改为提示在下方。
+    const dx=q?q.x-mid:0, dy=q?q.y-mid:1, f=(mid-pad)/Math.max(Math.abs(dx),Math.abs(dy),1e-6);
+    const x=mid+dx*f, y=mid+dy*f, g=cv.getContext('2d'), a=Math.atan2(dy,dx);
+    this.mapLost={x,y,r:36*k};
+    g.save(); g.translate(x,y); g.scale(k,k);
+    g.fillStyle='#b3261e'; g.strokeStyle='#fff5d9'; g.lineWidth=2;
+    g.beginPath(); g.arc(0,0,14,0,7); g.fill(); g.stroke();
+    g.save(); g.rotate(a); g.beginPath(); g.moveTo(26,0); g.lineTo(16,-7); g.lineTo(16,7); g.closePath(); g.fill(); g.stroke(); g.restore();
+    g.fillStyle='#fff'; g.font='bold 13px '+HUDF.cjk; g.textAlign='center'; g.textBaseline='middle'; g.fillText('我',0,1);
+    g.restore();
   },
 
   drawMap2D(game) {
@@ -1092,7 +1112,7 @@ const UI = {
     // 3c) 左下角图例
     g.textAlign = 'left'; g.font = '12px "Microsoft YaHei",sans-serif';
     g.fillStyle = 'rgba(165,215,225,0.82)';
-    g.fillText('洞道按深度着色 · 虚白: 主引导绳 · 金: 自布线 · 虚红: 极限窄洞', 28, height - 26);
+    g.fillText('洞道按深度着色 · 虚白: 主引导绳 · 金: 自布线 · 虚红: 极限窄洞' + (Nav.planRoute ? ' · 虚青: 计划路线' : ''), 28, height - 26);
   },
 };
 
@@ -1129,6 +1149,10 @@ function settingsHTML() {
   <div class="row"><span>视野 FOV</span><input type="range" id="setFov" min="60" max="95" step="1" value="${s.fov}"></div>
   <h3>操作</h3><div class="row"><span>操作方式</span><select id="setCtl">${opt('auto', s.controls, '自动识别')}${opt('touch', s.controls, '触屏按钮')}${opt('kbm', s.controls, '键盘 + 鼠标 / 触摸板')}</select></div>
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
+  ${IS_TOUCH ? `<div class="row"><span>按键大小</span><input type="range" id="setTouchScale" min="0.8" max="1.3" step="0.05" value="${s.touchScale}"></div>
+  <div class="row"><span>按键不透明度</span><input type="range" id="setTouchAlpha" min="0.35" max="1" step="0.05" value="${s.touchAlpha}"></div>
+  <label class="row"><span>左右手互换</span><input type="checkbox" id="setTouchFlip" ${s.touchFlip ? 'checked' : ''}></label>
+  <div class="row"><span>按键位置</span><button type="button" class="sm" id="setTouchEdit">拖动调整</button></div>` : ''}
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
   ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正（正常模式，默认关闭）</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
@@ -1169,6 +1193,7 @@ function renderShortcuts() {
     [k('light') + ' / ' + k('backup'), '主灯 / 备用灯'],
     [k('swap') + ' / ' + k('stage'), '换气 / 挂瓶'],
     [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
+    [k('retrieve'), '握绳时收绳'],
     [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
     casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],
@@ -1315,6 +1340,12 @@ function openPanel(html, onClose, prop = '') {
     bind('setFov', 'fov', Number, () => { camera.fov = SETTINGS.fov; camera.updateProjectionMatrix(); requestGameFrame(); });
     bind('setSens', 'sens', Number, resetDesktopLook);
     bind('setInv', 'invertY', Boolean, resetDesktopLook);
+    if ($('setTouchScale')) {
+      bind('setTouchScale', 'touchScale', Number, TouchLayout.apply);
+      bind('setTouchAlpha', 'touchAlpha', Number, TouchLayout.apply);
+      $('setTouchFlip').onchange = e => TouchLayout.flip(e.target.checked);
+      $('setTouchEdit').onclick = () => TouchLayout.edit();
+    }
     if ($('setLevel')) bind('setLevel', 'autoLevel', Boolean);
     if ($('setLookSmoothing')) bind('setLookSmoothing', 'lookSmoothing', Boolean, resetDesktopLook);
     bind('setMaster', 'master', Number, () => audio.applyVolumes());

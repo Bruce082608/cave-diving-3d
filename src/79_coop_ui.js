@@ -246,7 +246,7 @@ const CoopUI = (() => {
         <div id="coopMapBar"><span id="coopMapLabel"></span></div>
         <div class="roomCols"><div id="coopChatSlot"></div><div class="roomSide">
           <div id="coopSeats"></div><p id="coopInfo"></p><div class="deck"><button id="coopReady">准备</button><button id="coopGo" class="primary">出发</button></div>
-          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。完全拟真需安全出水或抵达另一座天坑才同步测绘，其他难度自动同步。进度只写回建房人选定的存档。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
+          <details id="coopNotes"><summary>远征须知</summary><p>建房时锁定地图，换房主也不换图。完全拟真需安全出水或抵达另一座天坑才同步测绘，其他难度自动同步。进度只写回建房人选定的存档。本次难度可以和存档不同，比存档低时不写回。</p><p>窄洞请排队。水下面对面靠近，按交互键赠送装备或抢取队友的侧挂瓶。</p><p>休闲无需减压。其他难度到自己的停留层后，轻按${IS_TOUCH ? '减压卡' : ' ' + K('deco') + ' '}快进本站，再按取消。只影响自己。</p><p>${IS_TOUCH ? '远征中点左侧「聊天」打字。' : '远征中按回车打字，Esc 收起。'}</p></details>
         </div></div></div>
       <p id="coopError" role="alert"></p><button id="coopBack">返回主菜单</button></div></dialog>`);
     modal=$('coopDialog');
@@ -358,7 +358,7 @@ const CoopUI = (() => {
     if (api.owner) {
       map='已汇总的测绘会写回你的存档。';
       if (room.members.length>1) map+=api.web?'房间解散后，请在这台设备上打开游戏接收后续进度。':'局域网离队后无法补收队友的后续测绘。';
-    }
+    } else if (room.plan?.creator===room.me) map+='本次难度比存档低，测绘不写回存档。';
     if (game.pendingSurvey) map+='本潜未确认的测绘会作废。';
     $('leaveNote').textContent='主动离开后无法恢复本次潜水。'+map+(handoff?'队友将接任房主，继续远征。':
       room.members.length>1?'队友可继续远征。':'本局合作进度将结束。');
@@ -518,7 +518,7 @@ const CoopUI = (() => {
     const joinable=match.filter(canJoin).length;
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
-    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.count,r.diff,r.state,r.capacity])]);
+    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.count,r.diff,r.state,r.capacity]),Census.shared]);
     if (sig===lobbySig) return;
     lobbySig=sig;
     const rows=match.map(r=>{
@@ -535,7 +535,7 @@ const CoopUI = (() => {
       if (r.shared) {
         b.className='sharedWorld';
         b.querySelector('.rName').textContent='全服共探 · 常驻';
-        b.querySelector('.rMeta').textContent='正常 · 服务器自动存档';
+        b.querySelector('.rMeta').textContent='正常 · '+(Census.shared?Census.text(Census.shared):'服务器自动存档');
         b.querySelector('.rSeats').textContent=r.count+' 人在此 · 随时加入';
         b.querySelector('.rAct').textContent='进入';
         b.setAttribute('aria-label',`全服共探，常驻地图，正常难度，${r.count} 人在此，进入`);
@@ -548,7 +548,7 @@ const CoopUI = (() => {
   }
   function open() {
     if (api.waiting && roomsReady()) return refresh();
-    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='联机模式'; $('coopCopy').textContent='复制加入码'; lobbySig=''; }
+    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='联机模式'; $('coopCopy').textContent='复制加入码'; lobbySig=''; Census.refresh(); }
     refresh();
   }
   function close() {
@@ -573,5 +573,5 @@ const CoopUI = (() => {
     const text=api.reconnecting?'网络中断 · 正在自动归队…':offline?(api.room.shared?'已离线 · 后续进度不保存':'已离线 · 独自返程'):'';
     if ($('coopHud').textContent!==text) $('coopHud').textContent=text;
   }
-  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,invited,join,nick,roomMeta};
+  return {mount,open,close,error,refresh,hud,confirmLeave,roster,lobby,lobbyChanged:renderLobby,invited,join,nick,roomMeta};
 })();

@@ -55,6 +55,7 @@ function commonWorld(file,run,send) {
   const mark=db.prepare('INSERT OR IGNORE INTO survey VALUES(?,?)')
   const saveTrail=db.prepare('INSERT OR IGNORE INTO trails VALUES(?)')
   const getObject=db.prepare('SELECT data FROM objects WHERE key=?')
+  const takeObject=db.prepare('DELETE FROM objects WHERE key=?')
   const saveObject=db.prepare('INSERT INTO objects VALUES(?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data')
   function survey(p,m) {
     if (!Number.isSafeInteger(m.seq) || m.seq<1 || !ints(m.cells,16000) || !ints(m.disc,4096) || !ints(m.sq,4096)) return
@@ -84,6 +85,12 @@ function commonWorld(file,run,send) {
     for (const other of room.players) if (other!==p && other.synced) send(other.socket,{type:'world',run,from:p.id,map})
   }
   function place(p,m) {
+    // 编号里带着本次进入的身份，只能收自己这次布的绳。
+    if (m.type==='unrope') {
+      const key=p.id+':'+m.id
+      if (Number.isSafeInteger(m.id) && takeObject.run(key).changes) share(p,{unrope:[key]})
+      return
+    }
     if (m.type==='glow') {
       if (!keyOK(m.id) || !m.id.startsWith(p.id+':') || !point(m.p)) return
       const key='g'+m.id
@@ -256,7 +263,7 @@ function commonWorld(file,run,send) {
     }
     if (m.type==='pose' && size<8192) return relay(p,m)
     if (m.type==='survey') return survey(p,m)
-    if (m.type==='rope' || m.type==='glow') return place(p,m)
+    if (m.type==='rope' || m.type==='unrope' || m.type==='glow') return place(p,m)
     if (m.type==='request' && size<8192) request(p,m)
   }
   return Object.assign(room,{catchup,forget,packet,relay,close(){clearInterval(timer);db.close()}})

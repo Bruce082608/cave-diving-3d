@@ -156,7 +156,7 @@ const Coop = (() => {
     try { return JSON.parse(localStorage.getItem(storage)||'{}')||{}; } catch { return {}; }
   }
   function remember(e) {
-    if (!selected || !net.web) return;
+    if (!selected || selected.keep===false || !net.web) return;
     const {seed,slot}=selected, list=receipts();
     list[e.key]={seed,slot,code:e.code};
     try { localStorage.setItem(receiptKey,JSON.stringify(list)); }
@@ -206,7 +206,7 @@ const Coop = (() => {
     flushSave(); reloadingForSlots=true;
     // 房主记下出发时的存档位，远征中把全队地图写回这里
     const plan=choice();
-    const owner=room.plan?.creator===room.me && selected && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
+    const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
     location.reload();
@@ -430,6 +430,22 @@ const Coop = (() => {
     for (let i=0;i<pts.length;i+=64) broadcast({type:'rope',id:line.netId,index:index+i,pts:pts.slice(i,i+64)});
     line.published=line.pts.length;
   }
+  // 只能收自己这次布的绳。收绳先通知队友和服务器，再从本机移除。
+  const cutKeys=new Set();
+  function cutBlock(line) {
+    if (!trip || detached) return '';
+    if (!line.netId) return '联机时只能收自己这次布的绳';
+    return reconnecting?'网络中断，重新连接后再收绳':'';
+  }
+  function cutLine(line) {
+    if (trip && started && !detached && line.netId) broadcast({type:'unrope',id:line.netId});
+  }
+  function heardCut(key) {
+    cutKeys.add(key);
+    const line=lines.get(key);
+    lines.delete(key);
+    if (line && LineRetrieve.drop(line)) scheduleMapUpdate();
+  }
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
   const sharedGlows=new Set();
   let glowSeq=0;
@@ -484,6 +500,7 @@ const Coop = (() => {
     if (m.author && from===room.host && /^[a-f0-9]{12}$/.test(m.author)) from=m.author;
     if (from===room.me) return;
     const id=from+':'+m.id;
+    if (cutKeys.has(id)) return;
     if (!lines.has(id) && m.index===0 && (trip.shared || lines.size<2048)) {
       const line={pts:[],exitAtStart:true,permanent:false}; lines.set(id,line); game.lines.push(line);
     }
@@ -507,6 +524,7 @@ const Coop = (() => {
         const [from,id]=key.split(':');
         for (let i=0;i<pts.length;i+=64) appendLine(from,{id:Number(id),index:offset+i,pts:pts.slice(i,i+64)});
       }
+      for (const key of m.unrope||[]) heardCut(key);
       for (const g of m.glows||[]) receiveGlow(g.id.split(':')[0],g);
     }
     if (e.clearOwner) book.tanks=book.tanks.filter(t=>t.owner!==e.clearOwner);
@@ -568,6 +586,7 @@ const Coop = (() => {
     if (e.type==='result') return receiveResult(e);
     if (e.type==='catchup' && started && trip.run===e.run) {
       heardSurvey(null,e.map);
+      for (const [key] of e.map.cut||[]) heardCut(key);
       for (const [key,pts] of e.map.ropes) {
         const [from,id]=key.split(':');
         for (let index=0;index<pts.length;index+=64) appendLine(from,{id:Number(id),index,pts:pts.slice(index,index+64)});
@@ -632,6 +651,7 @@ const Coop = (() => {
       case 'request': if (host()) { acceptPose(from,m.p); decide(from,m.op,peers.get(from)); } break;
       case 'book': if (owner) applyBook(m.book); break;
       case 'rope': appendLine(from,m); break;
+      case 'unrope': if (Number.isSafeInteger(m.id)) heardCut(from+':'+m.id); break;
       case 'glow': receiveGlow(from,m); break;
       case 'survey': heardSurvey(from,m); break;
     }
@@ -788,7 +808,7 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,release,chat,browse,survey,saveMap,
+  const api={prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

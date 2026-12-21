@@ -23,6 +23,7 @@ const KEY_ACTIONS = [
   { id: 'level', name: '按住回正（正常模式）', short: '回正', def: 'KeyL', group: 'move' },
   { id: 'interact', name: '交互：握绳 / 松手 / 出水 / 取瓶 / 搜遗体', short: '交互', def: 'KeyF', group: 'line' },
   { id: 'reel', name: '线轴：开始 / 停止布线', short: '布线', def: 'KeyR', group: 'line' },
+  { id: 'retrieve', name: '握绳时按住：收回自己布的绳', short: '收绳', def: 'KeyZ', group: 'line' },
   { id: 'glow', name: '丢下荧光棒做记号', short: '荧光棒', def: 'KeyG', group: 'line' },
   { id: 'light', name: '主灯开关', short: '主灯', def: 'Mouse1', group: 'light' },
   { id: 'backup', name: '备用灯', def: 'KeyB', group: 'light' },
@@ -41,7 +42,7 @@ const KEY_ACTIONS = [
   { id: 'hud', name: '隐藏 HUD', def: 'KeyH', group: 'gear' },
 ];
 // 触屏操作提示里用按钮名代替按键
-const TOUCH_ACTION_NAME = { interact: '交互', reel: '线轴', glow: '荧光棒', backup: '备用灯', light: '主灯', inflate: '充气',
+const TOUCH_ACTION_NAME = { interact: '交互', reel: '线轴', retrieve: '收绳', glow: '荧光棒', backup: '备用灯', light: '主灯', inflate: '充气',
   deflate: '放气', deco: '⏩', homeNav:'返航', map: '草图', calm: '稳呼吸', fwd: '摇杆↑', back: '摇杆↓', swap: '换气', stage: '系瓶',
   battery: '电池', dpv: '推进器', dpvGear: '换挡', pack: '背包', up: '上浮', down: '下潜', boost: '冲刺' };
 const KEY_NAME = { Space: '空格', ShiftLeft: 'Shift', Tab: 'Tab', Enter: '回车', Backspace: '退格', Backquote: '`', Minus: '-',
@@ -56,7 +57,7 @@ const Keys = (() => {
   const norm = c => c === 'ShiftRight' ? 'ShiftLeft' : c;
   const get = id => (SETTINGS.keymap && SETTINGS.keymap[id]) || byId[id].def;
   // 旧存档可能已把方向键分给别的动作。保留这些自定义键，仅给冲突的默认 BCD 键另找空位。
-  for (const id of ['inflate', 'deflate', 'homeNav']) {
+  for (const id of ['inflate', 'deflate', 'homeNav', 'retrieve']) {
     if (SETTINGS.keymap[id]) continue;
     const used = new Set(KEY_ACTIONS.filter(a => a.id !== id).map(a => get(a.id).replace(/^Shift\+/, '')));
     if (!used.has(get(id))) continue;

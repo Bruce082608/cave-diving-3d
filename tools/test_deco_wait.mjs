@@ -231,7 +231,7 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
   assert(!d.ceil && !d.dcs && !d.ear && !d.violation && !d.plan.firstStop);
   assert.equal(block(d),'休闲模式无需减压');
   const lean=new Diver({stageDeep:1,stage:0});
-  lean.pos.y=-5; lean.switchToTank(1); lean.gasUnder=95;
+  lean.pos.y=-.5; lean.switchToTank(1);
   breathe(lean,32);
   assert(lean.lean>.9 && lean.active===1 && !lean.dead);
   for (const [key,death] of [['bar','hypoxia'],['scrub','co2'],['dilBar','drown']]){
@@ -242,7 +242,12 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, low oxygen, 
   }
   for (const mode of ['normal','real']){
     game.difficulty=mode;
-    const hard=new Diver({stage:0}); hard.cns=105; breathe(hard,1);
+    // 到 100% 不会立刻抽搐：普通空气能歇回来，高氧分压很快抽搐。
+    const calm=new Diver({stage:0}); calm.cns=105; calm.pos.y=-6; breathe(calm,60);
+    assert(!calm.dead && calm.cns<101 && !calm.oxRisk);
+    const hard=new Diver({stage:0}); hard.cns=105; hard.pos.y=-100; breathe(hard,1);
+    assert(!hard.dead && hard.oxRisk>0);
+    breathe(hard,12);
     assert.equal(hard.dead,'cns');
   }
 }
@@ -316,3 +321,49 @@ console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, pr
   l.dilBar=.01; assert(!CCR.flush(l,d.depth));
   console.log('PASS: flush volume, transient PO2, recharge and non-mutating prediction');
 }
+
+// 减压气体按实际氧分压放行；会推高 CNS 的情况要再按一次。
+{
+  const at=(depth,tank,load,mode='normal')=>{
+    game.difficulty=mode;
+    const d=game.diver=new Diver({stage:0,...load}); d.pos.y=-depth; d.speed=0;
+    Object.assign(ff,{on:false,notice:0,ask:null});
+    Deco.step(d.T,45,40);
+    d.switchToTank(tank);
+    d.anchor=60; d.ceil=0; d.plan={firstStop:Math.round(depth/3)*3,firstTime:4,tts:20};
+    return d;
+  };
+  for (const mode of ['normal','real']) {
+    const tx=at(21,1,{stageTx:1},mode);
+    breathe(tx,20); tx.plan={firstStop:21,firstTime:4,tts:20};
+    assert(tx.hypoxia<.05 && !tx.gasUnder && !tx.dead);        // 三混在 21 m 含氧足够
+    assert.equal(block(tx),''); toggle(tx); assert(ff.on);     // 不在推荐深度也能直接快进
+    assert(block(at(3,1,{stageTx:1},mode)).includes('含氧太低'));
+    assert(block(at(27,1,{stageEAN:1},mode)).includes('含氧太高'));
+    const high=at(6,1,{stageO2:1},mode); high.cns=85;
+    toggle(high); assert(!ff.on && ff.ask.risk.includes('CNS'));
+    toggle(high); assert(ff.on);
+    const cross=station(mode,false); cross.cns=79.5;
+    toggle(cross); assert(ff.on);
+    for (let i=0;ff.on && i<400;i++) update(cross,.05,{},env,{});
+    assert(cross.ffStatus.includes('80%'),cross.ffStatus);
+  }
+}
+// 自动氧分压：浅水低、下潜后高，CNS 上去后逐级降低，回落一段才恢复。
+{
+  game.difficulty='normal';
+  const l=CCR.create('tx',CCR.AUTO), at=(cns,depth)=>{ CCR.adapt(l,cns,depth); return CCR.target(l); };
+  assert.deepEqual([at(0,5),at(0,40),at(61,30),at(55,30),at(81,12),at(75,12),at(65,12),at(45,12)],[.7,1.28,1,1,.7,.7,1,1.28]);
+  assert.equal(CCR.mix(l,30).target,1.28);
+  game.difficulty='casual'; assert.equal(CCR.create('tx',CCR.AUTO).sp,0); game.difficulty='normal';
+}
+// 关灯：什么都没有很快慌到顶，握绳或有荧光棒时慢得多，两样都有会平静下来。
+{
+  const run=(onLine,glow)=>{
+    const d=new Diver({stage:1}); d.pos.y=-6; d.stress=.3; d.onLine=onLine;
+    for (let i=0;i<300;i++) d.tickBody(.1,{},{...env,dark:true,glow},1.613,d.gasDef,0,0,0,0,false,false,false);
+    return d.stress;
+  };
+  assert(run(false,false)>.95 && run(true,false)<.6 && run(false,true)<.6 && run(true,true)<.05);
+}
+console.log('PASS: CNS risk, breathable deco gas, auto setpoint and comfort in the dark');

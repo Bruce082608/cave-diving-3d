@@ -1,4 +1,4 @@
-location ~ ^/feedback(?:/(?:events|login|logout|reply|hide))?$ {
+location ~ ^/(?:stats|feedback(?:/(?:events|login|logout|reply|hide|vote|notice))?)$ {
     client_max_body_size 12k;
     proxy_pass http://127.0.0.1:18746;
     proxy_http_version 1.1;

@@ -80,6 +80,8 @@ async function main(){
     })
     await a.click('#coopChoose')
     await a.select('#routeSlot','2')
+    // 用比存档低的难度远征，测绘不写回
+    await a.select('#routeDifficulty','casual')
     await a.click('#routeApply')
     await a.click('#coopLan')
     await a.waitForSelector('#coopReady',{visible:true})
@@ -133,6 +135,9 @@ async function main(){
       ctx.fillText=fill
       return team.trip.markers===false && !seen
     }))
+    const saved=await a.evaluate(()=>JSON.stringify(__dbg.loadAllSlots()[2]))
+    assert(await a.evaluate(()=>__G.difficulty==='casual' && !__G.coop.owner && __G.coop.saveMap()===false))
+    assert(await b.evaluate(()=>__G.difficulty==='casual'))
     console.log('PASS non-current host slot, survey, laid rope, markers disabled')
     const before=await a.evaluate(()=>[sent.pose,[...__G.coop.peers.values()].find(p=>p.id!==__G.coop.room.me).n])
     await delay(1200)
@@ -147,6 +152,7 @@ async function main(){
     await a.waitForFunction(n=>sent.pose>n+5,{timeout:5000},after[0])
     assert.deepEqual(errors,[])
     console.log('PASS in-game mobile mic, relay latency',await a.evaluate(()=>({relay:__G.coop.latency,peer:[...__G.coop.links.values()][0]?.rtt})))
+    assert.equal(await a.evaluate(()=>JSON.stringify(__dbg.loadAllSlots()[2])),saved)
     await Promise.all(pages.map(p=>p.evaluate(()=>__G.coop.leave()).catch(()=>{})))
   } finally {await browser?.close();server?.close()}
 }

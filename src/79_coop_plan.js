@@ -4,6 +4,9 @@ const CoopPlan=(()=>{
   const slotLabel=i=>'存档 0'+(i+1);
   const current=()=>Number($('routeSlot').value);
   const difficulty=s=>Object.hasOwn(DIFFICULTIES,s?.difficulty)?s.difficulty:'normal';
+  // 难度只决定本次远征。比存档更容易时测绘不写回，避免用休闲远征替高难度存档探图。
+  const rank=d=>Object.keys(DIFFICULTIES).indexOf(d);
+  const keeps=(diff,s)=>!s || rank(diff)>=rank(difficulty(s));
   function mount(session) {
     api=session;
     const style=document.createElement('style');
@@ -35,7 +38,7 @@ const CoopPlan=(()=>{
     dialog.id='routeDialog'; dialog.setAttribute('aria-labelledby','routeTitle');
     dialog.innerHTML=`<h2 id="routeTitle">远征地图与初始设置</h2>
       <label>房主的本地存档<select id="routeSlot"></select></label>
-      <label>难度<select id="routeDifficulty"><option value="casual">休闲</option><option value="normal">正常</option><option value="real">完全拟真</option></select></label>
+      <label>本次难度<select id="routeDifficulty"><option value="casual">休闲</option><option value="normal">正常</option><option value="real">完全拟真</option></select></label>
       <p id="routeDesc"></p>
       <label>简化浮力<input id="routeBuoy" type="checkbox"></label>
       <label>水下自动回正<input id="routeLevel" type="checkbox"></label>
@@ -64,22 +67,23 @@ const CoopPlan=(()=>{
   }
   function sync(reset) {
     const i=current(), s=slots[i], diff=$('routeDifficulty'), plan=api.choice();
-    if (reset) diff.value=difficulty(s);
-    diff.disabled=!!s;
+    if (reset) diff.value=plan.slot===i && plan.seed===s?.seed?plan.difficulty:difficulty(s);
     const d=DIFFICULTIES[diff.value];
     const setup=diveSetup(d.id,s && plan.slot===i && s.seed===plan.seed?plan.setup:s?.setup);
     $('routeDesc').textContent=d.desc;
     $('routeBuoy').checked=setup.buoyancy==='easy'; $('routeBuoy').disabled=d.lockBuoy;
     $('routeLevel').checked=setup.autoLevel; $('routeLevel').disabled=d.id!=='normal';
     $('routeApply').textContent=s?'选用地图':'新建并选用';
-    $('routeNote').textContent=(s?'沿用存档难度。':'将在空位新建随机地图，建档后难度固定。')+
-      '建房后地图固定到房间解散。全队测绘写回'+slotLabel(i)+'。'+
+    const own=s && DIFFICULTIES[difficulty(s)].name, same=s && difficulty(s)===d.id;
+    $('routeNote').textContent=(!s?'将在空位新建随机地图，新存档的难度就是所选难度。':same?'':'只有这次远征按「'+d.name+'」进行，'+slotLabel(i)+'仍是「'+own+'」。')+
+      '建房后地图和难度固定到房间解散。'+
+      (keeps(d.id,s)?'全队测绘写回'+slotLabel(i)+'。':'这次比存档难度低，测绘和布线都不写回'+slotLabel(i)+'。')+
       (slots.every(Boolean)?'存档位已满，可在主菜单管理存档。':'');
   }
   function apply() {
     if (api.room || api.trip || api.reconnecting) return dialog.close();
     const slot=current(), existing=slots[slot], all=loadAllSlots();
-    const diff=existing?difficulty(existing):$('routeDifficulty').value;
+    const diff=$('routeDifficulty').value;
     const setup=diveSetup(diff,{buoyancy:$('routeBuoy').checked?'easy':'real',autoLevel:$('routeLevel').checked});
     if (all[slot]?.seed!==existing?.seed) {
       $('routeNote').textContent='这个位置的存档已变化，请取消后重新选择。'; return;
@@ -90,7 +94,7 @@ const CoopPlan=(()=>{
       try { saveAllSlots(all); }
       catch { $('routeNote').textContent='无法保存，请检查浏览器存储空间。'; return; }
     }
-    api.selectMap({slot,seed,difficulty:diff,setup});
+    api.selectMap({slot,seed,difficulty:diff,setup,keep:keeps(diff,existing)});
     dialog.close();
   }
   function refresh() {
@@ -100,7 +104,7 @@ const CoopPlan=(()=>{
     $('coopMapBar').hidden=!plan || !!api.trip;
     if (!r) {
       const s=api.choice();
-      $('coopSourceLabel').textContent=slotLabel(s.slot)+(s.slot===game.slot?'（当前）':'')+' · '+DIFFICULTIES[s.difficulty].name+' · #'+s.seed;
+      $('coopSourceLabel').textContent=slotLabel(s.slot)+(s.slot===game.slot?'（当前）':'')+' · '+DIFFICULTIES[s.difficulty].name+' · #'+s.seed+(s.keep===false?' · 测绘不写回':'');
       return;
     }
     if (!plan || api.trip) return;

@@ -76,6 +76,9 @@ const SETTINGS = Object.assign({
   master: 0.9, music: 0.35, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
+  touchScale: 1, touchAlpha: 1,   // 触屏按键大小、不透明度
+  touchFlip: false,       // 左右手互换
+  touchPos: {},           // 拖动过的按键：id → [横向, 纵向] 屏幕比例（见 79_touch_layout.js）
   buoyancy: 'real',       // real / easy
   allowMap: true,
   showHud: true,
@@ -91,6 +94,7 @@ if (SAVED_SETTINGS && !SAVED_SETTINGS.qualityV2) {
 }
 // 2026-12-16 起正常模式默认关闭自动回正；老设置迁移一次，之后以玩家的选择为准
 if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
+if (!SETTINGS.touchPos || typeof SETTINGS.touchPos !== 'object') SETTINGS.touchPos = {};
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
 

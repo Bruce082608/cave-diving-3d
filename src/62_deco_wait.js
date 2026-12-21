@@ -7,10 +7,16 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (!stop || d.violation>0 || d.depth<d.ceil || Math.abs(d.depth-stop)>=1.6) return '不在停留层';
   if (game.coop?.pending) return '正在交接装备';
   if (game.paused || game.packOpen || game.mapOpen || game.corpseOpen || game.stagePickerOpen) return '操作中断';
-  if (d.dead || d.hypoxia>.1 || d.co2>.65 || d.cns>=95 || d.vertigo>.35 || d.hpns>.65 || d.dcs>35 || d.sleepT>0 || d.jerk>.3) return '身体状态异常';
+  if (d.oxRisk>.15) return '氧中毒前兆，先降低氧分压';
+  if (d.dead || d.hypoxia>.1 || d.co2>.65 || d.vertigo>.35 || d.hpns>.65 || d.dcs>35 || d.sleepT>0 || d.jerk>.3) return '身体状态异常';
   if (d.outOfGas || !d.gas) return '气瓶已空，请换气';
   if (d.ccrOn && d.bar<=5) return '检查 CCR';
-  if (!d.ccrOn && !gasSuits(d.gasDef.id,d.depth)) return '气体不匹配';
+  // 推荐深度以外的气体也能用来减压，只要这个深度的氧分压能安全呼吸。
+  if (!d.ccrOn && !gasSuits(d.gasDef.id,d.depth)) {
+    const po2=d.gasDef.fO2*ambP(d.depth);
+    if (po2<PO2_LOW) return '这瓶气在此深度含氧太低';
+    if (po2>PO2_HIGH) return '这瓶气在此深度含氧太高';
+  }
   const light=d.activeLightKind, L=d.light;
   if (d.squeezeFit?.blocked) return '身体受困';
   const seconds=Math.max(0,decoFF.on ? decoFF.est-decoFF.el : Math.max(1,d.plan.firstTime))/DECO_NORMAL_RATE;
@@ -25,8 +31,16 @@ function ffBlock(d,stop=d.plan.firstStop) {
   }
   return '';
 }
+// 能快进但会推高氧暴露的情况，再按一次才开始。
+function ffRisk(d) {
+  const po2=d.gasDef.po2 ?? d.gasDef.fO2*ambP(d.depth);
+  if (d.cns>=80 && po2>.6) return 'CNS '+Math.round(d.cns)+'%，这一站还会继续涨';
+  if (!d.ccrOn && po2>1.4 && !gasSuits(d.gasDef.id,d.depth)) return '氧分压 '+po2.toFixed(2)+'，CNS 会涨得很快';
+  return '';
+}
+const ffAsking = d => !decoFF.on && decoFF.ask && d.realTime<decoFF.ask.until ? decoFF.ask.risk : '';
 function stopDecoSkip(d,reason,success=false) {
-  decoFF.on=game.timeWarp=false; decoFF.notice=2.5;
+  decoFF.on=game.timeWarp=false; decoFF.ask=null; decoFF.notice=2.5;
   d.ffStatus=reason; d.planTimer=0;
   if (success) audio.beep(1700,2,.04);
   UI.toast(reason,success?'':'warn',2600);
@@ -36,8 +50,16 @@ function toggleDecoSkip(d) {
   if (decoFF.on) { stopDecoSkip(d,'已取消快进'); return; }
   const reason=ffBlock(d);
   if (reason) { stopDecoSkip(d,reason); return; }
+  const risk=ffRisk(d);
+  if (risk && !ffAsking(d)) {
+    decoFF.ask={risk,until:d.realTime+6};
+    audio.beep(1900,2,.04);
+    UI.toast(risk+' · 再按一次仍然快进','warn',5000);
+    return;
+  }
+  decoFF.ask=null;
   const est=Math.max(1,d.plan.firstTime);
-  Object.assign(decoFF,{on:true,stop:d.plan.firstStop,tank:d.tanks[d.active],ccr:d.ccrOn,light:d.activeLightKind,est,el:0,t:0,dur:clamp(3+est*.45,4,14),rate:0,notice:0});
+  Object.assign(decoFF,{on:true,stop:d.plan.firstStop,tank:d.tanks[d.active],ccr:d.ccrOn,light:d.activeLightKind,cns:d.cns,est,el:0,t:0,dur:clamp(3+est*.45,4,14),rate:0,notice:0});
   d.ffStatus='快进中'; game.timeWarp=true; audio.click(.14);
 }
 function updateDecoSkip(d,dt,inp,env,events) {
@@ -67,6 +89,8 @@ function updateDecoSkip(d,dt,inp,env,events) {
     const ev=d.tickBody(step,inp,env,P,mix,smooth(0,20,d.gasOver),d.speed,env.squeeze||0,0,d.dpvHeld,false,false,true);
     for (const key in ev) if (ev[key]===true && key!=='inhale' && key!=='exhale') events[key]=true;
     reason=ffBlock(d,ff.stop);
+    // 氧暴露越过警戒线时停一次，让玩家决定换气还是继续。
+    for (const line of [80,100]) if (ff.cns<line && d.cns>=line) reason='CNS 到 '+line+'%，先换空气歇一段或降低氧分压';
     if (ev.lightDead||ev.dpvBatDead||ev.batLow||ev.dpvBatLow) reason='检查灯具电量';
     if (reason) break;
   }

@@ -783,7 +783,7 @@ body.wrist-mode #quickHud .quickModel{height:100%}
   font-size:inherit;font-weight:600;line-height:inherit;text-align:left}
 body.touch #desktopShortcuts{display:none}
 body:not(.observing) :is(#tClip,#tFlood,#tLight){display:none}
-body.observing :is(#desktopShortcuts,#status,#spg,#tPack,#tTank,#tStage,#tWrist,#tLeft,#btnPHelp,#btnPGauges){display:none}
+body.observing :is(#desktopShortcuts,#status,#spg,#tPack,#tTank,#tStage,#tRetrieve,#tWrist,#tLeft,#btnPHelp,#btnPGauges){display:none}
 body.observing #status{left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%)}
 body.observing #prompt{bottom:max(62px,calc(env(safe-area-inset-bottom) + 48px));max-width:86vw;width:max-content;white-space:normal;text-align:center}
 body.observing:not(.touch) #prompt{top:64px;bottom:auto}   /* 左下角是观察仪，操作提示放到罗盘下方 */
@@ -982,6 +982,12 @@ body.touch #mapNavInfo{font-size:11px}
 #navMark .navTxt b{display:block;font-weight:600;color:#ffb3a0}
 #navMark .navTxt span{font-family:var(--f-num)}
 .mapCtrls button{padding:6px 12px;font-size:13px;background:rgba(5,13,16,.92);letter-spacing:.04em}
+.mapCtrls #btnMapCenter{color:#ffd9d2;border-color:#c4574a}
+/* 宽屏时控制按钮紧贴地图右边，不用跑到屏幕角落去找。 */
+@media (min-aspect-ratio:5/4) and (min-width:900px){
+  body:not(.touch) .mapCtrls{left:calc(50% + min(82dvh,92vw,calc(100dvh - 128px)) / 2 + 14px);right:auto;bottom:62px;flex-direction:column;align-items:stretch}
+  body:not(.touch) .mapCtrls button{min-width:74px}
+}
 #mapHint{position:absolute;bottom:16px;left:20px;font-size:12px;color:rgba(236,230,210,.78);letter-spacing:.06em;pointer-events:none;white-space:nowrap;
   padding:5px 12px;border-radius:6px;background:rgba(5,13,16,.88);border:1px solid var(--hair)}
 
@@ -1080,7 +1086,8 @@ body.touch{
   --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);
   --tCase:clamp(148px,min(21vw,46dvh),196px);   /* 潜水电脑机壳宽 */
   --gauge:clamp(80px,25dvh,112px);              /* 压力表直径 */
-  --act:clamp(50px,15dvh,62px);                 /* 右手大键 */
+  --tk:1;--ta:1;                                /* 玩家设置的按键大小与不透明度 */
+  --act:min(calc(clamp(50px,15dvh,62px) * var(--tk)),10vw);   /* 右手大键，再大也不压到底部托盘 */
   --dock:clamp(38px,min(11.5dvh,6vw),48px);     /* 底部托盘格高 */
   --bot:calc(var(--dock) + max(6px,var(--sb)) + 14px)
 }
@@ -1152,17 +1159,18 @@ body.touch:is(.wrist-mode,.observing) #tSys{right:calc(8px + var(--sr))}   /* �
 #tCtx{position:absolute;right:calc(10px + var(--sr));bottom:calc(max(8px,var(--sb)) + 2 * var(--act) + 18px);width:calc(2 * var(--act) + 8px);
   display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:6px}
 #tTank{order:-1;margin-right:auto}
-#tCtx .chip,#tCtx #returnGuide{height:30px;min-width:var(--act);padding:0 11px;border-radius:15px;font-size:12px}
+#tCtx .chip,#tCtx #returnGuide{height:calc(30px * var(--tk));min-width:var(--act);padding:0 11px;border-radius:20px;font-size:12px}
 #tCtx #returnGuide{position:static;line-height:1.15;touch-action:none;white-space:pre;font-size:11px;padding:0 9px}
 /* 左手：充气 / 放气（写实浮力）与稳呼吸，摇杆在它右下方浮动出现 */
 #tLeft{position:absolute;left:calc(8px + var(--sl));top:calc(var(--tCase) * .62 + 42px);display:flex;flex-direction:column;gap:6px}
-#tLeft .pill{width:58px;height:32px;border-radius:16px;font-size:12px}
-#tStick{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:1px solid rgba(236,230,210,.3);
+#tLeft .pill{min-width:calc(58px * var(--tk));padding:0 8px;height:calc(32px * var(--tk));border-radius:21px;font-size:12px}
+#tStick{position:absolute;width:calc(120px * var(--tk));height:calc(120px * var(--tk));margin:calc(-60px * var(--tk)) 0 0 calc(-60px * var(--tk));border-radius:50%;border:1px solid rgba(236,230,210,.3);
   background:radial-gradient(circle,rgba(4,11,13,.1),rgba(4,11,13,.32));pointer-events:none}
-#tKnob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;
+#tKnob{position:absolute;left:50%;top:50%;width:calc(52px * var(--tk));height:calc(52px * var(--tk));margin:calc(-26px * var(--tk)) 0 0 calc(-26px * var(--tk));border-radius:50%;
   background:radial-gradient(circle at 40% 35%,rgba(236,230,210,.4),rgba(236,230,210,.18));border:1px solid rgba(236,230,210,.6);box-shadow:0 2px 10px #0005}
 #tStick.idle{opacity:.42}
 #tStick.idle::after{content:'移动';position:absolute;left:0;right:0;bottom:100%;margin-bottom:4px;text-align:center;font-size:11px;color:rgba(236,230,210,.8);letter-spacing:.2em}
+html[lang="en"] #tStick.idle::after{content:'Move';letter-spacing:.06em}
 /* 底部工具托盘：草图 | 六个快捷格 | 背包 */
 #tDock{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;bottom:max(6px,var(--sb));display:flex;align-items:stretch;gap:4px;padding:3px;
   border-radius:12px;background:linear-gradient(rgba(7,21,25,.78),rgba(4,13,16,.9));box-shadow:0 0 0 1px rgba(180,209,199,.2),0 6px 18px rgba(0,0,0,.35);pointer-events:none}
@@ -1184,12 +1192,38 @@ body.touch #quickHud .quickSlot+.quickSlot::before{left:-2px}
 body:not(.touch) .quickCount{display:none}
 body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
 /* 岸上只留摇杆和视角 */
-.onDeck #touchUI > :not(#tStick):not(#tLook){display:none!important}
+.onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
+/* 玩家自己的布局：不透明度、左右手互换、拖动编辑 */
+body.touch :is(#tRight,#tCtx,#tLeft,#tDock,#tSys){opacity:var(--ta)}
+body.tFlip #tRight{right:auto;left:calc(10px + var(--sl));direction:rtl}
+body.tFlip #tRight .big{direction:ltr}
+body.tFlip #tCtx{right:auto;left:calc(10px + var(--sl));flex-direction:row-reverse}
+body.tFlip #tTank{margin-right:0;margin-left:auto}
+body.tFlip #tLeft{left:auto;right:calc(8px + var(--sr));top:calc(var(--gauge) + 14px);align-items:flex-end}
+/* 成就条让开右侧的充气键 */
+body.touch.playing.tFlip #achievementNotices{right:calc(20px + 58px * var(--tk) + var(--sr))}
+body.tFlip.wrist-mode.touch #tStack > #decoCard.wristWarp{right:auto;left:calc(12px + var(--sl))}
+body.tEdit #touchUI{visibility:visible!important;z-index:190;pointer-events:auto;background:radial-gradient(ellipse at center,#123038f2,#04100ff5)}
+body.tEdit #quickHud{display:grid!important}
+body.tEdit #tStack,body.tEdit #tCtx > :is(#tLight,#tClip,#tFlood,#returnGuide){display:none!important}
+body.tEdit :is(#tCtx > :is(#tWrist,#tGear,#tTank,#tStage),#tInf,#tDef){display:inline-flex!important}
+body.tEdit :is(#tLeft,#tStick,#tCtx,#tDock,#tRight,#tSys){pointer-events:auto;cursor:grab}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm){outline:1.5px dashed #9fd6cc99;outline-offset:2px}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).clash{outline:2px solid #ff8a70}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).moving{outline:2px solid var(--beam)}
+#tEditBar{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;width:max-content;max-width:min(46vw,330px);padding:12px 18px;border:1px solid #8fc2ba66;border-radius:12px;
+  background:#061a1ef2;text-align:center;pointer-events:auto}
+#tEditBar[hidden]{display:none}
+#tEditBar b{font-size:15px;letter-spacing:.08em}
+#tEditBar p{margin:5px 0 10px;font-size:12px;line-height:1.5;color:#b9cdc7}
+#tEditBar div{display:flex;justify-content:center;gap:10px}
+#tEditBar button{min-height:36px;padding:0 16px}
+#tEditBar .primary{color:#1c1607;background:var(--beam);border-color:var(--beam);font-weight:600}
 /* 横屏小屏：再收紧一点 */
 @media (max-height:380px){
   body.touch #tLeft{gap:5px}
-  body.touch #tLeft .pill{height:30px}
-  body.touch #tCtx .chip,body.touch #tCtx #returnGuide{height:28px}
+  body.touch #tLeft .pill{height:calc(30px * var(--tk))}
+  body.touch #tCtx .chip,body.touch #tCtx #returnGuide{height:calc(28px * var(--tk))}
 }
 @media (max-width:700px){
   body.touch #tDock .dockBtn span{display:none}
@@ -1652,7 +1686,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-acti
   #surface #surfaceCard{width:min(820px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));max-height:calc(100dvh - 16px)}
   #surface .surfLeft{grid-template-columns:minmax(0,1fr) clamp(190px,26vw,230px)}
 }
-.onDeck #touchUI > :not(#tStick):not(#tLook){display:none!important}
+.onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
 #dockHud{pointer-events:none;z-index:18;color:#fff9e7}
 #dockHud>*{position:absolute}
 #dockPlace{left:4%;top:5%;font:600 clamp(20px,2.2vw,34px) var(--f-serif);letter-spacing:.24em;text-shadow:0 2px 6px #031110,0 0 20px #031110;opacity:0}
@@ -1833,6 +1867,7 @@ body.touch #dockUse::before{display:none}
     <button class="tb chip hidden" data-tap="dpvGear" id="tGear"><span class="tl">换挡</span></button>
     <button class="tb chip hidden" data-tap="swap" id="tTank"><span class="tl">换气</span></button>
     <button class="tb chip hidden" data-tap="stage" id="tStage"><span class="tl">系瓶</span></button>
+    <button class="tb chip hidden" data-hold="retrieve" id="tRetrieve"><span class="tl">收绳</span></button>
   </div>
   <div id="tLeft">
     <button class="tb pill" data-hold="inflate" id="tInf"><span class="tl">充气</span></button>
@@ -1882,8 +1917,8 @@ body.touch #dockUse::before{display:none}
   </div>
   </div>
   <canvas id="mapCanvas" width="1100" height="1100"></canvas>
-  <div class="mapCtrls"><button class="sm" id="btnMapZoomIn" title="放大">＋</button><button class="sm" id="btnMapZoomOut" title="缩小">－</button><button class="sm" id="btnMapCenter" title="回到当前位置">居中</button><button class="sm" id="btnMapClose">关闭</button></div>
-  <div id="mapHint">潜水板草图（只记录你到过的地方） · 拖动平移 · 滚轮缩放 · 双击居中 · 3 切换 2D/3D · M / Esc 关闭</div>
+  <div class="mapCtrls"><button class="sm" id="btnMapZoomIn" title="放大">＋</button><button class="sm" id="btnMapZoomOut" title="缩小">－</button><button class="sm" id="btnMapCenter" title="把自己移回画面中央（R）">回到我</button><button class="sm" id="btnMapClose">关闭</button></div>
+  <div id="mapHint">潜水板草图（只记录你到过的地方） · 拖动平移 · 滚轮缩放 · R 回到我 · 3 切换 2D/3D · M / Esc 关闭</div>
 </div>
 <div id="packOverlay" class="ov hidden"></div>
 
@@ -1900,7 +1935,7 @@ body.touch #dockUse::before{display:none}
 <div id="menu" class="ov hidden">
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
-    <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span></div>
+    <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span><span id="census" hidden></span></div>
     <nav class="mbtns" aria-label="主菜单" id="homeNav">
       <button id="btnContinue"><span id="startLabel">继续探索</span></button>
       <button id="btnPack">背包与装备</button>
@@ -1914,6 +1949,7 @@ body.touch #dockUse::before{display:none}
       <button id="btnObserve" disabled>自由观察模式<small id="observeLock"><span id="observeProgress"></span>　集齐主成就解锁</small></button>
       <button data-home>← 返回</button>
       <div id="diveTotals">累计潜水 <b id="totalDiveTime">00:00:00</b>　实际水下 <b id="activeDiveTime">00:00:00</b></div>
+      <div id="censusTotal" hidden></div>
     </nav>
     <nav class="mbtns hidden" aria-label="设置与帮助" id="optionsNav">
       <button id="btnSettings">设置</button>
@@ -1943,29 +1979,39 @@ body.touch #dockUse::before{display:none}
 <dialog id="feedbackDialog" aria-labelledby="mailTitle">
   <header><div><h2 id="mailTitle">反馈信箱</h2><span>作者会第一时间看到 · 留言和作者回复全服可见</span></div>
     <button id="mailSwitch">写留言</button>
+    <button id="mailAuth">作者登录</button>
     <button id="mailClose" aria-label="关闭信箱" autofocus>×</button>
   </header>
   <div class="mailBoard">
     <section>
       <div class="mailTools">
-        <select id="mailFilter" aria-label="筛选留言"><option value="all">全部留言</option><option value="bug">游戏问题</option><option value="idea">意见建议</option><option value="pending">待回复</option></select>
+        <select id="mailFilter" aria-label="筛选留言"><option value="all">全部留言</option><option value="bug">游戏问题</option><option value="idea">意见建议</option><option value="pending">待处理</option><option value="accepted">已采纳</option><option value="done">已上线</option><option value="declined">暂不做</option></select>
+        <select id="mailSort" aria-label="排序"><option value="new">最新动态</option><option value="hot">最多支持</option></select>
         <span id="mailState" role="status"></span><button id="mailRefresh">刷新</button>
       </div>
+      <div id="mailBatch" class="mailTools" hidden><button id="mailAll">选中本页待处理</button><span id="mailPicked"></span><button id="mailUnify">统一回复</button></div>
       <div id="mailScroll"><div id="mailPosts"></div><button id="mailMore" hidden>更早的留言</button></div>
     </section>
     <aside>
       <form id="mailForm">
         <div class="mailTools"><label id="mailLabel" for="mailBody">写留言</label><button id="mailCancel" type="button" hidden>取消回复</button></div>
-        <select id="mailKind" aria-label="留言类型"><option value="bug">游戏问题</option><option value="idea">意见建议</option></select>
+        <select id="mailKind" aria-label="留言类型" required><option value="" disabled selected>选择类型</option><option value="bug">游戏问题 · 出错或卡住</option><option value="idea">意见建议 · 想要的改进</option></select>
+        <select id="mailStatus" aria-label="处理状态" hidden><option value="">不标状态</option><option value="accepted">标为已采纳</option><option value="done">标为已上线</option><option value="declined">标为暂不做</option></select>
         <textarea id="mailBody" maxlength="600" required placeholder="遇到了什么问题？可以写下当时的操作和游戏模式。"></textarea>
         <div class="mailTools"><small>请勿填写个人隐私</small><small id="mailCount">0 / 600</small></div>
         <button id="mailSend" class="primary">公开留言</button>
       </form>
       <div id="mailResult" role="status"></div>
-      <div class="mailTools"><button id="mailAuth">作者登录</button><button id="mailNotify" hidden>开启桌面提醒</button></div>
-      <form id="mailLogin" hidden><input type="password" autocomplete="current-password" id="mailKey" placeholder="作者密钥" aria-label="作者密钥" required><button>登录</button></form>
+      <div class="mailTools"><button id="mailNotify" hidden>开启桌面提醒</button></div>
     </aside>
   </div>
+  <form id="mailLogin" hidden>
+    <h3>作者登录</h3>
+    <p>登录后可以回复留言、统一回复和发布公告。</p>
+    <input type="password" autocomplete="current-password" id="mailKey" placeholder="输入作者密钥" aria-label="作者密钥" maxlength="128" required>
+    <div id="mailLoginNote" role="status"></div>
+    <div class="mailTools"><button id="mailLoginBack" type="button">返回</button><button class="primary">登录</button></div>
+  </form>
 </dialog>
 <div id="dockHud" class="ov hidden">
   <div id="dockPlace"></div>
