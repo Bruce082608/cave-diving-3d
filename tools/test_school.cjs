@@ -33,10 +33,10 @@ function bot() {
     while (route.length > 1 && (d.pos.distanceTo(route[0]) < (d.onLine ? 4 : 1.6) || d.onLine && d.pos.distanceTo(route[1]) < route[0].distanceTo(route[1]))) route.shift();
     swim(route[0]);
   };
-  // 握着绳时照线箭头的方向走，松着手时按路网走
+  // 握着绳时照线箭头的方向走，松着手时按路网走。沿绳走过一段以后旧路线作废，免得到了绳头又折回去
   const home = () => {
     const d = G.diver, seg = d.onLine && d.lineInfo?.seg;
-    if (seg) { const v = seg.a.clone().sub(seg.b); if (!seg.line.exitAtStart) v.negate(); swim(d.pos.clone().addScaledVector(v.normalize(), 3)); return; }
+    if (seg) { routeTo = null; const v = seg.a.clone().sub(seg.b); if (!seg.line.exitAtStart) v.negate(); swim(d.pos.clone().addScaledVector(v.normalize(), 3)); return; }
     nav(pts[add(new V(0, G.world.nodes[0].y, 0))]);
   };
   const lineAt = max => { const o = new V(), n = LineIndex.nearest(G.diver.pos, max, o); return n && o; };

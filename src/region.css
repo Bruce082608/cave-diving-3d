@@ -1,45 +1,61 @@
-/* 第二水域预告与入口：实景铺满整屏，文字压在左侧的暗部上 */
-#menu .mbtns #btnRegion small{color:#9fdcf0}
-#menu .mbtns #btnRegion.fresh small::after{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;background:#ffca72;margin-left:.6em;vertical-align:.12em}
+/* 选图页：选中的地图铺满整屏，文字压在左侧的暗部上，六个地图位排在底部 */
 #panel.station:has(#panelCard[data-prop=region]){padding:0;background:#03141f}
 #panel #panelCard[data-prop=region]{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#03141f;box-shadow:none;overflow:hidden}
 #panelCard[data-prop=region]::before,#panelCard[data-prop=region]::after{content:none}
-.regionView{position:absolute;inset:0;overflow:hidden;color:#eef7f6;font-family:var(--f-sans);container-type:size}
-.regionShot{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity 1.4s ease;will-change:opacity}
+.regionView{position:absolute;inset:0;overflow:hidden;color:#eef7f6;font-family:var(--f-sans);container-type:size;--edge:max(5cqw,env(safe-area-inset-left));--edgeR:max(5cqw,env(safe-area-inset-right))}
+.regionShot{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity 1.2s ease;will-change:opacity}
 .regionShot.on{opacity:1}
-.regionShade{position:absolute;inset:0;background:linear-gradient(90deg,#020d16ed 0,#020d16b8 30%,#020d1638 56%,#020d1600 74%),linear-gradient(0deg,#020d16c9 0,#020d1600 30%)}
-#panel .regionView #setClose{font-size:clamp(14px,min(1.15cqw,2.2cqh),24px);position:absolute;z-index:2;right:max(3.2cqw,env(safe-area-inset-right));top:max(4cqh,env(safe-area-inset-top));margin:0}
-.regionText{position:absolute;left:max(6cqw,env(safe-area-inset-left));top:9cqh;bottom:24cqh;width:min(44cqw,760px);display:flex;flex-direction:column;justify-content:center;text-shadow:0 1px 10px #000b}
-.regionKick{margin:0;font-size:clamp(13px,min(1.35cqw,2.5cqh),26px);letter-spacing:.32em;color:#a9dbe6;display:flex;align-items:center;gap:1.2em}
-.regionKick em{font-style:normal;letter-spacing:.12em;font-size:.88em;padding:.32em .9em;border-radius:99px;background:#0c3346d9;color:#cfeef6}
+.regionShade{position:absolute;inset:0;background:linear-gradient(90deg,#020d16ed 0,#020d16b8 30%,#020d1638 56%,#020d1600 74%),linear-gradient(0deg,#020d16e0 0,#020d1600 40%)}
+#panel .regionView h1{position:absolute;z-index:2;left:var(--edge);top:max(4.4cqh,env(safe-area-inset-top));margin:0;font:600 clamp(16px,min(1.5cqw,2.9cqh),30px)/1.4 var(--f-serif);letter-spacing:.16em;color:#f1e3bd;text-shadow:0 1px 8px #000a}
+#panel .regionView #setClose{font-size:clamp(14px,min(1.15cqw,2.2cqh),24px);position:absolute;z-index:2;right:var(--edgeR);top:max(4cqh,env(safe-area-inset-top));margin:0}
+.regionText{position:absolute;left:var(--edge);top:11cqh;bottom:29cqh;width:min(41cqw,740px);display:flex;flex-direction:column;justify-content:center;text-shadow:0 1px 10px #000b}
+.regionKick{margin:0;font-size:clamp(12px,min(1.2cqw,2.3cqh),24px);letter-spacing:.2em;color:#a9dbe6;display:flex;align-items:center;gap:1.1em}
+.regionKick em{font-style:normal;letter-spacing:.08em;font-size:.9em;padding:.28em .9em;border-radius:99px;background:#0c3346d9;color:#cfeef6}
 .regionKick em.soon{background:#f4c35a;color:#1d1503;font-weight:700;text-shadow:none}
 .regionKick em.open{background:#3fb8a0;color:#02211b;font-weight:700;text-shadow:none}
-#panel .regionText h2{margin:.12em 0 .16em;font:700 clamp(38px,min(7.2cqw,14cqh),150px)/1.08 var(--f-serif);letter-spacing:.08em;color:#fbfefd}
-#panel .regionText blockquote{margin:0 0 1em;padding:0;border:0;font:clamp(13px,min(1.24cqw,2.35cqh),25px)/1.85 var(--f-serif);letter-spacing:.06em;color:#d2e9ec}
-.regionText cite{font-style:normal;color:#8fbcc6;margin-left:.7em;white-space:nowrap}
-#panel .regionText>p:not(.regionKick){margin:0 0 1.2em;font-size:clamp(13px,min(1.18cqw,2.25cqh),24px);line-height:1.85;color:#e6f2f2}
-.regionMedals{display:flex;flex-wrap:wrap;align-items:center;gap:.42em;font-size:clamp(13px,min(1.12cqw,2.1cqh),22px)}
-.regionMedals span{width:clamp(28px,min(3.1cqw,6cqh),62px);aspect-ratio:1;display:block}
-.regionMedals .medal{width:100%;height:100%;margin:0}
-.regionMedals small{flex-basis:100%;font-size:1em;color:#bcdbe0;letter-spacing:.04em;margin-top:.3em}
-#regionGo{align-self:flex-start;margin-top:1.1em;font-size:clamp(15px,min(1.35cqw,2.6cqh),27px);padding:.62em 1.5em}
-.regionPlace{position:absolute;right:max(3.2cqw,env(safe-area-inset-right));bottom:21cqh;margin:0;text-align:right;text-shadow:0 1px 8px #000c;max-width:46cqw}
-.regionPlace b{display:block;font:700 clamp(17px,min(2cqw,3.8cqh),40px)/1.3 var(--f-serif);letter-spacing:.1em}
-.regionPlace span{font-size:clamp(12px,min(1.06cqw,2cqh),21px);color:#d4e8ea}
-.regionStrip{position:absolute;left:max(6cqw,env(safe-area-inset-left));right:max(3.2cqw,env(safe-area-inset-right));bottom:max(4.4cqh,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:min(1.1cqw,16px)}
-#panel .regionStrip button{aspect-ratio:auto;height:13cqh;min-height:40px;padding:0;border:2px solid #ffffff2e;border-radius:8px;background:center/cover no-repeat;opacity:.72;box-shadow:none;transition:opacity .25s,border-color .25s}
-#panel .regionStrip button:is(:hover,:focus-visible){opacity:1;border-color:#ffffff9c}
-#panel .regionStrip button[aria-pressed=true]{opacity:1;border-color:#f4cf7a}
-/* 英文标题更宽，收紧字距让它留在一行 */
-html[lang="en"] #panel .regionText h2{letter-spacing:.01em;font-size:clamp(38px,min(6.4cqw,14cqh),134px)}
-html[lang="en"] .regionKick{letter-spacing:.14em}
 .regionKick,.regionKick em{white-space:nowrap}
+#panel .regionText h2{margin:.1em 0 .14em;font:700 clamp(32px,min(6cqw,11.4cqh),124px)/1.1 var(--f-serif);letter-spacing:.06em;color:#fbfefd}
+#panel .regionText blockquote{margin:0 0 .7em;padding:0;border:0;font:clamp(12px,min(1.12cqw,2.15cqh),23px)/1.75 var(--f-serif);letter-spacing:.05em;color:#d2e9ec}
+.regionText cite{font-style:normal;color:#8fbcc6;margin-left:.7em;white-space:nowrap}
+#panel .regionText>p:not(.regionKick){margin:0 0 1em;font-size:clamp(13px,min(1.12cqw,2.15cqh),23px);line-height:1.75;color:#e6f2f2}
+.regionMedals{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;font-size:clamp(12px,min(1.02cqw,1.95cqh),21px)}
+.regionMedals span{width:clamp(24px,min(2.7cqw,5.1cqh),54px);aspect-ratio:1;display:block}
+.regionMedals .medal{width:100%;height:100%;margin:0}
+.regionMedals small{flex-basis:100%;font-size:1em;color:#bcdbe0;letter-spacing:.03em;margin-top:.2em}
+.regionSave{display:flex;flex-wrap:wrap;gap:.2em 1.5em;margin-top:.7em;font-size:clamp(12px,min(1.05cqw,2cqh),21px);color:#c3dfe3}
+.regionSave b{color:#f4cf7a;font-weight:600}.regionSave i{font-style:normal}
+.regionActs{display:flex;flex-wrap:wrap;align-items:center;gap:.9em;margin-top:.9em;font-size:clamp(14px,min(1.25cqw,2.4cqh),25px)}
+#panel .regionActs button{font-size:1em;padding:.6em 1.5em;margin:0}
+.regionPlace{position:absolute;right:var(--edgeR);bottom:28cqh;margin:0;text-align:right;text-shadow:0 1px 8px #000c;max-width:36cqw}
+.regionPlace b{display:block;font:700 clamp(16px,min(1.8cqw,3.4cqh),36px)/1.3 var(--f-serif);letter-spacing:.08em}
+.regionPlace span{font-size:clamp(12px,min(1cqw,1.9cqh),20px);color:#d4e8ea}
+.regionPlace nav{display:flex;justify-content:flex-end;margin:.5em -.3em 0 0}
+#panel .regionPlace nav button{all:unset;box-sizing:border-box;cursor:pointer;width:22px;height:22px;display:grid;place-items:center}
+#panel .regionPlace nav button::after{content:"";width:8px;height:8px;border-radius:50%;background:#ffffff70;transition:background .2s,transform .2s}
+#panel .regionPlace nav button[aria-pressed=true]::after{background:#f4cf7a;transform:scale(1.3)}
+#panel .regionPlace nav button:focus-visible{outline:2px solid #f4cf7a;border-radius:50%}
+.regionStrip{position:absolute;left:var(--edge);right:var(--edgeR);bottom:max(4.4cqh,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:min(1.1cqw,18px)}
+#panel .regionStrip .regionMap{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:.15em;height:20cqh;min-height:64px;min-width:0;margin:0;padding:min(1.5cqh,14px) min(1cqw,16px);text-align:left;white-space:normal;border:2px solid #ffffff38;border-radius:10px;background:#06202d center/cover no-repeat;box-shadow:none;color:#f3f8f7;text-shadow:0 1px 5px #000d;opacity:.82;transition:opacity .25s,border-color .25s}
+#panel .regionStrip .regionMap:is(:hover,:focus-visible):not(:disabled){opacity:1;border-color:#ffffffb0}
+#panel .regionStrip .regionMap[aria-pressed=true]{opacity:1;border-color:#f4cf7a}
+.regionMap b{position:relative;font:700 clamp(13px,min(1.35cqw,2.6cqh),27px)/1.25 var(--f-serif);letter-spacing:.05em}
+.regionMap small{position:relative;font-size:clamp(11px,min(.92cqw,1.75cqh),18px);line-height:1.3;color:#bfe0e6}
+.regionMap small.soon{color:#ffd37a}.regionMap small.open{color:#7fe3c4}
+#panel .regionStrip .regionMap.empty{cursor:default;opacity:1;background:#071a25;border-color:#ffffff1f;color:#8fa9b1}
+.regionMap.empty small{color:#7d969e}
+.regionMap.empty svg{position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#3f7384;stroke-width:1;opacity:.5}
+html[lang="en"] #panel .regionText h2{letter-spacing:.01em;font-size:clamp(30px,min(5.2cqw,10.4cqh),108px)}
+html[lang="en"] :is(.regionKick,#panel .regionView h1){letter-spacing:.08em}
 @container (max-height:460px){
-  .regionText{top:4cqh;bottom:23cqh;width:58cqw}
-  .regionText blockquote{display:none}
-  .regionText>p:not(.regionKick){line-height:1.6;margin-bottom:.6em}
-  .regionPlace{display:none}
+  .regionText{top:13cqh;bottom:27cqh;width:58cqw}
+  #panel .regionText h2{font-size:clamp(26px,9.5cqh,44px)}
+  .regionMedals small{flex-basis:auto;margin:0 0 0 .5em}
+  .regionMap small{font-size:10.5px;text-wrap:balance}
+  #panel .regionStrip .regionMap{padding:6px 7px}
+  html[lang="en"] #panel .regionText h2{font-size:clamp(24px,8.6cqh,40px)}
+  .regionText blockquote,.regionPlace{display:none}
+  #panel .regionText>p:not(.regionKick){line-height:1.5;margin-bottom:.4em}
+  .regionSave,.regionActs{margin-top:.4em}
+  #panel .regionActs button{min-height:36px;padding:.35em 1.2em}
 }
 @media (prefers-reduced-motion:reduce){.regionShot{transition:none}}
-/* 主菜单多了一项，矮屏上收紧行距 */
-@media (max-height:480px){#menu #homeNav button{min-height:clamp(26px,8dvh,42px)}}

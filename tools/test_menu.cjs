@@ -87,6 +87,7 @@ async function run(browser) {
   await page.hover('#btnPack');
   await page.waitForFunction(()=>getComputedStyle(document.getElementById('btnPack'),'::before').opacity==='1');
   await click('#btnContinue');
+  await click('#regionGo');
   await click('[data-diff=normal]');
   await click('#diffGo');
   await click('#btnKitGo');
@@ -161,6 +162,7 @@ async function run(browser) {
   }
   await page.keyboard.press('Escape');
   await click('#btnContinue');
+  await click('#regionGo');
   await click('#btnEntryBack');
   await click('#btnArchive');
   await click('#btnObserve');
@@ -168,6 +170,7 @@ async function run(browser) {
   assert.equal(await page.$eval('.entryItem.active', e => e.dataset.cen), '1');
   await click('#btnEntryBack');
   await click('#btnContinue');
+  await click('#regionGo');
   if (await page.$eval('#entryGuide', e => e.checked)) await click('#entryGuide');
   await click('#btnLaunchDive');
   await page.waitForFunction(() => __G.state === 'shore');

@@ -132,7 +132,7 @@ function slotData() {
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, cacheReady: st.cacheReady || undefined, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
     signs: Signs.save(),
-    difficulty: game.difficulty, setup: game.diveSetup,
+    difficulty: game.diffChosen ? game.difficulty : undefined, setup: game.diveSetup,   // 还没选难度的新档不替玩家定下来
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
   };
@@ -393,6 +393,7 @@ async function boot() {
   const worldPrograms=precompile(objects,camera,scene);
 
   await restoreProgress(world, save, career, supplyLine);
+  if (!save && !school) game.diffChosen = false;
   if (!save) writeSave();
 
   // 个别浏览器的 decodeAudioData 既不成功也不报错：最多等 15 秒，没解完就先进游戏（没有背景音乐）
@@ -415,7 +416,7 @@ async function boot() {
   await Coop.finishBoot();
   mountUpdates();
   mountFeedback();
-  if (!game.coop) { finishLoading(); mountCarry(carried); }
+  if (!game.coop) { finishLoading(); mountCarry(carried); RegionBoard.arrive(); }
 }
 // 把存档里的探索、身体状态、装备和留在水里的东西放回世界
 async function restoreProgress(world, save, career, supplyLine) {
@@ -768,11 +769,13 @@ function fmtSaveTime(ts) {
   const d = new Date(ts), pad = (n) => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function openSlotsPanel() {
+// back：从选图页过来时，关闭后回到选图页，换好存档刷新页面后也回到那里
+function openSlotsPanel(back = null) {
   let selected = game.slot;
+  const reload = () => { if (back) RegionBoard.back(); reloadForSlots(); };
   const render = () => {
     const slots = loadAllSlots();
-    openPanel(logbookHTML(slots, selected), null, 'archive');
+    openPanel(logbookHTML(slots, selected), back, 'archive');
     const root = $('panelCard');
     for (const b of root.querySelectorAll('[data-leaf]')) {
       b.onclick = () => {
@@ -794,7 +797,7 @@ function openSlotsPanel() {
           saveAllSlots(curSlots);
           localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
           SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
-          reloadForSlots();
+          reload();
         }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
@@ -803,7 +806,7 @@ function openSlotsPanel() {
         const idx = parseInt(b.dataset.slotLoad, 10);
         writeSave();
         localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-        reloadForSlots();
+        reload();
       };
     }
     for (const b of root.querySelectorAll('[data-slot-reset]')) {
@@ -819,7 +822,7 @@ function openSlotsPanel() {
           if (idx === game.slot) {
             SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
             localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-            reloadForSlots();
+            reload();
           } else {
             render();
           }
@@ -853,7 +856,7 @@ function openSlotsPanel() {
             saveAllSlots(curSlots);
             localStorage.setItem(ACTIVE_SLOT_KEY, '0');
           }
-          reloadForSlots();
+          reload();
         } else {
           saveAllSlots(curSlots);
           render();
@@ -963,12 +966,12 @@ function showMenu() {
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
-  SchoolBoard.label(); RegionBoard.label();
+  SchoolBoard.label();
   DiveProfile.render();
   Census.refresh();
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
 }
-I18N.onChange(() => { if (game.world) { SchoolBoard.label(); RegionBoard.label(); } });   // 这两处副标题自带双语，切换语言时重写
+I18N.onChange(() => { if (game.world) SchoolBoard.label(); });   // 这处副标题自带双语，切换语言时重写
 function renderLogStats() {
   const w = game.world;
   const named = w.nodes.filter(n => n.name).length;
@@ -981,14 +984,16 @@ function renderLogStats() {
     cell('已探索', (game.explore.frac * 100).toFixed(1) + '%') + cell('下潜', game.dives + ' 次') +
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
-$('btnContinue').onclick = () => {
+$('btnContinue').onclick = () => RegionBoard.open();
+// 选好地图以后：新档先定难度，第一次下水前整理装备，再选入水点
+function startExpedition(back) {
   const next = () => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry();
   if (!game.diffChosen) {
-    openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
+    openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: game.difficulty, title: '选择难度', back });
     return;
   }
   next();
-};
+}
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = () => SEA ? SEA.openMedals() : openAchievements();
