@@ -6,14 +6,17 @@
   "scripts": {
     "start": "node desktop/start.cjs",
     "package:win": "node desktop/package.cjs",
+    "package:steam": "node desktop/package.cjs --release",
     "test:desktop": "node --test desktop/net.test.cjs",
     "rooms": "node server/rooms.cjs",
     "test:rooms": "node --test server/rooms.test.cjs"
   },
   "devDependencies": {
-    "electron": "41.5.0"
+    "electron": "41.5.0",
+    "rcedit": "^5.0.1"
   },
   "dependencies": {
+    "steamworks.js": "^0.4.0",
     "ws": "8.23.2"
   }
 }

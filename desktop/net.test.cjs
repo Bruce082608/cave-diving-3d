@@ -2,9 +2,14 @@
 
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { setTimeout: wait } = require('node:timers/promises')
 process.env.CAVE_LOBBY_PORT ||= String(28000 + process.pid % 2000)
 const { LanRoom, LanLobby, parse } = require('./lan.cjs')
+const { CloudSaveStore } = require('./saves.cjs')
+const { Steam, SteamRoom, SteamLobby, isLobby, mapSteamLanguage } = require('./steam.cjs')
 
 async function until(predicate) {
   for (let i = 0; i < 200; i++) {
@@ -134,4 +139,210 @@ test('LAN lobby: public beacons reach every listener, names and departure sync',
   await until(() => guest.room.host === guest.me)
   assert.equal(guest.meta.run, true)
   await until(() => latest(0).some(r => r.id === guest.room.id && r.capacity === 3 && r.state === 'refill'))
+})
+
+
+test('CloudSaveStore: atomic JSON saves, prefs merge, migration and corruption resilience', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cave-saves-'))
+  try {
+    const store = new CloudSaveStore(dir)
+    assert.deepEqual(store.loadAll(), {})
+    assert.equal(store.setKey('wuguang_cave_slots_v3', JSON.stringify([{ seed: 2617 }])), true)
+    assert.equal(store.setKey('wuguang_cave_active_slot_v3', '2'), true)
+    assert.equal(store.setKey('wuguang_cave_profile_v1', JSON.stringify({ achievements: ['firstDive'], seconds: 90 })), true)
+    assert.equal(store.setKey('wuguang_cave_settings_v1', JSON.stringify({ lang: 'en', quality: 'ultra' })), true)
+    assert.equal(store.setKey('wuguang_coop_name_v1', 'DiverA'), true)
+    assert.equal(store.setKey('wuguang_coop_public_v1', '1'), true)
+    assert.equal(store.setKey('untracked_key', 'nope'), false)
+
+    const loaded = new CloudSaveStore(dir).loadAll()
+    assert.deepEqual(JSON.parse(loaded.wuguang_cave_slots_v3), [{ seed: 2617 }])
+    assert.equal(loaded.wuguang_cave_active_slot_v3, '2')
+    assert.deepEqual(JSON.parse(loaded.wuguang_cave_profile_v1), { achievements: ['firstDive'], seconds: 90 })
+    assert.deepEqual(JSON.parse(loaded.wuguang_cave_settings_v1), { lang: 'en', quality: 'ultra' })
+    assert.equal(loaded.wuguang_coop_name_v1, 'DiverA')
+    assert.equal(loaded.wuguang_coop_public_v1, '1')
+
+    // Migration only fills missing keys, never overwrites cloud disk data
+    const migrated = store.migrate({
+      wuguang_cave_active_slot_v3: '0',
+      'cave.chart.players': 'off',
+    })
+    assert.equal(migrated, 1)
+    const afterMigrate = new CloudSaveStore(dir).loadAll()
+    assert.equal(afterMigrate.wuguang_cave_active_slot_v3, '2')
+    assert.equal(afterMigrate['cave.chart.players'], 'off')
+
+    // Corrupted file does not crash startup
+    fs.writeFileSync(path.join(dir, 'settings.json'), '{broken json', 'utf8')
+    const safe = new CloudSaveStore(dir).loadAll()
+    assert.equal(safe.wuguang_cave_settings_v1, undefined)
+    assert.equal(safe.wuguang_cave_active_slot_v3, '2')
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function createMockSteamNetwork() {
+  const lobbies = new Map()
+  const queues = new Map()
+  let nextLobbyId = 109775240920000000n
+
+  function makeClient(steamId64, displayName, language = 'english') {
+    const id = BigInt(steamId64)
+    queues.set(id, [])
+    const unlocked = new Set()
+    const presence = new Map()
+    const callbacks = new Map()
+
+    function lobbyView(state) {
+      return {
+        id: state.id,
+        leave() {
+          state.members = state.members.filter(m => m !== id)
+          if (state.owner === id && state.members.length) state.owner = state.members[0]
+          if (!state.members.length) lobbies.delete(state.id)
+        },
+        openInviteDialog() { state.inviteDialogOpened = true },
+        getMemberCount() { return BigInt(state.members.length) },
+        getMemberLimit() { return BigInt(state.limit) },
+        getMembers() { return state.members.map(m => ({ steamId64: m })) },
+        getOwner() { return { steamId64: state.owner } },
+        setJoinable(v) { state.joinable = !!v; return true },
+        getData(k) { return state.data[k] ?? null },
+        setData(k, v) { state.data[k] = String(v); return true },
+        deleteData(k) { delete state.data[k]; return true },
+        getFullData() { return { ...state.data } },
+        mergeFullData(obj) {
+          for (const [k, v] of Object.entries(obj)) state.data[k] = String(v)
+          return true
+        },
+      }
+    }
+
+    const api = {
+      localplayer: {
+        getSteamId: () => ({ steamId64: id }),
+        getName: () => displayName,
+        setRichPresence: (k, v) => { if (v == null) presence.delete(k); else presence.set(k, v) },
+      },
+      apps: { currentGameLanguage: () => language },
+      utils: { isSteamRunningOnSteamDeck: () => false },
+      cloud: { isEnabledForAccount: () => true, isEnabledForApp: () => true },
+      achievement: {
+        isActivated: name => unlocked.has(name),
+        activate: name => { unlocked.add(name); return true },
+      },
+      callback: {
+        SteamCallback: {
+          GameLobbyJoinRequested: 8,
+          P2PSessionRequest: 6,
+          P2PSessionConnectFail: 7,
+          LobbyChatUpdate: 5,
+          LobbyDataUpdate: 4,
+          SteamServersDisconnected: 2,
+        },
+        register: (type, fn) => {
+          callbacks.set(type, fn)
+          return { disconnect() { callbacks.delete(type) } }
+        },
+      },
+      matchmaking: {
+        LobbyType: { Private: 0, FriendsOnly: 1, Public: 2, Invisible: 3 },
+        async createLobby(type, maxMembers) {
+          const lid = nextLobbyId++
+          const state = { id: lid, type, limit: maxMembers, owner: id, members: [id], data: {}, joinable: true }
+          lobbies.set(lid, state)
+          return lobbyView(state)
+        },
+        async joinLobby(lid) {
+          const state = lobbies.get(lid)
+          if (!state) throw Error('lobby not found')
+          if (!state.members.includes(id)) state.members.push(id)
+          return lobbyView(state)
+        },
+        async getLobbies() {
+          return [...lobbies.values()].filter(s => s.type === 2).map(lobbyView)
+        },
+      },
+      networking: {
+        SendType: { Unreliable: 0, UnreliableNoDelay: 1, Reliable: 2, ReliableWithBuffering: 3 },
+        sendP2PPacket(targetId, _type, bytes) {
+          const q = queues.get(targetId)
+          if (!q) return false
+          q.push({ steamId: { steamId64: id }, data: Buffer.from(bytes), size: bytes.length })
+          return true
+        },
+        isP2PPacketAvailable() {
+          const q = queues.get(id)
+          return q?.length ? q[0].size : 0
+        },
+        readP2PPacket() {
+          return queues.get(id).shift()
+        },
+        acceptP2PSession() {},
+      },
+    }
+    return { api, unlocked, presence }
+  }
+  return { makeClient }
+}
+
+test('Steam: lobby creation, world plan P2P sync, public lobby browse, achievements & language', async t => {
+  assert.equal(isLobby('109775240920000000'), true)
+  assert.equal(isLobby('192.168.1.2:9999-abcdef012345'), false)
+  assert.equal(mapSteamLanguage('schinese'), 'zh')
+  assert.equal(mapSteamLanguage('english'), 'en')
+
+  const net = createMockSteamNetwork()
+  const hostMock = net.makeClient(76561198000000001n, 'Captain', 'schinese')
+  const guestMock = net.makeClient(76561198000000002n, 'Buddy', 'english')
+
+  const cfg = { appId: 480, achievements: { firstDive: 'ACH_FIRST_DIVE', catfishHunter: 'ACH_CATFISH_HUNTER' } }
+  const steamHost = new Steam(hostMock.api, null, 480, cfg)
+  const steamGuest = new Steam(guestMock.api, null, 480, cfg)
+
+  assert.equal(steamHost.getInfo().language, 'zh')
+  assert.equal(steamGuest.getInfo().language, 'en')
+  assert.deepEqual(steamHost.syncAchievements(['firstDive', 'unknown', 'catfishHunter']), ['firstDive', 'catfishHunter'])
+  assert.ok(hostMock.unlocked.has('ACH_FIRST_DIVE'))
+  assert.ok(hostMock.unlocked.has('ACH_CATFISH_HUNTER'))
+
+  const hostEvents = [], guestEvents = []
+  const hostRoom = new SteamRoom(steamHost, e => hostEvents.push(e))
+  const guestRoom = new SteamRoom(steamGuest, e => guestEvents.push(e))
+  t.after(() => { guestRoom.close(); hostRoom.close() })
+
+  const world = {
+    seed: 2617, difficulty: 'real', setup: { buoyancy: 'real', autoLevel: false },
+    gen: [{ p: [0], n: 0 }], map: { v: 1, cells: [5, 11] }, markers: true,
+  }
+  const created = await hostRoom.open(undefined, {
+    public: true, name: 'Captain', room: 'Abyss Run', capacity: 3, difficulty: 'real', world,
+  })
+  assert.equal(created.mode, 'steam')
+  assert.equal(created.capacity, 3)
+  assert.equal(created.plan.seed, 2617)
+
+  // Public lobby discovery finds the Steam room
+  let discovered = []
+  const lobby = new SteamLobby(steamGuest, rooms => { discovered = rooms })
+  lobby.start()
+  t.after(() => lobby.stop())
+  await until(() => discovered.some(r => r.id === created.id && r.name === 'Abyss Run' && r.mode === 'steam'))
+
+  // Guest joins and receives locked world plan + name over P2P
+  const joined = await guestRoom.open(created.id, { name: 'Buddy' })
+  assert.equal(joined.mode, 'steam')
+  assert.equal(joined.plan?.seed, 2617)
+  assert.equal(joined.plan?.creator, steamHost.me)
+  await until(() => hostRoom.room.members.some(m => m.name === 'Buddy'))
+
+  // P2P game packet delivery + run/started slots metadata
+  hostRoom.setMeta({ run: true })
+  hostRoom.setMeta({ started: true })
+  hostRoom.send(steamGuest.me, { type: 'pose', x: 1 }, true)
+  await until(() => guestEvents.some(e => e.type === 'packet' && e.data.type === 'pose' && e.data.x === 1))
+  guestRoom.refresh()
+  assert.deepEqual(guestRoom.room.slots, [steamHost.me, steamGuest.me])
 })

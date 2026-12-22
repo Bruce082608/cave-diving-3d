@@ -1,0 +1,17 @@
+"DepotBuild"
+{
+	// 替换为你在 Steamworks 后台创建的 Windows x64 Depot ID（通常为 AppID + 1）
+	"DepotID" "481"
+
+	"FileMapping"
+	{
+		"LocalPath" "*"
+		"DepotPath" "."
+		"Recursive" "1"
+	}
+
+	// 排除开发期测试文件（正式打包 npm run package:steam 已默认不生成 steam_appid.txt）
+	"FileExclusion" "steam_appid.txt"
+	"FileExclusion" "*.pdb"
+	"FileExclusion" "*.log"
+}

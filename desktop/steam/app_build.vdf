@@ -1,0 +1,21 @@
+"AppBuild"
+{
+	// 拿到正式 AppID 后替换这里的 480（同时更新 desktop/steam.config.json 里的 appId）
+	"AppID" "480"
+	"Desc" "I'll Handle the Panicking - Windows x64 Build"
+
+	// 输出日志目录（相对本脚本）
+	"BuildOutput" ".\output\"
+	// 游戏包体根目录：运行 npm run package:steam 后自动生成在 desktop/out/win-x64
+	"ContentRoot" "..\out\win-x64\"
+
+	// 上传后自动部署到指定测试分支（例如 default / beta），留空则仅上传不自动发布
+	"SetLive" ""
+	"Preview" "0"
+
+	"Depots"
+	{
+		// 拿到正式 AppID 后，Windows Depot ID 通常为 AppID + 1（例如 481），请以 Steamworks 后台为准
+		"481" "depot_build_win64.vdf"
+	}
+}
