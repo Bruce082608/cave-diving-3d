@@ -351,6 +351,7 @@ const School = (() => {
       const wet = run && (['shore', 'diving'].includes(game.state) || cine?.kind === 'in');
       const seen = wet && !SchoolCoach.hidden;
       RemoteDivers.update(dt, seen ? [SchoolCoach.pose()] : []);
+      SchoolHose.update(seen && RemoteDivers.rig('coach'), !!run?.share);
       NamePlates.update(dt, seen ? [{ pos: SchoolCoach.pos, name: run.exam ? bi('考官', 'Examiner') : bi('教练', 'Instructor'), color: '#ffb83e', lamp: dayAt(SchoolCoach.pos) > .06 || SchoolCoach.pose().light > 0 }] : []);
     },
     get run() { return run; }, get trip() { return trip; } };

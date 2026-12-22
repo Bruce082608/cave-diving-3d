@@ -2,12 +2,14 @@
 const SchoolCoach = (() => {
   const pos = new THREE.Vector3(), vel = new THREE.Vector3(), face = new THREE.Vector3(0, 0, -1);
   const goal = new THREE.Vector3(), want = new THREE.Vector3(), v = new THREE.Vector3(), g = [0, 0, 0];
+  // 赶路时和玩家冲刺一样快。往上走仍按安全升速，不带着学员往水面冲。
+  const PACE = SPRINT_ACC / SWIM_DRAG, RISE = 1.15;
   let cycle = 0, breath = 2, resting = false, hidden = false;
   function place(p) { pos.copy(p); vel.set(0, 0, 0); goal.copy(p); resting = false; }
   // 守在学员前方一侧。学员没走远就不换位置，免得教练跟着视线打转。
   function beside(near) {
     const d = game.diver, dist = goal.distanceTo(d.pos);
-    if (resting && dist < near + 2 && dist > near * .6 && Math.abs(goal.y - d.pos.y) < 1.2) return;
+    if (resting && dist < near + Math.min(2, near * .6) && dist > near * .6 && Math.abs(goal.y - d.pos.y) < 1.2) return;
     d.forward(v).setY(0);
     if (v.lengthSq() < .01) v.set(0, 0, -1);
     v.normalize();
@@ -18,13 +20,14 @@ const SchoolCoach = (() => {
   // plan：{at} 去某个点；{lead} 领路，学员落后就等；否则守在旁边 near 米处。
   function update(dt, plan = {}) {
     const d = game.diver;
-    let pace = 1.15;
+    let pace = PACE;
     if (plan.at) { goal.copy(plan.at); resting = false; }
     else beside(plan.near || 2.7);
-    if (plan.lead) pace *= 1 - smooth(4.5, 7.5, pos.distanceTo(d.pos));
+    if (plan.lead) pace *= 1 - smooth(3.6, 6.4, pos.distanceTo(d.pos));
     want.subVectors(goal, pos);
     const far = want.length();
-    want.multiplyScalar(far > .01 ? Math.min(pace, far * 1.1) / far : 0);
+    want.multiplyScalar(far > .01 ? Math.min(pace, far * 1.5) / far : 0);
+    want.y = Math.min(want.y, RISE);
     // 不撞学员
     if (game.state === 'diving') {
       v.subVectors(pos, d.pos);
@@ -43,7 +46,7 @@ const SchoolCoach = (() => {
     if (speed > .42 && far > 1.2) v.copy(vel).normalize();
     else { v.subVectors(plan.look || d.pos, pos); v.y *= .5; if (v.lengthSq() < .01) v.copy(face); v.normalize(); }
     face.lerp(v, 1 - Math.exp(-dt * 3)).normalize();
-    cycle += dt * (1.5 + 3.4 * smooth(.1, 1, speed));
+    cycle += dt * (1.5 + 5.6 * smooth(.1, 2, speed));
     breath -= dt;
     if (breath < 0) {
       breath = 3.6 + Math.random();

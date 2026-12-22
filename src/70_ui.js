@@ -490,14 +490,15 @@ const UI = {
       b.onclick=toggleMapLabels;
       b.classList.toggle('active',this.showLabels);
       b.setAttribute('aria-pressed',String(this.showLabels));
-      b.title='显示或隐藏玩家名字和告示牌文字，位置标记会保留';
-      b.textContent=this.showLabels?'标签 · 开':'标签 · 关';
+      b.title='显示或隐藏告示牌上的字，牌子的位置会保留';
+      b.textContent=this.showLabels?'告示牌 · 开':'告示牌 · 关';
     }
     for (const id of ['btnMapPlayers','btnHoloPlayers','btnPlanPlayers']) {
       const b=$(id);
       if (!b) continue;
       b.onclick=togglePlayerMarkers;
-      b.classList.toggle('hidden',!game.coop?.trip.shared);
+      b.classList.toggle('hidden',!game.coop?.trip.markers);
+      b.title='显示或隐藏玩家的名字和位置';
       b.classList.toggle('active',this.showPlayers);
       b.setAttribute('aria-pressed',String(this.showPlayers));
       b.textContent=this.showPlayers?'玩家 · 开':'玩家 · 关';
@@ -505,8 +506,8 @@ const UI = {
   },
   *mapPlayers(team) {
     const time=performance.now();
+    if (!this.showPlayers) return;
     if (team.trip.shared) {
-      if (!this.showPlayers) return;
       // 地图快照只用作投影。附近的玩家优先显示更新鲜的实时坐标。
       for (const [slot,m] of team.room.members.entries()) {
         if (m.id===team.room.me) continue;
@@ -539,13 +540,13 @@ const UI = {
       const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
       const x=clamp(q.x,w/2+2,width-w/2-2);
       let y=null;
-      if (this.showLabels) for (const dy of [-19,19,-41,41,-63,63]) {
+      for (const dy of [-19,19,-41,41,-63,63]) {
         const cy=q.y+dy;
         if (cy>=10 && cy<=height-10 && !labels.some(l=>Math.abs(cy-l.y)<21 && Math.abs(x-l.x)<(w+l.w)/2+2)) { y=cy; break; }
       }
       if (y===null) {
         g.fillStyle=color; g.strokeStyle='#06202b'; g.lineWidth=2;
-        g.beginPath(); g.arc(q.x,q.y,this.showLabels?4:5,0,Math.PI*2); g.fill(); g.stroke();
+        g.beginPath(); g.arc(q.x,q.y,4,0,Math.PI*2); g.fill(); g.stroke();
         continue;
       }
       labels.push({x,y,w});

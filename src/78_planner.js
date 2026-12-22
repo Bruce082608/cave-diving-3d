@@ -387,7 +387,7 @@ const DivePlanner = (() => {
   function mapHTML() {
     return `<div class="plChart">
         <canvas class="plMap" tabindex="0" aria-label="三维规划图：点选已知路线或地点设置目的地"></canvas>
-        <div class="plViews">${game.coop?.trip.shared?'<button type="button" id="btnPlanPlayers"></button>':''}<button type="button" id="btnPlanLabels"></button><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
+        <div class="plViews">${game.coop?.trip.markers?'<button type="button" id="btnPlanPlayers"></button>':''}<button type="button" id="btnPlanLabels"></button><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
         <span class="plTip" role="status"></span>
       </div>
       <div class="plLegend"><span class="perm">已探索</span><span class="laid">自布线</span><span class="stg">存气瓶</span>

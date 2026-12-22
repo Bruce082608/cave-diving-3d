@@ -1820,7 +1820,7 @@ function toggleMapLabels(e) {
 function togglePlayerMarkers(e) {
   e.stopPropagation();
   UI.showPlayers=!UI.showPlayers;
-  UI.fitPlayers=game.mapOpen && UI.showPlayers;
+  UI.fitPlayers=game.mapOpen && UI.showPlayers && !!game.coop?.trip.shared;
   if (UI.fitPlayers) {
     UI.mapPanX=UI.mapPanZ=0;
     UI.map3d.panX=UI.map3d.panY=UI.map3d.panZ=0;
@@ -1838,12 +1838,12 @@ function updateMapHint() {
   $('map3dPresets').classList.toggle('hidden', !is3);
   $('mapCanvas').classList.toggle('mode3d', is3);
   // 触屏不显示这行提示
-  const keys = ' · 滚轮缩放 · R 回到我 · L 标签 · 3 切换 2D / 3D · ' + K('map') + ' / Esc 关闭';
+  const keys = ' · 滚轮缩放 · R 回到我 · L 告示牌 · 3 切换 2D / 3D · ' + K('map') + ' / Esc 关闭';
   $('mapHint').textContent = (is3 ? '左键旋转 · 右键平移' : '拖动平移') + keys;
   if (Nav.enabled() && game.state === 'diving') {
     const session = game.observer ? '本次观察' : '本次下潜';
     const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 ' + K('battery') + ' 切换穿墙' : '') + ' · ' + K('map') + ' / Esc 关闭';
-    $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + (IS_TOUCH ? '' : ' · R 回到我 · L 标签') + keys;
+    $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + (IS_TOUCH ? '' : ' · R 回到我 · L 告示牌') + keys;
   }
   Nav.syncMapBar();
 }
@@ -3168,7 +3168,8 @@ function diveMusicDanger(d, env, day, turn) {
   // 浅洞里正常沿绳游动仍放平静段。
   if (env.dark || env.lost || (env.inCave && d.depth > 30)) return true;
   if (day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15) return true;
-  if (env.stuck || d.squeezeFit?.blocked || env.squeeze >= 0.35 || env.silt >= 0.4) return true;
+  // 自己贴底扬起的泥不算险情，训练里安排的泥沙涌来才算。
+  if (env.stuck || d.squeezeFit?.blocked || env.squeeze >= 0.35 || SchoolEvents.get('silt')) return true;
 
   if (!casualDive() && (d.ascRate > 12 || d.ear > 0.3)) return true;
   if (d.ceil > 0 || d.violation > 0.4 || d.dcs > 40 || d.vertigo > 0.25 || d.hpns > 0.2) return true;
@@ -3177,6 +3178,13 @@ function diveMusicDanger(d, env, day, turn) {
   return d.co2Hold > 3 || d.leanHold > 5 || d.hpnsHold > 3;
 }
 
+// 真正被夹在中间才算狭窄：贴着洞底或一侧岩壁、另一侧还敞开着，不会让人发慌。
+const _tightG = [0, 0, 0];
+function hemmedIn(p, open) {
+  if (open >= 1.25) return false;
+  WF.grad(p.x, p.y, p.z, _tightG, .2);
+  return WF.field(p.x + _tightG[0] * 1.25, p.y + _tightG[1] * 1.25, p.z + _tightG[2] * 1.25) < 1.25;
+}
 function updateDiving(dt, elapsed) {
   const d = game.diver, k = game.keys, inp = readSwimInput(k);
   updateRollTip(dt, inp);
@@ -3194,7 +3202,7 @@ function updateDiving(dt, elapsed) {
     glow: glowNearby(p),
     silt: silt.vis,
     lost: !nearLine && !d.reel.laying && day < 0.05,
-    tight: openness < 1.25,
+    tight: hemmedIn(p, openness),
     openness,
     inCave: day < 0.25,
     atSurface: !!atCen,
@@ -3281,7 +3289,7 @@ function updateDiving(dt, elapsed) {
         sqk > 0.3 ? { amax: 0.35, s0: 0.3, maxS: 1.4, turb: 0.7 } : null);
     }
   }
-  if (d.impact > 0.5) { game.dmg = Math.min(1, d.impact * 0.5); silt.spawn(p.x, p.y - 0.3, p.z, 3); }
+  if (d.impact > (d.touchN?.y > .5 ? 1.3 : .5)) { game.dmg = Math.min(1, d.impact * 0.5); silt.spawn(p.x, p.y - 0.3, p.z, 3); }
   // 蹼的水流扬起底部淤泥
   if (d.kicking) {
     const f = d.forward(tmpV);
@@ -5549,7 +5557,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, RemoteDivers, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
-    I18N, SchoolBoard, SchoolEvents, Coop, School, SCHOOL_COURSES, SchoolRecord, SchoolCoach, NamePlates, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
+    I18N, SchoolBoard, SchoolEvents, Coop, School, SCHOOL_COURSES, SchoolRecord, SchoolCoach, SchoolHose, NamePlates, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); /* 瞬移没有下潜过程，回路直接按新深度配平 */ if (d.loop) { const l=CCR.create(d.loop.gas,d.loop.sp,d.depth); Object.assign(d.loop,{contents:l.contents,readings:l.readings,depth:d.depth}); } if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };

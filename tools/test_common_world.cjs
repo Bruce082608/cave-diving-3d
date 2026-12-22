@@ -189,6 +189,11 @@ async function main(){
     await b.waitForFunction(()=>seen['2d'],{timeout:5000})
     await b.tap('#btnMap3D')
     await b.waitForFunction(()=>seen['3d'],{timeout:5000})
+    // 告示牌开关只管牌子上的字，玩家名字照常显示
+    await b.tap('#btnMapLabels')
+    await b.evaluate(()=>{ window.seen={}; __dbg.UI.drawMap(__G) })
+    assert.deepEqual(await b.evaluate(()=>[__dbg.UI.showLabels,__dbg.UI.showPlayers,!!seen['3d']]),[false,true,true])
+    await b.tap('#btnMapLabels')
     if (process.env.CAVE_SHOTS) await b.screenshot({path:process.env.CAVE_SHOTS+'map.png'})
     await b.tap('#btnMapPlayers')
     assert(await b.evaluate(()=>!__dbg.UI.showPlayers && ![...__dbg.UI.mapPlayers(__G.coop)].length))
