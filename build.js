@@ -1,11 +1,16 @@
 // 构建脚本：把 src/NN_*.html|js 按顺序拼接成单个 HTML 文件
-// 用法：node build.js
+// 用法：node build.js [--local-only]
+// 公开版：洞穴潜水.html（仓库里供下载）和 web/index.html（网站），两者内容一致。
+// 本地版：洞穴潜水-本地版.html，多带 ocean/ 里尚未公开的第二水域。没有这个目录时不生成。
 const fs = require('fs');
 const path = require('path');
-const dir = path.join(__dirname, 'src');
-const files = fs.readdirSync(dir).filter(f => /^\d\d_.*\.(html|js)$/.test(f)).sort();
+const dir = path.join(__dirname, 'src'), sea = path.join(__dirname, 'ocean');
+const list = d => fs.readdirSync(d).filter(f => /^\d\d_.*\.(html|js)$/.test(f)).map(f => [f, path.join(d, f)]);
+function bundle(local) {
+const files = [...list(dir), ...(local ? list(path.join(sea, 'src')) : [])].sort((a, b) => a[0] < b[0] ? -1 : 1);
 let out = '';
-for (const f of files) {
+for (const [f, file] of files) {
+  if (f === '07_region.js') out += `const SEA_EDITION = ${local};\n`;
   if (f === '50_audio.js') {
     const sounds = Object.fromEntries(['medal','fieldnote'].map(k =>
       [k, fs.readFileSync(path.join(__dirname,'assets/sfx',k+'.mp3')).toString('base64')]));
@@ -23,22 +28,40 @@ for (const f of files) {
     const issues = require('./tools/updates.cjs').archive();
     out += `const UPDATE_ARCHIVE = ${JSON.stringify(issues).replace(/</g, '\\u003c')};\n`;
   }
-  out += fs.readFileSync(path.join(dir, f), 'utf8');
+  out += fs.readFileSync(file, 'utf8');
   if (!out.endsWith('\n')) out += '\n';
 }
 // The prop renders are kept as WebP in the source tree. Embed once for file:// play.
-const menuCSS = ['menu.css', 'front.css', 'station.css', 'kit.css', 'school.css'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
+const menuCSS = [...['menu.css', 'front.css', 'station.css', 'kit.css', 'school.css', 'region.css'].map(file => path.join(dir, file)), ...(local ? [path.join(sea, 'src/sea.css')] : [])]
+  .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, 'utf8')).join('\n');
 const props = path.join(__dirname, 'assets/menu');
 const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map(f =>
   `--prop-${path.basename(f, '.webp')}:url("data:image/webp;base64,${fs.readFileSync(path.join(props, f)).toString('base64')}");`
 );
 out = out.replace('</style>', () => `:root{\n${images.join('\n')}\n}\n${menuCSS}\n</style>`);
-const target = path.join(__dirname, '洞穴潜水.html');
-fs.writeFileSync(target, out);
+return out;
+}
 // 额外导出模块脚本，供 node --check 做语法检查
-const m = out.match(/<script type="module">([\s\S]*?)<\/script>/);
-if (m) fs.writeFileSync(path.join(__dirname, '.check.mjs'), m[1]);
-console.log('built', files.length, 'files ->', target, (out.length / 1024).toFixed(1) + ' KB');
+const script = html => html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || '';
+if (fs.existsSync(path.join(sea, 'src'))) {
+  // 模型、地形和贴图放在脚本之外的文本块里，用到时才解码。
+  const assets = require('./ocean/tools/pack.cjs').blocks();
+  const full = bundle(true).replace('<script type="module">', () => assets + '\n<script type="module">');
+  const target = path.join(__dirname, '洞穴潜水-本地版.html');
+  fs.writeFileSync(target, full);
+  fs.writeFileSync(path.join(__dirname, 'ocean/.check.mjs'), script(full));
+  console.log('本地版 ->', target, (Buffer.byteLength(full) / 1048576).toFixed(1) + ' MB');
+}
+if (process.argv.includes('--local-only')) process.exit();
+const out = bundle(false), target = path.join(__dirname, '洞穴潜水.html');
+// 公开版里不能出现第二水域的代码。文件名和全局名都以 sea / Sea 打头，漏进来就停下。
+if (fs.existsSync(path.join(sea, 'src'))) for (const [f, file] of list(path.join(sea, 'src'))) {
+  const name = fs.readFileSync(file, 'utf8').match(/^(?:const|function|class|let) (\w+)/m)?.[1];
+  if (name && new RegExp('^(?:const|function|class|let) ' + name + '\\b', 'm').test(out)) throw Error('公开版混入了 ' + f);
+}
+fs.writeFileSync(target, out);
+fs.writeFileSync(path.join(__dirname, '.check.mjs'), script(out));
+console.log('公开版 ->', target, (out.length / 1024).toFixed(1) + ' KB');
 
 // 网页产物和离线版使用同一份已嵌入音频与循环元数据，只拆出五首大曲目。
 const web = path.join(__dirname, 'web');

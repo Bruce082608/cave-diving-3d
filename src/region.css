@@ -1,0 +1,48 @@
+/* 第二水域预告与入口：实景铺满整屏，文字压在左侧的暗部上 */
+#menu .mbtns #btnRegion small{color:#9fdcf0}
+#menu .mbtns #btnRegion.fresh small::after{content:"";display:inline-block;width:.5em;height:.5em;border-radius:50%;background:#ffca72;margin-left:.6em;vertical-align:.12em}
+#panel.station:has(#panelCard[data-prop=region]){padding:0;background:#03141f}
+#panel #panelCard[data-prop=region]{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#03141f;box-shadow:none;overflow:hidden}
+#panelCard[data-prop=region]::before,#panelCard[data-prop=region]::after{content:none}
+.regionView{position:absolute;inset:0;overflow:hidden;color:#eef7f6;font-family:var(--f-sans);container-type:size}
+.regionShot{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity 1.4s ease;will-change:opacity}
+.regionShot.on{opacity:1}
+.regionShade{position:absolute;inset:0;background:linear-gradient(90deg,#020d16ed 0,#020d16b8 30%,#020d1638 56%,#020d1600 74%),linear-gradient(0deg,#020d16c9 0,#020d1600 30%)}
+#panel .regionView #setClose{font-size:clamp(14px,min(1.15cqw,2.2cqh),24px);position:absolute;z-index:2;right:max(3.2cqw,env(safe-area-inset-right));top:max(4cqh,env(safe-area-inset-top));margin:0}
+.regionText{position:absolute;left:max(6cqw,env(safe-area-inset-left));top:9cqh;bottom:24cqh;width:min(44cqw,760px);display:flex;flex-direction:column;justify-content:center;text-shadow:0 1px 10px #000b}
+.regionKick{margin:0;font-size:clamp(13px,min(1.35cqw,2.5cqh),26px);letter-spacing:.32em;color:#a9dbe6;display:flex;align-items:center;gap:1.2em}
+.regionKick em{font-style:normal;letter-spacing:.12em;font-size:.88em;padding:.32em .9em;border-radius:99px;background:#0c3346d9;color:#cfeef6}
+.regionKick em.soon{background:#f4c35a;color:#1d1503;font-weight:700;text-shadow:none}
+.regionKick em.open{background:#3fb8a0;color:#02211b;font-weight:700;text-shadow:none}
+#panel .regionText h2{margin:.12em 0 .16em;font:700 clamp(38px,min(7.2cqw,14cqh),150px)/1.08 var(--f-serif);letter-spacing:.08em;color:#fbfefd}
+#panel .regionText blockquote{margin:0 0 1em;padding:0;border:0;font:clamp(13px,min(1.24cqw,2.35cqh),25px)/1.85 var(--f-serif);letter-spacing:.06em;color:#d2e9ec}
+.regionText cite{font-style:normal;color:#8fbcc6;margin-left:.7em;white-space:nowrap}
+#panel .regionText>p:not(.regionKick){margin:0 0 1.2em;font-size:clamp(13px,min(1.18cqw,2.25cqh),24px);line-height:1.85;color:#e6f2f2}
+.regionMedals{display:flex;flex-wrap:wrap;align-items:center;gap:.42em;font-size:clamp(13px,min(1.12cqw,2.1cqh),22px)}
+.regionMedals span{width:clamp(28px,min(3.1cqw,6cqh),62px);aspect-ratio:1;display:block}
+.regionMedals .medal{width:100%;height:100%;margin:0}
+.regionMedals small{flex-basis:100%;font-size:1em;color:#bcdbe0;letter-spacing:.04em;margin-top:.3em}
+#regionGo{align-self:flex-start;margin-top:1.1em;font-size:clamp(15px,min(1.35cqw,2.6cqh),27px);padding:.62em 1.5em}
+.regionPlace{position:absolute;right:max(3.2cqw,env(safe-area-inset-right));bottom:21cqh;margin:0;text-align:right;text-shadow:0 1px 8px #000c;max-width:46cqw}
+.regionPlace b{display:block;font:700 clamp(17px,min(2cqw,3.8cqh),40px)/1.3 var(--f-serif);letter-spacing:.1em}
+.regionPlace span{font-size:clamp(12px,min(1.06cqw,2cqh),21px);color:#d4e8ea}
+.regionStrip{position:absolute;left:max(6cqw,env(safe-area-inset-left));right:max(3.2cqw,env(safe-area-inset-right));bottom:max(4.4cqh,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(6,1fr);gap:min(1.1cqw,16px)}
+#panel .regionStrip button{aspect-ratio:auto;height:13cqh;min-height:40px;padding:0;border:2px solid #ffffff2e;border-radius:8px;background:center/cover no-repeat;opacity:.72;box-shadow:none;transition:opacity .25s,border-color .25s}
+#panel .regionStrip button:is(:hover,:focus-visible){opacity:1;border-color:#ffffff9c}
+#panel .regionStrip button[aria-pressed=true]{opacity:1;border-color:#f4cf7a}
+@container (max-height:460px){
+  .regionText{top:4cqh;bottom:23cqh;width:58cqw}
+  .regionText blockquote{display:none}
+  .regionText>p:not(.regionKick){line-height:1.6;margin-bottom:.6em}
+  .regionPlace{display:none}
+}
+@container (max-aspect-ratio:1/1){
+  .regionText{width:auto;right:6cqw;justify-content:flex-end;bottom:26cqh}
+  .regionShade{background:linear-gradient(0deg,#020d16f2 0,#020d16b0 52%,#020d1626 82%)}
+  .regionPlace{display:none}
+  .regionStrip{grid-template-columns:repeat(3,1fr)}
+  #panel .regionStrip button{height:8cqh}
+}
+@media (prefers-reduced-motion:reduce){.regionShot{transition:none}}
+/* 主菜单多了一项，矮屏上收紧行距 */
+@media (max-height:480px){#menu #homeNav button{min-height:clamp(26px,8dvh,42px)}}

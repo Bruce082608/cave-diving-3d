@@ -9,6 +9,8 @@ const CLOUD_KEYS = [
   'wuguang_cave_active_slot_v3',
   'wuguang_cave_profile_v1',
   'wuguang_cave_settings_v1',
+  'wuguang_cave_ocean_v1',
+  'wuguang_cave_region_v1',
   'wuguang_coop_name_v1',
   'wuguang_coop_public_v1',
   'cave.chart.players',

@@ -21,7 +21,9 @@ const profile = app.commandLine.getSwitchValue('user-data-dir')
 if (profile) app.setPath('userData', path.resolve(profile))
 
 const saveStore = new CloudSaveStore(path.join(app.getPath('userData'), 'saves'))
-const game = pathToFileURL(path.join(__dirname, '..', '洞穴潜水.html'))
+// 旁边有带第二水域的本地版就用它，公开仓库和玩家下载的包里没有这个文件
+const page = ['洞穴潜水-本地版.html', '洞穴潜水.html'].map(name => path.join(__dirname, '..', name)).find(file => fs.existsSync(file))
+const game = pathToFileURL(page || path.join(__dirname, '..', '洞穴潜水.html'))
 const gameBase = game.href
 if (debug) game.search = '?debug'
 

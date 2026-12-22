@@ -600,6 +600,7 @@ const UI = {
     const cv = $('mapCanvas'), g = cv.getContext('2d'), S = cv.width;
     const p = game.diver.pos, reveal = !!game.observer;
     g.fillStyle = '#e4e1d6'; g.fillRect(0, 0, S, S);
+    if (SEA) SEA.chart(g, S, p.x + this.mapPanX, p.z + this.mapPanZ, this.mapZoom);
     // 塑料板质感
     g.strokeStyle = 'rgba(0,0,0,0.04)'; g.lineWidth = 1;
     for (let i = 0; i < 60; i++) { g.beginPath(); const y = (i * 97) % S; g.moveTo(0, y); g.lineTo(S, y + 30); g.stroke(); }

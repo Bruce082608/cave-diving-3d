@@ -139,6 +139,7 @@ const U = {
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
+if (SEA) Object.assign(U, SEA.uniforms());
 
 // 游戏绝对分钟；以太阳高度调色，跨午夜、休息跳时或读档都不依赖上一帧。
 // dayAt / cdDay 仍表示井口可见度；只在 uDayCol 中计入一次天光强度，避免夜间自动曝光反向提亮。
@@ -188,7 +189,7 @@ vec3 cdLitSand(vec3 flash, vec3 ambient, float spot){
 // 天坑最深约 22 米。下层洞厅与井口在平面上重合时，岩层仍应遮住天光。
 // 地形、水雾和悬浮物共用曲线，潜水员的环境判断见 dayAt。
 const DAY_FADE_Y = -26, DAY_END_Y = -72;
-const DAYLIGHT_GLSL = /* glsl */`
+const DAYLIGHT_GLSL = SEA ? SEA_DAYLIGHT_GLSL : /* glsl */`
 float cdDayFade(float y){
   return smoothstep(${DAY_END_Y.toFixed(1)}, ${DAY_FADE_Y.toFixed(1)}, y);
 }
@@ -204,7 +205,7 @@ float cdDay(vec3 p){
   return fade * exp(-o * 0.13 + p.y * 0.028);
 }`;
 
-const WATER_GLSL = /* glsl */`
+const WATER_GLSL = regionGLSL('water', /* glsl */`
 uniform float uTime;
 uniform float uPxScale;
 uniform vec4 uCen[6];
@@ -384,10 +385,10 @@ float cdCaustic(vec2 p, float t){
   c = 1.17 - pow(max(c, 1e-4), 1.4);
   return clamp(pow(abs(c), 8.0), 0.0, 20.0);
 }
-`;
+`);
 
 // 视线上的体积散射：只在后期的半分辨率散射步骤里用到，材质着色器因此短得多。
-const SCATTER_GLSL = /* glsl */`
+const SCATTER_GLSL = regionGLSL('scatter', /* glsl */`
 // 光线与圆锥（手电光束）的解析交区间
 vec2 cdCone(vec3 O, vec3 rd, vec3 v, float c2, float tMax){
   float dv = dot(rd, v), Ov = dot(O, v), Od = dot(O, rd), OO = dot(O, O);
@@ -537,7 +538,7 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
   }
   return acc + cdSunShafts(ro, rd, tMax);
 }
-`;
+`);
 
 const DEFINES = () => ({ CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
 const SCAT_DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_SHAFT_N: Q().shafts, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
@@ -696,7 +697,7 @@ function patchMaterial(mat, opts = {}) {
             reflectedLight.indirectDiffuse+=diffuseColor.rgb*tint*abs(gem.w)*falloff*falloff*.056;
           }
         }
-        #endif
+        #endif` + regionGLSL('light', `
         float day = cdDay(vCdW);
         {
           if (vCdW.y > 0.0) {
@@ -719,7 +720,7 @@ function patchMaterial(mat, opts = {}) {
           #ifndef CD_HAND
           if (uFlood > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(normalize((vec4(normal, 0.0) * viewMatrix).xyz), vCdW);
           #endif
-        }`)
+        }`))
       .replace('#include <fog_fragment>', '#ifdef CD_HAND\n gl_FragColor.rgb *= exp(-uAbsorb * length(vCdW - cameraPosition));\n#else\n gl_FragColor.rgb = cdWater(gl_FragColor.rgb, vCdW, day);\n#endif');
   };
   return mat;
@@ -830,13 +831,13 @@ class Post {
         tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
-        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 },
+        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 }, uMask: { value: 1 },
         uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
       }, this.ov),
       fragmentShader: OVERLAY + /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
-        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin;
+        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin, uMask;
         uniform vec2 uRes;
         uniform vec3 uWatch;
         varying vec2 vUv;
@@ -951,9 +952,9 @@ class Post {
           float rr = length(max(dd, 0.0)) / 0.26;
           float frame = smoothstep(0.62, 1.12, rr);
           float nose = smoothstep(0.2, 0.02, length((vUv - vec2(0.5, -0.05)) * vec2(uAspect * 1.15, 1.5)));
-          col *= 1.0 - frame * 0.92;
-          col *= 1.0 - nose * 0.85;
-          col *= 1.0 - 0.25 * smoothstep(0.35, 0.95, length(cc) / (0.5 * uAspect));
+          col *= 1.0 - frame * 0.92 * uMask;
+          col *= 1.0 - nose * 0.85 * uMask;
+          col *= 1.0 - 0.25 * uMask * smoothstep(0.35, 0.95, length(cc) / (0.5 * uAspect));
           // 隧道视野 / 视野收窄（缺氧/氮醉/碳醉/恐慌，随程度加深向中心收缩并伴随微弱搏动）
           float tr = length(cc);
           float tPulse = sin(t * (4.6 + uCo2 * 4.5)) * (0.018 * uCo2 + 0.012 * clamp(uTunnel - 0.3, 0.0, 1.0));

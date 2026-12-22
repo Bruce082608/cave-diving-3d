@@ -562,5 +562,6 @@ function WORLD_CODE() {
     return { pos: P32, nor: NOR, col: COL, idx: IDX, far };
   }
 
-  return { setup, clearRocks, field, baseField, grad, meshChunk, N3, seedNoise };
+  return { setup, clearRocks, field, baseField, grad, meshChunk, N3, seedNoise,
+    core: () => _core, domR: () => _domR, tight: () => _domSq };   // 最近一次 baseField 的中心线余量、洞径、是否窄洞
 }

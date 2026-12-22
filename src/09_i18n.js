@@ -688,6 +688,8 @@ const I18N = (() => {
     setPreference,
     t: raw => (currentLang === 'en' ? tr(raw) : raw),
     exact, keep,
+    // 第二水域的地名等词条由它自己登记
+    extend(words) { Object.assign(EXACT, words); cache.clear(); },
     translateTree,
     onChange(fn) { if (typeof fn === 'function') listeners.add(fn); },
   };
