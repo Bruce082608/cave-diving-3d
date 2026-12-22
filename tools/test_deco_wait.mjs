@@ -325,6 +325,56 @@ console.log('PASS: all modes, external oxygen and trimix, reconnect, removal, pr
   console.log('PASS: flush volume, transient PO2, recharge and non-mutating prediction');
 }
 
+// CCR 余量撑不完全部减压时，眼前这一站仍可快进，先提醒缺什么；真的见底才停。
+for (const [name,drain] of [['吸收剂',l=>{l.scrub=40;}],['氧气',l=>{l.bar=30;}]]) {
+  game.difficulty='normal';
+  const d=game.diver=atDepth(new Diver({...kit,bat:0}),60); drain(d.loop);
+  Object.assign(ff,{on:false,notice:0,ask:null});
+  Deco.step(d.T,60,25,d.gasDef); let r=Deco.ceiling(d.T,0); d.anchor=r.anchor; d.ceil=r.c;
+  const settle=()=>{ for(let i=0;i<40 && !(d.plan.firstStop && !d.plan.pending);i++) breathe(d,.1); };
+  let stops=0, asked=0, shown='';
+  for (let i=0;i<20;i++) {
+    settle(); const stop=d.plan.firstStop;
+    if (!d.plan.short) break;
+    assert.equal(d.plan.short,name); assert(d.plan.tts===null && d.plan.firstTime>0);
+    while(d.depth>stop+.01) { d.pos.y=Math.min(-stop,d.pos.y+.9); breathe(d,1); }
+    settle(); if (d.plan.firstStop!==stop || !d.plan.short) continue;
+    if (stops && d.loopAlarm) break;   // 余量已经低于警戒线，改为停下并写明原因
+    assert.equal(block(d),'');
+    toggle(d); if (!ff.on) { asked++; shown=ff.ask.risk; toggle(d); }
+    assert(ff.on);
+    for(let k=0;ff.on && k<400;k++) update(d,.05,{},env,{});
+    stops++;
+    if (d.ffStatus!=='本站完成') break;
+  }
+  assert(stops>=2 && asked===1 && shown===name+'撑不完全部减压',JSON.stringify([name,stops,asked,shown,d.ffStatus]));
+  d.loop.bar=5; breathe(d,1); const why=block(d,Math.round(d.depth/3)*3); assert(why.startsWith('CCR '),why);   // 眼下就不够时不许快进，并写明原因
+}
+console.log('PASS: CCR stops fast-forward while supplies last, with a named shortage');
+
+// 低氧气体在浅水一定有后果：提示缺氧的深度都有症状，氧分压 0.146 以下最终昏迷，越浅越快。
+for (const mode of ['casual','normal','real']) {
+  game.difficulty=mode;
+  const at=(item,depth,seconds=90)=>{
+    const d=new Diver({stage:0,[item]:1}); d.pos.y=-depth; d.switchToTank(1);
+    let t=0; while(t<seconds && !d.dead) { breathe(d,1); t++; }
+    return {t,lean:d.lean,dead:d.dead};
+  };
+  const deep=[1,3,5,8].map(y=>at('stageDeep',y));
+  for (const [i,r] of deep.entries()) {
+    assert(r.lean>.9,mode+JSON.stringify(r));
+    assert.equal(r.dead,mode==='casual'?null:'hypoxia');
+    if (mode!=='casual') assert(r.t>=20 && r.t<60 && (!i || r.t>=deep[i-1].t),JSON.stringify(deep));
+  }
+  const edge=at('stageDeep',10); assert(edge.lean>.3 && !edge.dead);
+  for (const y of [13,30,60]) { const r=at('stageDeep',y); assert(r.lean<.02 && !r.dead); }
+  assert(at('stageTx',1).lean>.9); assert(at('stageTx',6).lean<.02);
+  // 换回空气后很快缓过来
+  const d=new Diver({stage:0,stageDeep:1}); d.pos.y=-5; d.switchToTank(1); breathe(d,12);
+  assert(d.lean>.8); d.switchToTank(0); breathe(d,5); assert(d.lean<.1 && !d.dead);
+}
+console.log('PASS: hypoxic mixes in shallow water');
+
 // 减压气体按实际氧分压放行；会推高 CNS 的情况要再按一次。
 {
   const at=(depth,tank,load,mode='normal')=>{

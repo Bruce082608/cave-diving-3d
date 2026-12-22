@@ -33,6 +33,9 @@ for (const g of Object.values(GAS_PRESETS)) {
 // 开放式气体的安全氧分压。推荐深度只影响麻醉和提示，能不能呼吸看这里。
 const PO2_LOW = .18, PO2_HIGH = 1.6;
 const lowLimit = g => Math.max(0,(PO2_LOW/g.fO2-1.013)*10);   // 比这个深度浅就会缺氧
+// 开放式缺氧：氧分压低于 0.18 开始有症状，0.146 以下最终昏迷。越低发作越快，0.10 约 23 秒、0.145 约 50 秒。
+const leanLevel = po2 => 1-smooth(.14,PO2_LOW,po2);
+const leanSpeed = po2 => lerp(.3,.08,smooth(.1,.15,po2));
 // ---------- 自配混合气 ----------
 // 气瓶只是容器，配比写在气体编号里：m32-0 是 32% 氧，m21-35 是 21% 氧、35% 氦，其余为氮。
 // 存档、存瓶、遗体和联机都只传这个编号，不需要登记新的瓶型。
@@ -352,6 +355,10 @@ const CCR = {
       l.solenoidFault==='open'?'供氧阀卡滞':!l.sensorQuorum?'氧探头表决失效':!l.scrub?'吸收剂耗尽':l.starved?'回路无法补气':
       this.stock(l,'offO2',depth)<=1e-8?'供氧中断':'';
   },
+  // 眼下正常、只是余量撑不完整个减压：说明缺的是哪一样。故障类原因不在此列，返回空。
+  shortage(fault) {
+    return fault==='供氧中断'?'氧气':fault==='吸收剂耗尽'||fault==='回路二氧化碳积聚'?'吸收剂':fault==='回路无法补气'||fault==='呼吸流量不足'?'稀释气':'';
+  },
   // 预测不许忽略供气/控制/吸收的故障或超出游戏可用范围；返回原因而非假设气体正常。
   predictionFault(l,g=null) {
     const fault=this.failure(l);
@@ -670,11 +677,15 @@ const Deco = {
     const T=Float64Array.from(T0),loop=mix.loop?CCR.copy(mix.loop):null;
     if(loop && loop.depth!==depth)CCR.consume(loop,depth,0,0);
     let d=depth,time=0,firstStop=0,firstTime=0,a=anchor,invalid='';
-    const finish=()=>({firstStop,firstTime,tts:invalid?null:time,truncated:d>.01,invalid});
+    let started=false;
+    // short：推算途中才耗尽的那一样气源。当前这一站仍然可以照常停留和快进。
+    const finish=()=>({firstStop:firstStop||(invalid?Math.ceil(this.ceiling(T,a).c/3)*3:0),firstTime,tts:invalid?null:time,truncated:d>.01,invalid,
+      short:started&&firstStop?CCR.shortage(invalid):''});
     if(loop && (invalid=CCR.predictionFault(loop))) {
       firstStop=Math.ceil(this.ceiling(T,a).c/3)*3;
       return finish();
     }
+    started=true;
     const advance=function*(nd,min){
       if(!loop){this.step(T,(d+nd)/2,min,mix);return;}
       const n=Math.max(1,Math.ceil(min/.25)),start=d;
@@ -837,7 +848,7 @@ class Diver {
       if(force||changed||this.planTimer<=0){
         const T=this.T.slice(),snapshot={loop:CCR.copy(l)};
         this.prediction={depth,signature,plan:Deco.planSteps(T,depth,this.anchor,snapshot),ndl:Deco.ndlSteps(T,depth,snapshot,99)};
-        const stale=invalidated||!this.predictionMeta||this.plan.invalid;
+        const stale=invalidated||!this.predictionMeta||(this.plan.invalid&&!this.plan.short);
         this.predictionMeta={depth,signature};this.planTimer=.5;
         if(stale){
           this.ndl=null;
@@ -1468,8 +1479,8 @@ class Diver {
       this.breathPhase = 'in'; this.breathT = 0; this.breathDur = 60 / bpm; events.inhale = true;
     }
     // 在太浅的地方吸低氧的三混气体：按实际氧分压缺氧（没有气饿感），换回合适的气体后较快恢复
-    const leanT = this.ccrOn ? 1-this.loop.delivery*smooth(.07,.18,this.po2) : 1-smooth(.1,.17,this.po2);
-    this.lean = damp(this.lean, this.outOfGas ? 0 : leanT, leanT > this.lean ? 0.3 : 0.8, dt);
+    const leanT = this.ccrOn ? 1-this.loop.delivery*smooth(.07,.18,this.po2) : leanLevel(this.po2);
+    this.lean = damp(this.lean, this.outOfGas ? 0 : leanT, leanT > this.lean ? (this.ccrOn ? .3 : leanSpeed(this.po2)) : .8, dt);
     if (this.lean > 0.9) this.leanHold += dt; else this.leanHold = Math.max(0, this.leanHold - dt * 2);
     this.hypoxia = Math.max(this.outOfGas ? clamp(this.hold / 32, 0, 1) : 0, this.lean);
 

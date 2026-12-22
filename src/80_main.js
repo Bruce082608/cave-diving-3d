@@ -3105,7 +3105,7 @@ function updateDecoCard(d, atStop, dt) {
   const c = decoCard;
   if (!c.el) c.el = $('decoCard');
   const stop = d.plan.firstStop, off = d.depth - stop;
-  const show = !game.observer && !d.plan.pending && !d.plan.invalid && d.violation<=0 && stop>0 && off<9 && off> -1.6;
+  const show = !game.observer && !d.plan.pending && (!d.plan.invalid || d.plan.short) && d.violation<=0 && stop>0 && off<9 && off> -1.6;
   if (!show) { if (c.key || c.el.className !== 'hidden') { c.el.className = 'hidden'; c.key = ''; } c.stop = 0; return; }
   const press = IS_TOUCH ? '轻点' : '按 <kbd>' + K('deco') + '</kbd>';
   const mins = Math.max(1, Math.ceil(d.plan.firstTime));
@@ -3430,14 +3430,14 @@ function updateDiving(dt, elapsed) {
   }
   // 气体与所在深度不匹配：余量再多也会出问题（太浅缺氧 / 太深氮醉碳醉加快）
   {
-    const g = d.gasDef, key = d.active + ':' + (d.gasUnder > 2 ? 'u' : d.gasOver > 2 ? 'o' : '');
-    if ((d.gasUnder > 2 || d.gasOver > 2) && W.gasMis !== key) {
+    const g = d.gasDef, key = d.active + ':' + (d.gasUnder > 1 ? 'u' : d.gasOver > 2 ? 'o' : '');
+    if ((d.gasUnder > 1 || d.gasOver > 2) && W.gasMis !== key) {
       W.gasMis = key;
       // 完全拟真：电脑只会在氧分压过低时报警（太深用错气的后果只能自己从仪表和身体感觉里察觉）
       if (DIFF().advice) {
-        UI.toast((d.gasUnder > 2 ? g.short + '只能在 ' + Math.ceil(lowLimit(g)) + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 2 ? 'bad' : 'warn', 6000);
-        audio.beep(d.gasUnder > 2 ? 2500 : 2100, 2, 0.05);
-      } else if (d.gasUnder > 2) audio.beep(2500, 2, 0.05);
+        UI.toast((d.gasUnder > 1 ? g.short + '只能在 ' + Math.ceil(lowLimit(g)) + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 1 ? 'bad' : 'warn', 6000);
+        audio.beep(d.gasUnder > 1 ? 2500 : 2100, 2, 0.05);
+      } else if (d.gasUnder > 1) audio.beep(2500, 2, 0.05);
     } else if (d.gasUnder < 0.5 && d.gasOver < 0.5) W.gasMis = '';
   }
   if (d.po2 < 1.35) W.po2 = false;
@@ -3530,7 +3530,7 @@ function updateDiving(dt, elapsed) {
   const lowBatInCave = day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15;
   if (lowBatInCave) tension = Math.max(tension, 0.85);
   if (d.co2 > 0.4) tension = Math.max(tension, 0.65 + smooth(0.4, 0.9, d.co2) * 0.35);
-  if (d.gasUnder > 2 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
+  if (d.gasUnder > 1 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
   if (d.vertigo > 0.25) tension = Math.max(tension, 0.7 + d.vertigo * 0.3);
   if (d.hpns > 0.2) tension = Math.max(tension, 0.6 + smooth(0.2, 0.8, d.hpns) * 0.4);
   if (d.violation > 0.4 || d.po2 > 1.4 || (d.activeLightKind === 'off' && day < 0.05)) tension = 1;
@@ -3616,7 +3616,7 @@ function updateDiving(dt, elapsed) {
   if (DIFF().advice) {
     if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+' · '+loopAdvice(d);
     else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
-    else if (d.gasUnder > 2) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + Math.ceil(lowLimit(d.gasDef)) + ' m 以下吸 —— ' + gasMismatchAdvice(d);
+    else if (d.gasUnder > 1) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + Math.ceil(lowLimit(d.gasDef)) + ' m 以下吸 —— ' + gasMismatchAdvice(d);
     else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
     else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
     else if (d.vertigo > 0.3) warn = '眩晕 —— 停止上浮，往下沉一两米，稳住别乱游';
@@ -3672,7 +3672,7 @@ function readDiveInstruments(d) {
   const {dedicated,shared}=d.bailoutBreakdown;
   return {
     computer: {
-      gas: d.gasDef, ccrOn: d.ccrOn, lift: d.lift, gasBad: d.gasUnder > 2 || d.gasOver > 2,
+      gas: d.gasDef, ccrOn: d.ccrOn, lift: d.lift, gasBad: d.gasUnder > 1 || d.gasOver > 2,
       clockMinutes: game.clockMinutes,
       depth: d.depth, maxDepth: d.maxDepth, diveTime: d.diveTime, temp: waterTemp(d.depth), heart: d.heart, po2: d.po2, cns: d.cns,
       narc: d.narc, co2: d.co2, hpns: d.hpns, ceil: d.ceil, violation: d.violation, plan: d.plan, ndl: d.ndl, ndlPending:!!d.prediction?.ndl, ascRate: d.ascRate,
@@ -4371,7 +4371,7 @@ function loopPanel(d) {
     const options=d.tanks.map((t,i)=>{
       if (i && !CCR.compatible(port,t)) return '';
       const selected=i ? l[port]===t : !l[port];
-      const name=i?'外接 '+t.name:'机内'+(port==='offDil'?' '+CCR.presets[l.gas].label:'');
+      const name=i?'外接 '+t.name+(port==='offDil' && t.gas!=='air'?' · '+GASES[t.gas].mix:''):'机内'+(port==='offDil'?' '+CCR.presets[l.gas].label:'');
       const reason=CCR.feedBlock(l,port,i?t:null,d.depth);
       return `<button data-feed="${port}" value="${i}" aria-pressed="${selected}" ${reason?'disabled':''}>${name}${reason?' · '+reason:''}</button>`;
     }).join('');
@@ -5101,6 +5101,7 @@ function gasMismatchAdvice(d) {
     const other = d.tanks.findIndex((t, i) => !t.loop && i !== d.active && t.bar > 3 && GASES[t.gas].min < g.min);
     return other >= 0 ? '按 ' + K('swap') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + Math.ceil(lowLimit(g)) + ' m 以下';
   }
+  if (d.depth < g.min) return '能呼吸，但会拖长减压';
   return '往上游到 ' + g.max + ' m 以内';
 }
 // CNS 偏高时怎么把氧分压降下来。减压途中不能靠上升解决。
@@ -5396,7 +5397,7 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : Rescue.haul ? '放下' : '交互', atCen || stN || cpN || grab || d.onLine || Rescue.haul ? 'lit' : 'dim');
   $('tAct').classList.toggle('guideKey', DiveGuide.needsGrip || DiveGuide.needsRelease);
   // 换气固定在右手操作区底行。余量、挂瓶和回路状态不应让上升中的按钮移位。
-  const gasWrong = d.outOfGas || d.gasUnder > 2 || d.gasOver > 2 || !!d.loopAlarm;
+  const gasWrong = d.outOfGas || d.gasUnder > 1 || d.gasOver > 2 || !!d.loopAlarm;
   tbShow('tTank',true);
   tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
   tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));

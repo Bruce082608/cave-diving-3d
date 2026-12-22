@@ -64,6 +64,7 @@ const CoopVoice=(()=>{
   async function start(push=false) {
     if (stream || pending || !live() || document.hidden) return;
     unlock();
+    if (!isSecureContext) return tell('这个网址无法开麦，请从 cavediving3d.com 进入同一房间');
     if (!navigator.mediaDevices?.getUserMedia || !ctx?.audioWorklet) return tell('当前环境无法开麦，请使用新版浏览器和 HTTPS');
     const token=++generation;
     held=push; pending=true; render();
@@ -148,7 +149,7 @@ const CoopVoice=(()=>{
     set(listen,!hear || blocked?'收听':'静音队友');
     listen.setAttribute('aria-pressed',String(hear&&!blocked));
     const latency=api.room && api.latency?'服务器 '+api.latency+' ms':'';
-    const help=!IS_TOUCH && !Keys.action({code:'KeyY',shiftKey:false})?'按住 Y 说话':'';
+    const help=!isSecureContext?'开麦请用 cavediving3d.com':!IS_TOUCH && !Keys.action({code:'KeyY',shiftKey:false})?'按住 Y 说话':'';
     set(info,time<until?notice:text || [latency,on?'麦克风已开':help].filter(Boolean).join(' · '));
     set(badge,[on?'● 开麦':pending?'请求开麦':null,time<until?notice:text].filter(Boolean).join('　'));
     badge.hidden=!api.started || !badge.textContent || api.detached;

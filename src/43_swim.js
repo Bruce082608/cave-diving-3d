@@ -41,7 +41,7 @@ const SwimStroke = (() => {
     const diving=game.state==='diving' && !game.observer && !cine;
     if (!diving) { reset(); return; }
     const free=!d.dpvHeld && getDpvBlend()===0;
-    const moving=free && d.swimmingForward && !game.paused;
+    const moving=SETTINGS.armStroke && free && d.swimmingForward && !game.paused;
     // 不依赖瞬时亮度，灯光闪烁时仍然握灯。换手在画面下方完成。
     lamp=clamp(lamp+(d.light.mode==='off'?-1:1)*dt*5,0,1);
     effort=clamp(effort+(moving?4:-5)*dt,0,1);

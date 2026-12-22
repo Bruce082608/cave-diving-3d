@@ -10,7 +10,11 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (d.oxRisk>.15) return '氧中毒前兆，先降低氧分压';
   if (d.dead || d.hypoxia>.1 || d.co2>.65 || d.vertigo>.35 || d.hpns>.65 || d.dcs>35 || d.sleepT>0 || d.jerk>.3) return '身体状态异常';
   if (d.outOfGas || !d.gas) return '气瓶已空，请换气';
-  if(d.ccrOn && ((!decoFF.on && (d.plan.pending||d.plan.invalid)) || CCR.predictionFault(d.loop))) return '检查 CCR 预测';
+  if (d.ccrOn) {
+    const fault=CCR.predictionFault(d.loop) || (!decoFF.on && !d.plan.short && d.plan.invalid);
+    if (fault) return 'CCR '+fault;
+    if (!decoFF.on && d.plan.pending) return '正在计算减压';
+  }
   // 推荐深度以外的气体也能用来减压，只要这个深度的氧分压能安全呼吸。
   if (!d.ccrOn && !gasSuits(d.gasDef.id,d.depth)) {
     const po2=d.gasDef.fO2*ambP(d.depth);
@@ -21,7 +25,7 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (d.squeezeFit?.blocked) return '身体受困';
   const seconds=Math.max(0,decoFF.on ? decoFF.est-decoFF.el : Math.max(1,d.plan.firstTime))/DECO_NORMAL_RATE;
   // 回路使用动态预测及实际状态，不再套用线性的剩余时间换算。
-  if(d.ccrOn && (d.loopAlarm || d.loop.flushLeft)) return '检查 CCR';
+  if(d.ccrOn && (d.loopAlarm || d.loop.flushLeft)) return d.loopAlarm?'CCR '+d.loopAlarm:'CCR 冲洗中';
   if (light!=='off') {
     const bat=light==='dpv' ? d.dpvBat : L.bat[light==='backup' ? L.backupIdx : 0];
     const drain=seconds*100/((light==='backup' ? 16 : PRIMARY_MIN)*60);
@@ -34,6 +38,8 @@ function ffRisk(d) {
   const po2=d.gasDef.po2 ?? d.gasDef.fO2*ambP(d.depth);
   if (d.cns>=80 && po2>.6) return 'CNS '+Math.round(d.cns)+'%，这一站还会继续涨';
   if (!d.ccrOn && po2>1.4 && !gasSuits(d.gasDef.id,d.depth)) return '氧分压 '+po2.toFixed(2)+'，CNS 会涨得很快';
+  // 余量撑不完全程时每潜提醒一次，不拦着做完眼前这一站。
+  if (d.ccrOn && d.plan.short && d.ffShort!==d.plan.short) return d.plan.short+'撑不完全部减压';
   return '';
 }
 const ffAsking = d => !decoFF.on && decoFF.ask && d.realTime<decoFF.ask.until ? decoFF.ask.risk : '';
@@ -56,6 +62,7 @@ function toggleDecoSkip(d) {
     return;
   }
   decoFF.ask=null;
+  if (d.ccrOn && d.plan.short) d.ffShort=d.plan.short;
   const est=Math.max(1,d.plan.firstTime);
   Object.assign(decoFF,{on:true,stop:d.plan.firstStop,tank:d.tanks[d.active],ccr:d.ccrOn,light:d.activeLightKind,cns:d.cns,est,el:0,t:0,dur:clamp(3+est*.45,4,14),rate:0,notice:0});
   d.ffStatus='快进中'; game.timeWarp=true; audio.click(.14);

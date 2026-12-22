@@ -71,6 +71,7 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
+  armStroke: true,        // 踢蹼时双手也划水；关闭后只踢蹼，手臂保持流线
   autoLevel: false,       // 正常模式水下自动回正，默认关闭
   keymap: {},             // 自定义键位：动作 id → 按键（见 11_keys.js）
   master: 0.9, music: 0.35, sfx: 1,

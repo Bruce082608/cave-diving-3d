@@ -224,12 +224,12 @@ const UI = {
       g.font = '600 13px ' + J;
       g.fillText(viol ? '越过减压天花板，下潜！' : '减压停留', 40, 140, 130);
       const st = (d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm';
-      const minutes = d.plan.pending||d.plan.invalid?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′';
+      const minutes = d.plan.pending||(d.plan.invalid&&!d.plan.short)?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′';
       g.fillStyle = viol ? BAD : WARN; g.font = '600 34px ' + N;
       g.fillText(st+'  '+minutes, 40, 181, 173);
       g.font = '13px ' + J; g.fillStyle = DIM; g.textAlign = 'right';
       g.fillText('天花板 ' + d.ceil.toFixed(1) + ' m', W - 16, 162, 105);
-      g.fillText(d.plan.invalid?'预测不可用':d.plan.pending?'预测计算中':'出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', W - 16, 182, 105);
+      g.fillText(d.plan.short?d.plan.short+'不够':d.plan.invalid?'预测不可用':d.plan.pending?'预测计算中':'出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', W - 16, 182, 105);
     } else {
       g.fillStyle = DIM; g.font = '600 13px ' + J; g.fillText(d.ndl==null?(d.ndlPending?'免减压 · 计算中':'免减压 · 不可用'):'免减压时间', 40, 140);
       const ndlColor = d.ndl < 5 ? WARN : '#79efd1';
@@ -1171,6 +1171,7 @@ function settingsHTML() {
   <div class="row"><span>按键位置</span><button type="button" class="sm" id="setTouchEdit">拖动调整</button></div>` : ''}
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
+  <label class="row"><span>游泳时用手划水</span><input type="checkbox" id="setArmStroke" ${s.armStroke ? 'checked' : ''}></label>
   ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正（正常模式，默认关闭）</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
   </section><section><h3>音频</h3><div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
@@ -1366,6 +1367,7 @@ function openPanel(html, onClose, prop = '') {
       $('setTouchFlip').onchange = e => TouchLayout.flip(e.target.checked);
       $('setTouchEdit').onclick = () => TouchLayout.edit();
     }
+    bind('setArmStroke', 'armStroke', Boolean);
     if ($('setLevel')) bind('setLevel', 'autoLevel', Boolean);
     if ($('setLookSmoothing')) bind('setLookSmoothing', 'lookSmoothing', Boolean, resetDesktopLook);
     bind('setMaster', 'master', Number, () => audio.applyVolumes());

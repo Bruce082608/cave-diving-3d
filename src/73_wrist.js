@@ -66,9 +66,9 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   }
   if (deco) {
     text('停留', 14, 260, 25, gold);
-    text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + (d.plan.pending||d.plan.invalid?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′'), 80, 264, 43, gold, 'left', 186);
+    text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + (d.plan.pending||(d.plan.invalid&&!d.plan.short)?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′'), 80, 264, 43, gold, 'left', 186);
     text('天花板 ' + d.ceil.toFixed(1) + 'm', 284, 260, 25, d.violation > .4 ? red : white, 'left', 169);
-    text(d.plan.invalid?'预测不可用':d.plan.pending?'计算中':'出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
+    text(d.plan.short?d.plan.short+'不够':d.plan.invalid?'预测不可用':d.plan.pending?'计算中':'出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
   } else {
     text(d.ndl==null?(d.ndlPending?'计算中':'不可用'):'免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
