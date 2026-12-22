@@ -1470,9 +1470,7 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
 .packLayout{display:grid;grid-template-columns:1.15fr 1fr;gap:var(--gap);align-items:center}
 .packLayout:has(.ropeRack){grid-template-columns:82px 1.15fr 1fr}
 .diverRig{position:relative;aspect-ratio:560/520;width:100%;container-type:inline-size;isolation:isolate;
- background:radial-gradient(ellipse 46% 65% at 50% 44%,#45787c73,transparent 94%),linear-gradient(#8fc8bc08 1px,transparent 1px),linear-gradient(90deg,#8fc8bc08 1px,transparent 1px);
- background-size:auto,26px 26px,26px 26px;border-radius:6px}
-.diverDiagram{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;width:100%;height:100%;pointer-events:none}
+ background:radial-gradient(ellipse 42% 40% at 50% 30%,#6f8b944d,transparent 100%)}
 .rigSlot,.diverRig button{box-sizing:border-box;margin:0;letter-spacing:0;text-align:left;line-height:1.2;font:500 clamp(10px,2.55cqw,15px)/1.25 var(--f-sans);color:#deebe6}
 .diverRig button{padding:0;background:transparent;border:1px solid transparent;border-radius:5px;box-shadow:none;transform:none}
 .diverRig .rigSlot{position:absolute;display:flex;flex-direction:column;justify-content:center;gap:1.2cqw;width:27.5%;padding:1.65cqw;border-radius:5px;background:#0b1c20dc;border:1px solid #adcdc52e}
@@ -1978,6 +1976,7 @@ body.touch #dockUse::before{display:none}
       <button id="btnPack">背包与装备</button>
       <button id="btnArchive">潜水档案</button>
       <button id="btnOptions">设置与帮助</button>
+      <button id="btnCarry" hidden>去网页版联机<small>图鉴与成就一起带过去</small></button>
     </nav>
     <nav class="mbtns hidden" aria-label="潜水档案" id="archiveNav">
       <button id="btnSlots">存档管理<small id="slotLabel"></small></button>

@@ -152,7 +152,7 @@ const QuickBar = (() => {
     SETTINGS.quickSlots = slots.slice();
     try { saveSettings(); } catch { UI.toast('快捷栏仅在本次游戏中生效', 'warn'); }
     update(bar, bar.diver);
-    audio.click(0.08);
+    audio.gear('place',.7);
   }
   return { activate, sync, editorHTML, bind, drop, icon, update };
 })();

@@ -221,7 +221,7 @@ const Coop = (() => {
     const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
-    location.reload();
+    CareerVault.reload();
   }
   async function prepare() {
     if (!net) return;
@@ -308,7 +308,7 @@ const Coop = (() => {
       try { await roomCall('leave'); } catch { toast('离开房间失败，已在本地退出'); }
       if (!roomsReady()) { leaving=false; return; }
     }
-    if (trip) { DiveProfile.save(); reloadingForSlots=true; location.reload(); return; }
+    if (trip) { DiveProfile.save(); reloadingForSlots=true; CareerVault.reload(); return; }
     room=null; selected=null; ready.clear(); leaving=false; reconnecting=false; CoopChat.clear(); CoopUI.refresh();
   }
   function disconnect(reason) {
@@ -384,7 +384,7 @@ const Coop = (() => {
           const st=book.tanks.find(t=>t.key===pending.key && t.owner===null && t.version===pending.version+1);
           if(st) CareerDive.network(st.key,st.version,new THREE.Vector3(...st.np),st.bar);
         }
-        UI.toast('气瓶已系上引导绳'); audio.clank(.35);
+        UI.toast('气瓶已系上引导绳'); audio.gear('tank-off');
       } else if(pending.kind==='take'){
         const st=book.tanks.find(t=>t.key===pending.key && t.owner===room.me && t.version===pending.version+1);
         if(st) CareerDive.take(st.key,pending.version,st.bar);

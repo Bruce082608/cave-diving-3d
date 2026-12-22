@@ -112,7 +112,7 @@ const CoopTrade=(()=>{
     if (mine) giveUp(d,move.item); else receive(d,move.item);
     d.planTimer=hudTimer=0;
     if (game.stagePickerOpen) closeStagePicker();
-    audio.clank(.32);
+    audio.gear('place');
     notify((mine?(move.grab?'队友抢走了':'已送出'):(move.grab?'已抢到':'收到队友送来的'))+describe(move.item),mine && move.grab);
   }
   const powered=d=>d.hasDpv && d.dpvBat>0 && !d.dpvFault;

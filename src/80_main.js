@@ -89,6 +89,8 @@ function serializeCorpse(cp) {
 }
 function writeSave() {
   DiveProfile.save();
+  // 存档位已经改好、正等着刷新时，不能再把当前进度写回去。
+  if (reloadingForSlots) return;
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
   if (game.observer || !game.world || !game.explore) return;
@@ -139,7 +141,7 @@ setInterval(() => {
 }, AUTOSAVE_MS);
 // 存档管理（切换、新建、重随、删除）先改好存储再刷新页面：这种刷新不能再把当前进度写回去，否则改动会被覆盖。
 let reloadingForSlots = false;
-function reloadForSlots() { reloadingForSlots = true; location.reload(); }
+function reloadForSlots() { reloadingForSlots = true; CareerVault.reload(); }
 function flushSave() {
   if (game.state !== 'loading' && !reloadingForSlots) writeSave();
 }
@@ -264,6 +266,7 @@ function warmDiveFrame() {
 
 async function boot() {
   resize();
+  const career=CareerVault.read(), carried=CareerVault.arrive();
   await Coop.prepare();
   const save = game.coop ? CoopMap.boot(Coop.trip) : loadSave();
   const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
@@ -402,7 +405,7 @@ async function boot() {
 
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
   }
-  DiveProfile.load(loadAllSlots());
+  DiveProfile.load(loadAllSlots(), await CareerVault.soon(career, data => DiveProfile.absorb(data)));
   if (!save?.supplyInstalled) stockSupplyLine(supplyLine);
   if (Array.isArray(save?.glowsticks)) {
     const now = Date.now();
@@ -440,7 +443,35 @@ async function boot() {
   await Coop.finishBoot();
   mountUpdates();
   mountFeedback();
-  if (!game.coop) finishLoading();
+  if (!game.coop) { finishLoading(); mountCarry(carried); }
+}
+// 下载版没有房间服务，旧地址和正式站的存储也不相通。带着生涯过去，到了那边确认后合并。
+async function mountCarry(carried) {
+  const go=$('btnCarry');
+  if (CareerVault.away() && !window.caveWindow) {
+    // 旧地址本身能联机，入口放到设置页，只说明换地址。
+    if (location.protocol!=='file:') {
+      go.firstChild.data='换到新地址';
+      $('optionsNav').querySelector('[data-home]').before(go);
+    }
+    go.hidden=false;
+    go.onclick=async()=>{
+      writeSave();
+      try { location.assign(await CareerVault.link(DiveProfile.dump())); }
+      catch (e) { console.warn('生涯未能带走',e); UI.showToast('没能带上图鉴与成就，请在存档管理里导出存档','warn',6000); }
+    };
+  }
+  const data=await carried;
+  if (!data) return;
+  const n=Array.isArray(data.atlas)?data.atlas.filter(r=>ATLAS_BY_ID.has(r?.id)).length:0;
+  const got=restoreAchievements(data), medals=[...ACHIEVEMENT_IDS,...SECRET_IDS].filter(id=>got.has(id)).length;
+  const dives=CareerVault.total('dives',data.dives);
+  const yes=await stationConfirm('合并带来的图鉴与成就',`带来图鉴 ${n} 项、成就 ${medals} 项，累计下潜 ${dives} 次。只补上这里没有的条目，累计数取较大的一份。`,'合并');
+  CareerVault.clear();
+  if (yes) {
+    DiveProfile.absorb(data);
+    UI.showToast('图鉴与成就已合并','',4000);
+  }
 }
 
 function finishLoading() {
@@ -732,7 +763,7 @@ function openSlotsPanel() {
         selected = +b.dataset.leaf;
         render();
         if (keyboard) root.querySelector(`[data-leaf="${selected}"]`).focus();
-        if (audio.ok) audio.click(.05);
+        audio.gear('page');
       };
     }
     for (const b of root.querySelectorAll('[data-slot-new]')) {
@@ -952,7 +983,8 @@ function openPackPanel({firstDive = false, onDockClose = null} = {}) {
         <div class="kitStepActs"><button class="sm" id="setClose">返回</button><button class="primary" id="btnKitGo">选择入水点 →</button></div></div>`
     : `<div class="packMenuTitle"><h2>${onDockClose ? '装备台 · 本次携带' : '背包与装备'}</h2>
         <button class="sm" id="setClose">${onDockClose ? '完成整备' : '返回'}</button></div>`;
-  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, onDockClose, 'trunk');
+  openPanel(`<div class="kitTray">${head}<div id="packBox"></div></div>`, () => { audio.gear('close',.8); onDockClose?.(); }, 'trunk');
+  audio.gear('open');
   renderPack($('packBox'));
   $('panelCard').scrollTop = 0;
   if (firstDive) $('btnKitGo').onclick = () => { $('panel').classList.add('hidden'); openDiveEntry(); };
@@ -1417,7 +1449,7 @@ function wetLens() {
   const w = $('wet'); w.style.transition = 'none'; w.style.opacity = 1;
   requestAnimationFrame(() => requestAnimationFrame(() => { w.style.transition = 'opacity 2.2s ease-in'; w.style.opacity = 0; }));
 }
-function setCineLight(on) { if (cine.light !== on) { cine.light = on; audio.click(0.12); } }
+function setCineLight(on) { if (cine.light !== on) { cine.light = on; audio.gear('switch'); } }
 function cineUpdate(dt) {
   const c = cine;
   c.t += dt;
@@ -2013,7 +2045,7 @@ addEventListener('wheel', (e) => {
 
 function toggleLight(which, handheld = false) {
   const d = game.diver, L = d.light;
-  audio.click(0.12);
+  audio.gear('switch');
   if (which === 'primary') {
     if (L.bat[0] <= 0) { UI.toast('主灯电池耗尽' + (d.spareBat || (casualDive() && d.hasDpv && d.dpvBat > 10) ? ' —— 按 ' + K('battery') + ' 更换通用电池' : ''), 'warn'); return; }
     L.mode = L.mode === 'primary' ? 'off' : 'primary';
@@ -2035,7 +2067,7 @@ function setBackupLamp(idx) {
   handSwitchPulse = 1; dpvTriggerSwitchAnim();
 }
 function toggleBackupLamp(idx) {
-  audio.click(0.12);
+  audio.gear('switch');
   setBackupLamp(idx);
   if (game.packOpen) renderDivePack();
 }
@@ -3879,6 +3911,7 @@ function updatePackDrag(cx, cy) {
     if (Math.hypot(cx - D.sx, cy - D.sy) < 5) return;
     D.started = true;
     hidePackTip();
+    audio.gear('lift');
     D.ghost = makePackGhost(D);
     document.body.appendChild(D.ghost);
     D.el.classList.add('dragging');
@@ -3982,23 +4015,23 @@ function finishPackDrag(cx, cy) {
       if (gx >= 0 && gridValid && canAddPack(game.loadout, supplyType)) {
         itemsRef.push(PackGrid.makeItem(supplyType, gx, gy));
         syncLoadoutFromItems(itemsRef);
-        audio.click(0.08);
+        audio.gear(isTankItem(supplyType)?'tank-on':'place');
         renderPack(loadoutEl);
-      }
+      } else if (gx >= 0) audio.gear('reject');
     } else if (item) {
       if (gx >= 0 && gridValid) {
         item.x = gx; item.y = gy;
         syncLoadoutFromItems(itemsRef);
-        audio.click(0.05);
+        audio.gear('place',.8);
         renderPack(loadoutEl);
       } else if (gx < 0) {
         // 拖出格子即从配置中移除
         const idx = itemsRef.indexOf(item);
         if (idx >= 0) itemsRef.splice(idx, 1);
         syncLoadoutFromItems(itemsRef);
-        audio.click(0.06);
+        audio.gear(isTankItem(item.type)?'tank-off':'lift');
         renderPack(loadoutEl);
-      }
+      } else audio.gear('reject');
     }
     return;
   }
@@ -4029,7 +4062,7 @@ function finishPackDrag(cx, cy) {
       } else {
         item.x = gx; item.y = gy;
       }
-      audio.click(0.05);
+      audio.gear('place',.8);
       renderDivePack();
     }
   }
@@ -4061,7 +4094,7 @@ function addLoadoutItem(el, items, key) {
   if (!slot && !PackGrid.compact([...items, entry])) return;
   items.push(entry);
   syncLoadoutFromItems(items);
-  audio.click(0.06);
+  audio.gear(isTankItem(key)?'tank-on':'place');
   renderPack(el);
 }
 
@@ -4165,7 +4198,7 @@ function renderPack(el) {
     if (idx < 0) return;
     items.splice(idx, 1);
     syncLoadoutFromItems(items);
-    audio.click(0.06);
+    audio.gear(isTankItem(key)?'tank-off':'lift');
     renderPack(el);
   });
   el.querySelectorAll('.packItem').forEach(node => {
@@ -4177,7 +4210,7 @@ function renderPack(el) {
       const idx = items.indexOf(item);
       if (idx >= 0) items.splice(idx, 1);
       syncLoadoutFromItems(items);
-      audio.click(0.06);
+      audio.gear(isTankItem(item.type)?'tank-off':'lift');
       renderPack(el);
     };
     node.addEventListener('pointerdown', (e) => {
@@ -4238,7 +4271,7 @@ async function discardPackItem(item) {
     if (index >= 0) d.inv.splice(index, 1);
   }
   hudTimer = 0;
-  audio.click(.09);
+  audio.gear('discard');
   if (switched) tankSwitchToast(d.tanks[d.active]);
   else UI.toast('已丢弃' + name, 'warn');
   renderDivePack();
@@ -4348,8 +4381,9 @@ function togglePack(force) {
     lastPackSig = '';
     $('packOverlay').classList.remove('hidden');
     renderDivePack();
-    audio.click(0.08);
+    audio.gear('open',.8);
   } else {
+    audio.gear('close',.7);
     hidePackTip();
     cleanupPackDrag();
     $('packOverlay').classList.add('hidden');
@@ -4464,7 +4498,7 @@ function renderDivePack(soft = false) {
     renderDivePack();
   });
   ov.querySelectorAll('[data-feed]').forEach(node=>node.onclick=()=>{
-    if (d.connectLoop(node.dataset.feed,Number(node.value))) audio.clank(.35);
+    if (d.connectLoop(node.dataset.feed,Number(node.value))) audio.gear('gas');
     else UI.toast('气瓶不可用','warn');
     renderDivePack();
   });
@@ -4732,7 +4766,7 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
     if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
     if (slot) { const it = PackGrid.makeItem(type, slot.x, slot.y); it.tankRef = tank; d.inv.push(it); }
     else d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
-    if (!silent) { audio.clank(0.35); UI.toast('从遗体取回' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(t.bar) + ' bar）'); }
+    if (!silent) { audio.gear('tank-on'); UI.toast('从遗体取回' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(t.bar) + ' bar）'); }
     return true;
   }
   if (kind === 'dpv') {
@@ -4745,13 +4779,13 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       d.inv.push(PackGrid.makeItem('dpv', slot.x, slot.y));
       d.hasDpv = true; d.dpvOn = true; d.dpvBat = l.dpv.bat; d.dpvFault = ''; d.dpvStrikes=d.dpvSnag=0; d.dpvBatWarned = false;
       l.dpv = null;
-      if (!silent) { audio.clank(0.4); UI.toast('从遗体拾取水下推进器（电量 ' + Math.round(d.dpvBat) + '%）'); }
+      if (!silent) { audio.gear('tank-on'); UI.toast('从遗体拾取水下推进器（电量 ' + Math.round(d.dpvBat) + '%）'); }
       return true;
     } else if (casualDive() && l.dpv.bat > d.dpvBat + 2) {
       const old = Math.round(d.dpvBat);
       d.dpvBat = l.dpv.bat; d.dpvBatWarned = false;
       l.dpv.bat = old;
-      if (!silent) { audio.click(0.18); UI.toast('与遗体推进器互换电池（现电量 ' + Math.round(d.dpvBat) + '%）'); }
+      if (!silent) { audio.gear('place'); UI.toast('与遗体推进器互换电池（现电量 ' + Math.round(d.dpvBat) + '%）'); }
       return true;
     }
     if (!silent) UI.toast('你已经携带了推进器，且当前电量更高');
@@ -4765,18 +4799,18 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
     if (slot) {
       d.inv.push(PackGrid.makeItem('bat', slot.x, slot.y));
       d.spareBat++; l.bat--;
-      if (!silent) { audio.click(0.15); UI.toast('从遗体拾取 1 块通用电池'); }
+      if (!silent) { audio.gear('place'); UI.toast('从遗体拾取 1 块通用电池'); }
       return true;
     }
     // 背包满时若主灯或推进器电量不足，可直接换上满电电池
     if (casualDive() && d.hasDpv && d.dpvBat < 85 && d.dpvBat <= d.light.bat[0]) {
       d.dpvBat = 100; d.dpvBatWarned = false; l.bat--;
-      if (!silent) { audio.click(0.18); UI.toast('背包已满，已直接为推进器换上遗体的满电电池'); }
+      if (!silent) { audio.gear('place'); UI.toast('背包已满，已直接为推进器换上遗体的满电电池'); }
       return true;
     }
     if (d.light.bat[0] < 85) {
       d.light.bat[0] = 100; d.batWarned = false; l.bat--;
-      if (!silent) { audio.click(0.18); UI.toast('背包已满，已直接为主灯换上遗体的满电电池'); }
+      if (!silent) { audio.gear('place'); UI.toast('背包已满，已直接为主灯换上遗体的满电电池'); }
       return true;
     }
     if (!silent) UI.toast('背包已满，放不下更多通用电池', 'warn');
@@ -4803,7 +4837,7 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
     if (take <= 0) { if (!silent) UI.toast('背包已满，放不下更多线轴', 'warn'); return false; }
     d.reel.left += take;
     l.reel = Math.max(0, l.reel - take);
-    if (!silent) { audio.click(0.14); UI.toast('从遗体取回 ' + take + ' m 引导绳线轴'); }
+    if (!silent) { audio.gear('place'); UI.toast('从遗体取回 ' + take + ' m 引导绳线轴'); }
     return true;
   }
   if (kind === 'glow') {
@@ -4827,7 +4861,7 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
       d.glows += add; l.glow -= add; take += add;
     }
     if (take <= 0) { if (!silent) UI.toast('背包已满，放不下更多荧光棒', 'warn'); return false; }
-    if (!silent) { audio.click(0.12); UI.toast('从遗体拾取 ' + take + ' 支荧光棒'); }
+    if (!silent) { audio.gear('lift'); UI.toast('从遗体拾取 ' + take + ' 支荧光棒'); }
     return true;
   }
   return false;
@@ -4842,7 +4876,7 @@ function lootCorpseAll(cp) {
   syncCorpseVisuals(cp);
   writeSave();
   renderCorpseModal();
-  if (got > 0) { audio.clank(0.35); UI.toast('已从遗体取回 ' + got + ' 项装备'); }
+  if (got > 0) { audio.gear('tank-on'); UI.toast('已从遗体取回 ' + got + ' 项装备'); }
   else UI.toast('当前背包已满或没有可拾取的装备', 'warn');
 }
 function renderCorpseModal() {
@@ -4924,7 +4958,7 @@ function pickStaged(st, confirmed = false) {
   } else {
     d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
   }
-  audio.clank(0.3);
+  audio.gear('tank-on');
   UI.toast('取下' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
   if(!game.coop) { CareerDive.pickup(st); writeSave(); }
   if (game.packOpen) renderDivePack();
@@ -4985,7 +5019,7 @@ function stageTank(specificTank = null, target = null) {
   if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
   const placed=addStaged(hook.np,t.bar,t.L,hook.dir,t.gas||'air');
   placed.line=view.line; CareerDive.place(placed);
-  audio.clank(0.35);
+  audio.gear('tank-off');
   UI.toast(tName + '已挂上引导绳');
   writeSave();
   if (game.packOpen) renderDivePack();
@@ -5004,10 +5038,10 @@ function switchToTankIndex(idx) {
   const t = d.switchToTank(idx);
   if (!t) { UI.toast(d.hasCCR && idx===0?'回路不可用，请使用应急气瓶':'该气瓶已空', 'warn'); return false; }
   if (bailout) {
-    audio.clank(.55); audio.exhale(.85,1.25);
+    audio.exhale(.85,1.25);
     bubbles.spawn(d.pos.clone(),18,.06); d.stress=Math.min(1,d.stress+.12);
   }
-  audio.click(0.12);
+  audio.gear('gas');
   tankSwitchToast(t);
   if (game.packOpen) renderDivePack();
   return true;
@@ -5024,7 +5058,7 @@ function swapTank() {
   const best = gasSuits(d.tanks[d.active].gas, d.depth) ? -1 : d.bestTankFor(d.depth, d.active);
   const t = best >= 0 ? d.switchToTank(best) : d.switchTank();
   if (!t) { UI.toast(d.stages ? '没有其他可轮换的气瓶，请检查余气和减压气适用深度' : '只有主背瓶，没有可以换的气瓶', 'warn'); return; }
-  audio.click(0.12);
+  audio.gear('gas');
   tankSwitchToast(t);
   if (game.packOpen) renderDivePack();
 }
@@ -5068,7 +5102,7 @@ function exchangeDpvLightBattery() {
   d.dpvBatWarned = d.dpvBat < 12;
   d.batWarned = L.bat[0] < 12;
   if (L.bat[0] > 0 && L.mode === 'off') L.mode = 'primary';
-  audio.click(0.15);
+  audio.gear('place');
   UI.toast(`已互换通用电池：推进器 ${Math.round(d.dpvBat)}% · 主灯 ${Math.round(L.bat[0])}%`);
   if (game.packOpen) renderDivePack();
 }
@@ -5083,7 +5117,7 @@ function swapBattery(specificItem = null, target = 'auto') {
       consumeSpareBat(d, specificItem);
       d.dpvBat = 100; d.dpvBatWarned = false;
       if (L.mode === 'backup') L.mode = 'primary';
-      audio.click(0.15);
+      audio.gear('place');
       UI.toast('为推进器换上新通用电池（还剩 ' + d.spareBat + ' 块）');
       if (game.packOpen) renderDivePack();
       return;
@@ -5096,7 +5130,7 @@ function swapBattery(specificItem = null, target = 'auto') {
     if (L.bat[0] > 80) { UI.toast('主灯还有 ' + Math.round(L.bat[0]) + '% 电，先不用换'); return; }
     consumeSpareBat(d, specificItem);
     L.bat[0] = 100; d.batWarned = false; L.mode = 'primary';
-    audio.click(0.15);
+    audio.gear('place');
     UI.toast('为主灯换上新通用电池（还剩 ' + d.spareBat + ' 块）');
     if (game.packOpen) renderDivePack();
     return;
@@ -5109,14 +5143,14 @@ function shiftDpv() {
   if (!d.hasDpv || casualDive() || d.dpvFault || !d.dpvBat) return;
   const count=d.dpvBat<=12?1:d.dpvBat<=25?2:3;
   d.dpvGear=(DPV_GEARS.indexOf(d.driveGear)+1)%count;
-  audio.click(.14);
+  audio.gear('switch');
   UI.toast(d.driveStatus+' · '+d.driveGear.speed+' m/min'+(count<3?' · 低电限速':''));
 }
 function toggleDpv() {
   const d = game.diver;
   if (!d.hasDpv) { UI.toast('未携带水下推进器', 'warn'); return; }
   d.dpvOn = !d.dpvOn;
-  audio.click(0.14);
+  audio.gear('place');
   if (d.dpvOn) {
     if (d.onLine) UI.toast('松开引导绳后自动取出推进器');
     else UI.toast(`按住 ${IS_TOUCH ? '「推进」' : K('boost')} 推进 · ${casualDive()?'自动换挡':(IS_TOUCH?'点挡位':K('dpvGear'))+'换挡'} · 左手照明`);
@@ -5455,6 +5489,13 @@ addEventListener('pointerdown', () => { if (audio.ctx && audio.ctx.state !== 'ru
 // 浏览器要求先有一次用户操作才能出声。联机出发会刷新页面并直接到岸上，所以菜单和岸上的第一次点击或按键都初始化音频。
 const unlockMenuAudio = () => { if (!audio.ok && ['menu', 'shore'].includes(game.state) && !document.hidden) audio.init(); };
 addEventListener('pointerdown', unlockMenuAudio, true); addEventListener('keydown', unlockMenuAudio, true);
+// 菜单和面板里的按键声。处理函数自己放过声音的不再重复；触屏的游泳按键不出声。
+addEventListener('click', e => {
+  const b = e.target.closest?.('button,select,[role="button"],input[type="checkbox"]');
+  if (!b || b.closest('#touchUI')) return;
+  const at = performance.now(), leaf = b.closest('.atlasIndex,.leafTabs,.bookIndex nav,.hTabs,#updateLog,.achievementBook nav') && b.id !== 'setClose';
+  setTimeout(() => { if (!(audio.gearAt >= at)) audio.gear(leaf ? 'page' : 'button', .8); }, 0);
+}, true);
 
 if (DEBUG) {
   window.__dbg = {
@@ -5462,7 +5503,7 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
-    DiveProfile, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
+    DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); /* 瞬移没有下潜过程，回路直接按新深度配平 */ if (d.loop) { const l=CCR.create(d.loop.gas,d.loop.sp,d.depth); Object.assign(d.loop,{contents:l.contents,readings:l.readings,depth:d.depth}); } if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },

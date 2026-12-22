@@ -1,0 +1,286 @@
+/* =====================================================================
+   潜水装备框组。注塑防水箱、切割海绵、阳极氧化窄边、尼龙织带。tools/render_kit.py 建模，九宫格切片与倒角、螺栓位置对应。
+   厚板 plate：正文框。窄板 strip：单行提示。槽 slot / sloton：装备位。键 btn / btnhot / step。
+   ===================================================================== */
+:root{--kp:11px;--ks:9px}
+@media(max-height:540px),(max-width:760px){:root{--kp:9px;--ks:7px}}
+
+/* ---------- 箱体 ---------- */
+#panel.station #panelCard[data-prop=trunk]::before{inset:-3.35% -2.5%}
+.packModal::before{content:"";position:absolute;inset:-3.35% -2.5%;background:var(--prop-kit-case) center/100% 100% no-repeat;filter:drop-shadow(0 16px 20px #000b);pointer-events:none}
+#panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{padding:.5% 1.1%}
+@media(prefers-reduced-motion:no-preference){
+  /* 箱盖单独渲染，绕上沿的铰链翻开。 */
+  #panelCard[data-prop=trunk]::after{content:"";position:absolute;inset:-3.35% -2.5%;z-index:4;pointer-events:none;background:var(--prop-kit-lid) center/100% 100% no-repeat;
+    transform-origin:50% 2%;animation:liftLid .62s cubic-bezier(.5,.02,.3,1) both}
+  @keyframes liftLid{0%,14%{transform:perspective(1300px) rotateX(0)}76%{opacity:1}100%{transform:perspective(1300px) rotateX(-100deg);opacity:0;visibility:hidden}}
+  .kitTray .packItem .gearArt{transition:transform .15s var(--ease)}
+  .kitTray .packItem:hover .gearArt{transform:translateY(-2px)}
+}
+.packGhost:not(.onHook){transform:scale(1.05);filter:drop-shadow(0 12px 14px #000b)}
+.packTitle,.kitTray .packMenuTitle h2{color:#edf2f3;text-shadow:0 -1px 0 #000,0 1px 0 #0000;letter-spacing:.1em;font-family:var(--f-sans);font-weight:700}
+.packTop,.packMenuTitle{border-bottom:0!important;box-shadow:0 1px 0 #000,0 2px 0 #ffffff14}
+
+/* ---------- 人物与侧挂位 ---------- */
+.diverRig{background:radial-gradient(ellipse 42% 40% at 50% 30%,#6f8b944d,transparent 100%);border-radius:0}
+.rigFigure{position:absolute;left:19%;top:-4.4%;width:62%;aspect-ratio:963/1092;pointer-events:none;
+  background:var(--prop-kit-diver-oc) center/100% 100% no-repeat;filter:brightness(1.32) drop-shadow(0 6px 10px #000a);
+  -webkit-mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%);mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%)}
+.rigFigure.ccr{background-image:var(--prop-kit-diver-ccr)}
+.figTank{position:absolute;background:center/100% 100% no-repeat;filter:drop-shadow(0 4px 5px #000b)}
+.figTank b{position:absolute;inset:0;mix-blend-mode:multiply;opacity:.92;-webkit-mask:center/100% 100% no-repeat;mask:center/100% 100% no-repeat}
+.figTank.l1{left:12.36%;top:30.77%;width:22.64%;height:59.07%;background-image:var(--prop-kit-side-l1)}
+.figTank.l1 b{-webkit-mask-image:var(--prop-kit-band-l1);mask-image:var(--prop-kit-band-l1)}
+.figTank.r1{left:65.11%;top:30.77%;width:22.53%;height:59.07%;background-image:var(--prop-kit-side-r1)}
+.figTank.r1 b{-webkit-mask-image:var(--prop-kit-band-r1);mask-image:var(--prop-kit-band-r1)}
+.figTank.l2{left:24.71%;top:47.34%;width:21.60%;height:52.66%;background-image:var(--prop-kit-side-l2)}
+.figTank.l2 b{-webkit-mask-image:var(--prop-kit-band-l2);mask-image:var(--prop-kit-band-l2)}
+.figTank.r2{left:53.69%;top:47.34%;width:21.60%;height:52.66%;background-image:var(--prop-kit-side-r2)}
+.figTank.r2 b{-webkit-mask-image:var(--prop-kit-band-r2);mask-image:var(--prop-kit-band-r2)}
+.figTank.t{left:40.08%;top:73.99%;width:19.52%;height:26.01%;background-image:var(--prop-kit-side-t)}
+.figTank.t b{-webkit-mask-image:var(--prop-kit-band-t);mask-image:var(--prop-kit-band-t)}
+.diverRig .rigSlot:not(.rigSide){width:26.5%;padding:2.5cqw 2.7cqw;gap:.9cqw;border:1px solid transparent;border-radius:0;background:none;
+  border-image:var(--prop-kit-slot) 48 fill / 2.3cqw}
+.diverRig .rigSlot:not(.rigSide)[aria-pressed=true]{background:none;border-image-source:var(--prop-kit-sloton)}
+.diverRig .rigMask{top:.5%;height:16.5%}
+.diverRig .rigBack{top:18%;width:26.5%;height:34.5%}
+.diverRig .rigLight{left:auto;right:1%;top:.5%;height:28%}
+.diverRig .rigMotor{top:29.5%;height:23%}
+.rigBack .mainGas{flex-direction:column;justify-content:center;gap:.4cqw}
+.rigBack .mainCylinders{height:9.6cqw;flex:none}
+.rigBack .mainCylinders svg{width:12cqw}
+.rigBack .mainGas strong,.rigBack .mainGas small{text-align:center}
+.diverRig .rigLine{background:none!important;border-color:transparent!important}
+.diverRig .rigLine[aria-pressed=true] strong{color:#ff9a52}
+.diverRig .rigAux button{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-btn) 44 fill / 1.1cqw;padding:1.2cqw 0;color:#dbe3e5;font-size:clamp(7px,1.95cqw,12px);letter-spacing:-.02em}
+.diverRig .rigAux button[aria-pressed=true]{border-image-source:var(--prop-kit-btnhot);color:#1b1204;font-weight:700}
+.diverRig .rigName{color:#9fb0b6}
+.diverRig .rigSide{left:0;right:0;top:auto;bottom:0;width:100%;height:46.5%;padding:0;gap:.7cqw;background:none;border:0;justify-content:flex-end}
+.rigSide>.rigName{justify-content:center;gap:1.2cqw;margin:0;font-weight:600;letter-spacing:.3em;color:#edf2f3;text-shadow:0 1px 3px #000,0 0 10px #000}
+.rigSide>.rigName::before,.rigSide>.rigName::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#5d6b71)}
+.rigSide>.rigName::after{transform:scaleX(-1)}
+.rigSide>.rigName b{letter-spacing:.06em;color:#ff9a52;font-weight:600}
+.bays{flex:1;width:100%;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:1.1cqw}
+.bay,.diverRig button.bay{position:relative;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;width:auto;height:100%;
+  gap:0;padding:1.9cqw .5cqw 1.7cqw;border:0;border-radius:0;background:var(--prop-kit-cradle) center/100% 100% no-repeat;cursor:grab;line-height:1.1}
+.bay>*{position:relative;pointer-events:none}
+.bayName{font:600 clamp(8px,2.15cqw,14px)/1.15 var(--f-sans);letter-spacing:.12em;color:#a9b8bd;text-shadow:0 1px 2px #000}
+.diverRig .bay .gearArt{flex:1 1 0;min-height:0;width:90%;height:0;margin:.3cqw 0;filter:drop-shadow(0 .5cqw .6cqw #000d)}
+.bayClamps{position:absolute!important;left:11%;right:11%;top:47%;height:18%;
+  background:var(--prop-kit-clamp) center top/100% auto no-repeat}
+.diverRig .bay strong,.diverRig [data-side] strong{margin:0;font:600 clamp(9px,2.55cqw,17px)/1.1 var(--f-num);color:#f3f7f8}
+.bayGas{font:600 clamp(8px,2.15cqw,14px)/1.2 var(--f-sans);white-space:nowrap;text-shadow:0 1px 2px #000}
+.diverRig button.bay[aria-pressed=true],.diverRig button.bay:enabled:hover{background:var(--prop-kit-cradle) center/100% 100% no-repeat;box-shadow:none}
+.diverRig button.bay:enabled:hover{filter:brightness(1.18)}
+.diverRig button.bay[aria-pressed=true]::after{content:"";position:absolute;inset:0;pointer-events:none;border:1px solid transparent;border-image:var(--prop-kit-sloton) 48 / 2cqw}
+.bay.empty{filter:brightness(.8) saturate(.7);cursor:default}
+.bayFree{margin:auto;padding:.4cqw .9cqw;font:600 clamp(8px,2.2cqw,14px)/1.3 var(--f-sans);letter-spacing:.16em;color:#8d9a92;text-shadow:0 -1px 0 #000}
+.diverRig .rigSide.canDrop{border:0;background:none}
+.rigSide.canDrop .bay.empty{filter:brightness(1.25);box-shadow:0 0 1.6cqw #ff7a2688}
+.rigSide.over .bay.empty{filter:brightness(1.5)}
+.diverRig .rigSlot.canDrop:not(.rigSide){border-image-source:var(--prop-kit-sloton);background:none}
+
+.diverRig .rigLight .rigLine svg,.diverRig .rigMotor .rigLine svg{width:9.6cqw;height:7.4cqw}
+.diverRig .rigMask .rigLine{white-space:nowrap;gap:.6cqw;font-size:clamp(9px,2.4cqw,15px)}
+
+@container (max-width:345px){
+  .diverRig .rigSlot:not(.rigSide){padding:2.3cqw 2.4cqw;gap:.6cqw;border-image-width:2cqw}
+  .diverRig .rigName{font-size:clamp(7px,2.9cqw,10px);letter-spacing:0}
+  .rigBack .rigName span,.rigMask .rigLine svg{display:none!important}
+  .rigBack .mainGas small{display:none}
+  .rigSide>.rigName{font-size:9px}
+  .bay,.diverRig button.bay{padding:2.4cqw 0 2.2cqw;justify-content:space-between}
+  .diverRig .bay .gearArt{display:block;position:absolute;left:10%;top:15%;width:80%;height:72%;margin:0}
+  .bayName,.diverRig .bay strong,.diverRig [data-side] strong{font-size:8px;letter-spacing:0;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000}
+  .bayGas{display:none}
+  .bayFree{font-size:8px;letter-spacing:.1em}
+}
+
+/* ---------- 背包格 ---------- */
+.packGrid{background:none;border-color:transparent}
+.packCell{border:0;border-radius:0;background:var(--prop-kit-cell) center/100% 100% no-repeat}
+.packCell.hlOk{background:var(--prop-kit-cell) center/100% 100% no-repeat;box-shadow:inset 0 0 0 2px #86e3a6,inset 0 0 18px #86e3a677}
+.packCell.hlBad{background:var(--prop-kit-cell) center/100% 100% no-repeat;box-shadow:inset 0 0 0 2px #ff6e5f,inset 0 0 18px #ff553f77}
+.kitTray .packItem:not(.dragging,.active),.packItem:not(.active),.packItem,.packItem.active{border:1px solid transparent;border-radius:0;background:none;box-shadow:none;
+  border-image:var(--prop-kit-slot) 48 fill / calc(var(--item-cell)*.115);padding:calc(var(--item-cell)*.10) calc(var(--item-cell)*.08) calc(var(--item-cell)*.085);overflow:visible}
+.packItem.active,.kitTray .packItem:not(.dragging):hover{border-image-source:var(--prop-kit-sloton)}
+.packItem.packItem svg.gearArt{flex:1;min-height:0;max-height:none;height:auto;width:100%;margin:0;filter:drop-shadow(1px 4px 3px #000c)}
+.packItem.packItem .piLabel{flex:none;margin:1px 0 0;font-weight:600;font-size:clamp(9px,calc(var(--item-cell)*.148),17px);color:#eef3f4;text-shadow:0 1px 2px #000}
+.packItem.packItem .piSub{flex:none;margin:0;font-size:clamp(9px,calc(var(--item-cell)*.13),15px);color:#9fb0b6}
+.packItem.packItem .piRange{flex:none;margin:0;font-size:clamp(8px,calc(var(--item-cell)*.115),13px)}
+.packItem.packItem .piMeter{flex:none;width:84%;height:4px;border-radius:0;background:#000;box-shadow:0 0 0 1px #3a4449;margin:3px 0 1px}
+.piBadge{top:calc(var(--item-cell)*.10);left:50%;transform:translateX(-50%);border-radius:0;font-size:clamp(8px,calc(var(--item-cell)*.1),12px);background:#15191c;color:#ff9a52;border-color:#ff7a26;white-space:nowrap;z-index:1}
+.piRm{top:calc(var(--item-cell)*.05);right:calc(var(--item-cell)*.05);border-radius:0}
+.kitTray .packBar,.packBar{height:9px;background:#050808;box-shadow:0 0 0 1px #3a4449}
+.kitTray .packBar i,.packBar i{background:linear-gradient(#ff9550,#ef6210)}
+.packHead{color:#b6c4c9}
+
+/* ---------- 补给架 ---------- */
+.kitTray .supplyTray{border:0}
+.supplyCard{border-radius:0;box-shadow:0 1px 0 #000,0 2px 0 #ffffff0f}
+.supplyCard:hover{background:linear-gradient(90deg,transparent,#ffffff0d 20% 80%,transparent)}
+.supplyCtl,.kitTray .supplyCtl{border:0;background:none;gap:3px}
+.supplyCtl span{color:#f1f5f6}
+.kitTray .supplyCtl button,.supplyCtl button{border:0;border-radius:0;box-shadow:none;background:var(--prop-kit-step) center/100% 100% no-repeat;color:#e8eef0;font-weight:700;text-shadow:0 1px 2px #000}
+.kitTray .supplyCtl button:hover,.supplyCtl button:hover{background:var(--prop-kit-step) center/100% 100% no-repeat;filter:brightness(1.3)}
+.supplyCtl button:active{transform:translateY(1px);filter:brightness(.8)}
+
+/* ---------- 快捷栏 ---------- */
+.quickBar{gap:3px;background:none;border-radius:0;box-shadow:none}
+.quickBar .quickSlot,.quickBar .quickSlot:not(.equipped):hover,.quickBar .equipped{border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-slot) 48 fill / 9px;padding:5px 4px 5px}
+.quickBar .equipped{border-image-source:var(--prop-kit-sloton)}
+.quickBar .quickSlot:not(.equipped):hover{filter:brightness(1.25)}
+.quickSlot+.quickSlot::before{display:none}
+.quickSlot kbd{left:9px;top:7px}
+.quickBar .quickSlot>span{font-size:.94em;line-height:1.05}
+.quickTrack{right:9%;border-radius:0}
+.quickEditor{border-top:0;box-shadow:0 -1px 0 #ffffff14,0 -2px 0 #000}
+.quickGhost{border:0;border-radius:0;background:none;border-image:var(--prop-kit-sloton) 48 fill / 8px}
+
+/* ---------- 引导绳挂点 ---------- */
+.ropeName,.quickHelp b{color:#edf2f3}.quickBar .equipped{color:#ffb483}.equipped kbd{color:#ff9a52}
+.ropeRack{border-right:0}
+.hook span{border:0;border-radius:0;background:var(--prop-kit-step) center/100% 100% no-repeat;color:#e8eef0}
+.hook,button.hook{border-radius:0}
+
+/* ---------- 文本框 ---------- */
+#packTip,.medalTip,#rollTip,#wristHint,#diveGuide:not(.instrument),#decoCard,#inviteCard,#steamInviteBar{
+  border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-plate) 40 fill / var(--kp);
+  padding:calc(var(--kp) + 6px) calc(var(--kp) + 11px);filter:drop-shadow(0 8px 12px #000a)}
+#packTip{padding:calc(var(--kp) + 2px) calc(var(--kp) + 5px)}
+#packTip .gearArt{background:radial-gradient(ellipse,#5c7f8a33,transparent 70%)}
+#packTip b{color:#f1f5f6}#packTip em{border-top-color:#ffffff1f;color:#b6c4c9}
+#status,.toast,#prompt,#warn,#clickHint,#returnGuide,.packDropWater,#dockClock{
+  border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks);filter:drop-shadow(0 3px 5px #0009)}
+#status{padding:calc(var(--ks) + 2px) calc(var(--ks) + 4px)}
+#status .st{border:0}
+.toast{padding:calc(var(--ks) + 1px) calc(var(--ks) + 16px);margin:0 0 2px;-webkit-mask:none;mask:none}
+.toast.bad,#warn{border-image-source:var(--prop-kit-strip);color:#ffb7a4;text-shadow:0 0 12px #ff3a1a,0 1px 2px #000}
+#prompt{padding:calc(var(--ks) + 1px) calc(var(--ks) + 14px)}
+#warn{padding:calc(var(--ks) + 2px) calc(var(--ks) + 24px)}
+.packDiscard{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-btn) 44 fill / 8px;padding:8px 17px;color:#ffb9a0}
+.packDiscard.over{background:none;filter:brightness(1.5) sepia(.5) hue-rotate(-28deg)}
+.kitTray button.sm:not(.supplyCtl button),#panelCard:has(.pack) button.primary,.kitTray #setClose,.packTop .packClose{
+  border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-btn) 44 fill / 8px;padding:7px 16px;color:#eef3f4;text-shadow:0 1px 2px #000}
+.packTop .packClose{width:38px;height:36px;padding:0}
+#panelCard:has(.pack) button.primary{border-image-source:var(--prop-kit-btnhot);color:#fff6da;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #5a2200}
+.kitTray button.sm:not(.supplyCtl button):hover{filter:brightness(1.22)}
+#stationConfirm button{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-btn) 44 fill / 10px;padding:10px 20px}
+#stationConfirm #confirmNo{border-image-source:var(--prop-kit-btnhot);color:#fff6da;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #5a2200}
+#stationConfirm button:focus-visible{outline-offset:3px}
+
+/* ---------- 循环呼吸与自配气 ---------- */
+.loopSetup,.kitTray .loopSetup{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks);padding:8px 13px}
+.loopPrep b,.loopSetup b{color:#ff9a52}
+.loopSetup select,.loopSetup input,.loopPrep label select{border-radius:0;border:1px solid #465259;background:#070b0c;color:#eef3f4}
+.loopFeeds button{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-btn) 44 fill / 6px;padding:5px .7em}
+.loopFeeds button[aria-pressed=true]{background:none;border-image-source:var(--prop-kit-btnhot);color:#fff6da;text-shadow:0 1px 2px #000}
+
+/* ---------- 各弹窗里的按键与下拉框 ---------- */
+:is(#surface .surfActions,#death,#stagePicker .card,#signEditor .card,#corpseModal #corpseCard,#mapView,dialog#teamTrade,dialog#routeDialog,dialog#rescueDialog,dialog#coopLeave) button{
+  border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-btn) 44 fill / 8px;padding:9px 16px;color:#eef3f4;text-shadow:0 1px 2px #000}
+:is(#surface .surfActions,#death,#stagePicker .card,#signEditor .card,#corpseModal #corpseCard,#mapView,dialog#teamTrade,dialog#routeDialog,dialog#rescueDialog,dialog#coopLeave) :is(button.primary,button[aria-pressed=true],button.on){
+  border-image-source:var(--prop-kit-btnhot);color:#fff6da;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #5a2200}
+:is(#surface .surfActions,#death,#stagePicker .card,#signEditor .card,#corpseModal #corpseCard,#mapView,dialog#teamTrade,dialog#routeDialog,dialog#rescueDialog,dialog#coopLeave) button:hover{filter:brightness(1.2)}
+#surface .surfActions select,#death select{border:1px solid #465259;border-radius:0;background-color:#070b0c;color:#eef3f4}
+.kitTray .loopPrep{padding:2px 12px}
+.kitTray .loopPrep button[data-bail]{padding:4px 12px}
+
+/* ---------- 点亮：章砸进座里 ---------- */
+.seal{display:inline-block;flex:none;width:2.4em;aspect-ratio:1;background-repeat:no-repeat;border-radius:50%;filter:drop-shadow(0 3px 3px #000a)}
+.seal.blank{display:inline-grid;place-items:center;background:var(--prop-kit-seal-blank) center/100% 100% no-repeat}
+.medal.seal{width:clamp(66px,min(12.6cqw,19dvh),156px)}
+.medal.sealed strong{font:600 clamp(24px,4.2cqw,58px) var(--f-serif);color:#8b979c;text-shadow:0 2px 3px #000}
+.achievementList li.locked .medal.seal{filter:grayscale(.9) brightness(.42) drop-shadow(0 2px 2px #000)}
+.achievementList li.locked .medal.seal.blank{filter:brightness(1.15)}
+.achievementNotice.struck{position:relative;overflow:visible;display:flex;align-items:center;gap:0;box-sizing:border-box;width:330px;height:113px;padding:0;border:0;border-radius:0;
+  background:var(--prop-kit-plaque) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(0 8px 12px #0009);animation:surfaceIn 5.2s linear both}
+.achievementNotice.struck>.seal{position:absolute;left:4.1%;top:50%;width:25.1%;margin-top:-12.55%;filter:none}
+.struckText{padding:0 9% 0 36%;min-width:0}
+.achievementNotice.struck small{display:block;font:500 12px/1.6 var(--f-sans);letter-spacing:.16em;color:#ff9a52}
+.achievementNotice.struck b{display:block;font:700 20px/1.25 var(--f-sans);letter-spacing:.04em;color:#f3f7f8}
+@keyframes surfaceIn{0%{opacity:0}14%,80%{opacity:1}100%{opacity:0}}
+@media(max-width:1000px){body:not(.touch) .achievementNotice.struck{width:270px;height:93px}}
+body.touch .achievementNotice.struck{width:226px;height:77px;padding:0}
+body.touch .achievementNotice.struck b{font-size:14px}
+body.touch .achievementNotice.struck small{font-size:9.5px}
+#atlasList .seal{width:clamp(28px,3.7cqw,52px);filter:brightness(1.18) drop-shadow(0 2px 2px #2b1c0c99)}
+#atlasList i.seal::before{display:none}
+#atlasList .seal.blank u{text-decoration:none;font:600 clamp(9px,.95cqw,13px) var(--f-num);color:#a9b8bd}
+.atlasLeaf h2 .seal{width:2.1em;vertical-align:middle;margin-right:.35em}
+@media(prefers-reduced-motion:reduce){.achievementNotice.struck,.achievementNotice.struck *{animation:none!important}}
+
+@media(min-width:940px) and (min-height:536px){
+  .kitTray #packBox .pack:has(.loopPrep) .packLayout{max-width:max(524px,calc(150dvh - 398px))}
+}
+
+/* ---------- 其余小框 ---------- */
+/* 触屏、菜单和弹窗里没有单独设计过的按钮，统一成哑光键。主要操作用安全橙。 */
+button{background:linear-gradient(#2a3237,#1d2327);border-color:#4a555b;border-radius:5px}
+button:hover{background:linear-gradient(#343e44,#252c31);border-color:#76848b}
+button.primary{background:linear-gradient(#ff8433,#e65f10);border-color:#ffa56b;color:#fff8ee;text-shadow:0 1px 1px #6b2a00}
+button.primary:hover{background:linear-gradient(#ff9650,#f26a18);border-color:#ffc39c}
+kbd,#rollTip kbd,#prompt kbd{color:#f1f5f6;background:#2a3237;border-color:#5f6c73}
+
+#pause button{color:#eef3f4;border-color:#4d585e;background:linear-gradient(#2b3338,#1a2024);box-shadow:inset 0 1px #ffffff17,inset 0 -2px #0004}
+#pause #btnResume{color:#fff8ee;border-color:#ffa56b;background:linear-gradient(#ff8433,#e65f10);box-shadow:inset 0 1px #ffd2b0,inset 0 -2px #7a300070;text-shadow:0 1px 1px #6b2a00}
+body:not(.touch) #btnResume::after{border-color:#fff8ee88}
+.watchKeys svg{stroke:#ff9a52}
+#pauseReadings{border-block-color:#5d6b7166}
+
+/* 草图夹在一圈深色硬边里。画布不能加边框，指针坐标按它的外框换算。 */
+#mapCanvas,#mapCanvas.mode3d{border-radius:5px;box-shadow:0 0 0 1px #0a0d0f,0 0 0 3px #7c898f,0 0 0 11px #1b2125,0 0 0 12px #3a4449,0 24px 60px 8px #000c}
+body.touch #mapCanvas{box-shadow:0 0 0 1px #0a0d0f,0 0 0 2px #7c898f,0 0 0 5px #1b2125}
+#mapModeBar,#mapNav,#mapHint{border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks)}
+#mapModeBar{padding:7px 9px}#mapNav{padding:7px 8px 7px 14px}#mapHint{padding:6px 14px}
+#mapView #mapModeBar button{padding:7px 14px}
+#mapView #mapModeBar button.active{border-image-source:var(--prop-kit-btnhot);color:#fff8ee;text-shadow:0 1px 1px #6b2a00}
+
+/* 联机样式由脚本后插入，这里提高一级优先级。 */
+html body #coopDialog #coopFace :is(#coopLobby,.lobbyCard),html body #coopChat.room #chatLog,html body #coopChat.game.typing{
+  border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-plate) 40 fill / 11px}
+html body #coopDialog #coopFace #lobbyList button{border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-strip) 32 fill / 9px}
+html body #coopDialog #coopFace #lobbyList button:enabled:hover{filter:brightness(1.35)}
+html body #coopDialog #coopFace #lobbyList .sharedWorld{background:linear-gradient(100deg,#ff7a2626,transparent 70%)}
+html body #coopDialog #lobbyList .rAct{border-radius:4px;background:linear-gradient(#ff8433,#e65f10);color:#fff8ee}
+html body #coopDialog #lobbyList button:disabled .rAct{background:#2a3237;color:#9fb0b6}
+html body #coopDialog #coopFace :is(input,select){border-radius:4px;border-color:#465259;background-color:#0b0f11}
+html body #coopDialog #coopFace :is(input,select):focus{border-color:#ff9a52}
+html body #coopDialog #coopFace :is(.seg button,.deck button,.roomBar button,#coopChoose,#chatForm button,#voiceBar button):not(.primary){background:linear-gradient(#2a3237,#1d2327);border:1px solid #4a555b;border-radius:4px;color:#eef3f4}
+html body #coopDialog #coopFace :is(.seg button,#voiceBar button)[aria-pressed=true]{background:linear-gradient(#ff8433,#e65f10);border-color:#ffa56b;color:#fff8ee}
+html body #coopTeam:not([hidden]),html body #coopHud:not(:empty){border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks);padding:9px 14px}
+html body.touch #coopTeam:not([hidden]){border-image:none;padding:0}
+html body #inviteCard,html body #steamInviteBar{border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-plate) 40 fill / var(--kp)}
+html body #teamTrade .tradeCols button{border:1px solid transparent;border-image:var(--prop-kit-btn) 44 fill / 8px}
+
+/* 岸站电脑是屏幕内容，只用细边和同一组灰，不套金属框。 */
+#lcd{background:#0f1417;border-color:#15191c;box-shadow:0 0 0 2px #59656b,0 22px 55px #000b}
+#lcd>header{background:#1a2024;border-bottom-color:#3a4449}
+#lcd>header button[aria-pressed=true]{border-color:#ff9a52;color:#ffc79f;background:#ff7a2622}
+#pcEntry{background:#0b0f11;border-color:#465259;border-radius:4px}
+:is(.lgSum,.lgStats) div,.lgRow,.rescueList li,.rescueList li.post,.plChart,:is(.lgProfile,.plProfile){border-color:#3a4449;border-radius:4px}
+:is(.lgSum,.lgStats) div,.rescueList li,.rescueList li.post{background:#171c1f}
+.plViews button{color:#dbe3e5;background:#1d2327eb;border-color:#4a555b}
+.plViews button:hover,.plViews button:focus-visible{background:#2a3237;border-color:#ff9a52}
+
+/* 触屏按键 */
+button.tb{background:#1a2024a8;border-color:#5f6c7380}
+button.tb.on,button.tb.lit{background:#ff7a2640;border-color:#ff9a52;box-shadow:0 0 0 1px #ff9a5240;color:#fff8ee}
+button.tb.act{border-color:#ff9a52b0;color:#ffb483}
+#decoCard{padding:calc(var(--kp) + 1px) calc(var(--kp) + 6px)}
+#decoCard.ds-ready{box-shadow:none;filter:drop-shadow(0 0 9px #7fe3c4aa)}
+#decoCard kbd,#decoCard.ds-rise kbd,#decoCard.ds-settle kbd{color:#fff8ee;background:#e8640f;box-shadow:0 2px 0 #7a3000}
+@keyframes dsFlash{0%{filter:brightness(1.9) drop-shadow(0 0 14px #7fe3c4)}}
+
+/* 手机横屏配装：补给列表比人物高，靠上对齐后五个侧挂位不用滚动就能看全。 */
+@media (max-height:535px) and (min-width:655px){
+  #packBox .pack{align-items:start}
+  #packBox .supplyTray{max-height:none}
+}
+/* 小屏的托盘收在密封圈以内，标题栏不再盖住它。 */
+@media(max-height:600px),(max-width:939px){
+  #panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{inset:6.5% 4.3% 6.4%;padding:.4% .8%}
+  .kitTray .packMenuTitle{background:#15191c}
+}
+/* 手机上文字频繁刷新的提示框不加投影，省下重绘。 */
+body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-ready){filter:none}

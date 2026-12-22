@@ -33,7 +33,8 @@ function restoreAchievements(save) {
 }
 
 const DiveProfile=(()=>{
-  const key='wuguang_cave_profile_v1', halls=new Set(), legacy=new Set();
+  const key='wuguang_cave_profile_v1', halls=new Set(), legacy=new Set(), later=new Set();
+  const vault=typeof CareerVault==='undefined'?null:CareerVault;
   let ready=false, dirty=false, observer=false, wake=false;
   const totals={seconds:0,active:0,dives:0,distance:0,depth:0,brought:0};
   let elapsed=0, active=0, dives=0, distance=0;
@@ -47,10 +48,13 @@ const DiveProfile=(()=>{
   }
   function merge(data){
     if(!data) return;
-    for(const k in totals) totals[k]=Math.max(totals[k],positive(data[k]));
+    for(const k in totals) totals[k]=Math.max(totals[k],vault?vault.total(k,data[k]):positive(data[k]));
     for(const id of CAREER_HALLS) if(data.halls?.includes?.(id)) halls.add(id);
     accept(restoreAchievements(data),!data.career);
     accept(restoreAchievements({achievements:data.legacy||[]}),true);
+    // 更新的版本可能多出成就。这里不认识，写回时原样保留。
+    for(const id of Array.isArray(data.achievements)?data.achievements:[])
+      if(typeof id==='string'&&/^[A-Za-z]\w{0,31}$/.test(id)&&!LEGACY_IDS.includes(id)&&!ACHIEVEMENT_IDS.includes(id)&&!SECRET_IDS.includes(id)&&later.size<64) later.add(id);
     observer ||= data.observer===true || LEGACY_IDS.every(id=>legacy.has(id)) || hasAllAchievements(game.achievements);
     wake ||= data.wake===true;
     game.atlas.merge(data.atlas);
@@ -67,14 +71,21 @@ const DiveProfile=(()=>{
     check('whaleLight',wake && found.has('giant') && found.has('whale'));
     check('cartographer',halls.size===3);
   }
-  function load(slots){
-    const data=read();
+  // 本页记着、存储里却没有的条目，说明存储被旧版页面改写过，或上次没写进去。
+  function behind(data){
+    if(!data?.career) return true;
+    const ids=new Set(Array.isArray(data.achievements)?data.achievements:[]), seen=new Set((Array.isArray(data.atlas)?data.atlas:[]).map(r=>r?.id));
+    return [...game.achievements].some(id=>!ids.has(id)) || [...game.atlas.found.keys()].some(id=>!seen.has(id));
+  }
+  function load(slots,backup=null){
+    const data=read(), moved=!!(data?.career||backup?.career);
+    merge(backup);
     merge(data);
-    if(!data?.career){
-      for(const slot of slots.filter(Boolean).sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0))){
-        // 仅合并个人记录，地图上的共享地点、绳索不算成就。
-        if(Array.isArray(slot.achievements)) accept(restoreAchievements(slot),true);
-        game.atlas.merge(slot.atlas);
+    for(const slot of slots.filter(Boolean).sort((a,b)=>(a.updatedAt||0)-(b.updatedAt||0))){
+      // 仅合并个人记录，地图上的共享地点、绳索不算成就。旧存档里的记录每次都核对，不只在迁移时读一次。
+      if(Array.isArray(slot.achievements)) accept(restoreAchievements(slot),true);
+      game.atlas.merge(slot.atlas);
+      if(!moved){
         totals.dives+=positive(slot.dives);
         totals.distance+=positive(slot.totalDist);
         totals.depth=Math.max(totals.depth,positive(slot.maxDepthEver));
@@ -85,9 +96,9 @@ const DiveProfile=(()=>{
           if(r?.n>0&&positive(r.time)) log.set(r.n,r.time);
         for(const t of log.values()) totals.seconds+=t;
       }
-      observer ||= LEGACY_IDS.every(id=>legacy.has(id));
-      dirty=true;
     }
+    observer ||= LEGACY_IDS.every(id=>legacy.has(id));
+    if(behind(data)||(vault?.on&&behind(backup))) dirty=true;
     ready=true;
     collect(true);
     announced=witness();
@@ -100,27 +111,40 @@ const DiveProfile=(()=>{
     const next={...totals,seconds:totals.seconds+elapsed, active:totals.active+active,
       dives:totals.dives+dives,distance:totals.distance+distance};
     const data={...next,career:1,observer,wake,halls:[...halls],legacy:[...legacy],
-      achievements:[...game.achievements],atlas:[...game.atlas.found.values()]};
+      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()]};
+    const backup=vault?.on?vault.write(data):null;
+    const settle=()=>{ Object.assign(totals,next); elapsed=active=dives=distance=0; dirty=false; };
+    const warn=()=>{
+      if(saveFailWarned) return;
+      saveFailWarned=true;
+      UI.showToast('个人档案未能保存，请检查本机存储空间。','bad',8000);
+    };
     try{
       try{localStorage.setItem(key,JSON.stringify(data));}
       catch(err){
         if(err.name!=='QuotaExceededError') throw err;
-        // 仅跳过新增的照片，优先保留已存的首见照片和所有条目。
+        // 先跳过新增的照片。仍放不下就只留条目，照片在 IndexedDB 里有一份。
         const saved=new Map((read()?.atlas||[]).map(r=>[r.id,r.photo]));
-        data.atlas=data.atlas.map(r=>({...r,photo:saved.get(r.id)}));
-        localStorage.setItem(key,JSON.stringify(data));
+        try{localStorage.setItem(key,JSON.stringify({...data,atlas:data.atlas.map(r=>({...r,photo:saved.get(r.id)}))}));}
+        catch{
+          localStorage.setItem(key,JSON.stringify({...data,atlas:data.atlas.map(({photo,...r})=>r)}));
+          backup?.then(ok=>{ if(!ok){ dirty=true; warn(); } });
+        }
       }
-      Object.assign(totals,next);
-      elapsed=active=dives=distance=0; dirty=false;
+      settle();
     }catch{
-      if(!saveFailWarned){
-        saveFailWarned=true;
-        UI.showToast('个人档案未能保存，请检查本机存储空间。','bad',8000);
-      }
+      // 时长先记作已结算，免得第二份写成功后又重复累加。
+      if(!backup) return warn();
+      settle();
+      backup.then(ok=>{ if(!ok){ dirty=true; warn(); } });
     }
   }
   // 存档文件里附带的生涯：只合并，不覆盖。勋章、图鉴取并集，累计数取较大的一份。
-  function dump(){ save(); return read(); }
+  function dump(){
+    save();
+    return {...totals,career:1,observer,wake,halls:[...halls],legacy:[...legacy],
+      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()]};
+  }
   function absorb(data){
     if(!ready||!data||typeof data!=='object') return;
     merge(data); collect(true); dirty=true;
@@ -144,7 +168,10 @@ const DiveProfile=(()=>{
   function witness(){return hasAllAchievements(game.achievements)&&SECRET_IDS.every(id=>game.achievements.has(id))&&game.atlas.found.size===ATLAS_ENTRIES.length;}
   function sync(e){
     if(!ready||e.key!==key||!e.newValue) return;
-    merge(read()); collect(true); save();
+    const data=read();
+    merge(data); collect(true);
+    if(behind(data)) dirty=true;
+    save();
     if(game.state==='menu') render();
   }
   let announced=false;
@@ -288,51 +315,20 @@ function earnAchievement(id){
   if(!wasOpen&&canObserve()) achievementNotice('自由观察模式已解锁');
   return true;
 }
-function catfishMedal() {
-  return `<svg viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <defs><linearGradient id="medalGold" x1="0" x2=".35" y1="0" y2="1">
-      <stop stop-color="#a96e32"/><stop offset=".29" stop-color="#fff0ae"/>
-      <stop offset=".58" stop-color="#d69441"/><stop offset=".78" stop-color="#ffe49c"/>
-      <stop offset="1" stop-color="#aa6e33"/>
-    </linearGradient></defs>
-    <g stroke="url(#medalGold)">
-      <circle cx="60" cy="60" r="57" stroke-width="2" stroke-dasharray=".25 4.46"/>
-      <circle cx="60" cy="60" r="52" stroke-width="1"/>
-      <path stroke-width="1.6" d="M42 31Q60 23 78 31M42 89Q60 97 78 89"/>
-      <path stroke-width="2.6" fill="#173b40" d="M26 60C31 44 49 39 64 44S84 53 95 42Q90 54 96 66Q86 57 74 62C56 71 41 76 26 60Z"/>
-      <path stroke-width="2" d="M48 45Q56 36 66 38L63 43M51 67Q58 72 68 69L76 62M49 51Q58 57 49 68M55 57Q65 53 73 56L57 62M26 60Q36 63 45 59M32 61C18 62 18 75 31 79M40 61C50 60 56 79 40 83M32 65Q29 71 35 74M37 66Q44 70 41 76"/>
-      <circle cx="39" cy="53" r="2.6" fill="currentColor"/>
-    </g>
-    <path fill="currentColor" d="M60 12l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z M60 96l2 4 5 2-5 2-2 4-2-4-5-2 5-2Z"/>
-  </svg>`;
+// 浮雕章的位置按图鉴和成就的固定顺序排在贴图里。
+function sealArt(sheet,index,cols,rows){
+  return `background-image:var(--prop-kit-seal-${sheet});background-size:${cols*100}% ${rows*100}%;background-position:${index%cols/(cols-1)*100}% ${Math.floor(index/cols)/(rows-1)*100}%`;
 }
-
-
-// 珐琅章上的线刻。未发现的秘密只渲染问号。
-const MEDAL_ART={
-  homeWater:'M20 47q10-8 20 0t20 0t20 0 M24 57q9-6 18 0t18 0t16 0 M35 41a15 15 0 0 1 30 0 M50 16v5 M28 25l5 5 M72 25l-5 5 M50 64v16m-7-7 7 7 7-7',
-  firstLight:'M22 51Q42 24 65 48L79 36 75 53 79 68 65 57Q43 74 22 51Z M39 41q10 11 0 22 M32 50h2 M45 39l10-9 5 12 M62 23v10m-5-5h10 M31 32v5m-3-2h6',
-  reelReturn:'M30 42a20 20 0 1 0 40 0a20 20 0 1 0-40 0 M42 42a8 8 0 1 0 16 0a8 8 0 1 0-16 0 M50 23v10m0 18v10M31 42h10m18 0h10 M70 42q0 32-26 32H25m9-8-9 8 9 8',
-  expedition:'M28 35q0-8 10-8t10 8v35q-10 7-20 0zM38 27V17m-6 0h12 M28 41h20M28 60h20 M55 40q0-7 8-7t8 7v30q-8 7-16 0zM63 33V23h6 M55 46h16M55 60h16',
-  crossing:'M19 48Q28 47 32 30L36 20 M81 48Q72 47 68 30L64 20 M27 66Q39 53 41 25 M73 66Q61 53 59 25 M24 56Q35 49 45 56T76 56 M50 45V22m-7 7 7-7 7 7 M36 75l14-6 14 6',
-  grottoReturn:'M40 19L20 43l3 19 16 17-4-19 10-9-8-8 7-13z M60 19l18 18 1 27-18 16 4-20-10-10 8-8-6-10z M50 29v7m0 28v9',
-  deepReturn:'M21 49a29 29 0 1 1 58 0 M28 34l5 3m34 0 5-3M50 20v6 M50 44l14-15 M31 53h5v17 M44 54h9v16h-9z M61 54h9v16h-9z M42 78h16',
-  cartographer:'M21 69V36Q32 16 43 36V70 M57 70V36Q68 16 79 36V69 M34 70V39Q50 3 66 39V70 M18 70h64M24 77h52 M43 49l7-10 7 10-7 13z',
-  sharkDance:'M18 52Q28 40 44 41L57 27 56 42 71 49 82 33 78 54 81 67 69 57 52 59 44 71 42 59 24 56z M33 47h2 M42 46l-2 8m7-8-2 8m7-8-2 8',
-  strata:'M76 60C94 15 31 9 22 45S66 90 69 57 37 31 36 52 59 68 55 53Q53 46 47 51 M28 33l10 9M46 22l1 15M62 24l-5 14M76 35l-12 9M69 55l7 5M23 58l13-3M32 71l9-9M49 76V65',
-  needle:'M38 21L25 38l7 14-6 9 12 16M62 21l13 17-7 14 6 9-12 16 M50 80V41 M45 31a5 11 0 1 0 10 0a5 11 0 1 0-10 0 M21 48Q33 23 50 31T79 51',
-  navigator:'M22 50a28 28 0 1 1 56 0a28 28 0 1 1-56 0 M50 17v11m0 44v11M17 50h11m44 0h11 M68 31l-11 26-25 12 11-26z M43 43l14 14',
-  abyssEmissary:'M18 46Q50 9 82 46 50 78 18 46Z M37 45a13 13 0 1 0 26 0a13 13 0 1 0-26 0 M50 41v10 M30 66l20 14 20-14M42 65l8 5 8-5',
-  whaleLight:'M18 40Q30 60 67 48L80 31 77 49 83 60 67 54Q32 70 18 40Z M26 38l10 14 M35 35l9 19 M45 34l7 19 M55 36l6 15 M50 17v10m-5-5h10 M28 71q11-5 22 0t22 0',
-  daylight:'M20 67L32 45 27 35 43 20 39 50 47 79 M80 67L68 45 73 35 57 20 61 50 53 79 M50 65V20m-6 8 6-8 6 8 M25 70l9-5 8 6m16 0 8-6 9 5'
-};
+function atlasSeal(id){
+  const i=ATLAS_BY_ID.get(id)?.index??0;
+  return `<i class="seal" aria-hidden="true" style="${i<10?sealArt('bio',i,5,2):sealArt('geo',i-10,5,3)}"></i>`;
+}
 function medalArt(id,locked=false){
   const i=ACHIEVEMENT_IDS.indexOf(id), secret=i<0;
-  const art=secret&&locked?'<strong>?</strong>':id==='catfishHunter'?catfishMedal():
-    `<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="${MEDAL_ART[id]}"/></svg>`;
-  return `<div aria-hidden="true" class="medal alloy${secret?4:Math.floor(i/2)} ${locked?'sealed':id}">${art}</div>`;
+  if(secret&&locked) return '<div aria-hidden="true" class="medal seal blank sealed"><strong>?</strong></div>';
+  return `<div aria-hidden="true" class="medal seal ${locked?'sealed':id}" style="${secret?sealArt('sec',SECRET_IDS.indexOf(id),4,2):sealArt('ach',i,4,2)}"></div>`;
 }
-function achievementNotice(text,id){
+function achievementNotice(text,id,entries=[]){
   if(typeof document==='undefined') return;
   const atlas=id==='atlas';
   // 同一次出水可能获得多枚勋章，仅敲响一次。
@@ -343,12 +339,12 @@ function achievementNotice(text,id){
     audio.collection('medal');
   }
   const notice=document.createElement('div');
-  notice.className='achievementNotice '+(atlas?'fieldFlash':'medalFlash');
-  if(id) notice.innerHTML=(atlas?'<i>✧</i>':medalArt(id))+
-    `<div><small>${atlas?'图鉴点亮':HIDDEN_ACHIEVEMENTS[id]?'隐藏成就解锁':'成就解锁'}</small><b></b></div>`;
+  notice.className='achievementNotice '+(id?'struck '+(atlas?'fieldFlash':'medalFlash'):'');
+  if(id) notice.innerHTML=(atlas?atlasSeal(entries[0]):medalArt(id))+
+    `<div class="struckText"><small>${atlas?'图鉴点亮':HIDDEN_ACHIEVEMENTS[id]?'隐藏成就解锁':'成就解锁'}</small><b></b></div>`;
   (notice.querySelector('b')||notice).textContent=text;
   $('achievementNotices').appendChild(notice);
-  setTimeout(()=>notice.remove(),4600);
+  setTimeout(()=>notice.remove(),5200);
 }
 function medalProgress(id){
   const r=CareerDive.current;

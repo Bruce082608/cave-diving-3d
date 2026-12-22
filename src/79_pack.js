@@ -187,41 +187,32 @@ function stockSupplyLine(line) {
   }
 }
 
-// 正面装备示意图。人物、引线和装备槽共享 560 × 520 的坐标系。
-function diverDiagram(scope) {
-  return `<svg class="diverDiagram" viewBox="0 0 560 520" aria-hidden="true">
-    <defs>
-      <marker id="${scope}Arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8 2 4Z" fill="#9fdacb"/></marker>
-      <g id="${scope}Half">
-        <path d="M280 19Q258 19 257 43L259 62 264 75 260 83 232 94Q220 99 218 118L212 154 206 177Q198 191 195 213L190 233 183 245 181 260 185 267 190 263 194 251 195 264 201 256 203 240 220 205 226 188 238 151 241 177 236 205Q230 233 236 268L245 316 244 345Q242 366 252 404L251 429 238 449 211 490 215 501 251 505 268 466 272 431 269 405 275 360 273 326 280 261Z"/>
-        <path fill="#061216" stroke="#325055" d="M229 100V84Q232 75 241 75H251V87L232 94ZM240 141L237 180 228 202 224 196Z"/>
-        <path fill="none" stroke="#23383c" stroke-width="5" d="M244 91Q245 132 264 172L258 200M239 206H280M246 325L273 323M253 415L269 417"/>
-        <path fill="none" stroke="#416060" d="M235 112L225 151 216 177M203 232L193 229M241 219L249 267 254 312M258 447L238 495M248 440L221 492M239 480L260 467"/>
-        <path fill="#0d2024" stroke="#527072" d="M249 143L261 139 264 148 252 152Z M242 203H253V210H242Z"/>
-      </g>
-    </defs>
-    <g stroke="#8bc3bd" stroke-opacity=".15" fill="none">
-      <circle cx="280" cy="228" r="186" stroke-dasharray="2 7"/><circle cx="280" cy="228" r="139"/>
-      <path d="M280 0V520M92 228H468" stroke-dasharray="4 6"/>
-    </g>
-    <g fill="#03090b" stroke="#4c7173" stroke-width="1.2" stroke-linejoin="round">
-      <use href="#${scope}Half"/><use href="#${scope}Half" transform="translate(560 0) scale(-1 1)"/>
-      <path fill="#03090b" stroke="none" d="M278 20H282V260H278Z"/>
-      <path fill="#11272b" d="M259 44Q280 38 301 44L298 56 287 59 280 54 273 59 262 56Z"/>
-      <path fill="none" d="M264 47L277 45M283 45L296 47M269 69Q239 70 239 104T261 136H299M258 184H302" />
-      <circle cx="280" cy="69" r="8"/><path d="M275 69H285M277 72H283"/>
-      <rect x="272" y="200" width="16" height="12" rx="2" fill="#0b1619"/>
-    </g>
-    <g fill="none" stroke="#9fdacb" stroke-width="1.3" marker-end="url(#${scope}Arrow)">
-      <path d="M258 49H216L195 65H161"/><path d="M240 124H209L191 164H176"/>
-      <path d="M318 169H343L373 84H399"/>
-      <path d="M191 250L183 269V330H161"/><path d="M369 250L387 268V330H399"/>
-    </g>
-    <g stroke="#ace9d9" stroke-width="2" fill="#123433">
-      <circle cx="258" cy="49" r="3.5"/><circle cx="240" cy="124" r="3.5"/><circle cx="318" cy="169" r="3.5"/>
-      <circle cx="191" cy="250" r="3.5"/><circle cx="369" cy="250" r="3.5"/>
-    </g>
-  </svg>`;
+// 五个侧挂位按入列顺序占用，水下取走一瓶后其余瓶子留在原位。
+const SIDE_MOUNTS = [
+  {key:'l1', name:'左肋'}, {key:'r1', name:'右肋'}, {key:'l2', name:'左髋'}, {key:'r2', name:'右髋'}, {key:'t', name:'尾挂'}
+];
+const mountOf = new WeakMap();
+function sideMounts(d) {
+  const mounts = SIDE_MOUNTS.map(() => null), late = [];
+  d.tanks.slice(1).forEach((t, i) => {
+    const at = mountOf.get(t);
+    if (at != null && !mounts[at]) mounts[at] = {t, i:i+1};
+    else late.push({t, i:i+1});
+  });
+  for (const e of late) {
+    const at = mounts.indexOf(null);
+    if (at < 0) break;
+    mounts[at] = e; mountOf.set(e.t, at);
+  }
+  return mounts;
+}
+// 人物、背挂和各侧挂瓶由同一机位分层渲染，挂上几瓶就叠几层。
+function diverFigure(d, mounts) {
+  const layers = ['t','l1','r1','l2','r2'].map(key => {
+    const m = mounts[SIDE_MOUNTS.findIndex(s => s.key === key)];
+    return m ? `<i class="figTank ${key}"><b style="background:${GASES[m.t.gas].color}"></b></i>` : '';
+  }).join('');
+  return `<div class="rigFigure ${d.hasCCR ? 'ccr' : 'oc'}" aria-hidden="true">${layers}</div>`;
 }
 
 function rigLevel(value) {
@@ -237,16 +228,19 @@ function rigHTML(d, scope = 'dive') {
   const tankTypes = Object.keys(TANK_ITEM_GAS).join(',');
   const meter = (key, value) => `<span class="rigMeter"><i class="${rigLevel(value)}" data-live-bar="${key}" style="width:${clamp(value,0,100)}%"></i></span>`;
   const bar = t => Math.max(0, Math.round(t.bar));
-  const side = d.tanks.slice(1).map((t, i) => {
-    const gas = GASES[t.gas];
+  const mounts = sideMounts(d);
+  const side = ['l1','l2','t','r2','r1'].map(key => {
+    const at = SIDE_MOUNTS.findIndex(m => m.key === key), {name} = SIDE_MOUNTS[at], m = mounts[at];
+    if (!m) return `<div class="bay empty" data-mount="${key}" data-tip="${name} · 空位<br>${preview ? '拖入侧挂瓶挂在这里，每瓶占 2 格' : '从引导绳取回气瓶后会挂在空位上'}"><span class="bayName">${name}</span><span class="bayFree">空位</span></div>`;
+    const {t, i} = m, gas = GASES[t.gas];
     const label = d.tanks.some(other => other !== t && !other.back && GASES[other.gas]?.short === gas.short) ? t.short : gas.short;
-    return `<button ${preview ? 'disabled' : ''} data-side="${i+1}" aria-label="${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i+1}" data-tip="${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
-      ${tankSVG(t.gas)}<span style="color:${gas.color};white-space:nowrap">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i+1}">${bar(t)} bar</strong></button>`;
+    return `<button ${preview ? 'disabled' : ''} class="bay" data-mount="${key}" data-side="${i}" aria-label="${name} · ${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i}" data-tip="${name} · ${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
+      <span class="bayName">${name}</span>${tankSVG(t.gas)}<i class="bayClamps" aria-hidden="true"></i><span class="bayGas" style="color:${gas.color}">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i}">${bar(t)} bar</strong></button>`;
   }).join('');
   const mask = packItemSVG(d.ccrOn ? 'ccr' : 'mask');
   const lamp = packItemSVG('primary');
   return `<section class="diverRig">
-    ${diverDiagram(scope)}
+    ${diverFigure(d, mounts)}
     <button class="rigSlot rigMask dropZone" data-drop="use" data-accepts="ccr" aria-pressed="${d.ccrOn}"
       ${d.hasCCR ? control('btnToggleCCR', '点击切换开放式与 CCR 循环呼吸', '携带 CCR 时下潜自动开启循环呼吸') : 'disabled data-tip="默认携带开放式呼吸面罩"'}>
       <span class="rigName">呼吸系统</span><span class="rigLine">${mask}${d.ccrOn ? 'CCR 循环' : '开放式呼吸'}</span>
@@ -261,8 +255,8 @@ function rigHTML(d, scope = 'dive') {
       ${meter('back',d.tanks[0].bar/(d.hasCCR?CCR.pressure:START_BAR)*100)}
     </button>
     <div class="rigSlot rigSide dropZone" data-drop="breathe" data-accepts="${tankTypes}">
-      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂瓶 <b>${d.stages}/${STAGE_MAX}</b></span>
-      ${side || '<span class="rigVacant">未携带</span>'}
+      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂位 <b>${d.stages}/${STAGE_MAX}</b></span>
+      <div class="bays">${side}</div>
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >
       <span class="rigName" data-tip="${preview ? '默认携带主灯和两支备用灯' : '拖入通用电池更换'}">手电筒</span>

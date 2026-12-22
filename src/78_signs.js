@@ -170,7 +170,7 @@ const Signs = (() => {
     game.coop?.takeSign(s);
     remove(s);
     const kept=stow(game.diver);
-    audio.click(.12);
+    audio.gear('lift');
     UI.toast(kept?'已收回告示牌':'告示牌已拆下，背包放不下');
     if (game.packOpen) renderDivePack();
     if (!game.coop) writeSave();
@@ -228,7 +228,7 @@ const Signs = (() => {
     if (!s) return;
     const net=game.coop?.sign(s);
     if (net) { s.id=net.id; s.by=net.by; }
-    audio.clank(.3);
+    audio.gear('place');
     silt.spawn(s.pos.x,s.pos.y-(s.wall?0:.85),s.pos.z,6,0,.12,0,.6,.7,{amax:.3,maxS:1.3});
     UI.toast('告示牌已立好'+(game.coop?.trip.shared?'，所有进入这张地图的人都能看到':'，还剩 '+held(d).length+' 块'),'',3200);
     if (!game.coop) writeSave();

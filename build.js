@@ -10,6 +10,10 @@ for (const f of files) {
     const sounds = Object.fromEntries(['medal','fieldnote'].map(k =>
       [k, fs.readFileSync(path.join(__dirname,'assets/sfx',k+'.mp3')).toString('base64')]));
     out += `const COLLECTION_SFX = ${JSON.stringify(sounds)};\n`;
+    // 装备与界面的短音效单独一组，文件名就是调用名。
+    const gear = path.join(__dirname,'assets/sfx/gear');
+    out += `const GEAR_SFX = ${JSON.stringify(Object.fromEntries(fs.readdirSync(gear).filter(f=>f.endsWith('.mp3')).sort().map(f=>
+      [f.slice(0,-4), fs.readFileSync(path.join(gear,f)).toString('base64')])))};\n`;
   }
   if (f === '78_plan_jobs.js') {
     const worker = require('./tools/planner_worker.cjs').plannerWorkerSource(dir);
@@ -23,7 +27,7 @@ for (const f of files) {
   if (!out.endsWith('\n')) out += '\n';
 }
 // The prop renders are kept as WebP in the source tree. Embed once for file:// play.
-const menuCSS = ['menu.css', 'front.css', 'station.css'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
+const menuCSS = ['menu.css', 'front.css', 'station.css', 'kit.css'].map(file => fs.readFileSync(path.join(dir, file), 'utf8')).join('\n');
 const props = path.join(__dirname, 'assets/menu');
 const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map(f =>
   `--prop-${path.basename(f, '.webp')}:url("data:image/webp;base64,${fs.readFileSync(path.join(props, f)).toString('base64')}");`

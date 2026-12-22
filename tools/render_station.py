@@ -200,7 +200,6 @@ def bake(model,w,h,px,warm=False,solid=False):
 
 
 bake(tags,10,5.6,2250)
-bake(trunk,12,8.2,2304)
 bake(board,5.7,7.3,1368,True)
 bake(report,11.7,7.3,1404,True)
 
@@ -350,12 +349,10 @@ def terminal():
 
 bake(archive,11.6,6.8,2320,True)
 bake(console,11.4,7.5,2280)
-bake(relay,10,5.3,1440)
 bake(crown,1,1,160)
 bake(collection,11,7.4,2200,True)
 bake(atlasbook,11.6,6.8,2320,True)
 bake(terminal,12,7.6,2400)
-bake(insignia,9.6,4.8,1792,True)
 
 
 def reel():
@@ -519,4 +516,3 @@ def lid():
     label('D I V E    E Q U I P M E N T     /     0 5',ochre,0,-.96,1.17,.115)
 
 
-bake(lid,12,8.2,1440)

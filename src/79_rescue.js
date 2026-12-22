@@ -119,7 +119,7 @@ const Rescue = (() => {
     const d=game.diver;
     d.haul=true;
     cp.path=null;
-    audio.clank(.35);
+    audio.gear('tank-on');
     silt.spawn(cp.pos.x,cp.pos.y+.2,cp.pos.z,14,0,.2,0,.9,1);
     UI.toast('浮力袋和拖带绳已系好。带到任意一座天坑的水面','',5000);
     if (!rope) {

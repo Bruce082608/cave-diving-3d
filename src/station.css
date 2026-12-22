@@ -116,43 +116,6 @@ body.touch :is(#stationConfirm,#stagePicker,#signEditor,#corpseModal,#surfaceCar
   .logLeaf p{font:13px/1.5 var(--f-sans)}
 }
 
-/* Cut foam, a gasket around the tray, independent shadows on lifted gear. */
-#panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{
-  box-shadow:inset 0 2px 12px #000b,0 0 0 2px #050e10,0 0 0 4px #738b8f24;
-  background:linear-gradient(125deg,#09161ace,#040c1099),repeating-linear-gradient(45deg,#1013173b 0 1px,transparent 1px 4px)
-}
-.kitTray .packItem:not(.dragging,.active){border:1px solid #56636386;
-  background:radial-gradient(ellipse at 55% 39%,#303c3e,#151f22 77%);box-shadow:inset 0 3px 8px #000b,0 1px 0 #89adb82b}
-@container(max-width:300px){
-  #packBox .rigBack .rigName span{display:none}
-}
-.kitTray .packItem .gearArt{filter:drop-shadow(1px 3px 2px #000a)}
-.kitTray .packItem:not(.dragging):hover{border-color:var(--tc)}
-.kitTray .packMenuTitle h2::before,.kitTray .packTitle::before{display:none}
-.kitTray .supplyCtl button{background:linear-gradient(#354348,#1b262a);box-shadow:inset 0 1px 0 #91a9b83b,0 2px 2px #000a}
-.packGhost:not(.onHook){transform:translateY(-3px) scale(1.07);box-shadow:0 14px 25px #000b,0 0 0 1px #e8b66e}
-.packGhost .gearArt{filter:drop-shadow(3px 7px 3px #000b)}
-@media(max-height:600px),(max-width:939px){
-  #panelCard[data-prop=trunk] .kitTray,.packModal .kitTray{inset:6% 4.1% 8%;padding:.8% 1.3%}
-}
-@media(prefers-reduced-motion:no-preference){
-  /* A separate Cycles pass for the lid, pivoting at the two upper hinges. */
-  #panelCard[data-prop=trunk]::after{
-    content:"";position:absolute;inset:0;z-index:4;pointer-events:none;
-    background:var(--prop-lid) center/100% 100% no-repeat;
-    transform-origin:50% 2.5%;animation:liftLid .46s cubic-bezier(.48,.03,.28,.97) both
-  }
-  @keyframes liftLid{
-    0%,9%{transform:perspective(1300px) rotateX(0)}
-    74%{opacity:1}
-    100%{transform:perspective(1300px) rotateX(-104deg);opacity:0;visibility:hidden}
-  }
-  #panelCard[data-prop=trunk] .kitTray{animation:seatTray .26s var(--ease)}
-  @keyframes seatTray{from{opacity:.28;transform:perspective(960px) rotateX(8deg) scale(.985)}}
-  .kitTray .packItem .gearArt{transition:transform .15s var(--ease)}
-  .kitTray .packItem:hover .gearArt{transform:translateY(-2px)}
-}
-
 /* The chart clip leaves the right half of the real shore visible. */
 #entryModal #entryCard{width:min(52vw,600px,max(370px,74dvh));height:min(97dvh,768px,95vw);min-height:0}
 #entryCard .boardSheet{inset:17.2% 11.4% 10.1%}
@@ -211,8 +174,6 @@ body.touch :is(#stationConfirm,#stagePicker,#signEditor,#corpseModal,#surfaceCar
 #panelCard .controls .row input[type=checkbox]:checked::before{transform:translateX(20px)}
 #panel.station #panelCard[data-prop=cabinet]{width:min(96vw,1320px,max(850px,150dvh));min-height:0;height:min(95dvh,880px,76vw)}
 .achievementBook{inset:10.5% 7.2% 10%}
-.achievementBook .medal{filter:drop-shadow(1px 3px 2px #000b) drop-shadow(0 9px 6px #06191480)}
-.achievementList li.locked .medal{opacity:.87;filter:saturate(.07) brightness(.69) drop-shadow(0 2px 1px #010405)}
 .achievementList li.unlocked b{color:#ffe0a0}
 .achievementBook footer{font-size:clamp(12px,1.22cqw,17px)}
 #panelCard:has(.atlasIndex) .atlasLeaf figure{box-shadow:1px 2px 2px #261b1491,4px 6px 8px #37211637;transform:rotate(-1.2deg)}
@@ -268,8 +229,8 @@ body.touch :is(#stationConfirm,#stagePicker,#signEditor,#corpseModal,#surfaceCar
    when messages or the inventory require a taller screen. */
 body :is(dialog#stationConfirm,dialog#rescueDialog,dialog#coopLeave,dialog#routeDialog,dialog#teamTrade),
 #corpseModal #corpseCard,#stagePicker .card,#signEditor .card{
-  --rim:clamp(26px,5.1dvh,44px);box-sizing:border-box;
-  border:var(--rim) solid transparent;border-image:var(--prop-relay) 84 107 fill / var(--rim) stretch;
+  --rim:clamp(13px,2.3dvh,19px);box-sizing:border-box;
+  border:var(--rim) solid transparent;border-image:var(--prop-kit-plate) 40 fill / var(--rim) stretch;
   border-radius:0;color:#edf4ed;background:none;box-shadow:none;filter:drop-shadow(0 10px 14px #0009);
   padding:clamp(12px,2.5dvh,28px) clamp(14px,2vw,32px);
   max-height:94dvh;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#628480 transparent
@@ -293,7 +254,7 @@ body dialog#teamTrade[open]{padding:clamp(6px,1.5dvh,18px) clamp(10px,1.6vw,24px
   color:#18373b;filter:drop-shadow(1px 5px 8px #0008)}
 #routeReview{
   box-sizing:border-box;width:min(860px,94vw);height:min(660px,94dvh);padding:clamp(7px,1.6vw,18px);
-  border:clamp(13px,3vh,24px) solid transparent;border-image:var(--prop-relay) 84 107 fill / 1 stretch;
+  border:clamp(11px,2vh,16px) solid transparent;border-image:var(--prop-kit-plate) 40 fill / 1 stretch;
   background:#071c22;color:#bee6df;box-shadow:0 18px 60px #000c
 }
 #routeReview[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:6px}
@@ -317,12 +278,12 @@ body dialog#teamTrade[open]{padding:clamp(6px,1.5dvh,18px) clamp(10px,1.6vw,24px
   body:has(#surface:not(.hidden)) .achievementNotice{padding:3px 7px;font-size:11px}
 }
 #surface .surfActions{
-  padding:10px;border:21px solid transparent;border-radius:0;
-  border-image:var(--prop-relay) 84 107 fill / 21px stretch;background:none;box-shadow:none
+  padding:12px 14px;border:13px solid transparent;border-radius:0;
+  border-image:var(--prop-kit-plate) 40 fill / 13px stretch;background:none;box-shadow:none
 }
 @media(max-height:540px),(min-width:681px) and (max-width:1000px){
   #surface #surfaceCard{width:min(820px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)))}
-  #surface .surfActions{border-width:17px;border-image-width:17px;padding:7px;min-width:0}
+  #surface .surfActions{border-width:11px;border-image-width:11px;padding:9px;min-width:0}
   #surface .surfActions select{max-width:100%;min-width:0;text-overflow:ellipsis}
   #surface .slate{
     min-width:0;background-image:var(--prop-report);padding:10% 6% 6.5%;container-type:inline-size
@@ -343,57 +304,20 @@ body dialog#teamTrade[open]{padding:clamp(6px,1.5dvh,18px) clamp(10px,1.6vw,24px
 .achievementList{min-height:0;overflow:auto;touch-action:pan-y;grid-auto-rows:minmax(min-content,1fr)}
 .achievementList li{cursor:help;border-radius:12px;gap:3px}
 .achievementList li:focus-visible{outline:1px solid #ffdd97;outline-offset:-2px}
-.medal.alloy0{--metal:#e6a376;--edge:#783f29}
-.medal.alloy1{--metal:#daebef;--edge:#526978}
-.medal.alloy2{--metal:#ffd276;--edge:#926121}
-.medal.alloy3{--metal:#d5ffff;--edge:#5e8897}
-.medal.alloy4{--metal:#ffdd92;--edge:#81572c;--enamel:#100e17}
-.medal[class*=alloy]{
-  position:relative;display:grid;place-items:center;isolation:isolate;border-radius:50%;
-  width:clamp(60px,min(12cqw,18dvh),149px);color:var(--metal);
-  background:conic-gradient(from 20deg,var(--metal),var(--edge),var(--metal),#fff7d6,var(--edge),var(--metal),#503e31,var(--metal));
-  box-shadow:inset 0 1px 1px #fffc,0 2px var(--edge),0 4px 2px #000a,0 7px 12px #00120baa}
-.medal[class*=alloy]:before,.medal[class*=alloy]:after{content:"";position:absolute;border-radius:50%;inset:4%;z-index:-1;
-  background:repeating-conic-gradient(#140d00b0 0 2deg,transparent 2deg 5deg);border:1px solid var(--edge)}
-.medal[class*=alloy]:after{inset:10%;border:2px solid var(--metal);background:radial-gradient(circle at 32% 18%,#ffffff30,transparent 70%),var(--enamel,#0b282c);box-shadow:inset 1px 3px 6px #000d,0 1px 2px #000}
-.medal svg{width:86%;filter:drop-shadow(1px 2px 1px #000)}
-.medal.catfishHunter svg{width:77%}
-.medal.sealed strong{font:600 clamp(28px,5cqw,70px) var(--f-serif);color:#aaa;text-shadow:0 2px 4px #000}
-.medal.daylight{animation:sunup 4s ease-in-out infinite}
-.medal.daylight svg{background:radial-gradient(ellipse at 50% 24%,#ffe18977,transparent 55%);border-radius:50%}
-@keyframes sunup{50%{filter:drop-shadow(0 0 10px #ffd265);color:#fffcdd}}
 .medalTip{pointer-events:none;position:absolute;z-index:4;width:min(340px,96%);padding:12px 16px;
   color:#e4efed;background:#08191af7;border:1px solid #c2a873;border-radius:9px;box-shadow:0 8px 32px #000b;
   font:400 clamp(13px,1.35cqw,17px)/1.55 var(--f-sans);text-align:left;letter-spacing:.04em}
 .medalTip b{color:#fed28a}
-.achievementNotice:is(.medalFlash,.fieldFlash){position:relative;overflow:hidden;display:flex;align-items:center;gap:.85em;
-  background:radial-gradient(ellipse at 22% 32%,#50442d,#101a1df7 78%);animation:stampIn 4.6s both}
-.achievementNotice .medal[class*=alloy]{width:3.5em;animation:dieCast .75s both}
-.achievementNotice small,.achievementNotice b{display:block}
-#achievementNotices:has(>:nth-child(4)) .achievementNotice{padding:4px 9px;gap:6px}
-#achievementNotices:has(>:nth-child(4)) .medal{width:2.3em}
-#achievementNotices:has(>:nth-child(4)) small{display:none}
-.achievementNotice small{font:500 .77em/1.7 var(--f-sans);letter-spacing:.18em}
-.achievementNotice b{font-size:1.12em;color:#fff0c9}
-.achievementNotice.fieldFlash{background:radial-gradient(ellipse at 22% 32%,#164b50,#0d2129f7);border-color:#7eddd5aa;color:#9ae1dc}
-.achievementNotice.fieldFlash b{color:#dbfff9}
-.fieldFlash i{font:2em var(--f-serif)}
-.achievementNotice:after{content:"";position:absolute;width:65%;inset:0 auto 0 0;background:linear-gradient(115deg,transparent 20%,#fff6cf42,transparent 80%);animation:gild 1.15s .15s both}
-@keyframes gild{from{transform:translateX(-110%)}to{transform:translateX(165%)}}
-@keyframes stampIn{0%{transform:translateY(-10px) scale(.94);opacity:0}7%{opacity:1;transform:none;box-shadow:0 0 21px #ffc67540}85%{opacity:1}100%{opacity:0}}
-@keyframes dieCast{0%{transform:scale(1.45) rotate(-22deg);opacity:0}40%{transform:scale(.95);opacity:1}100%{transform:none}}
 @media(max-height:560px) and (orientation:landscape){
  .achievementList li{align-content:center;row-gap:4px}
- .achievementList li .medal[class*=alloy]{width:min(100%,15dvh)}
+ .achievementList li .medal{width:min(100%,15dvh)}
  .medalTip{padding:6px 10px;font-size:12px}
 }
 @media(orientation:portrait) and (max-width:760px){
  #panel.station #panelCard[data-prop=cabinet]{height:min(94dvh,165vw)}
  .achievementList{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 3px}
- .achievementList li .medal[class*=alloy]{width:min(17vw,10dvh)}
+ .achievementList li .medal{width:min(17vw,10dvh)}
  .achievementList li b{font-size:13px;letter-spacing:.03em}
  .achievementList li small{font-size:10px}
 }
-@media(prefers-reduced-motion:reduce){
- .medal.daylight,.achievementNotice,.achievementNotice:after,.achievementNotice .medal{animation:none!important}
-}
+

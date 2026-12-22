@@ -403,6 +403,7 @@
 |---|---|
 | **想和朋友一起玩？** | 打开[好友远征指南](#好友远征)，查看建房、加入、交接装备和独立减压的步骤。 |
 | **怎么找回单人进度？** | 用原来的设备和浏览器打开之前的网址或文件，检查「存档管理」。换地址后旧存档不会自动迁移。 |
+| **下载版的图鉴和成就能带去联机吗？** | 能。下载版主菜单点「去网页版联机」，图鉴和成就会一起带到网页版，确认后合并，已有进度不变。同一个浏览器里，单人、联机和五个存档位共用同一份图鉴与成就。 |
 | **能把存档带到另一台电脑吗？** | 能。在「存档管理」点「导出存档」得到一个 `.json` 文件，到另一台设备的「存档管理」选一个存档位点「导入存档」。文件里有地图、布线、装备、日志和个人生涯，合并生涯时勋章和图鉴只增不减 |
 | **打开是黑屏 / 提示不支持 WebGL** | 换最新版 Chrome 或 Edge，并在浏览器设置里打开「使用硬件加速」 |
 | **画面卡顿** | 菜单 →「设置」把画质调到「低」，或把帧率上限调到 30 帧 |
@@ -519,6 +520,9 @@ node build.js
 | `src/front.css`、`src/menu.css`、`src/79_logbook.js` | 主菜单引绳和白漆选中效果、道具布局、五页存档索引和深度剖面 |
 | `tools/paint_menu.cjs` | 主标题笔画和白漆笔刷。仅重绘时需要 `@napi-rs/canvas`，运行 `node tools/paint_menu.cjs` 后重新构建 |
 | `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `computer braided eyelet marker cookie`）仅重绘指定道具，随后运行 `node build.js` |
+| `src/kit.css`、`tools/kit/` | 防水装备箱、装备槽、窄边文本框、按键、侧挂卡座和浮雕章。`frames.py`、`diver.py`、`seals.py` 用 `bpy 4.5` 渲染到 `data/kit`，再依次运行 `python tools/kit/pack.py`、`node tools/build_gear.cjs --station` 和 `node build.js`。人物网格由 `export_diver.cjs` 从游戏里取出，浮雕章底稿在 `seal_art.cjs` |
+| `src/74_career_vault.js`、`tools/test_career_sync.cjs` | 图鉴与成就的第二份存放处（IndexedDB）、换地址时携带生涯，以及单人、联机、存储写满、旧版改写后的同步测试 |
+| `tools/test_kit.cjs` | 侧挂位、装备音效和点亮提示测试 |
 | `tools/test_menu.cjs` | 用 Chrome 和 `puppeteer-core` 在临时用户目录测试菜单、存档与暂停流程。构建后运行 `node tools/test_menu.cjs`，可用 `CHROME_PATH` 指定浏览器 |
 | `tools/build_gear.cjs` | 背包装备三维模型与离线渲染。修改模型后，在装有 Chrome、playwright-core 和硬件加速的环境中运行 `node tools/build_gear.cjs` 更新 `src/17_gear.js`，再按常规构建 |
 | `tools/` | 游戏音频内嵌脚本 |
@@ -531,7 +535,7 @@ node build.js
 
 深水皱腮鲨的三段叫声（`assets/music/angler1.mp3` 至 `angler3.mp3`）取自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals) 的 [Gray Seal](https://www.fisheries.noaa.gov/s3/2023-04/Hagr-grunt-01-gray-seal-clip.mp3) 和 [Harbor Seal](https://www.fisheries.noaa.gov/s3/2023-06/Phvi-roar-NOAA-PAGroup-01-harbor-seal-clip.wav)。原录音由 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch 于 2023 年发布（[署名表第 27–28 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=27)）。游戏对实录进行了剪辑、滤波、变速和混音，用于虚构生物配音。
 
-成就与图鉴的音效来自 Versilian Studios LLC 发布的 [Versilian Community Sample Library](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e)（CC0 1.0）。成就声 [medal.mp3](assets/sfx/medal.mp3) 取自 Bass Drum 1 的 `BDrumNew_hit_v7_rr1_Sum.wav`、Gong 1 的 `gong_2_mp.wav` 和 Tubular Bells 1 的 `chimes_D3_ff_rr1.wav`。图鉴声 [fieldnote.mp3](assets/sfx/fieldnote.mp3) 取自 Hand Chimes 的 `sus_A4_r01_main.wav` 和 Glockenspiel 的 `glock_medium_C5_01.wav`。两段实录经裁切、变速、均衡、空间混响与分层混音后随游戏内嵌。
+成就、图鉴、装备和界面的音效由 Versilian Studios 的 [VCSL](https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e) 与 [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/tree/440300901dfe9275fd84e0b7763af1f8443ae62e)（均为 CC0 1.0）实录单音，叠加程序合成的金属与低频共振制成。成就声 [medal.mp3](assets/sfx/medal.mp3) 用到大鼓、通鼓、锣和圆号，图鉴声 [fieldnote.mp3](assets/sfx/fieldnote.mp3) 用到大鼓、锣和低音提琴，`assets/sfx/gear/` 里的装备短音效用到通鼓、手鼓和大鼓。
 
 永寂深渊巨鱼的四段叫声（`assets/music/abyss1.mp3` 至 `abyss4.mp3`）由以下水下实录剪辑、变速和混音而成。录音来自 NOAA Fisheries, Northeast Fisheries Science Center, Passive Acoustics Branch, 2023（[录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals)，[署名表第 4、5、7、8 页](https://www.fisheries.noaa.gov/s3/2023-06/SoundsPageCitations-2023-0.pdf#page=4)）。
 

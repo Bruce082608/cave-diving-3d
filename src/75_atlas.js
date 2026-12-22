@@ -195,7 +195,7 @@ class DiveAtlas {
     }
     if(fresh.length){
       const names=fresh.slice(0,2).map(id=>ATLAS_BY_ID.get(id).name).join('、');
-      achievementNotice(names+(fresh.length>2?' +'+(fresh.length-2):''),'atlas');
+      achievementNotice(names+(fresh.length>2?' +'+(fresh.length-2):''),'atlas',fresh);
     }
     if(fresh.length||photo) DiveProfile.collected();
   }
@@ -254,7 +254,7 @@ function openAtlas(paused=false) {
     [...$('atlasTabs').children].forEach((el,i)=>el.onclick=()=>select(sections[i][0]));
     $('atlasList').innerHTML=entries.slice(page*pageSize,(page+1)*pageSize).map(e=>`
       <button aria-pressed="${e===current}" class="${found.has(e.id)?'lit':''}">
-        <i>${number(e)}</i><b>${found.has(e.id)?e.name:'？？？'}</b><small>${e.habitat}</small>
+        ${found.has(e.id)?atlasSeal(e.id):`<i class="seal blank"><u>${number(e)}</u></i>`}<b>${found.has(e.id)?e.name:'？？？'}</b><small>${e.habitat}</small>
       </button>`).join('');
     [...$('atlasList').children].forEach((el,i)=>el.onclick=()=>select(entries[page*pageSize+i]));
     $('atlasPage').textContent=`${page+1}　/　${pages}`;
@@ -265,7 +265,7 @@ function openAtlas(paused=false) {
     const r=found.get(current.id);
     $('atlasLeaf').innerHTML=`
       <div class="atlasCode">FIELD NOTES　 /　 ${number(current)} <span>${r?'已点亮':'待发现'}</span></div>
-      <h2>${r?current.name:group?'未知景观':'未知生物'}</h2>
+      <h2>${r?atlasSeal(current.id):''}${r?current.name:group?'未知景观':'未知生物'}</h2>
       <figure>${r?.photo?`<img src="${r.photo}" alt="${current.name}首次发现时的画面">`:atlasSketch()}
       <figcaption>${r?`初见　${r.depth.toFixed(1)} m`:'寻找线索'}　·　${current.habitat}</figcaption></figure>
       <p>${r?current.note:'用主灯或备用手电持续照亮同一个目标 <b>0.5 秒</b>，即可点亮条目，留下首次发现时的照片和深度。'}</p>

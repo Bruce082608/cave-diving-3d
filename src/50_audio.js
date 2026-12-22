@@ -2,6 +2,7 @@
 //  音频：Web Audio 合成音效（呼吸器、气泡、心跳、刮擦、洞穴环境声、电脑提示音）
 //  音乐：《无光带》五首内置配乐，解码失败时自动切换为程序合成音乐
 // =====================================================================
+const GEAR_LEVEL = .55;
 class AudioEngine {
   constructor() { this.ok = false; }
   init() {
@@ -25,6 +26,8 @@ class AudioEngine {
     this.verbSend.connect(this.verb); this.verb.connect(this.uwFilter);
     // 贴身音效（呼吸）不过低通太多
     this.body = ctx.createGain(); this.body.connect(this.master);
+    // 装备与界面音效单独一路，暂停菜单里也听得到
+    this.ui = ctx.createGain(); this.ui.connect(this.master);
     this.music = ctx.createGain(); this.music.connect(this.master);
     this.musicVerb = ctx.createConvolver(); this.musicVerb.buffer = this.impulse(5, 2.6);
     this.musicVerbGain = ctx.createGain(); this.musicVerbGain.gain.value = 0.55;
@@ -37,22 +40,51 @@ class AudioEngine {
     this.startAir();
     this.musicSys = new MusicSystem(this);
     this.ok = true;
+    this.gearSounds = new Map();
+    for (const [name, bytes] of Object.entries(GEAR_SFX))
+      ctx.decodeAudioData(b64ToArrayBuffer(bytes)).then(b=>this.gearSounds.set(name,b)).catch(()=>{});
     this.collectionSounds = new Map();
     for (const [name, bytes] of Object.entries(COLLECTION_SFX)) {
       this.collectionSounds.set(name, ctx.decodeAudioData(b64ToArrayBuffer(bytes)).catch(()=>null));
     }
   }
-  async collection(name) {
+  // 同一刻点亮多个图鉴或成就只响一次，成就的声音优先。上一声还没收尾时先淡出它，不叠在一起。
+  collection(name) {
     if (!this.ok) return;
+    if (this.collectionNext) { if (name==='medal') this.collectionNext=name; return; }
+    if (performance.now()-(this.collectionAt??-Infinity)<1500 && !(name==='medal' && this.collectionLast!=='medal')) return;
+    this.collectionNext=name;
+    this.collectionAt=performance.now();
+    setTimeout(()=>{ const next=this.collectionLast=this.collectionNext; this.collectionNext=null; this.playCollection(next); },70);
+  }
+  async playCollection(name) {
     const buffer = await this.collectionSounds.get(name);
     if (!buffer) return;
     const ctx=this.ctx, src=ctx.createBufferSource(), gain=ctx.createGain();
     src.buffer=buffer;
-    gain.gain.value=name==='medal' ? .72 : .31;
+    gain.gain.value=name==='medal' ? .72 : .6;
     src.connect(gain); gain.connect(this.body);
-    const t=Math.max(ctx.currentTime,this.nextCollection||0);
+    const t=ctx.currentTime, old=this.collectionVoice;
+    if (old) { old.gain.gain.setTargetAtTime(0,t,.06); old.src.stop(t+.4); }
+    this.collectionVoice={src,gain};
+    src.onended=()=>{ if (this.collectionVoice?.src===src) this.collectionVoice=null; };
     src.start(t);
-    this.nextCollection=t+(name==='medal'?1.1:.45);
+  }
+  // 装备与界面的短音效。开合箱盖较长，换成另一声时先收掉前一声。
+  gear(name, vol = 1) {
+    if (!this.ok || !SETTINGS.sfx) return false;
+    this.gearAt = performance.now();
+    const buffer = this.gearSounds.get(name);
+    if (!buffer) return false;
+    const ctx = this.ctx, src = ctx.createBufferSource(), gain = ctx.createGain(), t = ctx.currentTime;
+    if (name==='open' || name==='close') {
+      if (this.lidVoice) { this.lidVoice.gain.gain.setTargetAtTime(0,t,.04); this.lidVoice.src.stop(t+.3); }
+      this.lidVoice = {src,gain};
+      src.onended = () => { if (this.lidVoice?.src===src) this.lidVoice=null; };
+    }
+    src.buffer = buffer; gain.gain.value = GEAR_LEVEL*vol;
+    src.connect(gain); gain.connect(this.ui); src.start(t);
+    return true;
   }
   applyVolumes() {
     if (!this.ctx) return;
@@ -60,6 +92,7 @@ class AudioEngine {
     this.sfx.gain.cancelScheduledValues(0); this.body.gain.cancelScheduledValues(0);
     this.sfx.gain.value = SETTINGS.sfx * (this.paused ? 0.3 : 1);
     this.body.gain.value = this.paused ? 0 : SETTINGS.sfx;
+    this.ui.gain.value = SETTINGS.sfx;
     this.music.gain.value = SETTINGS.music;
     if (this.musicSys) this.musicSys.applyVolume();
   }
@@ -541,7 +574,7 @@ class AudioEngine {
     }
   }
   click(vol = 0.1) {
-    if (!this.ok) return;
+    if (!this.ok || this.gear('button', clamp(vol/.1,.35,1.5))) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.005;
     const s = this.noiseSrc(this.noiseBuf, false);
     const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200; f.Q.value = 4;

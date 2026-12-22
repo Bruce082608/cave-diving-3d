@@ -7,7 +7,7 @@ const root = path.join(__dirname, '..');
 
 // Blender exports are also used by the shared equipment SVG symbols.
 function saveIcons(sprites) {
-  for (const key of ['dpv','stage','reel']) {
+  for (const key of fs.readdirSync(path.join(root,'assets/gear')).filter(f=>f.endsWith('.webp')).sort().map(f=>f.slice(0,-5))) {
     const data = fs.readFileSync(path.join(root, 'assets/gear', key+'.webp'));
     if (data.toString('ascii',12,16)!=='VP8X') throw Error('Expected transparent WebP: '+key);
     sprites[key]=[data.readUIntLE(24,3)+1,data.readUIntLE(27,3)+1,data.toString('base64')];
