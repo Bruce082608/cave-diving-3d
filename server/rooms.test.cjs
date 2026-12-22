@@ -129,6 +129,19 @@ test('creation fixes world across leadership changes and only creator can collec
   assert.equal((await menu.read('result')).map,undefined)
 })
 
+test('certificate titles reach the room and the lobby, and malformed ones are dropped', {timeout:5000}, async t=>{
+  const enter=await setup(t)
+  const host=await enter('create',{public:true,name:'甲',title:'ow'})
+  const {room}=await host.read('room')
+  assert.equal(room.members[0].title,'ow')
+  const guest=await enter('join',{code:room.id,title:'<b>x</b>'})
+  const seen=(await guest.read('room')).room.members
+  assert.equal(seen[0].title,'ow')
+  assert(!('title' in seen[1]))
+  const lobby=await enter('browse')
+  assert.equal((await lobby.read('lobby')).rooms[0].title,'ow')
+})
+
 test('compact snapshots require all peers, including reconnecting clients', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const host=await enter('create',{fastPose:1,recover:true})

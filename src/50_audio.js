@@ -805,7 +805,7 @@ class MusicSystem {
   constructor(au) {
     this.au = au;
     this.ctx = au.ctx;
-    this.tension = 0; this.mode = 'calm'; this.dead = false; this.started = false; this.free = false;
+    this.tension = 0; this.dangerHold = 0; this.mode = 'calm'; this.dead = false; this.started = false; this.free = false;
     this.useFile = { menu: false, calm: false, tense: false, death: false, free: false };
     this.fileGain = {}; this.srcs = { menu: [], calm: [], tense: [], death: [], free: [] };
     this.nextLoop = { menu: 0, calm: 0, tense: 0, death: 0, free: 0 }; this.idleT = { calm: 0, tense: 0 };
@@ -946,7 +946,10 @@ class MusicSystem {
   start() {
     this.stopMenu();
     if (this.free || this.nextLoop.free) { this.free = false; this.stopFile('free', 1.0); }
-    this.started = true; this.tension = 0; this.mode = 'calm'; this.refreshSource();
+    this.started = true; this.tension = 0; this.dangerHold = 0; this.mode = 'calm'; this.refreshSource();
+    // 入水过场就开始取曲，突发险情时不用等第一声鼓下载。
+    requestMusic('calm');
+    requestMusic('tense');
     this.resume.calm = 0; this.resume.tense = 0; this.stopAt.calm = this.stopAt.tense = -1e9;   // 每次下潜都从平静段的开头放起
   }
   stopAll() {
@@ -1000,22 +1003,21 @@ class MusicSystem {
     this.stopFile('death', 1.5);
     this.synthDeath.gain.setTargetAtTime(0, this.ctx.currentTime, 1);
   }
-  // 每帧调用：tension 0..1
-  update(dt, tension, active) {
+  update(dt, danger, active) {
     if (!this.started) return;
     if (this.free) { this.updateFree(); return; }
-    // 进入危险时更快拉升紧张度（约 1.5~2 秒切换），恢复安全时平缓回落（约 4~6 秒）
-    const rate = tension > this.tension ? 1.1 : 0.35;
-    this.tension = damp(this.tension, tension, rate, dt);
-    const T = this.tension;
+    // 明确的险情即使很短也能听完开头的鼓句。解除后留四秒，再慢慢交还给平静曲。
+    if (danger) this.dangerHold = 4;
+    else this.dangerHold = Math.max(0, this.dangerHold - dt);
+    this.tension = clamp(this.tension + (this.dangerHold > 0 ? dt / 1.2 : -dt / 4), 0, 1);
     if (!this.dead) {
       requestMusic('calm');
-      if (tension>.1 || T>.1) requestMusic('tense');
+      requestMusic('tense');  // 入水时静音或加载失败后，仍可补取
       // 死亡音乐只有一次起播机会，入水时预取，避免结算时等待网络。
       requestMusic('death');
     }
-    // 用明确的 S 形过渡区（0.38..0.72）在平静与紧张之间等功率交叉淡化
-    const mix = smooth(0.38, 0.72, T);
+    // 两首曲子只在交接时等功率混合，避免险情持续时一直叠放。
+    const mix = smooth(0, 1, this.tension);
     const calmW = this.dead ? 0 : Math.cos(mix * Math.PI / 2) * (active ? 1 : 0.6);
     const tenseW = this.dead ? 0 : Math.sin(mix * Math.PI / 2) * (active ? 1 : 0);
     this.mode = this.dead ? 'death' : (mix >= 0.5 ? 'tense' : 'calm');

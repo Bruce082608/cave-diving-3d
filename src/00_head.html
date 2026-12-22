@@ -929,11 +929,11 @@ body.touch #guideTrack{margin:6px 4px 5px 0}
 body.guide-open:not(.touch) #signals{left:calc(50% + min(22vw,180px));width:46vw}
 body:is([data-guide-instrument="computer"],[data-guide-instrument="deco"]) #computer{outline:1px solid var(--beam);border-radius:10px;outline-offset:-2px}
 body[data-guide-instrument="pressure"] #spg{outline:1px solid var(--beam);border-radius:50%;outline-offset:-2px}
-#guideRope{position:fixed;z-index:11;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:5px;pointer-events:none;
+#guideRope,.guideMark{position:fixed;z-index:11;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:5px;pointer-events:none;
   color:#fff3cd;font-size:12px;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000;white-space:nowrap}
-#guideRope i{display:block;width:14px;height:14px;box-sizing:border-box;background:#0b171a;border:2px solid var(--beam);transform:rotate(45deg);box-shadow:0 0 8px #000}
-#guideRope.offscreen i{width:20px;height:18px;border:0;background:var(--beam);clip-path:polygon(0 0,100% 50%,0 100%,26% 50%);transform:rotate(var(--rope-angle))}
-#guideRope span{padding:1px 7px;border-radius:8px;background:#071114d9}
+#guideRope i,.guideMark i{display:block;width:14px;height:14px;box-sizing:border-box;background:#0b171a;border:2px solid var(--beam);transform:rotate(45deg);box-shadow:0 0 8px #000}
+#guideRope.offscreen i,.guideMark.offscreen i{width:20px;height:18px;border:0;background:var(--beam);clip-path:polygon(0 0,100% 50%,0 100%,26% 50%);transform:rotate(var(--rope-angle))}
+#guideRope span,.guideMark span{padding:1px 7px;border-radius:8px;background:#071114d9}
 #prompt.sign-reading{max-width:min(86vw,600px);box-sizing:border-box;white-space:normal;text-align:center}
 body.touch #diveGuide{top:calc(34px + env(safe-area-inset-top,0px));bottom:auto;left:50%;transform:translateX(-50%);width:min(46vw,380px);padding:7px 11px 6px}
 body.touch #diveGuide header{align-items:center}
@@ -1894,6 +1894,16 @@ body.touch #dockUse::before{display:none}
   </div>
 </section>
 <div id="guideRope" class="hidden" aria-hidden="true"><i></i><span></span></div>
+<section id="schoolCard" class="hidden" aria-labelledby="schoolTitle">
+  <header><span id="schoolTag"></span><h2 id="schoolTitle"></h2><span id="schoolCount"></span></header>
+  <p id="schoolText" role="status" aria-live="polite"></p>
+  <div id="schoolAsk"></div>
+  <div id="schoolBar" aria-hidden="true"><i></i></div>
+  <div id="schoolLive"></div>
+  <div id="schoolMarks"></div>
+  <button id="schoolNext" type="button" class="sm primary" hidden></button>
+</section>
+<div id="schoolMark" class="guideMark hidden" aria-hidden="true"><i></i><span></span></div>
 <div id="navMark" class="hidden" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 20 12 15.6 3.5 20z"/></svg><div class="navTxt"></div></div>
 <div id="achievementNotices" role="status" aria-live="polite"></div>
 <div id="clickHint" class="hidden">点击画面继续潜水</div>
@@ -1995,6 +2005,7 @@ body.touch #dockUse::before{display:none}
     <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span><span id="census" hidden></span></div>
     <nav class="mbtns" aria-label="主菜单" id="homeNav">
       <button id="btnContinue"><span id="startLabel">继续探索</span></button>
+      <button id="btnSchool">潜水学校<small id="schoolLabel"></small></button>
       <button id="btnPack">背包与装备</button>
       <button id="btnArchive">潜水档案</button>
       <button id="btnOptions">设置与帮助</button>

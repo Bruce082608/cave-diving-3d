@@ -68,6 +68,7 @@ const Dock = (() => {
   function menu() {
     if (!walking()) return;
     if (game.coop) { pause(); return; }
+    if (game.school) { game.school.abort(); return; }
     game.keys = {};
     if (document.pointerLockElement) document.exitPointerLock();
     writeSave(); showMenu();
@@ -76,7 +77,8 @@ const Dock = (() => {
     if (!walking()) return '';
     local.subVectors(game.diver.pos, sh.origin);
     const u = local.dot(sh.u), v = local.dot(sh.v);
-    if (u <= sh.front + .99 && Math.abs(v - sh.jumpV) <= .62) return 'jump';
+    if (u <= sh.front + .99 && Math.abs(v - sh.jumpV) <= .62) return game.school && !game.school.canJump() ? '' : 'jump';
+    if (game.school) return '';
     if (v < .63 && Math.abs(u - sh.pcU) <= .85) return 'computer';
     if (v < .63 && Math.abs(u - sh.gearU) <= .86) return 'gear';
     return '';
@@ -168,7 +170,7 @@ const Dock = (() => {
   function key(e) {
     if (panel === 'rest') return;
     if (game.mapOpen) { mapKey(e); return; }
-    if (!panel && Keys.is(e, 'map')) { e.preventDefault(); if (!e.repeat) toggleMap(true); return; }
+    if (!panel && !game.school && Keys.is(e, 'map')) { e.preventDefault(); if (!e.repeat) toggleMap(true); return; }
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
       if (panel) close(); else if (e.code === 'Escape') menu(); else use();

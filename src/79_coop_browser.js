@@ -168,12 +168,12 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
-      return connect({type:'create',witness:DiveProfile.witness(),recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
+      return connect({type:'create',witness:DiveProfile.witness(),title:SchoolRecord.title()||undefined,recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
       code=code.normalize('NFKC').toUpperCase().replace(/[\s\u200b-\u200f\u2010-\u2015-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
-      return connect({type:'join',witness:DiveProfile.witness(),shared:1,recover:true,code,name});
+      return connect({type:'join',witness:DiveProfile.witness(),title:SchoolRecord.title()||undefined,shared:1,recover:true,code,name});
     },
     browse,presence,legacyResults,
     invite:()=>write({type:'invite'}),

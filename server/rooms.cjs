@@ -116,6 +116,8 @@ function clean(text, max) {
 
 // 邀请：弹窗显示 45 秒；同一房间 60 秒最多发一次，全服任意两次之间至少隔 5 秒
 const INVITE_TTL = 45000
+// 潜水证书头衔只转发编号，名称由各客户端按自己的语言显示。
+const certificate = t => typeof t === 'string' && /^[a-z]{2,8}$/.test(t) ? t : undefined
 function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, rescueGap, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
   const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send,rescueGap && {gap:rescueGap})
@@ -182,7 +184,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   function lobby() {
     const order = {open: 0, refill: 1, full: 2, run: 3}
     const list = [...rooms.values()].filter(r => !r.shared && r.public && r.players.length).map(r => ({
-      id: r.id, name: r.name, host: r.players[0].name, witness:r.players[0].witness, count: r.players.length, diff: r.diff,
+      id: r.id, name: r.name, host: r.players[0].name, witness:r.players[0].witness, title:r.players[0].title, count: r.players.length, diff: r.diff,
       state: r.players.length >= r.capacity ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
       capacity: r.capacity, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
@@ -198,7 +200,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }, 250)
   }
   function publish(room) {
-    const members = room.players.map(({id, name, witness}) => witness ? {id,name,witness:true} : {id,name})
+    const members = room.players.map(({id, name, witness, title}) => ({id, name, ...(witness ? {witness:true} : {}), ...(title ? {title} : {})}))
     if (room.shared) room.config.ids=members.map(m=>m.id)
     const ready = room.players.filter(p => p.ready).map(p => p.id)
     const fastPose = room.players.every(p=>p.fastPose)
@@ -301,7 +303,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         if (!room.shared && !room.players.length && m.type !== 'create') return fail('房间已关闭')
         if (room.players.length >= room.capacity) return fail('房间已满')
         const id = token().slice(0,12)
-        player = {id, witness:m.witness===true, key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
+        player = {id, witness:m.witness===true, title:certificate(m.title), key:m.recover ? token() : undefined, ready:false, name:nick || '潜水员 ' + id.slice(-4), said:[]}
         if (room.shared) player.refill=true
         else if (room.run) {
           // 先复用离队者的座位，否则追加新座位。现有队员的颜色和岸站站位不变。

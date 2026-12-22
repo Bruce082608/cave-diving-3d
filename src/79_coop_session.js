@@ -49,14 +49,25 @@ const Coop = (() => {
     }
     if (prior.host!==next.host && after.has(prior.host)===false) CoopChat.system(`${nameOf(next,next.host)} 接任房主`);
   }
+  const SEATS=['#ffb83e','#46e0cd','#ff7150','#89aaff'];   // 与潜水服色带一致
   // 仅公布称号标记，不发送图鉴、勋章清单或统计。
   const witnesses=new Set();
   const decorated=id=>id===room?.me ? DiveProfile.witness() :
     witnesses.has(id)||room?.members.some(m=>m.id===id&&m.witness);
+  // 潜水证书头衔。网页版进房时随身份一起交给服务器，局域网直接告诉队友。
+  const titles=new Map();
+  const titleOf=(id,short)=>SchoolRecord.name(id===room?.me ? SchoolRecord.title() :
+    titles.get(id)||room?.members.find(m=>m.id===id)?.title,short);
+  // 名字后面的头衔，直接接在名字文本后
+  const honours=id=>{const t=titleOf(id); return (t?' · '+t:'')+(decorated(id)?' · ✦ 无光带的见证者':'');};
   function publishTitle(){
-    if(!room || !online || !DiveProfile.witness()) return;
+    const title=SchoolRecord.title(), witness=DiveProfile.witness();
+    if(!room || !online || !(witness || (title && !net.web))) return;
     if(net.web){if(!room.members.find(m=>m.id===room.me)?.witness) net.witness();}
-    else broadcast({type:'witness'});
+    else {
+      if(witness) broadcast({type:'witness'});
+      if(title) broadcast({type:'title',title});
+    }
     changed();
   }
   function setRoom(next) {
@@ -74,6 +85,7 @@ const Coop = (() => {
     }
     const members=new Set(ids());
     for(const id of witnesses) if(!members.has(id)) witnesses.delete(id);
+    for(const id of titles.keys()) if(!members.has(id)) titles.delete(id);
     if(online && !net.web && (!prior || next.members.some(m=>!prior.members.some(p=>p.id===m.id)))) publishTitle();
     for (const id of chart.keys()) if (!members.has(id)) chart.delete(id);
     for (const id of [...ready,...peers.keys(),...loaded]) if (!members.has(id)) {
@@ -715,6 +727,7 @@ const Coop = (() => {
     const {from,data:m}=e, owner=from===room.host;
     if (m.v!==protocol) return;
     if(!net.web && m.type==='witness'){witnesses.add(from);changed();return;}
+    if(!net.web && m.type==='title'){if(typeof m.title==='string'){titles.set(from,m.title);changed();}return;}
     if (m.type==='voice') {
       if (!online || reconnecting || m.run!==(trip?.run||'')) return;
       return CoopVoice.receive(from,m);
@@ -855,6 +868,7 @@ const Coop = (() => {
       if (list.length>8) list.length=8;
     }
     RemoteDivers.update(dt,list);
+    NamePlates.update(dt,list.map(p=>({pos:RemoteDivers.at(p.id),name:names.get(p.id)||nameOf(room,p.id),title:titleOf(p.id),color:SEATS[p.slot%4],lamp:p.light>0})).filter(o=>o.pos));
   }
   const outbox=[], notices=new Map();
   let surveyAt=0, packetAt=0, mapTimer=0, warned=false, surveySeq=0, awaiting=null;
@@ -921,7 +935,7 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
+  const api={decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

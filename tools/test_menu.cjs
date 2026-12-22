@@ -79,7 +79,7 @@ async function run(browser) {
   assert(await page.$eval('#btnObserve', b => b.disabled));
   await page.focus('#btnContinue');
   await page.keyboard.press('Tab');
-  assert.equal(await page.evaluate(() => document.activeElement.id), 'btnPack');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'btnSchool');
   await click('#btnSurvey');
   await page.waitForSelector('#menu.survey #menuMapCanvas',{visible:true});
   await page.keyboard.press('Escape');

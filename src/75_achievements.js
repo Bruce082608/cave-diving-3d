@@ -35,6 +35,7 @@ function restoreAchievements(save) {
 const DiveProfile=(()=>{
   const key='wuguang_cave_profile_v1', halls=new Set(), legacy=new Set(), later=new Set();
   const vault=typeof CareerVault==='undefined'?null:CareerVault;
+  const school=typeof SchoolRecord==='undefined'?null:SchoolRecord;
   let ready=false, dirty=false, observer=false, wake=false;
   const totals={seconds:0,active:0,dives:0,distance:0,depth:0,brought:0};
   let elapsed=0, active=0, dives=0, distance=0;
@@ -58,6 +59,7 @@ const DiveProfile=(()=>{
     observer ||= data.observer===true || LEGACY_IDS.every(id=>legacy.has(id)) || hasAllAchievements(game.achievements);
     wake ||= data.wake===true;
     game.atlas.merge(data.atlas);
+    school?.merge(data.school);
   }
   function collect(silent=false){
     const found=game.atlas.found;
@@ -73,7 +75,7 @@ const DiveProfile=(()=>{
   }
   // 本页记着、存储里却没有的条目，说明存储被旧版页面改写过，或上次没写进去。
   function behind(data){
-    if(!data?.career) return true;
+    if(!data?.career || school?.behind(data.school)) return true;
     const ids=new Set(Array.isArray(data.achievements)?data.achievements:[]), seen=new Set((Array.isArray(data.atlas)?data.atlas:[]).map(r=>r?.id));
     return [...game.achievements].some(id=>!ids.has(id)) || [...game.atlas.found.keys()].some(id=>!seen.has(id));
   }
@@ -111,7 +113,7 @@ const DiveProfile=(()=>{
     const next={...totals,seconds:totals.seconds+elapsed, active:totals.active+active,
       dives:totals.dives+dives,distance:totals.distance+distance};
     const data={...next,career:1,observer,wake,halls:[...halls],legacy:[...legacy],
-      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()]};
+      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()],school:school?.dump()};
     const backup=vault?.on?vault.write(data):null;
     const settle=()=>{ Object.assign(totals,next); elapsed=active=dives=distance=0; dirty=false; };
     const warn=()=>{
@@ -143,7 +145,7 @@ const DiveProfile=(()=>{
   function dump(){
     save();
     return {...totals,career:1,observer,wake,halls:[...halls],legacy:[...legacy],
-      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()]};
+      achievements:[...game.achievements,...later],atlas:[...game.atlas.found.values()],school:school?.dump()};
   }
   function absorb(data){
     if(!ready||!data||typeof data!=='object') return;
@@ -191,6 +193,7 @@ const DiveProfile=(()=>{
       elapsed+=positive(sec); active+=positive(real); distance+=positive(meters);
       totals.depth=Math.max(totals.depth,positive(depth));
     },
+    touch(){dirty=true; save();},
     collected(){collect();unlock();},
     awaken(){if(!wake){wake=true;collect();unlock();}},
     returned(ids){for(const id of ids) halls.add(id); collect();unlock();}
@@ -305,7 +308,7 @@ const CareerDive=(()=>{
 })();
 
 function earnAchievement(id){
-  if(game.observer || game.achievements.has(id)) return false;
+  if(game.observer || game.school || game.achievements.has(id)) return false;
   const a=ACHIEVEMENTS[id]||HIDDEN_ACHIEVEMENTS[id];
   if(!a) return false;
   const wasOpen=canObserve();

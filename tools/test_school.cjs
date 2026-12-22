@@ -1,0 +1,351 @@
+// node build.js && node tools/test_school.cjs —— 潜水学校：六门课的全部课程、实操考试、补考、笔试、发证、联机头衔，以及不碰探索存档。
+// 用脚本操作真实的按键输入，跑完整条流程。CAVE_SHOTS 指定目录时保存截图，PART 只跑一部分，名称见文末 jobs，可以同时开几个。
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const puppeteer = require('puppeteer-core');
+const shots = process.env.CAVE_SHOTS, part = process.env.PART || '';
+
+// 在页面里代替玩家：看步骤标的动作和正在发生的险情，按相应的键。每次推进若干帧。
+function bot() {
+  const { School, SchoolCoach, SchoolEvents, Attitude, LineIndex, WF, step, doAction, switchToTankIndex, decoFF, THREE, shore } = __dbg, G = __G, V = THREE.Vector3;
+  const face = p => { const d = G.diver, v = p.clone().sub(d.pos); d.yaw = Math.atan2(-v.x, -v.z); d.pitch = Math.atan2(v.y, Math.hypot(v.x, v.z)); Attitude.reset(d); };
+  const trim = () => { const d = G.diver; if (d.lift < -.15) G.keys.inflate = true; else if (d.lift > .15) G.keys.deflate = true; };
+  const toDepth = y => { const d = G.diver; if (d.depth < y - .3) G.keys.down = true; else if (d.depth > y + .3 && d.ascRate < 8) G.keys.up = true; if (d.lift > .3) G.keys.deflate = true; };
+  const swim = p => { face(p); if (G.diver.ascRate < 9) G.keys.fwd = true; if (G.diver.lift > .5) G.keys.deflate = true; };
+  const use = gas => { const d = G.diver, i = d.tanks.findIndex(t => t.gas === gas && t.bar > 5); if (i >= 0 && i !== d.active) switchToTankIndex(i); };
+  // 水道中心线连成的路网，用最短路找下一个落脚点
+  const pts = [], link = [];
+  const add = p => { let i = pts.findIndex(q => q.distanceTo(p) < .4); if (i < 0) { i = pts.push(new V(p.x, p.y, p.z)) - 1; link.push([]); } return i; };
+  for (const t of G.world.tunnels) { let a = -1; for (const p of t.pts) { const b = add(new V(p.x, p.y, p.z)); if (a >= 0) { link[a].push(b); link[b].push(a); } a = b; } }
+  const open = (a, b) => { const n = Math.ceil(a.distanceTo(b) / .4); for (let i = 1; i < n; i++) { const t = i / n; if (WF.field(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t) < .55) return false; } return true; };
+  let route = [], routeTo = null;
+  const nav = target => {
+    const d = G.diver;
+    if (d.pos.distanceTo(target) < 5 && open(d.pos, target)) { swim(target); return; }
+    if (!routeTo || routeTo.distanceTo(target) > 1 || !route.length || d.pos.distanceTo(route[0]) > 9) {
+      const near = p => pts.reduce((b, q, i) => q.distanceTo(p) < pts[b].distanceTo(p) ? i : b, 0), from = near(d.pos), to = near(target);
+      const cost = pts.map(() => 1e9), prev = [], left = new Set(pts.keys()); cost[to] = 0;
+      while (left.size) { let u = -1; for (const i of left) if (u < 0 || cost[i] < cost[u]) u = i; left.delete(u); if (u === from || cost[u] > 1e8) break; for (const v of link[u]) { const c = cost[u] + pts[u].distanceTo(pts[v]); if (c < cost[v]) { cost[v] = c; prev[v] = u; } } }
+      route = []; for (let i = from; i !== undefined; i = prev[i]) route.push(pts[i]);
+      route.push(target); routeTo = target.clone();
+    }
+    while (route.length > 1 && (d.pos.distanceTo(route[0]) < (d.onLine ? 4 : 1.6) || d.onLine && d.pos.distanceTo(route[1]) < route[0].distanceTo(route[1]))) route.shift();
+    swim(route[0]);
+  };
+  // 握着绳时照线箭头的方向走，松着手时按路网走
+  const home = () => {
+    const d = G.diver, seg = d.onLine && d.lineInfo?.seg;
+    if (seg) { const v = seg.a.clone().sub(seg.b); if (!seg.line.exitAtStart) v.negate(); swim(d.pos.clone().addScaledVector(v.normalize(), 3)); return; }
+    nav(pts[add(new V(0, G.world.nodes[0].y, 0))]);
+  };
+  const lineAt = max => { const o = new V(), n = LineIndex.nearest(G.diver.pos, max, o); return n && o; };
+  const grip = () => { const d = G.diver; if (d.onLine) return true; const p = lineAt(7); if (!p) return false; if (d.pos.distanceTo(p) < 1.45) doAction('interact'); else swim(p); return d.onLine; };
+  const best = () => { const d = G.diver; if (d.depth < 6 && d.tanks.some(t => t.gas === 'o2' && t.bar > 5)) use('o2'); else if (d.depth < 21 && d.tanks.some(t => t.gas === 'ean' && t.bar > 5)) use('ean'); else if (d.outOfGas || d.gasOver > 2 || d.gasUnder > 1) use(d.depth > 30 ? d.tanks.some(t => t.gas === 'tx') ? 'tx' : 'm21-35' : 'air'); };
+  // 带减压义务的上升：停在站上快进，做完再走
+  const deco = (upTo, away) => {
+    const d = G.diver, stop = d.plan.firstStop;
+    best();
+    if (stop > 0 && d.depth < stop + .9) { toDepth(stop + .25); if (Math.abs(d.depth - stop) < 1.2 && !decoFF.on) { G.keys = { ...G.keys }; if (n % 30 === 0) doAction('deco'); } return; }
+    if (d.plan.pending) return;
+    if (Math.hypot(d.pos.x, d.pos.z) > 17 && away !== false) home(); else toDepth(Math.max(upTo, stop + .25));
+  };
+  let n = 0;
+  window.play = (until, max = 9000, opt = {}) => {
+    // 推进时不画面，物理和判定照常，快很多。一次最多跑 25 秒。
+    const dt = opt.dt || 1 / 20, { post } = __dbg, draw = post.render, begun = performance.now();
+    post.render = () => {};
+    window.slack = undefined; const trace = [];
+    for (n = 0; n < max; n += 3) {
+      const r = School.run;
+      if (!r || until?.(r) || performance.now() - begun > 25000) break;
+      const s = r.steps[r.i], c = r.c, d = G.diver;
+      if (!decoFF.on) G.keys = {};
+      if (decoFF.on) { step(3, dt); continue; }
+      if (!s || r.wait) {}
+      else if (opt.idle?.(s)) {}
+      else if (s.read) School.key({ code: 'Enter', preventDefault() {} });
+      else if (r.answer) School.pick(opt.wrong ? (r.answer.ok + 1) % r.answer.opts.length : r.answer.ok);
+      else if (s.jump) {
+        if (G.state === 'shore') {
+          d.pos.copy(shore.origin).addScaledVector(shore.u, shore.front + .45).addScaledVector(shore.v, shore.jumpV); d.pos.y = shore.stand.y;
+          document.querySelector('#dockUse').click();
+        } else if (G.state === 'entering') __dbg.cineSkip();
+      }
+      else if (SchoolEvents.get('inflator')) doAction('interact');
+      else if (SchoolEvents.get('snag')) G.keys.retrieve = true;
+      else if (r.shut && !r.share) { if (SchoolCoach.gap < 2.4) doAction('interact'); else swim(SchoolCoach.pos); }
+      else if (d.activeLightKind === 'off') doAction('backup');
+      else if (SchoolEvents.get('panic')) G.keys.calm = true;
+      else {
+        const at = s.coach?.(c)?.at, text = String(s.check);
+        if (n % 300 === 0 && trace.length < 14) trace.push([n, r.i, d.pos.toArray().map(v => +v.toFixed(1)).join(), Math.round(d.bar), d.onLine ? 'L' : '', +SchoolCoach.gap.toFixed(1), Object.keys(G.keys).join()]);
+        if (n % 60 === 0) { if (d.onLine && window.held && d.pos.distanceTo(window.held) < .5) { doAction('interact'); window.slack = n; } window.held = d.pos.clone(); }
+        if (d.onLine && ['surface', 'exit', 'examUp', 'deco'].includes(s.act) && d.pos.y < -1) doAction('interact');
+        switch (s.act) {
+          case 'exit': if (d.pos.y > -.9) doAction('interact'); else if (Math.hypot(d.pos.x, d.pos.z) > 20) home(); else if (d.ascRate < 8) G.keys.up = true; if (d.lift > .3) G.keys.deflate = true; break;
+          case 'examUp': if (Math.hypot(d.pos.x, d.pos.z) > 19) home(); else if (c.stop < 3.05 && !opt.skipStop) toDepth(5); else if (d.pos.y > -.9) doAction('interact'); else { if (d.ascRate < 8) G.keys.up = true; if (d.lift > .3) G.keys.deflate = true; } break;
+          case 'surface': if (Math.hypot(d.pos.x, d.pos.z) > 20) home(); else toDepth(.2); break;
+          case 'hover': if (d.depth < 4 || WF.field(d.pos.x, d.pos.y, d.pos.z) < 1.4) toDepth(r.exam ? 9 : 5); else trim(); break;
+          case 'stop': case 'shareUp': toDepth(5); break;
+          case 'inflator': if (d.lift > .3) G.keys.deflate = true; if (d.violation > -1 && d.depth < d.ceil + 1.5) G.keys.down = true; break;
+          case 'sinkSwap': if (d.depth > 27) use(s.gas); if (SchoolCoach.gap > 2) swim(SchoolCoach.pos); break;
+          case 'follow': if (d.gasOver > 3 && !/算|air|空气/.test(String(s.s))) best(); if (SchoolCoach.gap > 2) swim(SchoolCoach.pos); break;
+          case 'turn': if (d.tanks[0].bar <= s.turn) home(); else if (SchoolCoach.gap > 2) swim(SchoolCoach.pos); break;
+          // 贴壁的绳偶尔会让人卡在岩角上，和玩家一样松手绕过去
+          case 'home': if (n - (window.slack ?? -999) < 90) home(); else if (/grip/.test(text) && Math.hypot(d.pos.x, d.pos.z) > 26 && !r.share) { if (d.onLine || !grip()) { if (d.onLine || !lineAt(7)) home(); } } else home(); break;
+          case 'find': if (c.t < 2.2) {} else grip(); break;
+          case 'grab': grip(); break;
+          case 'buddy': nav(c.spot); break;
+          case 'reel': if (s.near && !(lineAt(2.2))) { const p = lineAt(12); if (p) swim(p); } else doAction('reel'); break;
+          case 'lay': nav(s.to()); break;
+          case 'tie': doAction('reel'); break;
+          case 'glow': doAction('glow'); break;
+          case 'clip': if (lineAt(2)) doAction('stage'); else { const p = lineAt(12); if (p) swim(p); } break;
+          case 'pick': if (G.staged[0] && d.pos.distanceTo(G.staged[0].np) < 1.5) doAction('interact'); else if (G.staged[0]) nav(G.staged[0].np); break;
+          case 'rescueStage': if (G.staged[0]) { if (d.pos.distanceTo(G.staged[0].np) < 1.5) doAction('interact'); else nav(G.staged[0].np); } else switchToTankIndex(1); break;
+          case 'swapTo': switchToTankIndex(1); break;
+          case 'swap': use(s.gas); break;
+          case 'hypoxia': toDepth(1.3); if (d.depth < 2) use('tx'); break;
+          case 'lostGas': { const i = d.tanks.findIndex(t => t.bar > 5 && (d.depth > 40 ? t.gas === 'tx' : t.gas === 'air')); if (c.t > .3 && i >= 0 && d.outOfGas) switchToTankIndex(i); break; }
+          case 'depth': if (d.depth > 24) home(); else toDepth((s.lo + s.hi) / 2); break;
+          case 'decoTo': if (d.depth > 21.6) deco(21); else if (d.depth < 18.8) G.keys.down = true; break;
+          case 'ascendSwap': if (d.depth > 21) deco(20.6); else use('ean'); break;
+          case 'deco': if (s.exit && !d.plan.firstStop && !d.plan.pending && d.ceil <= 0 && d.depth < 6.5) { if (d.pos.y > -.9) doAction('interact'); else if (d.ascRate < 7) G.keys.up = true; } else deco(5); break;
+          case 'wait': if (/turned/.test(text)) { d.yaw += .06; Attitude.reset(d); } break;
+          default:
+            if (/calm/.test(text)) G.keys.calm = true;
+            else if (/offNorth/.test(text)) { d.yaw = 0; d.pitch = 0; Attitude.reset(d); }
+            else if (/raised/.test(text)) G.keys.Wrist = true;
+            else if (/lift/.test(text)) { if (at) toDepth(-at.y); if (!G.keys.up && !G.keys.down) trim(); }
+            else if (/angleTo/.test(text)) face(SchoolCoach.pos);
+            else if (/deep\(c\.d, 14, 18\)/.test(text) && !at) toDepth(15);
+            else if (at) { const far = d.pos.distanceTo(at); if (/kicking/.test(text) && far < 1.5) {} else if (Math.abs(d.depth + at.y) > .6) toDepth(-at.y); else if (far > 1.4 && SchoolCoach.gap > 2) swim(at); }
+            else if (/gap|sharing/.test(text) && SchoolCoach.gap > 2.2) swim(SchoolCoach.pos);
+        }
+      }
+      step(3, dt);
+    }
+    G.keys = {}; post.render = draw; if (School.run) step(1, .01);
+    const r = School.run, d = G.diver;
+    return { trace, frames: n, ms: Math.round(performance.now() - begun), step: r ? r.i : null, title: r && r.steps[r.i]?.t, state: G.state, pos: d.pos.toArray().map(v => +v.toFixed(1)), bar: d.tanks.map(t => t.gas + ':' + Math.round(t.bar)), stop: d.plan.firstStop, dead: d.dead, ev: ['panic', 'leak', 'inflator', 'silt', 'snag', 'drift'].filter(k => SchoolEvents.get(k)), live: document.querySelector('#schoolLive').textContent };
+  };
+}
+
+async function main() {
+  const browser = await puppeteer.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
+    args: process.platform === 'win32' ? ['--use-angle=d3d11', '--force_high_performance_gpu'] : [] });
+  const errors = [];
+  const url = pathToFileURL(path.join(__dirname, '../洞穴潜水.html')); url.search = '?debug&seed=2617';
+  const open = async (touch, seed) => {
+    const p = await (await browser.createBrowserContext()).newPage();
+    p.setDefaultTimeout(60000);
+    p.on('pageerror', e => { errors.push(e.message); console.error(e.stack || e.message); });
+    await p.setViewport(touch ? { width: 844, height: 390, hasTouch: true, isMobile: true } : { width: 1366, height: 768 });
+    await p.evaluateOnNewDocument((s, profile) => {
+      if (!localStorage.getItem('wuguang_cave_settings_v1')) localStorage.setItem('wuguang_cave_settings_v1', s);
+      if (profile && !localStorage.getItem('wuguang_cave_profile_v1')) localStorage.setItem('wuguang_cave_profile_v1', profile);
+    }, JSON.stringify({ quality: 'low', qualityV2: true, qualityAuto: false, controls: touch ? 'touch' : 'kbm' }), seed && JSON.stringify({ career: 1, school: seed }));
+    await p.goto(url.href, { waitUntil: 'domcontentloaded' });
+    await loaded(p);
+    return p;
+  };
+  const loaded = async p => {
+    await p.waitForFunction(() => window.__dbg?.renderer);
+    const gpu = await p.evaluate(() => { const gl = __dbg.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e && gl.getParameter(e.UNMASKED_RENDERER_WEBGL); });
+    assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu), '没有确认硬件渲染：' + gpu);
+    await p.waitForSelector('#loading.hidden');
+    return gpu;
+  };
+  const shot = async (p, name) => { if (shots) { await new Promise(r => setTimeout(r, 350)); await p.screenshot({ path: path.join(shots, name + '.png') }); } };
+  const click = (p, sel) => p.evaluate(s => document.querySelector(s).click(), sel);
+  const enter = async (p, cert, go) => {
+    await click(p, '#btnSchool');
+    await click(p, `[data-cert="${cert}"]`);
+    if (shots) await new Promise(r => setTimeout(r, 700));
+    await shot(p, 'board-' + cert);
+    await Promise.all([p.waitForNavigation({ waitUntil: 'domcontentloaded' }), click(p, `.schoolSteps [data-go="${go}"]`)]);
+    const gpu = await loaded(p);
+    await p.evaluate(bot);
+    return gpu;
+  };
+  const begin = p => click(p, '#schoolGo');
+  const play = (p, until, max, opt) => p.evaluate(`play(${until || 'null'},${max || 9000},${opt || '{}'})`);
+  const save = p => p.evaluate(() => localStorage.getItem('wuguang_cave_slots_v3'));
+  const school = p => p.evaluate(() => JSON.parse(localStorage.getItem('wuguang_cave_profile_v1')).school);
+
+  const ORDER = ['ow', 'cavern', 'intro', 'cave', 'deco', 'deep'];
+  // 造一份学籍：前面的证书都有，本门课上到 from 之前
+  const enrolled = (cert, from, exam) => {
+    const past = ORDER.slice(0, ORDER.indexOf(cert)), count = exam ? 9 : from - 1;
+    return { done: Array.from({ length: count }, (_, i) => `${cert}.${i + 1}`), certs: Object.fromEntries(past.map((id, i) => [id, { at: 1797800000000 + i, no: 'WG-TEST-' + (1000 + i) }])) };
+  };
+  // 一门课的若干节，用一个独立的浏览器环境跑
+  async function lessons(cert, from, to) {
+    const p = await open(false, enrolled(cert, from));
+    const plain = async () => JSON.stringify(JSON.parse(await save(p)), (k, v) => k === 'updatedAt' ? undefined : v), before = await plain();
+    await enter(p, cert, String(from));
+    for (let i = from; i <= to; i++) {
+      await shot(p, `${cert}${i}-brief`);
+      await begin(p);
+      let at = -1, tense = 0;
+      for (let guard = 0; guard < 30; guard++) {
+        const r = await play(p, `r=>r.i>${at}&&!r.wait&&(r.c.t>.5||r.steps[r.i].read||r.answer)`, 9000);
+        if (r.step === null) break;
+        assert(r.step > at, `${cert} 第 ${i} 课卡住 ${JSON.stringify(r)}`);
+        at = r.step;
+        if (await p.evaluate(() => { const r = __dbg.School.run; return !!r.steps[r.i].alarm; })) { tense++; await shot(p, `${cert}${i}-${at}`); }
+      }
+      assert(await p.evaluate(k => __dbg.SchoolRecord.has(k), `${cert}.${i}`), `${cert} 第 ${i} 课没有完成 ` + await p.$eval('#panelCard', e => e.innerText));
+      assert(tense > 0, `${cert} 第 ${i} 课没有突发状况`);
+      console.log(cert, '第', i, '课通过，突发', tense, '次');
+      if (i < to) await click(p, '#schoolGo');
+    }
+    assert.equal(await plain(), before, '训练水域改动了探索存档');
+    assert.equal(await p.evaluate(() => __dbg.DiveProfile.depth), 0, '训练深度计入了个人生涯');
+    assert.equal(await p.evaluate(() => __G.achievements.size + __G.atlas.found.size), 0, '训练里点亮了成就或图鉴');
+    await Promise.all([p.waitForNavigation({ waitUntil: 'domcontentloaded' }), p.evaluate(() => __dbg.School.leave())]);
+    await loaded(p);
+    assert.equal(await p.evaluate(() => __G.world.cenotes.length), 5);
+    assert.equal((await school(p)).done.length, to);
+  }
+  // 笔试：right 为假时全部答错
+  const sit = async (p, cert, right) => {
+    for (let i = 0; i < 5; i++) {
+      await p.evaluate((cert, right) => {
+        const q = document.querySelector('.schoolPaper h3').textContent, c = [...document.querySelectorAll('[data-pick]')];
+        c.find(b => (+b.dataset.pick === __dbg.SCHOOL_COURSES[cert].quiz.find(x => x.q[0] === q).ok) === right).click();
+      }, cert, right);
+      if (i === 1) await shot(p, `quiz-${cert}-${right}`);
+      await click(p, '#schoolGo');
+    }
+  };
+  async function exam(cert) {
+    const p = await open(false, enrolled(cert, 1, true));
+    await enter(p, cert, 'exam');
+    await shot(p, cert + '-exam-brief');
+    await begin(p);
+    if (cert === 'ow') {
+      // 第一次：悬停一直不动手，冲出水面不做停留，这两项应当不通过。补考只考剩下两项。
+      let r = await play(p, 'r=>!r', 30000, `{idle:s=>s.grade==='trim',skipStop:true}`);
+      assert.equal(r.step, null, JSON.stringify(r));
+      if (shots) await new Promise(r => setTimeout(r, 700));
+      await shot(p, 'exam-report');
+      const s = await p.evaluate(() => __dbg.SchoolRecord.dump().done.filter(k => k.startsWith('ow.x.')).sort());
+      assert.deepEqual(s, ['ow.x.air', 'ow.x.check', 'ow.x.down', 'ow.x.gas'], JSON.stringify(s));
+      await click(p, '#schoolGo'); await begin(p);
+      assert.deepEqual(await p.evaluate(() => __dbg.School.run.need), ['trim', 'up']);
+    }
+    let r;
+    for (let k = 0; k < 6; k++) { r = await play(p, 'r=>!r', 9000); if (r.step === null) break; }
+    assert.equal(r.step, null, `${cert} 考试卡住 ` + JSON.stringify(r));
+    assert(await p.evaluate(k => __dbg.SchoolRecord.has(k), cert + '.exam'), `${cert} 考试没通过\n` + await p.$eval('#panelCard', e => e.innerText));
+    await shot(p, cert + '-exam-pass');
+    await click(p, '#schoolGo');
+    if (cert === 'ow') { await sit(p, cert, false); assert(!(await p.evaluate(() => __dbg.SchoolRecord.cert('ow'))), '笔试不及格也发了证书'); await click(p, '#schoolGo'); }
+    await sit(p, cert, true);
+    if (shots) await new Promise(r => setTimeout(r, 1500));
+    await shot(p, 'cert-' + cert);
+    const got = await p.evaluate(k => __dbg.SchoolRecord.cert(k), cert);
+    assert.match(got.no, new RegExp('^WG-' + cert.toUpperCase() + '-\\d{6}-\\d{4}$'));
+    assert.equal(await p.evaluate(() => __dbg.SchoolRecord.title()), cert);
+    await click(p, '#schoolWear');
+    assert.equal(await p.evaluate(() => __dbg.SchoolRecord.title()), '');
+    await click(p, '#schoolWear');
+    console.log(cert, '考试、笔试、发证通过', got.no);
+  }
+  // 没有上一张证书时，课可以上，考试不能考
+  async function gate() {
+    const p = await open(false, { done: ['deep.1', 'deep.2', 'deep.3'], certs: {} });
+    await click(p, '#btnSchool'); await click(p, '[data-cert="deep"]');
+    assert(await p.$eval('.schoolSteps [data-go="exam"]', b => b.disabled && b.textContent.includes('减压')));
+    assert(await p.$eval('.schoolSteps [data-go="1"]', b => !b.disabled));
+    await click(p, '[data-cert="ow"]');
+    assert.equal(await p.$$eval('.schoolSteps .schoolTile:not([disabled])', a => a.length), 1);
+    for (const [w, h] of [[2560, 1440], [1366, 768], [1024, 700]]) {
+      await p.setViewport({ width: w, height: h }); await new Promise(r => setTimeout(r, 400));
+      await shot(p, 'board-' + w);
+      const box = await p.evaluate(() => ['.schoolSteps', '.schoolIntro'].map(s => { const e = document.querySelector(s); return [s, e.scrollHeight - e.clientHeight, parseFloat(getComputedStyle(e).fontSize)]; }));
+      assert(box.every(b => b[1] <= 2), `${w} 宽度下内容放不下 ` + JSON.stringify(box));
+      assert(box[0][2] >= Math.min(24, w / 80), `${w} 宽度下字太小 ` + JSON.stringify(box));
+    }
+    console.log('报考条件与排版通过');
+  }
+  async function touch() {
+    const p = await open(true, { done: ['ow.1'], certs: {} });
+    await click(p, '#btnSchool'); if (shots) await new Promise(r => setTimeout(r, 700)); await shot(p, 'touch-board');
+    assert(await p.$eval('#schoolGo', b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), '手机上点不到开始按钮');
+    await click(p, '#setClose');
+    await enter(p, 'ow', '2');
+    await shot(p, 'touch-brief');
+    await begin(p);
+    await play(p, 'r=>r.i===1&&r.c.t>.3', 900, '{idle:()=>__G.state==="diving"}'); await shot(p, 'touch-read');
+    assert(await p.$eval('#schoolNext', b => { const r = b.getBoundingClientRect(); return b === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); }), '「知道了」点不到');
+    await p.tap('#schoolNext');
+    await play(p, 'r=>r.answer'); await shot(p, 'touch-ask');
+    assert(await p.$$eval('#schoolAsk button', bs => bs.every(b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) && r.height >= 32; })), '选项点不到');
+    await p.evaluate(() => __dbg.School.abort());
+    await shot(p, 'touch-back');
+    // 英文界面不应漏出中文
+    await p.evaluate(() => { __dbg.I18N.setPreference('en'); __dbg.SchoolBoard.open(); });
+    await new Promise(r => setTimeout(r, 900));
+    await shot(p, 'touch-en');
+    const zh = await p.evaluate(() => { let a = ''; for (const k of Object.keys(__dbg.SCHOOL_COURSES)) { __dbg.SchoolBoard.open(k); a += document.querySelector('#panelCard').innerText; __dbg.SchoolBoard.brief('1'); a += document.querySelector('#panelCard').innerText; __dbg.SchoolBoard.quizStart(); a += document.querySelector('#panelCard').innerText; const c = __dbg.SCHOOL_COURSES[k]; for (const s of [...c.lessons.flatMap(l => l.steps()), ...c.exam(Object.keys(c.items))]) { a += [s.t, s.s].map(v => Array.isArray(v) ? v[1] : v).join(' ').replace(/<kbd>.*?<\/kbd>/g, ''); } } return a + document.querySelector('#panelCard').innerText; });
+    assert(!/[\u4e00-\u9fff]/.test(zh), '英文界面里有中文：' + zh);
+    console.log('触屏通过');
+  }
+  // 两人远征：头衔出现在房间名单、队伍面板和头顶名牌上。
+  async function coop() {
+    const server = require('../server/rooms.cjs').start({ port: 0 });
+    await require('node:events').once(server, 'listening');
+    const web = 'http://127.0.0.1:' + server.address().port + '/?debug&seed=2617';
+    const join = async seed => {
+      const p = await (await browser.createBrowserContext()).newPage();
+      p.setDefaultTimeout(60000);
+      p.on('pageerror', e => { errors.push(e.message); console.error(e.stack || e.message); });
+      await p.setViewport({ width: 1366, height: 768 });
+      await p.evaluateOnNewDocument((s, profile) => {
+        localStorage.setItem('wuguang_cave_settings_v1', s);
+        if (profile && !localStorage.getItem('wuguang_cave_profile_v1')) localStorage.setItem('wuguang_cave_profile_v1', profile);
+      }, JSON.stringify({ quality: 'low', qualityV2: true, qualityAuto: false }), seed && JSON.stringify({ career: 1, school: seed }));
+      await p.goto(web, { waitUntil: 'domcontentloaded' });
+      await loaded(p);
+      return p;
+    };
+    try {
+      const [host, guest] = await Promise.all([join({ done: ['ow.exam', 'ow.quiz'], certs: { ow: { at: 1797900000000, no: 'WG-OW-261222-0001' } } }), join(null)]);
+      await click(host, '#btnCoop'); await click(guest, '#btnCoop');
+      await host.type('#coopNick', '阿澄'); await click(host, '#coopLan');
+      await host.waitForSelector('#coopId', { visible: true });
+      await guest.type('#coopNick', '小鱼'); await guest.type('#coopCode', await host.$eval('#coopId', e => e.value)); await click(guest, '#coopJoin');
+      await guest.waitForFunction(() => document.querySelector('#coopSeats')?.textContent.includes('阿澄 · 开放水域潜水员'));
+      await shot(guest, 'coop-room');
+      for (const p of [host, guest]) { await p.waitForSelector('#coopReady', { visible: true }); await click(p, '#coopReady'); }
+      await host.waitForSelector('#coopGo:enabled');
+      await Promise.all([...[host, guest].map(p => p.waitForNavigation({ waitUntil: 'domcontentloaded' })), click(host, '#coopGo')]);
+      await Promise.all([host, guest].map(p => p.waitForFunction(() => window.__G?.state === 'shore')));
+      // 面向队友
+      await guest.waitForFunction(() => {
+        const id = __G.coop.room.members.find(m => m.id !== __G.coop.room.me).id, p = __G.coop.peers.get(id), d = __G.diver;
+        if (!p) return false;
+        d.yaw = Math.atan2(d.pos.x - p.p[0], d.pos.z - p.p[2]); d.pitch = 0;
+        const plate = document.querySelector('#namePlates div:not([hidden])');
+        return plate && +plate.style.opacity > .8 && plate.textContent === '阿澄开放水域潜水员';
+      });
+      assert.equal(await guest.$eval('#coopTeam em.cert', e => e.textContent), '开放水域');
+      await shot(guest, 'coop-plate');
+      assert.equal(await host.$$eval('#namePlates small:not([hidden])', a => a.length), 0, '没有证书的队友不应显示头衔');
+      console.log('联机头衔通过');
+    } finally { server.close(); }
+  }
+  try {
+    const jobs = { gate, touch, coop, ow1: () => lessons('ow', 1, 3), ow2: () => lessons('ow', 4, 5), owx: () => exam('ow'),
+      cavern1: () => lessons('cavern', 1, 3), cavernx: () => exam('cavern'), intro1: () => lessons('intro', 1, 2), intro2: () => lessons('intro', 3, 4), introx: () => exam('intro'),
+      cave1: () => lessons('cave', 1, 2), cave2: () => lessons('cave', 3, 3), cavex: () => exam('cave'), deco1: () => lessons('deco', 1, 1), deco2: () => lessons('deco', 2, 3), decox: () => exam('deco'),
+      deep1: () => lessons('deep', 1, 2), deep2: () => lessons('deep', 3, 3), deepx: () => exam('deep') };
+    for (const [k, f] of Object.entries(jobs)) if (!part || part === k) await f();
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); }
+  console.log('潜水学校测试通过');
+}
+main().catch(e => { console.error(e); process.exit(1); });

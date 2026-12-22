@@ -52,6 +52,10 @@ async function run() {
     assert.deepEqual(tracks,[])
     await p.click('#btnUpdates')
     assert.equal(await p.$eval('#updateLog article h2',el=>el.textContent),latest.title)
+    // 点击手记也会解锁菜单音乐，下一次加载单独计数。
+    await p.waitForFunction(()=>__dbg.audio.musicSys?.files.menu)
+    assert.deepEqual(tracks,['menu'])
+    tracks.length=0
     await shot('notes')
     await load()
     assert(logs.some(l=>l.includes('网格缓存命中')))
@@ -60,6 +64,7 @@ async function run() {
     await p.click('#btnOptions')
     await p.click('#btnSettings')
     await p.waitForSelector('#setAdaptive')
+    assert.equal(await p.$eval('#setMusic',el=>el.value),'0.45')
     await p.waitForFunction(()=>__dbg.audio.musicSys?.files.menu)
     assert.deepEqual(tracks,['menu'])
     await shot('settings')
@@ -98,25 +103,62 @@ async function run() {
       }
       if(!far) throw Error('未使用远景索引')
       visibility.update(__dbg.camera.position,false,1)
-      __dbg.audio.musicSys.start()
-      __dbg.audio.musicSys.update(.1,.8,true)
       return record
     })
     assert.deepEqual(steps.map(r=>r[0]),[1,2,3,4,5,6,5,4,3,2,1,0])
     assert(steps[2][2] && !steps[3][2] && steps[4][3]<steps[3][3] && steps[5][4]<1)
     assert(steps[0][1]>steps[1][1] && steps[1][1]>steps[2][1])
+    // 从码头入水，让潜水逻辑驱动音乐。直接调 MusicSystem.update 会漏掉气源判断错误。
+    await p.evaluate(()=>{
+      document.querySelector('#setClose').click()
+      const {Dock,beginDiving}=__dbg,d=__G.diver
+      Dock.enter(0,false)
+      const s=__dbg.shore
+      d.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV)
+      d.pos.y=s.stand.y
+      Dock.update(0)
+      document.querySelector('#dockUse').click()
+      if(__G.state!=='entering') throw Error('未入水')
+      beginDiving()
+      __dbg.tp(s.drop.x,-6,s.drop.z)
+      __G.paused=false
+    })
     await p.waitForFunction(()=>__dbg.audio.musicSys.files.calm && __dbg.audio.musicSys.files.tense && __dbg.audio.musicSys.files.death)
     assert.deepEqual(tracks.sort(),['calm','death','menu','tense'])
+    const playing=key=>p.waitForFunction(k=>{
+      const m=__dbg.audio.musicSys,other=k==='calm'?'tense':'calm'
+      return m.mode===k && m.srcs[k].some(src=>src.buffer===m.files[k]) &&
+        m.pos(k)>.5 && m.fileGain[k].gain.value>.8 && m.fileGain[other].gain.value<.05
+    },{},key)
+    await playing('calm')
+    await p.evaluate(()=>{
+      const d=__G.diver
+      d.tanks[d.active].bar=32
+      if(d.bestBar<100) throw Error('缺少充足的备用气瓶')
+    })
+    await playing('tense')
+    await p.evaluate(()=>{
+      const d=__G.diver
+      if(!d.switchToTank(d.tanks.findIndex(t=>t.gas==='air' && t.bar>100))) throw Error('换瓶失败')
+    })
+    await playing('calm')
+    await p.evaluate(()=>{
+      __dbg.silt().vis=.48
+      __dbg.step(1)
+      __dbg.silt().vis=0
+    })
+    await playing('tense')
     await p.evaluate(()=>__dbg.audio.musicSys.startFree())
     await p.waitForFunction(()=>__dbg.audio.musicSys.files.free)
     assert.equal(tracks.length,5)
     // 同一存档改变洞壁采样精度，旧网格不可直接复用。
     await p.evaluateOnNewDocument(()=>{
-      localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low',qualityV2:true,qualityAuto:false}))
+      localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low',qualityV2:true,qualityAuto:false,music:0}))
     })
     await load()
     assert(logs.some(l=>l.includes('网格任务')))
     assert.equal(await p.evaluate(()=>__dbg.world.voxel),1.15)
+    assert.equal(await p.evaluate(()=>__dbg.settings.music),0)
     assert.deepEqual(errors,[])
     console.log('手记、网格复用、精细岩面、连通性、自适应降级与恢复、按需配乐通过')
   } finally {

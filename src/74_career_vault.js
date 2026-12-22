@@ -24,6 +24,7 @@ const CareerVault=(()=>{
       found.set(r.id,{...first,photo:first.photo||old?.photo||r.photo||null});
     }
     out.atlas=[...found.values()];
+    if((a.school||b.school)&&typeof SchoolRecord!=='undefined') out.school=SchoolRecord.union(a.school,b.school);
     return out;
   }
   function open(){

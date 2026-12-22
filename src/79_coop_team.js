@@ -112,7 +112,8 @@ const CoopTeam = (() => {
   const netText=o=>o.signal==='lost'?'信号中断':o.signal==='weak'?'卡顿':o.signal==='wait'?'测速中':o.rtt?`${o.rtt}ms`:'';
 
   function row(o,lit) {
-    const tags=(api.decorated(o.id)?'<em class="host" title="无光带的见证者">✦</em>':'')+(o.me?'<em>你</em>':'')+(o.host?'<em class="host">房主</em>':'');
+    const cert=api.titleOf(o.id,true);
+    const tags=(cert?`<em class="cert" title="${esc(api.titleOf(o.id))}">${esc(cert)}</em>`:'')+(api.decorated(o.id)?'<em class="host" title="无光带的见证者">✦</em>':'')+(o.me?'<em>你</em>':'')+(o.host?'<em class="host">房主</em>':'');
     const net=!o.me && o.signal && (o.tone!=='off' || o.signal==='lost')
       ? `<span class="net ${o.signal}"><i class="sig ${o.signal}"><b></b><b></b><b></b></i><span class="ms">${netText(o)}</span></span>` : '<span></span>';
     return `<div class="tm ${o.tone}${o.me?' me':''}${lit?' flash':''}" data-id="${esc(o.id)}" style="--c:${o.color}"><i></i>`

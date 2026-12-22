@@ -36,13 +36,40 @@ const GUIDE_INSTRUMENTS = [
   },
 ];
 
+// 把水下目标投到屏幕上。目标在画面外时贴着边缘画箭头，不压住引导卡。
+const markView = new THREE.Vector3(), markTurn = new THREE.Quaternion();
+function placeMark(marker, target, panel, label) {
+  const v = markView.subVectors(target, camera.position).applyQuaternion(markTurn.copy(camera.quaternion).invert());
+  const depth = Math.max(Math.abs(v.z), 0.1), proj = camera.projectionMatrix.elements;
+  let x = v.x * proj[0] / depth, y = -v.y * proj[5] / depth;
+  let edge = Math.max(Math.abs(x) / 0.74, Math.abs(y) / 0.48);
+  let outside = v.z >= 0 || edge > 1;
+  if (outside) {
+    if (edge < 0.001) { x = 0.74; y = 0; edge = 1; }
+    x /= edge; y /= edge;
+  }
+  const px = (0.5 + x / 2) * innerWidth;
+  const py = (0.5 + y / 2) * innerHeight;
+  const abovePanel = panel.top - 28, belowPanel = panel.bottom + 28;
+  // 触屏的引导卡在罗盘下方：标记不进罗盘一行，被卡片挡住时挪到卡片下方
+  let markerY = IS_TOUCH ? Math.max(44, py) : py;
+  if (px > panel.left - 44 && px < panel.right + 44 && markerY > abovePanel && markerY < belowPanel) {
+    markerY = belowPanel;
+  }
+  outside = outside || markerY !== py;
+  marker.classList.toggle('offscreen', outside);
+  marker.style.left = `${px}px`;
+  marker.style.top = `${markerY}px`;
+  marker.style.setProperty('--rope-angle', `${Math.atan2(y * innerHeight, x * innerWidth)}rad`);
+  const text = marker.lastElementChild;
+  if (text.textContent !== label) text.textContent = label;
+}
+
 const DiveGuide = {
   seen: localStorage.getItem(DIVE_GUIDE_KEY) === '1',
   step: -1,
   active: false,
   target: new THREE.Vector3(),
-  view: new THREE.Vector3(),
-  inverseCamera: new THREE.Quaternion(),
 
   prepare(enabled) {
     this.readoutsOnly = false;
@@ -280,34 +307,7 @@ const DiveGuide = {
   },
   updateMarker() {
     if (!this.active || !this.practice || this.step !== 1 || !this.hasTarget || this.inReach) return;
-    const marker = $('guideRope'), v = this.view;
-    v.subVectors(this.target, camera.position).applyQuaternion(this.inverseCamera.copy(camera.quaternion).invert());
-    const distance = v.length();
-    const depth = Math.max(Math.abs(v.z), 0.1), proj = camera.projectionMatrix.elements;
-    let x = v.x * proj[0] / depth, y = -v.y * proj[5] / depth;
-    let edge = Math.max(Math.abs(x) / 0.74, Math.abs(y) / 0.48);
-    let outside = v.z >= 0 || edge > 1;
-    if (outside) {
-      if (edge < 0.001) { x = 0.74; y = 0; edge = 1; }
-      x /= edge; y /= edge;
-    }
-    const px = (0.5 + x / 2) * innerWidth;
-    const py = (0.5 + y / 2) * innerHeight;
-    const panel = this.panelBounds;
-    const abovePanel = panel.top - 28, belowPanel = panel.bottom + 28;
-    // 触屏的引导卡在罗盘下方：标记不进罗盘一行，被卡片挡住时挪到卡片下方
-    let markerY = IS_TOUCH ? Math.max(44, py) : py;
-    if (px > panel.left - 44 && px < panel.right + 44 && markerY > abovePanel && markerY < belowPanel) {
-      markerY = belowPanel;
-    }
-    outside = outside || markerY !== py;
-    marker.classList.toggle('offscreen', outside);
-    marker.style.left = `${px}px`;
-    marker.style.top = `${markerY}px`;
-    marker.style.setProperty('--rope-angle', `${Math.atan2(y * innerHeight, x * innerWidth)}rad`);
-    const label = `主绳 ${Math.round(distance)} m`;
-    const text = marker.lastElementChild;
-    if (text.textContent !== label) text.textContent = label;
+    placeMark($('guideRope'), this.target, this.panelBounds, `主绳 ${Math.round(this.target.distanceTo(camera.position))} m`);
   },
 };
 $('guidePrev').onclick = () => DiveGuide.previous();

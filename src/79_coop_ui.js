@@ -341,7 +341,7 @@ const CoopUI = (() => {
     if (!refill && !r.shared) $('waitList').replaceChildren(...members.map(m=>{
       const row=document.createElement('div'), name=document.createElement('span'), state=document.createElement('b');
       row.style.setProperty('--seat',colors[api.trip.ids.indexOf(m.id)]);
-      name.textContent=m.name+(api.decorated(m.id)?' · ✦ 无光带的见证者':'')+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':'');
+      name.textContent=m.name+api.honours(m.id)+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':'');
       const done=api.loaded.has(m.id);
       row.classList.toggle('done',done);
       state.textContent=done?'✓ 已载入':'载入中…';
@@ -379,7 +379,7 @@ const CoopUI = (() => {
     const team=CoopTeam.list();
     const rows=team.map(o=>{
       const net=!o.me && o.present && !api.detached ? CoopTeam.netText(o) : '';
-      return [o.name+(api.decorated(o.id)?' · ✦ 无光带的见证者':'')+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
+      return [o.name+api.honours(o.id)+(o.me?'（你）':'')+(o.host?' · 房主':''),o.label+(net?' · '+net:''),o.tone];
     });
     const present=team.filter(o=>o.present).length;
     const title=api.detached?'已离线 · 独自返程':api.room.shared?`全服共探 · ${present} 人`:`远征队伍 · ${present}/${api.room.capacity||4} 人`;
@@ -441,7 +441,7 @@ const CoopUI = (() => {
     $('coopCount').textContent=`${members.length}/${r.capacity||4} 人`;
     $('coopSeats').replaceChildren(...Array.from({length:r.capacity||4},(_,i)=>{
       const m=r.slots?members.find(m=>m.id===r.slots[i]):members[i], row=document.createElement('div'), name=document.createElement('span'), label=document.createElement('b');
-      name.textContent=`0${i+1}　`+(m?m.name+(api.decorated(m.id)?' · ✦ 无光带的见证者':'')+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
+      name.textContent=`0${i+1}　`+(m?m.name+api.honours(m.id)+(m.id===r.me?'（你）':'')+(m.id===r.host?' · 房主':''):'等待队友');
       // 座位色与潜水服色带一致
       if (m) { name.className='occupied'; name.style.setProperty('--seat',colors[i]); }
       label.textContent=!m?'—':api.ready.has(m.id)?'已准备':'未准备';
@@ -518,7 +518,7 @@ const CoopUI = (() => {
     const joinable=match.filter(canJoin).length;
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
-    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared]);
+    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.title,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared]);
     if (sig===lobbySig) return;
     lobbySig=sig;
     const rows=match.map(r=>{
@@ -526,7 +526,7 @@ const CoopUI = (() => {
       b.type='button'; b.dataset.code=r.id; b.disabled=busy || !canJoin(r);
       b.innerHTML='<span class="rName"></span><span class="rMeta"></span><span class="rSeats" aria-hidden="true"><i></i><i></i><i></i><i></i><span></span></span><b class="rAct"></b>';
       b.querySelector('.rName').textContent=r.name;
-      b.querySelector('.rMeta').textContent=`房主 ${r.host}${r.witness?' ✦ 无光带的见证者':''} · ${DIFFICULTIES[r.diff]?.name||'正常'}`;
+      b.querySelector('.rMeta').textContent=`房主 ${r.host}${r.title?' · '+SchoolRecord.name(r.title):''}${r.witness?' ✦ 无光带的见证者':''} · ${DIFFICULTIES[r.diff]?.name||'正常'}`;
       const capacity=r.capacity||4, action=({open:'加入',refill:'补位加入',full:'满员',run:'已出发'})[r.state];
       [...b.querySelectorAll('.rSeats i')].forEach((i,n)=>{ i.hidden=n>=capacity; i.classList.toggle('on',n<r.count); });
       b.querySelector('.rSeats span').textContent=`${r.count}/${capacity} 人`;

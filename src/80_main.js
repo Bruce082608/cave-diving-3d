@@ -92,6 +92,7 @@ function writeSave() {
   DiveProfile.save();
   // 存档位已经改好、正等着刷新时，不能再把当前进度写回去。
   if (reloadingForSlots) return;
+  if (game.school) return;   // 训练水域不碰探索存档
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
   if (game.observer || !game.world || !game.explore) return;
@@ -269,12 +270,14 @@ async function boot() {
   resize();
   const career=CareerVault.read(), carried=CareerVault.arrive();
   await Coop.prepare();
-  const save = game.coop ? CoopMap.boot(Coop.trip) : loadSave();
-  const seed = (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
+  School.prepare();
+  const school = game.school;
+  const save = school ? null : game.coop ? CoopMap.boot(Coop.trip) : loadSave();
+  const seed = school ? SCHOOL_SEED : (save && save.seed) || (QS.get('seed') ? parseInt(QS.get('seed')) : genUniqueSeed(loadAllSlots()));
   setLoad('生成洞穴水网…', 0.05);
-  if (!game.coop) TitleDive.preload();
+  if (!game.coop && !school) TitleDive.preload();
   const trip=game.coop && Coop.trip;
-  const scope=trip ? trip.shared?'全服共探':trip.refill?'远征补位':'好友远征' : '存档 0'+(game.slot+1);
+  const scope=school ? '潜水学校' : trip ? trip.shared?'全服共探':trip.refill?'远征补位':'好友远征' : '存档 0'+(game.slot+1);
   if (trip || save?.dives || save?.cells?.length) {
     $('loading').dataset.gear=trip && !trip.shared?'cylinders':'survey';
   }
@@ -285,7 +288,7 @@ async function boot() {
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
   const replay=game.coop ? Coop.trip.gen : save?.gen;
-  const world = generateWorld(seed, W, Array.isArray(replay) ? replay : !!game.coop);
+  const world = school ? schoolWorld() : generateWorld(seed, W, Array.isArray(replay) ? replay : !!game.coop);
   if (!game.coop && Array.isArray(replay)) world.gen=replay;
   // 合作时洞壁与窄洞采用相同的采样网格，分辨率、粒子和阴影仍按各自画质。
   world.voxel = game.coop ? QUALITY.medium.voxel : Q().voxel;
@@ -380,6 +383,7 @@ async function boot() {
   sky = buildSky(); scene.add(sky);
   // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
   if (game.coop) RemoteDivers.prepare(Coop.trip.shared ? 8 : (Coop.room.capacity || 4) - 1);
+  else if (school) RemoteDivers.prepare(1);
   const objects=new THREE.Group();
   objects.children=scene.children.filter(o=>o!==camera && !o.isLight);
   const worldPrograms=precompile(objects,camera,scene);
@@ -407,7 +411,7 @@ async function boot() {
     DiveRecords.load(save.divelog); DivePlanner.load(save.plan);
   }
   DiveProfile.load(loadAllSlots(), await CareerVault.soon(career, data => DiveProfile.absorb(data)));
-  if (!save?.supplyInstalled) stockSupplyLine(supplyLine);
+  if (!save?.supplyInstalled && !school) stockSupplyLine(supplyLine);
   if (Array.isArray(save?.glowsticks)) {
     const now = Date.now();
     for (const pos of save.glowsticks) {
@@ -434,8 +438,10 @@ async function boot() {
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
-  if (game.coop) RemoteDivers.update(0, []);
+  if (game.coop || school) RemoteDivers.update(0, []);
   setLoad('完成', 1);
+  // 训练水域不接房间服务，也不弹更新手记。
+  if (school) { school.ready(); finishLoading(); return; }
   game.hasSave = !!(save && (save.dives > 0 || (save.cells && save.cells.length > 0)));
   // 老存档没有难度字段：按「正常」处理；全新的空存档第一次下水前先选难度
   game.diffChosen = !!(save && DIFFICULTIES[save.difficulty]) || game.hasSave;
@@ -947,6 +953,7 @@ function showMenu() {
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
+  SchoolBoard.label();
   DiveProfile.render();
   Census.refresh();
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
@@ -1008,7 +1015,7 @@ $('tFull').addEventListener('click', (e) => { e.stopPropagation(); enterFullscre
 $('btnAbort').onclick = () => {
   if (game.coop) { CoopUI.confirmLeave(); return; }
   if (game.observer) { endObservation(); return; }
-  $('abortNote').textContent=game.diver.pos.y < -1.2 ?
+  $('abortNote').textContent=game.school ? bi('这次练习会结束，已完成的课程和考核保留。','This session will end. Finished lessons and passed items are kept.') : game.diver.pos.y < -1.2 ?
     '会在此处留下遗体和未用完的装备。放弃后将返回主菜单。' : '本次潜水会结束并返回主菜单。';
   if (game.pendingSurvey) $('abortNote').textContent+=' 尚未带回的测绘会作废。';
   abortPrompt(true);
@@ -1022,6 +1029,7 @@ $('abortCancel').onclick=()=>abortPrompt(false);
 $('abortYes').onclick=()=>{
   abortPrompt(false);
   $('pause').classList.add('hidden');
+  if (game.school) { game.school.abort(); return; }
   game.paused = false; audio.setPaused(false);
   // 若已潜入水下，放弃本次潜水同样会在原地留下遗体与未用完的装备（地图不标出）
   if (game.diver.pos.y < -1.2) leaveCorpse('abort');
@@ -1071,7 +1079,7 @@ function startDive(cenId, guide) {
   const sh = shores[c.id];
   d.vel.set(0, 0, 0); d.roll = 0;
   game.state = 'entering'; game.dives++; exposure = 0.85;
-  if (wristMode()) DiveGuide.clear();
+  if (wristMode() || game.school) DiveGuide.clear();
   else DiveGuide.prepare(guide);
   DiveLog.reset();
   beepT = 0;
@@ -1087,7 +1095,7 @@ function startDive(cenId, guide) {
   clearTimeout(ct._t1); clearTimeout(ct._t2);
   ct.style.transition = 'none'; ct.style.opacity = 0;
   lockPointer();
-  if (wristMode()) return;
+  if (wristMode() || game.school) return;
   const lo = game.loadout;
   const kit = [lo.ccr?'CCR · '+CCR.presets[d.loop.gas].label:'主背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + (k === 'stageMix' ? '（' + (lo.mixes || []).map(id => GASES[id]?.mix).join('、') + '）' : '') + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
   ct.innerHTML = '<b>' + c.name + '</b><i>第 ' + game.dives + ' 次下潜</i><div class="kit">' + kit.map(t => '<span>' + t + '</span>').join('') + '</div>';
@@ -1130,6 +1138,7 @@ function beginDiving() {
   updateClickHint();
   requestGameFrame();
   DiveGuide.begin(game.world.cenotes[game.lastCenote]);
+  if (game.school) return;
   Census.dive();
   game.atlas.attempted.clear();
   CareerDive.begin(); writeSave();
@@ -1140,7 +1149,7 @@ function beginDiving() {
 const rollTip = { t: 0, rolled: 0, on: false };
 function rollTipWanted() {
   const id = DIFF().id;
-  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && game.state === 'diving' && !cine
+  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && !game.school && game.state === 'diving' && !cine
     && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
     && $('wristHint').classList.contains('hidden') && !document.body.classList.contains('reading-wrist');
 }
@@ -1381,6 +1390,7 @@ function surfaceOut(cen) {
     p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: d.headOut };
 }
 function surfaceCard(cen, dcsNote) {
+  if (game.school) { game.school.surfaced(); return; }
   if (!dcsNote) fileSurvey(true);
   // 复盘单独保留本人最近一次出水路线，避免与队友轨迹、老存档或下一潜混淆。
   const path=game.curTrail, stride=Math.ceil(path.length/1200);
@@ -1611,6 +1621,7 @@ function cineSkip() {
 
 function die(cause) {
   if (game.state === 'dying' || game.state === 'dead') return;
+  if (game.school) { game.school.died(cause); return; }
   game.pendingSurvey=null;
   game.lastReport = DiveLog.finish(cause, game.diver);
   $('achievementNotices').replaceChildren();
@@ -1693,6 +1704,7 @@ addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (game.school?.key(e)) return;
   if (game.state === 'shore') { Dock.key(e); return; }
   if (!$('entryModal').classList.contains('hidden')) {
     if (!e.repeat && e.code === 'Escape') { e.preventDefault(); showMenu(); }
@@ -1717,6 +1729,7 @@ addEventListener('keydown', (e) => {
   if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
+    if (game.school) return;
     if (!e.repeat && !game.paused) togglePack();
     return;
   }
@@ -1742,7 +1755,7 @@ addEventListener('keydown', (e) => {
 function doAction(code, directTank = false) {
   if (game.state !== 'diving' || game.stagePickerOpen || CoopTrade.active) return;
   if (code === 'Pause') { pause(); return; }
-  if (game.paused) return;
+  if (game.paused || (game.school && !game.school.allows(code))) return;
   if (game.coop?.pending?.peer && code!=='Escape') return UI.toast('正在确认装备交接','warn');
   // 自由观察：交互键回起点，换电池键切穿墙，回正键切全局照明
   if (game.observer) {
@@ -2189,6 +2202,7 @@ function removeGlow(g) {
 }
 function interact() {
   const d = game.diver;
+  if (game.school?.interact()) return;
   if (DiveGuide.needsRelease) {
     d.onLine = false; d.lineInfo = null; audio.click(.08); DiveGuide.next(); return;
   }
@@ -2216,7 +2230,9 @@ function interact() {
   if (Rescue.drop()) UI.toast('已把遗体放在这里，回头还能找到');
 }
 // 完全拟真：不给“该怎么做”的建议，只留潜水电脑 / 仪表本身会报的内容
-function advise(text, kind, ms) { if (DIFF().advice) UI.toast(text, kind, ms); }
+// 潜水学校的考试同样不给操作建议。
+const advising = () => DIFF().advice && !game.school?.run?.exam;
+function advise(text, kind, ms) { if (advising()) UI.toast(text, kind, ms); }
 // HPNS 手抖：抓绳、取瓶、挂瓶、系线这些精细动作偶尔失手，再试一次即可
 function fumbled(what) {
   const d = game.diver;
@@ -2225,7 +2241,7 @@ function fumbled(what) {
   UI.toast(tipR('手抖得厉害，没' + what + ' —— 再试一次', '没' + what), 'warn', 2200);
   return true;
 }
-function tipR(full, bare) { return DIFF().advice ? full : bare; }
+function tipR(full, bare) { return advising() ? full : bare; }
 function waterTemp(depth) {
   const d = Math.max(0, depth);
   // 水面约 25.0°C，随下潜深度持续降温；经过温跃/盐跃带降温加快，百米极渊降至约 6~9°C（纯环境读数，暂无负面效果）
@@ -2664,9 +2680,10 @@ function frame(dt, elapsed = dt) {
   pc.uVert.value = game.state === 'diving' ? (d.vertigo || 0) : 0; pc.uSpin.value = d.spinDir || 1;
   pc.uGrain.value = (lerp(0.025 + (1 - smooth(0, 0.3, dayC)) * 0.03, 0.014, abyssDark) + narc * 0.028 + co2 * 0.025 + halluc * 0.02) * (1 - 0.6 * flood);
   game.coop?.render(dt);
+  if (game.school) { game.school.tick(dt); game.school.render(dt); }
   post.render(scene, camera, dt);
   const lamp = d.activeLightKind;
-  game.atlas.update(dt, fishActive && !game.observer && !d.dead && !cine && !game.mapOpen &&
+  game.atlas.update(dt, fishActive && !game.school && !game.observer && !d.dead && !cine && !game.mapOpen &&
     !game.packOpen && !game.corpseOpen && !game.stagePickerOpen && !document.hidden &&
     camera.position.y < -.1 && (lamp === 'primary' || lamp === 'backup'));
 }
@@ -3095,7 +3112,7 @@ function updateObservation(dt) {
     }
   }
   if (game.hud) UI.drawCompass(d.vy);
-  if (audio.musicSys) audio.musicSys.update(dt, 0, true);   // 自由观察模式：播放专属配乐（无限循环）
+  if (audio.musicSys) audio.musicSys.update(dt, false, true);   // 自由观察模式：播放专属配乐（无限循环）
 }
 
 // 减压卡：有减压义务、接近或停在减压站时出现在提示条上方。
@@ -3141,6 +3158,25 @@ function updateDecoCard(d, atStop, dt) {
   if (Math.abs(prog - c.bar) > 0.004) { c.bar = prog; c.el.querySelector('.dsBar i').style.transform = 'scaleX(' + prog.toFixed(3) + ')'; }
 }
 
+// 直接跟随本次下潜的险情，避免把多个报警压成一个只够混入少量鼓声的分数。
+function diveMusicDanger(d, env, day, turn) {
+  // 只看正在呼吸的气源。满的备用瓶不能掩盖低气，换瓶后也别再看旧瓶。
+  if (d.outOfGas || d.loopAlarm || (!d.airAbove && d.bar < 80)) return true;
+  if (env.inCave && !d.hasCCR && d.active === 0 && d.bar < turn) return true;
+  if (d.gasUnder > 1 || d.gasOver > 2 || d.lean > 0.2 || d.po2 > 1.4) return true;
+
+  // 浅洞里正常沿绳游动仍放平静段。
+  if (env.dark || env.lost || (env.inCave && d.depth > 30)) return true;
+  if (day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15) return true;
+  if (env.stuck || d.squeezeFit?.blocked || env.squeeze >= 0.35 || env.silt >= 0.4) return true;
+
+  if (!casualDive() && (d.ascRate > 12 || d.ear > 0.3)) return true;
+  if (d.ceil > 0 || d.violation > 0.4 || d.dcs > 40 || d.vertigo > 0.25 || d.hpns > 0.2) return true;
+  if (d.stress >= 0.35 || d.heart >= 108 || d.narc >= 0.525 || d.co2 > 0.3) return true;
+  if (d.halluc > 0.12 || hallucFX.pulse > 0.15 || d.hypoxia > 0.25 || d.oxRisk > 0.1) return true;
+  return d.co2Hold > 3 || d.leanHold > 5 || d.hpnsHold > 3;
+}
+
 function updateDiving(dt, elapsed) {
   const d = game.diver, k = game.keys, inp = readSwimInput(k);
   updateRollTip(dt, inp);
@@ -3181,7 +3217,7 @@ function updateDiving(dt, elapsed) {
   if (ev.motor && wristMode()) audio.beep(d.dpvFault?900:1500,2);
   if (ev.motor) UI.toast(ev.motor,d.dpvFault?'bad':'warn',4500);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
-  DiveProfile.tick(d.diveTime - previousDiveTime, elapsed, d.dist-previousDist, d.maxDepth);
+  if (!game.school) DiveProfile.tick(d.diveTime - previousDiveTime, elapsed, d.dist-previousDist, d.maxDepth);
   if (d.squeezeFit?.advice && inp.f>.05 && game.t>=(sqState.nextAdvice||0)) {
     UI.toast(d.squeezeFit.advice+(IS_TOUCH?' · 双指旋转':' · '+K('rollL')+' / '+K('rollR')+' 滚转'),'warn',2300);
     sqState.nextAdvice=game.t+2.5;
@@ -3359,7 +3395,7 @@ function updateDiving(dt, elapsed) {
           : n.tier === 3 ? '百米深渊禁区 · ' + depth + (DIFF().advice ? ' —— 别久留' : '')
           : n.type === 'grotto' ? '藏在窄洞后面的密室 · ' + depth
           : n.type === 'cenote' ? '另一个天坑出口' : depth;
-        UI.discovery(n.name, detail);
+        if (!game.school) UI.discovery(n.name, detail);
         if (n === abyss) {
           advise('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
           saveProgress = true;
@@ -3434,7 +3470,7 @@ function updateDiving(dt, elapsed) {
     if ((d.gasUnder > 1 || d.gasOver > 2) && W.gasMis !== key) {
       W.gasMis = key;
       // 完全拟真：电脑只会在氧分压过低时报警（太深用错气的后果只能自己从仪表和身体感觉里察觉）
-      if (DIFF().advice) {
+      if (advising()) {
         UI.toast((d.gasUnder > 1 ? g.short + '只能在 ' + Math.ceil(lowLimit(g)) + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 1 ? 'bad' : 'warn', 6000);
         audio.beep(d.gasUnder > 1 ? 2500 : 2100, 2, 0.05);
       } else if (d.gasUnder > 1) audio.beep(2500, 2, 0.05);
@@ -3515,32 +3551,7 @@ function updateDiving(dt, elapsed) {
     swimPan: clamp(latV * 0.35 - yawVel * 0.9, -0.7, 0.7),
   });
   audio.dpv(d.dpvThrust || 0, d.speed || 0);
-  // 音乐紧张度：开阔水域/浅洞保持平静，进入深洞氮醉、窄洞、失绳、浓泥、低气、减压或断光时切入紧张曲目
-  let tension = 0;
-  tension = Math.max(tension, (1 - smooth(0.02, 0.25, day)) * 0.28);
-  tension = Math.max(tension, smooth(0.18, 0.72, d.stress));
-  if (d.depth > 30 && day < 0.25) tension = Math.max(tension, 0.58 + smooth(30, 58, d.depth) * 0.42);
-  if (env.lost) tension = Math.max(tension, 0.82);
-  if (!d.hasCCR && d.tanks[0].bar < turn && day < 0.25) tension = Math.max(tension, 0.72);
-  if (d.bestBar < 80) tension = Math.max(tension, 0.88);
-  if (d.bestBar < 50 || d.outOfGas) tension = 1;
-  if (sqState.stuck > 0) tension = 1; else if (sqk > 0.18) tension = Math.max(tension, smooth(0.15, 0.62, sqk) * 0.96);
-  if (silt.vis > 0.35) tension = Math.max(tension, smooth(0.3, 0.78, silt.vis) * 0.95);
-  if (d.ceil > 0) tension = Math.max(tension, 0.76);
-  const lowBatInCave = day < 0.15 && d.light.mode === 'primary' && d.light.bat[0] < 15;
-  if (lowBatInCave) tension = Math.max(tension, 0.85);
-  if (d.co2 > 0.4) tension = Math.max(tension, 0.65 + smooth(0.4, 0.9, d.co2) * 0.35);
-  if (d.gasUnder > 1 || d.lean > 0.2) tension = Math.max(tension, 0.8 + d.lean * 0.2);
-  if (d.vertigo > 0.25) tension = Math.max(tension, 0.7 + d.vertigo * 0.3);
-  if (d.hpns > 0.2) tension = Math.max(tension, 0.6 + smooth(0.2, 0.8, d.hpns) * 0.4);
-  if (d.violation > 0.4 || d.po2 > 1.4 || (d.activeLightKind === 'off' && day < 0.05)) tension = 1;
-  // 身体状态：高心率、氮醉 / 碳醉、幻觉幻听、濒死 → 紧张段（鼓点）
-  tension = Math.max(tension, smooth(100, 128, d.heart));
-  tension = Math.max(tension, smooth(0.3, 0.75, d.narc));
-  if (d.co2 > 0.3) tension = Math.max(tension, 0.6 + smooth(0.3, 0.8, d.co2) * 0.4);
-  if (d.halluc > 0.12 || hallucFX.pulse > 0.15) tension = Math.max(tension, 0.62 + smooth(0.12, 0.5, Math.max(d.halluc, hallucFX.pulse)) * 0.38);
-  if (d.hypoxia > 0.25 || d.dcs > 45 || d.oxRisk > 0.1 || (d.co2Hold || 0) > 3 || d.leanHold > 5 || (d.hpnsHold || 0) > 3) tension = 1;
-  if (audio.musicSys) audio.musicSys.update(dt, clamp(tension, 0, 1), true);
+  if (audio.musicSys) audio.musicSys.update(dt, diveMusicDanger(d, env, day, turn), true);
 
   const led=$('loopLed');
   led.hidden=!d.ccrOn;
@@ -3572,6 +3583,7 @@ function updateDiving(dt, elapsed) {
       if (d.tow) prompt='<kbd>'+K('interact')+'</kbd> 解除拖带 · '+(d.tow.active?(d.tow.lead?'牵引中':'跟随中'):'等待接受');
       else if (game.coop && CoopTrade.target()) prompt = '<kbd>' + K('interact') + '</kbd> 交接装备 · 拖带队友';
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
+      if (game.school) prompt = game.school.prompt(sign, prompt);
       if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
       UI.setText('prompt', prompt);
       $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
@@ -3613,7 +3625,7 @@ function updateDiving(dt, elapsed) {
   UI.setText('lineDir', ld);
   // 警告文字
   let warn = '';
-  if (DIFF().advice) {
+  if (advising() || (game.school && d.outOfGas)) {
     if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+' · '+loopAdvice(d);
     else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
     else if (d.gasUnder > 1) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + Math.ceil(lowLimit(d.gasDef)) + ' m 以下吸 —— ' + gasMismatchAdvice(d);
@@ -5393,6 +5405,7 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   const grab = !!(nearLine && nearLine.dist < 1.6);
   if (d.tow) tbSet('tAct','解拖','lit');
   else if (game.coop && CoopTrade.target()) tbSet('tAct','交接','lit');
+  else if (game.school && (game.school.act() || !game.school.grips())) tbSet('tAct', game.school.act() || '交互', game.school.act() ? 'lit' : '');
   else if (wristMode()) tbSet('tAct', '交互', '');
   else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : Rescue.haul ? '放下' : '交互', atCen || stN || cpN || grab || d.onLine || Rescue.haul ? 'lit' : 'dim');
   $('tAct').classList.toggle('guideKey', DiveGuide.needsGrip || DiveGuide.needsRelease);
@@ -5405,6 +5418,7 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tRetrieve', LineRetrieve.ready || !!loose);
   tbSet('tRetrieve', LineRetrieve.progress ? '收绳 ' + Math.round(LineRetrieve.progress * 100) + '%' : LineRetrieve.ready ? '按住收绳' : '收' + loose,
     LineRetrieve.progress || LineRetrieve.picking ? 'act' : '');
+  if (SchoolEvents.get('snag')) { tbShow('tRetrieve', true); tbSet('tRetrieve', bi('按住剪绳','Hold to cut'), 'lit'); }
   tbShow('tGear',d.dpvHeld && !casualDive());
   tbSet('tGear',d.dpvFault || d.driveGear.name,d.dpvFault?'lit':'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
@@ -5535,7 +5549,7 @@ if (DEBUG) {
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, RemoteDivers, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
-    Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
+    I18N, SchoolBoard, SchoolEvents, Coop, School, SCHOOL_COURSES, SchoolRecord, SchoolCoach, NamePlates, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); /* 瞬移没有下潜过程，回路直接按新深度配平 */ if (d.loop) { const l=CCR.create(d.loop.gas,d.loop.sp,d.depth); Object.assign(d.loop,{contents:l.contents,readings:l.readings,depth:d.depth}); } if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },
   };
