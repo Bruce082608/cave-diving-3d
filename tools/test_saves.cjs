@@ -21,12 +21,12 @@ async function main() {
       localStorage.setItem('wuguang_cave_slots_v3',JSON.stringify([{seed:2617,difficulty:'normal',dives:3,maxDepthEver:41.5,totalDist:812,clockMinutes:900,
         discovered:[0,1,2],cells:[100,101,102],supplyInstalled:true,laid:[[1,-5,2,3,-6,2]],trails:[[0,-3,0,1,-9,0,2,-4,0]],
         signs:[[2,-9,3,0,0,1,0,'往右走 <b>有出口</b>']],glowsticks:[[1,-4,1,Date.now()]],
-        staged:[{x:-5.578,y:-2.34,z:-6.719,d:[0,-1,0],bar:150,L:11,gas:'air',placedDive:1}],
-        corpses:[{id:7,x:0,y:-12,z:0,yaw:1,cause:'cns',diveNum:2,depth:12,time:1700000000000,loot:{tanks:[{gas:'tx',bar:120,L:11}],dpv:null,bat:1,reel:20,glow:3}}],
+        staged:[{x:-5.578,y:-2.34,z:-6.719,d:[0,-1,0],bar:150,L:11,gas:'air',placedDive:1},{x:-5.578,y:-4.34,z:-6.719,d:[0,-1,0],bar:140,L:11,gas:'m32-0',placedDive:1}],
+        corpses:[{id:7,x:0,y:-12,z:0,yaw:1,cause:'cns',diveNum:2,depth:12,time:1700000000000,loot:{tanks:[{gas:'tx',bar:120,L:11},{gas:'m21-35',bar:90,L:11}],dpv:null,bat:1,reel:20,glow:3}}],
         history:[{num:3,start:0,exit:0,result:'safe',seconds:600,depth:20,distance:120,ended:900}],
-        divelog:{v:1,list:[{n:3,at:1700000000000,mode:'normal',cen:'始源',time:600,max:20,p:[0,0,0,300,200,0,600,10,0],ev:[],tanks:[{name:'主背瓶',gas:'air',L:24,s:200,e:120,from:'back',fate:'kept'}],
+        divelog:{v:1,list:[{n:3,at:1700000000000,mode:'normal',cen:'始源',time:600,max:20,p:[0,0,0,300,200,0,600,10,0],ev:[],tanks:[{name:'主背瓶',gas:'air',L:24,s:200,e:120,from:'back',fate:'kept'},{name:'自配瓶1',gas:'m18-45',L:11,s:207,e:100,from:'side',fate:'kept'}],
           end:{kind:'surface',title:'始源'},liters:1900,sac:20,avg:11,dist:120,disc:1,cns0:0,cns1:3}]},
-        plan:{S:{cen:0,bottom:9,reserve:'half'}},loadout:{stage:1,bat:1,reel:2,glow:1,sign:3}}]))
+        plan:{S:{cen:0,bottom:9,reserve:'half'}},loadout:{stage:1,stageMix:1,mixes:['m18-45'],bat:1,reel:2,glow:1,sign:3}}]))
       localStorage.setItem('wuguang_cave_profile_v1',JSON.stringify({career:1,seconds:3600,active:300,dives:9,distance:4000,depth:52,achievements:['homeWater'],atlas:[{id:'cat',depth:24}]}))
     })
     async function boot(slot='') {
@@ -102,14 +102,18 @@ async function main() {
     assert.equal(got[2].dives,3); assert.deepEqual(got[2].discovered,[0,1,2]); assert.equal(got[2].lastCenote,0)
     assert.equal(got[2].signs[0][7],'往右走 <b>有出口</b>'); assert.equal(got[2].divelog.list.length,1); assert.equal(got[2].history.length,1)
     assert.equal(got[2].corpses[0].loot.tanks[0].gas,'tx'); assert.equal(got[2].plan.S.reserve,'half'); assert.equal(got[2].loadout.reel,0)
+    // 自配气瓶的配比在装备、存瓶、遗体和日志里都要保留
+    assert.deepEqual(got[2].staged.map(t=>t.gas),['air','m32-0']); assert.equal(got[2].corpses[0].loot.tanks[1].gas,'m21-35')
+    assert.equal(got[2].divelog.list[0].tanks[1].gas,'m18-45'); assert.deepEqual(got[2].loadout.mixes,['m18-45'])
+    assert.equal(got[2].loadoutGrid.find(i=>i.type==='stageMix').gas,'m18-45')
     assert(!/[<>]/.test(JSON.stringify(got[2].divelog)))
     assert.equal(JSON.stringify(got[0]).length>100,true)
 
     // 切到导入的存档能正常进游戏，内容一致
     await boot('&slot=3')
     const live=await p.evaluate(()=>({seed:__G.world.seed,dives:__G.dives,signs:__dbg.Signs.list.map(s=>s.text),corpses:__G.corpses.length,lines:__G.lines.filter(l=>!l.permanent).length,
-      hacked:!!window.hacked,clock:__G.clockMinutes,reel:__G.loadout.sign}))
-    assert.deepEqual(live,{seed:2617,dives:3,signs:['往右走 <b>有出口</b>'],corpses:1,lines:1,hacked:false,clock:900,reel:3})
+      hacked:!!window.hacked,clock:__G.clockMinutes,sign:__G.loadout.sign,mixes:__G.loadout.mixes}))
+    assert.deepEqual(live,{seed:2617,dives:3,signs:['往右走 <b>有出口</b>'],corpses:1,lines:1,hacked:false,clock:900,sign:3,mixes:['m18-45']})
     // 日志和告示牌是可能夹带代码的显示位置
     await p.evaluate(()=>{ __dbg.Dock.enter(0,false); const s=__dbg.shore; __G.diver.pos.copy(s.pc||s.stand) ; document.querySelector('#pcLog').click() })
     await new Promise(r=>setTimeout(r,300))

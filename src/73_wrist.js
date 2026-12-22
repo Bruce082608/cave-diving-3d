@@ -15,7 +15,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   const l = p.loop;
   const poColor = d.po2 < .16 || d.po2 > 1.6 ? red : d.po2 > 1.4 ? gold : mint;
   const gasColor = p.bar < 50 ? red : p.bar <= p.turn ? gold : mint;
-  const mins = m => m >= 99 ? '99+' : Math.max(0, Math.floor(m)) + '′';
+  const mins = m => m==null?'—':m >= 99 ? '99+' : Math.max(0, Math.floor(m)) + '′';
   g.textBaseline = 'alphabetic';
   bar(0, 0, 624, 384, '#020c11');
   bar(0, 0, 624, 44, '#0e3039');
@@ -51,7 +51,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   if (l) {
     // 三路模拟探头独立显示。第三路的偏差来自游戏故障状态。
     CCR.cells(l,d.po2).forEach((v,i)=>{
-      const x=8+i*204, fault=i===2 && l.sensor;
+      const x=8+i*204, fault=CCR.cellFault(l,i);
       bar(x,161,200,54,fault?'#47301a':'#0d282e');
       text('C'+(i+1),x+12,196,25,fault?gold:dim);
       text(v.toFixed(2),x+112,204,44,fault?gold:poColor===mint?white:poColor,mid,118);
@@ -66,11 +66,11 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   }
   if (deco) {
     text('停留', 14, 260, 25, gold);
-    text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + Math.max(1, Math.ceil(d.plan.firstTime)) + '′', 80, 264, 43, gold, 'left', 186);
+    text((d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm  ' + (d.plan.pending||d.plan.invalid?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′'), 80, 264, 43, gold, 'left', 186);
     text('天花板 ' + d.ceil.toFixed(1) + 'm', 284, 260, 25, d.violation > .4 ? red : white, 'left', 169);
-    text('出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
+    text(d.plan.invalid?'预测不可用':d.plan.pending?'计算中':'出水 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', 609, 260, 25, gold, right, 148);
   } else {
-    text('免减压', 14, 260, 26, blue);
+    text(d.ndl==null?(d.ndlPending?'计算中':'不可用'):'免减压', 14, 260, 26, blue);
     text(casualDive()?'∞':mins(d.ndl), 109, 264, 45, d.ndl < 5 ? gold : white, 'left', 120);
     text(l?'稀释气 '+d.gas.range:'返程 ' + Math.round(p.turn) + ' bar', 245, 260, 25, l?(d.gasBad?red:dim):gold, 'left', 180);
     const motor=game.diver?.dpvHeld ? game.diver : null;
@@ -94,7 +94,7 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
     pressure(14,'氧气',p.bar,l.offO2,mint);
     pressure(249,'稀释',CCR.diluentBar(l),l.offDil,blue);
     text('CNS '+Math.round(d.cns)+'%',610,315,26,d.cns>70?red:white,right,137);
-    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L':'无合适应急瓶'),14,368,24,p.alarm?red:l.flushLeft||!p.bailout?gold:mint,'left',187);
+    text(p.alarm || (l.flushLeft?'冲洗 · 补氧中':p.bailout?'OC '+Math.floor(p.bailoutL)+' L'+(p.bailoutShared?' 共用':''):'无合适应急瓶'),14,368,24,p.alarm?red:l.flushLeft||!p.bailout?gold:mint,'left',187);
     text('吸收罐 '+CCR.scrubText(l),316,368,23,l.scrub<=27?red:l.scrub<=54?gold:white,mid,205);
     text(ff?d.ffStatus:densityLabel(d.gas,d.depth),610,368,24,ff?(warp?mint:gold):densityColor,right,178);
     return;

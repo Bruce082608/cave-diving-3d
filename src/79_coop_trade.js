@@ -42,7 +42,7 @@ const CoopTrade=(()=>{
   }
   function valid(item) {
     if (!item || typeof item.key!=='string' || item.key.length>96) return false;
-    if (item.type==='tank') return Object.hasOwn(GAS_TANK_ITEM,item.gas) && item.L===STAGE_L && Number.isFinite(item.bar) && item.bar>=0 && item.bar<=500;
+    if (item.type==='tank') return isGas(item.gas) && item.L===STAGE_L && Number.isFinite(item.bar) && item.bar>=0 && item.bar<=500;
     const n=item.amount;
     if (!types.includes(item.type) || !/^gear:\d+$/.test(item.key) || !Number.isFinite(n)) return false;
     if (item.type==='reel') return n>0 && n<=REEL_UNIT;
@@ -69,7 +69,7 @@ const CoopTrade=(()=>{
   }
   function receive(d,item) {
     if (item.type==='ccr') return;
-    const type=item.type==='tank'?GAS_TANK_ITEM[item.gas]:item.type;
+    const type=item.type==='tank'?tankItemOf(item.gas):item.type;
     if (type==='reel' && capacity(d).reel>=item.amount) { d.reel.left+=item.amount; return; }
     const {w,h}=PACK_ITEMS[type];
     let slot=PackGrid.findSlot(d.inv,w,h);
@@ -97,8 +97,8 @@ const CoopTrade=(()=>{
     }
   }
   function describe(item) {
-    const type=item.type==='tank'?GAS_TANK_ITEM[item.gas]:item.type;
-    const extra=item.type==='tank'?`${Math.round(item.bar)} bar`:type==='glow'?`${item.amount} 支`:
+    const type=item.type==='tank'?tankItemOf(item.gas):item.type;
+    const extra=item.type==='tank'?`${GASES[item.gas].custom?GASES[item.gas].mix+' · ':''}${Math.round(item.bar)} bar`:type==='glow'?`${item.amount} 支`:
       type==='reel'?`${+item.amount.toFixed(1)} m`:type==='dpv'?`${Math.round(item.amount)}%${item.dented?" · 受损":""}`:'';
     return PACK_ITEMS[type].name+(extra?' · '+extra:'');
   }
@@ -212,7 +212,7 @@ const CoopTrade=(()=>{
       const top=el.scrollTop;
       el.replaceChildren(...items.map(item=>{
         const b=document.createElement('button');
-        const type=item.type==='tank'?GAS_TANK_ITEM[item.gas]:item.type;
+        const type=item.type==='tank'?tankItemOf(item.gas):item.type;
         b.dataset.type=type; b.disabled=!!Coop.pending || !item.key || !!item.blocked;
         b.innerHTML=packItemSVG(type)+`<span class="tradeLabel">${label(item)}</span><b>${item.blocked?'先收线':grab?'抢取':'送出'}</b>`;
         b.onclick=()=>{ if (target(selected) && !Coop.pending) Coop.exchange(kind,selected,item.key); refresh(); };

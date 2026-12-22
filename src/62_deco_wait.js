@@ -10,7 +10,7 @@ function ffBlock(d,stop=d.plan.firstStop) {
   if (d.oxRisk>.15) return '氧中毒前兆，先降低氧分压';
   if (d.dead || d.hypoxia>.1 || d.co2>.65 || d.vertigo>.35 || d.hpns>.65 || d.dcs>35 || d.sleepT>0 || d.jerk>.3) return '身体状态异常';
   if (d.outOfGas || !d.gas) return '气瓶已空，请换气';
-  if (d.ccrOn && d.bar<=5) return '检查 CCR';
+  if(d.ccrOn && ((!decoFF.on && (d.plan.pending||d.plan.invalid)) || CCR.predictionFault(d.loop))) return '检查 CCR 预测';
   // 推荐深度以外的气体也能用来减压，只要这个深度的氧分压能安全呼吸。
   if (!d.ccrOn && !gasSuits(d.gasDef.id,d.depth)) {
     const po2=d.gasDef.fO2*ambP(d.depth);
@@ -20,10 +20,8 @@ function ffBlock(d,stop=d.plan.firstStop) {
   const light=d.activeLightKind, L=d.light;
   if (d.squeezeFit?.blocked) return '身体受困';
   const seconds=Math.max(0,decoFF.on ? decoFF.est-decoFF.el : Math.max(1,d.plan.firstTime))/DECO_NORMAL_RATE;
-  if (d.ccrOn) {
-    const minutes=seconds*DECO_NORMAL_RATE;
-    if (d.loopAlarm || d.loop.flushLeft || d.loop.scrub<minutes+2 || d.gas<15+minutes*2) return '检查 CCR';
-  }
+  // 回路使用动态预测及实际状态，不再套用线性的剩余时间换算。
+  if(d.ccrOn && (d.loopAlarm || d.loop.flushLeft)) return '检查 CCR';
   if (light!=='off') {
     const bat=light==='dpv' ? d.dpvBat : L.bat[light==='backup' ? L.backupIdx : 0];
     const drain=seconds*100/((light==='backup' ? 16 : PRIMARY_MIN)*60);
@@ -94,9 +92,11 @@ function updateDecoSkip(d,dt,inp,env,events) {
     if (ev.lightDead||ev.dpvBatDead||ev.batLow||ev.dpvBatLow) reason='检查灯具电量';
     if (reason) break;
   }
-  d.plan=Deco.plan(d.T,d.depth,d.anchor,mix); d.ndl=Deco.ndl(d.T,d.depth,mix); d.planTimer=.5;
+  if(d.ccrOn) {
+    if(reason||done()) d.updatePrediction(0,true);
+  } else {d.plan=Deco.plan(d.T,d.depth,d.anchor,mix); d.ndl=Deco.ndl(d.T,d.depth,mix); d.planTimer=.5;}
   if (reason) stopDecoSkip(d,reason);
-  else if (done() || d.plan.firstStop!==ff.stop) stopDecoSkip(d,'本站完成',true);
+  else if (done() || (!d.ccrOn && d.plan.firstStop!==ff.stop)) stopDecoSkip(d,'本站完成',true);
   else if (ff.el>ff.est+2) stopDecoSkip(d,'重新评估停留');
   return ff.on;
 }

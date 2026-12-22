@@ -56,9 +56,9 @@ const QuickBar = (() => {
       if (b.dataset.quickKey !== key) {
         b.dataset.quickKey = key;
         const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
-        const gas = GASES[TANK_ITEM_GAS[tankTypes[key]]];
+        const type = tankTypes[key], gas = GASES[TANK_ITEM_GAS[type]];
         b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span><b class="quickCount" aria-hidden="true"></b>`;
-        b.setAttribute('aria-label', `${i+1} ${gas ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
+        b.setAttribute('aria-label', `${i+1} ${gas && type !== 'stageMix' ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
       }
       const n = count(key, d), badge = b.querySelector('.quickCount');
       if (badge && badge.textContent !== n) badge.textContent = n;

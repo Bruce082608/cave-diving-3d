@@ -63,7 +63,7 @@ const UI = {
     }, ms);
   },
   setText(id, html) { if (this.last[id] !== html) { this.last[id] = html; $(id).innerHTML = html; } },
-  fmtMin(m) { return m >= 99 ? '99+' : Math.floor(m) + "'"; },
+  fmtMin(m) { return m==null?'—':m >= 99 ? '99+' : Math.floor(m) + "'"; },
 
   // 仪表画布按设备像素比绘制（高分屏不发虚），逻辑坐标不变
   hiDPI(g, w, h, minScale = 1) {
@@ -224,14 +224,14 @@ const UI = {
       g.font = '600 13px ' + J;
       g.fillText(viol ? '越过减压天花板，下潜！' : '减压停留', 40, 140, 130);
       const st = (d.plan.firstStop || Math.ceil(d.ceil / 3) * 3) + 'm';
-      const minutes = Math.max(1, Math.ceil(d.plan.firstTime)) + '′';
+      const minutes = d.plan.pending||d.plan.invalid?'—':Math.max(1, Math.ceil(d.plan.firstTime)) + '′';
       g.fillStyle = viol ? BAD : WARN; g.font = '600 34px ' + N;
       g.fillText(st+'  '+minutes, 40, 181, 173);
       g.font = '13px ' + J; g.fillStyle = DIM; g.textAlign = 'right';
       g.fillText('天花板 ' + d.ceil.toFixed(1) + ' m', W - 16, 162, 105);
-      g.fillText('出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', W - 16, 182, 105);
+      g.fillText(d.plan.invalid?'预测不可用':d.plan.pending?'预测计算中':'出水需 ' + (d.plan.truncated ? '≥' : '') + Math.ceil(d.plan.tts) + '′', W - 16, 182, 105);
     } else {
-      g.fillStyle = DIM; g.font = '600 13px ' + J; g.fillText('免减压时间', 40, 140);
+      g.fillStyle = DIM; g.font = '600 13px ' + J; g.fillText(d.ndl==null?(d.ndlPending?'免减压 · 计算中':'免减压 · 不可用'):'免减压时间', 40, 140);
       const ndlColor = d.ndl < 5 ? WARN : '#79efd1';
       g.fillStyle = ndlColor; g.font = '600 38px ' + N;
       g.fillText(casualDive()?'∞':this.fmtMin(d.ndl), 40, 182, 69);
@@ -360,7 +360,7 @@ const UI = {
       }
       g.textAlign='center';
       line('吸收罐 '+CCR.scrubText(l),137,12,l.scrub<=27?red:l.scrub<=54?gold:'#deefec');
-      line(d.bailout?'应急 OC · '+Math.floor(d.bailoutL)+' L':'无合适应急瓶',154,11,d.bailout?mint:gold);
+      line(d.bailout?'OC '+Math.floor(d.bailoutL)+' L'+(d.bailoutShared?' (含共用)':''):'无合适应急瓶',154,11,d.bailout?mint:gold);
       return;
     }
     const a0 = Math.PI * 0.75, a1 = Math.PI * 2.25, MAX = 300;

@@ -22,12 +22,12 @@ const SaveFile = (() => {
   }
   function loot(l) {
     l=l && typeof l==='object'?l:{};
-    return {tanks:list(l.tanks,8,t=>t && Object.hasOwn(GASES,t.gas) && fin(t.bar,0,300)).map(t=>({gas:t.gas,bar:t.bar,L:STAGE_L})),
+    return {tanks:list(l.tanks,8,t=>t && isGas(t.gas) && fin(t.bar,0,300)).map(t=>({gas:t.gas,bar:t.bar,L:STAGE_L})),
       dpv:l.dpv && fin(l.dpv.bat,0,100)?{bat:l.dpv.bat}:null, bat:count(l.bat,0,16), reel:num(l.reel,0,0,2000), glow:count(l.glow,0,200)};
   }
   function dive(r) {
     if (!r || typeof r!=='object' || !Array.isArray(r.p) || r.p.length%3 || !r.p.every(Number.isFinite) || !Array.isArray(r.ev) ||
-        !Array.isArray(r.tanks) || !r.tanks.every(t=>t && Object.hasOwn(GASES,t.gas) && [t.s,t.e,t.L].every(Number.isFinite)) ||
+        !Array.isArray(r.tanks) || !r.tanks.every(t=>t && isGas(t.gas) && [t.s,t.e,t.L].every(Number.isFinite)) ||
         !r.end || typeof r.end.kind!=='string' || ![r.n,r.at,r.time,r.max].every(Number.isFinite)) return null;
     const out=plain(r);
     out.p=r.p.slice(0,3000);
@@ -56,7 +56,7 @@ const SaveFile = (() => {
       dives:count(s.dives), maxDepthEver:num(s.maxDepthEver,0,0,400), totalDist:num(s.totalDist,0,0,1e9),
       cns:num(s.cns,0,0,1000), restMinutes:count(s.restMinutes,720,1440), inWater:s.inWater===true, supplyInstalled:s.supplyInstalled===true,
       pendingRest:['rescue','rest','interrupted'].includes(s.pendingRest)?s.pendingRest:'',
-      staged:list(s.staged,200,t=>t && [t.x,t.y,t.z].every(v=>fin(v,-20000,20000)) && fin(t.bar,0,300) && Object.hasOwn(GASES,t.gas??'air')).map(t=>({
+      staged:list(s.staged,200,t=>t && [t.x,t.y,t.z].every(v=>fin(v,-20000,20000)) && fin(t.bar,0,300) && isGas(t.gas??'air')).map(t=>({
         x:t.x,y:t.y,z:t.z,d:Array.isArray(t.d) && t.d.length===3 && t.d.every(v=>fin(v,-1,1))?[...t.d]:[1,0,0],
         bar:t.bar,L:STAGE_L,gas:t.gas||'air',placedDive:count(t.placedDive),cacheReady:t.cacheReady===true||undefined,supply:t.supply===true||undefined})),
       glowsticks:list(s.glowsticks,2000,g=>Array.isArray(g) && (g.length===3 || g.length===4) && g.every(Number.isFinite)).map(g=>[...g]),
@@ -76,9 +76,10 @@ const SaveFile = (() => {
     if (s.loadout && typeof s.loadout==='object') {
       out.loadout={};
       for (const k of Object.keys(PACK_ITEMS)) out.loadout[k]=count(s.loadout[k],0,PACK_ITEMS[k].max);
+      out.loadout.mixes=list(s.loadout.mixes,STAGE_MAX,isGas);
       if (Object.hasOwn(CCR.presets,s.loadout.diluent)) out.loadout.diluent=s.loadout.diluent;
       if (CCR.setpoints.includes(s.loadout.setpoint)) out.loadout.setpoint=s.loadout.setpoint;
-      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y})=>({type,x,y}));
+      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y,gas})=>({type,x,y,...(type==='stageMix' && isGas(gas)?{gas}:{})}));
     }
     if (s.divelog && typeof s.divelog==='object') {
       out.divelog={v:1,list:list(s.divelog.list,80,r=>r).map(dive).filter(Boolean)};

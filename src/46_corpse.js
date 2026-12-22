@@ -27,6 +27,7 @@ function corpseAssets() {
     deep: pm({ color: 0x8c3912, roughness: 0.82 }, { silt: 0.2 }),
     ean: pm({ color: 0x238856, roughness: 0.82 }, { silt: 0.2 }),
     o2: pm({ color: 0x3585ac, roughness: 0.82 }, { silt: 0.2 }),
+    mix: pm({ color: 0x7a5cb8, roughness: 0.82 }, { silt: 0.2 }),
   };
   const mDpv = pm({ color: 0x1d242b, roughness: 0.48, metalness: 0.35 }, { silt: 0.22 });
   const mDpvStripe = pm({ color: 0xaa7816, roughness: 0.65, metalness: 0.15 }, { silt: 0.18 });
@@ -364,7 +365,7 @@ function syncCorpseVisuals(corpse) {
     const slot = lp.tanks[i];
     if (i < tanks.length) {
       slot.group.visible = true;
-      slot.band.material = A.mBand[tanks[i].gas] || A.mBand.air;
+      slot.band.material = A.mBand[GASES[tanks[i].gas]?.custom ? 'mix' : tanks[i].gas] || A.mBand.air;
     } else {
       slot.group.visible = false;
     }

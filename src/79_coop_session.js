@@ -346,7 +346,7 @@ const Coop = (() => {
     return out;
   }
   function validKit(k) {
-    return k && typeof k.key==='string' && Object.hasOwn(GAS_TANK_ITEM,k.gas) && Number.isFinite(k.bar) && k.bar>=0 && k.bar<=500 && k.L===STAGE_L;
+    return k && typeof k.key==='string' && isGas(k.gas) && Number.isFinite(k.bar) && k.bar>=0 && k.bar<=500 && k.L===STAGE_L;
   }
   function acceptPose(from,p) {
     if (!p || !R.vector(p.p) || !R.vector(p.f) || !Array.isArray(p.kit) || p.kit.length>STAGE_MAX || !p.kit.every(validKit) ||
