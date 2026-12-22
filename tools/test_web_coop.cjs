@@ -58,6 +58,7 @@ async function run(browser, url) {
       __G.trails.push([[0,-2,0],[n.x/2,n.y/2,n.z/2],[n.x,n.y,n.z]])
       const laid=w.tunnels[0].pts.slice(0,6).map(p=>new __dbg.THREE.Vector3(p.x,p.y+.4,p.z).multiplyScalar(100).round().divideScalar(100))
       __G.lines.push({pts:laid,exitAtStart:true,permanent:false})
+      __dbg.Signs.restore([[1,-9,2,0,0,1,0,'出发前立的牌'],[9,-9,2,0,0,1,1,'留着']])
       dispatchEvent(new Event('pagehide'))
       return {key:__G.explore.key(n.x,n.y,n.z),node:n.id,laid:laid.map(p=>p.toArray()),slot:__G.slot}
     })
@@ -147,6 +148,7 @@ async function run(browser, url) {
     for (const p of pages) assert(await p.evaluate(m=>__G.explore.cells.has(m.key) && __G.discovered.has(m.node) &&
       __G.trails.some(t=>t.length===3 && t[2][1]<0) && __G.lines.some(l=>!l.permanent && l.pts.length===m.laid.length &&
         l.pts.every((q,i)=>q.distanceTo(new __dbg.THREE.Vector3(...m.laid[i]))<.006)),hostMap), '队员应看到房主存档的地图')
+    for (const p of pages) assert.deepEqual(await p.evaluate(()=>__dbg.Signs.list.map(s=>[s.id,s.text,s.wall])),[['base:0','出发前立的牌',false],['base:1','留着',true]])
     assert.deepEqual(await host.evaluate(()=>__G.coop.owner),{slot:hostMap.slot,seed:2617})
     assert.equal(await guest.evaluate(()=>__G.coop.owner),null)
     console.log('Host save map shared with the team')
@@ -695,6 +697,17 @@ async function testReturn(host,guest,capture) {
     return st.netKey
   })
   await guest.waitForFunction(k=>!__G.coop.pending && __G.diver.tanks.some(t=>t.netKey===k),{timeout:5000},key)
+  // 队员收走房主存档里的旧牌，再立一块新的，两边一致并写回房主存档
+  await guest.evaluate(()=>{
+    const {Signs,THREE}=__dbg
+    Signs.take(Signs.list[0])
+    const s=Signs.add({id:'new',pos:__G.diver.pos.clone(),facing:new THREE.Vector3(1,0,0),wall:true,text:'往里有气室',by:'',mine:true})
+    Object.assign(s,__G.coop.sign(s))
+  })
+  await host.waitForFunction(()=>{
+    const saved=JSON.parse(localStorage.getItem('wuguang_cave_slots_v3'))[__G.coop.owner.slot].signs, live=__dbg.Signs.list
+    return live.map(s=>s.text).join()==='留着,往里有气室' && live[1].by && saved.map(a=>a[7]).join()==='留着,往里有气室'
+  },{timeout:8000})
   // 客机水下测绘自动交给全队，房主写回存档
   const survey=await guest.evaluate(()=>{
     const p=__G.world.tunnels.at(-1).pts.at(-1), k=__G.explore.key(p.x,p.y,p.z)

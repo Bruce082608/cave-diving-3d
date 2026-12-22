@@ -48,10 +48,10 @@ const CoopMap = (() => {
     const trails=slot?(slot.trails||[]).slice(-60).map(points):game.trails;
     const map = slot ? {
       v:1,cells:packInts(slot.cells||[]),disc:slot.discovered||[],sq:slot.discSq||[],
-      laid:(slot.laid||[]).filter(a=>a.length>=6).map(a=>packPts(points(a),100)),trails:[],
+      laid:(slot.laid||[]).filter(a=>a.length>=6).map(a=>packPts(points(a),100)),signs:Signs.clean(slot.signs),trails:[],
     } : {
       v: 1, cells: packInts(game.explore.cells.keys()), disc: [...game.discovered], sq: [...game.discSq],
-      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), trails: [],
+      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), signs: Signs.save(), trails: [],
     };
     let size = JSON.stringify(map).length;
     if (size > BUDGET || map.laid.length>600 || map.laid.some(a=>a.length>60000) || map.cells.length>400000) return null;
@@ -79,6 +79,7 @@ const CoopMap = (() => {
         return pts && Object.assign(pts, { key: 'base:' + i });
       }).filter(Boolean),
       trails: (Array.isArray(m.trails) ? m.trails.slice(-60) : []).map(a => unpackPts(a, 10)).filter(Boolean),
+      signs: Signs.clean(m.signs),
     });
     // 地点编号要等洞穴生成后才能核对
     Object.defineProperty(save, 'discovered', { get: () => disc.filter(i => i < game.world.nodes.length) });
@@ -223,9 +224,22 @@ const CoopMap = (() => {
         }
       }
     }
+    // 告示牌按位置和文字核对。提前离开的建房人据此补上队友立的牌，去掉已拆的牌。
+    const signs=Signs.clean(s.signs), same=(a,b)=>a[7]===b[7] && Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<.05;
+    for (const [,a] of Array.isArray(m.unposted)?m.unposted:[]) for (const b of Signs.clean([a])) {
+      const i=signs.findIndex(x=>same(x,b));
+      if (i<0) continue;
+      signs.splice(i,1); changed=true;
+      if (live) { const old=Signs.list.find(x=>same(Signs.pack(x),b)); if (old) Signs.remove(old); }
+    }
+    for (const [,a] of Array.isArray(m.signs)?m.signs:[]) for (const b of Signs.clean([a])) {
+      if (signs.some(x=>same(x,b))) continue;
+      signs.push(b); changed=true;
+      if (live) Signs.restore([b]);
+    }
     if (!changed) return false;
     for (const k of cells) ex.addCell(k);
-    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid});
+    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid,signs});
     stats(s,w,ex);
     if (live) {
       for (const i of disc) game.discovered.add(i);
@@ -261,6 +275,7 @@ const CoopMap = (() => {
       const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
       s.trails = [...base.trails, ...fresh].slice(-60);
       s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
+      s.signs = Signs.save();
       saveAllSlots(slots);
       return true;
     } catch (e) {

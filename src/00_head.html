@@ -528,7 +528,37 @@ body.touch #achievementNotices{top:calc(8px + env(safe-area-inset-top,0px));left
 body.touch.playing #achievementNotices{top:calc(var(--gauge) + 10px);left:auto;right:calc(8px + var(--sr));transform:none;justify-items:end;max-width:40vw}
 body.touch .achievementNotice{font-size:11px;letter-spacing:.02em;padding:4px 7px}
 body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
-#stagePicker{z-index:29;background:rgba(2,8,10,.35)}
+#stagePicker,#signEditor{z-index:29;background:rgba(2,8,10,.35)}
+#signEditor .card{width:min(470px,94vw);padding:18px 20px}
+#signEditor h2{margin:0 0 10px;font-size:19px}
+#signEditor h2 small{font-size:12.5px;font-weight:400;letter-spacing:.04em;color:#a9c4bf;margin-left:8px}
+#signText{display:block;width:100%;box-sizing:border-box;resize:none;font:600 21px/1.45 "KaiTi","STKaiti",var(--f-sans);text-align:center;
+  color:#1d2422;background:#ddd4b2;border:4px solid #b4551f;border-radius:5px;padding:12px 14px;outline:none;user-select:text;-webkit-user-select:text}
+#signText:focus{box-shadow:0 0 0 2px #ffe1a6}
+#signText::placeholder{color:#7c7355}
+#signPhrases{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+#signPhrases button{padding:4px 9px;font-size:12.5px;letter-spacing:0}
+.signActs{display:flex;align-items:center;gap:9px}
+#signCount{margin-right:auto;font:13px var(--f-num);color:#a9c4bf}
+#signCount.over{color:#ff8a6a}
+.bodyNote{margin:0 0 12px;color:#c9d8d3;font-size:14px;line-height:1.75}
+.rescueBoard{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,.42fr);gap:clamp(16px,2.6vw,40px);padding:clamp(14px,2.2vw,32px)}
+.rescueBoard h2{margin:0 0 8px;font-size:20px;color:#ffc79f}
+.rescueBoard h3{margin:0 0 8px;font-size:14px;color:#8df2de;letter-spacing:.08em}
+.rescueBoard .lead{color:#a9c9cb;margin:0 0 14px;line-height:1.75}
+.rescueBoard ul{list-style:none;margin:0 0 18px;padding:0}
+.rescueBoard .rescueList{display:grid;gap:9px}
+.rescueList li{border:1px solid #c2703f66;border-radius:7px;background:#1b1a17b8;padding:11px 14px}
+.rescueList li.post{border-color:#4d8c8866;background:#0b2630b8}
+.rescueList li>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.rescueList b{font-size:16px;color:#f4efdf}
+.rescueList :is(span,em){font-size:12.5px;color:#9db9b8;font-style:normal}
+.rescueList em{color:#ffc79f}
+.rescueList p{margin:5px 0 0;color:#cadad6;line-height:1.6}
+.rescueList .where{color:#ffc79f}
+.rescueBoard aside li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #54868533;font-size:13px;color:#c5dcd9}
+.rescueBoard aside :is(time,b){white-space:nowrap;color:#9db9b8;font-weight:500}
+@media(max-width:760px){.rescueBoard{grid-template-columns:minmax(0,1fr)}}
 #stagePicker .card{width:min(360px,91vw);padding:20px 22px}
 #stagePicker h2{margin:0 0 12px;font-size:20px}
 .stageChoices{display:grid;gap:6px}
@@ -1130,7 +1160,7 @@ body.touch #status .st:not([data-k=gas]):not([data-k=buoy]){display:none}
 body.touch #status:not(:has(.st[data-k=gas],.st[data-k=buoy])){display:none}
 /* 按钮 */
 #touchUI{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:16;pointer-events:none}
-body.touch:has(:is(#pause,#panel,#mapView,#packOverlay,#corpseModal,#stagePicker,#surface,#death,#entryModal):not(.hidden)) #touchUI{visibility:hidden}
+body.touch:has(:is(#pause,#panel,#mapView,#packOverlay,#corpseModal,#stagePicker,#signEditor,#surface,#death,#entryModal):not(.hidden)) #touchUI{visibility:hidden}
 #tLook{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:auto}
 button.tb{pointer-events:auto;position:relative;box-sizing:border-box;min-width:0;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:2px;
   text-align:center;letter-spacing:.04em;line-height:1.1;font-size:12px;color:var(--line);white-space:nowrap;
@@ -1975,6 +2005,7 @@ body.touch #dockUse::before{display:none}
   <form method="dialog">
     <h2 id="confirmTitle"></h2>
     <p id="confirmDetail"></p>
+    <label id="confirmOption" hidden><input type="checkbox" checked><span></span></label>
     <div><button id="confirmNo" value="cancel" autofocus>取消</button><button id="confirmYes" value="yes" class="danger"></button></div>
   </form>
 </dialog>
@@ -2023,7 +2054,7 @@ body.touch #dockUse::before{display:none}
 </div>
 <div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
   <div id="lcd">
-    <header><label id="pcSite"><span>跳水点</span><select id="pcEntry"></select></label><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcRest"><span></span>休息</button><button id="pcInputs" class="hidden" aria-pressed="true">参数</button><button id="pcExpand" aria-pressed="false" title="最大化" aria-label="最大化">⛶</button><button id="pcClose">离开电脑</button></header>
+    <header><label id="pcSite"><span>跳水点</span><select id="pcEntry"></select></label><button id="pcPlan">潜水规划</button><button id="pcMap">三维地图</button><button id="pcLog">潜水日志</button><button id="pcRescue" class="hidden">遗体回收</button><button id="pcRest"><span></span>休息</button><button id="pcInputs" class="hidden" aria-pressed="true">参数</button><button id="pcExpand" aria-pressed="false" title="最大化" aria-label="最大化">⛶</button><button id="pcClose">离开电脑</button></header>
     <section id="pcRoute" class="card"></section>
     <section id="planPage" class="hidden">
       <div id="planInputs">
@@ -2061,12 +2092,19 @@ body.touch #dockUse::before{display:none}
     </div>
   </figure>
     </section>
+    <section id="rescuePage" class="card hidden"></section>
     <section id="logPage" class="card hidden"><button class="sm hidden" id="pcRouteReview"></button><div id="pcRecords"></div><details><summary>探索统计与近期潜次简表</summary><div id="menuStats"></div><div id="diveRows"></div></details></section>
   </div>
 </div>
 
 <div id="entryModal" class="ov hidden"><div class="card" id="entryCard"></div></div>
 <div id="corpseModal" class="ov panel hidden"><div class="card corpseCard" id="corpseCard"></div></div>
+<div id="signEditor" class="ov panel hidden"><div class="card" role="dialog" aria-modal="true" aria-labelledby="signTitle">
+  <h2 id="signTitle">告示牌 <small id="signWhere"></small></h2>
+  <textarea id="signText" rows="3" maxlength="120" spellcheck="false" enterkeyhint="done" placeholder="写给后来的人，最多 40 字" aria-label="告示牌文字"></textarea>
+  <div id="signPhrases" role="group" aria-label="常用语"></div>
+  <div class="signActs"><span id="signCount"></span><button class="sm" id="signCancel">取消</button><button class="sm primary" id="signOk">立牌</button></div>
+</div></div>
 <div id="stagePicker" class="ov panel hidden"><div class="card" role="dialog" aria-modal="true" aria-labelledby="stagePickerTitle">
   <h2 id="stagePickerTitle">选择要挂的气瓶</h2>
   <div id="stageChoices" class="stageChoices"></div>

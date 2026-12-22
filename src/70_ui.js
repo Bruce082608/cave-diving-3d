@@ -510,6 +510,12 @@ const UI = {
       if (id!==team.room.me && !p.bye && time-p.at<2000 && RemoteDivers.visibleState(p.state)) yield [id,p.p,p.slot];
     }
   },
+  // 地图上的附加标记：搜寻范围、告示牌，最上层是队友。
+  drawMarks(g,project,width,height,label=true) {
+    if (game.coop?.trip.shared) Rescue.draw(g,project,width,height);
+    Signs.draw(g,project,width,height,label);
+    this.drawTeammates(g,project,width,height);
+  },
   drawTeammates(g,project,width,height) {
     const team=game.coop;
     if (!team?.trip.markers || !team.started || team.reconnecting || team.detached) return;
@@ -548,7 +554,8 @@ const UI = {
     // 首次收到全图位置时缩小到能容纳所有人的比例。手动拖动或缩放立即接管。
     if (this.fitPlayers && game.coop?.chart.size) {
       const p=game.diver.pos, half=$('mapCanvas').width*.42;
-      for (const {p:[x,y,z]} of game.coop.chart.values()) {
+      const near=Rescue.spots().map(c=>({p:[c.x,c.y,c.z],d:Math.hypot(c.x-p.x,c.z-p.z)+24})).sort((a,b)=>a.d-b.d)[0];
+      for (const {p:[x,y,z]} of [...game.coop.chart.values(),...near?[near]:[]]) {
         this.mapZoom=Math.min(this.mapZoom,half/Math.max(1,Math.abs(x-p.x),Math.abs(z-p.z)));
         const r=Math.hypot(x-p.x,(y-p.y)*this.map3d.zScale,z-p.z);
         this.map3d.zoom=Math.min(this.map3d.zoom,half/((1+half/960)*1.65*Math.max(1,r)));
@@ -688,7 +695,7 @@ const UI = {
     // 荧光棒
     g.fillStyle = '#3fbf3a';
     for (const gl of game.glowsticks) { g.save(); g.globalAlpha *= gl.strength; g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); g.restore(); }
-    this.drawTeammates(g,this.mapProj,S,S);
+    this.drawMarks(g,this.mapProj,S,S,sc>2.6);
     // 玩家
     g.save(); g.translate(tx(p.x), tz(p.z)); g.rotate(-game.diver.yaw);
     g.fillStyle = '#b3261e'; g.beginPath(); g.moveTo(0, -12); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill();
@@ -1059,7 +1066,7 @@ const UI = {
     items.sort((a, b) => a.z - b.z);
     for (let i = 0; i < items.length; i++) items[i].draw();
     Nav.drawMapRoute(g);
-    this.drawTeammates(g,proj,width,height);
+    this.drawMarks(g,proj,width,height,sc>3.4);
     // 3) 3D 界面覆盖层：左侧深度色标 + 右上角 3D 坐标轴指南针 + 底部图例
     // 3a) 深度色标（0 ~ 145 m）
     const bx = 30, by = 82, bw = 14, bh = 270;
@@ -1193,7 +1200,7 @@ function renderShortcuts() {
     [k('light') + ' / ' + k('backup'), '主灯 / 备用灯'],
     [k('swap') + ' / ' + k('stage'), '换气 / 挂瓶'],
     [k('reel') + ' / ' + k('glow'), '布线 / 荧光棒'],
-    [k('retrieve'), '收绳 / 荧光棒'],
+    [k('retrieve') + ' / ' + k('sign'), '收回 / 告示牌'],
     [k('battery') + ' / ' + k('dpv'), '换电池 / 推进器'],
     [k('pack') + ' / ' + k('map'), '背包 / 草图', 'mapKey'],
     casualDive() ? ['左键', '按住看表'] : ['左键 / ' + k('dpvGear'), '看表 / 换挡'],
@@ -1278,15 +1285,19 @@ const KeymapEditor = (() => {
 })();
 
 // Browser top layer isolates confirmation from the panel or live pack underneath.
-function stationConfirm(title, detail, action) {
+// option 是可选的勾选项文字。有勾选项时，确认后返回 {checked}，否则返回 true。
+function stationConfirm(title, detail, action, option = '') {
   const dialog=$('stationConfirm');
   if (dialog.open) return Promise.resolve(false);
   $('confirmTitle').textContent=title;
   $('confirmDetail').textContent=detail;
   $('confirmYes').textContent=action;
+  $('confirmOption').hidden=!option;
+  $('confirmOption').querySelector('span').textContent=option;
+  $('confirmOption').querySelector('input').checked=true;
   dialog.returnValue='cancel';
   dialog.showModal();
-  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes'),{once:true}));
+  return new Promise(resolve=>dialog.addEventListener('close',()=>resolve(dialog.returnValue==='yes' && (!option || {checked:$('confirmOption').querySelector('input').checked})),{once:true}));
 }
 $('stationConfirm').addEventListener('keydown',e=>e.stopPropagation());
 function openPanel(html, onClose, prop = '') {

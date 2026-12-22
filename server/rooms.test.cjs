@@ -1,5 +1,6 @@
 const {test} = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path')
 const {once, on} = require('node:events')
 const {WebSocket} = require('ws')
 const {start} = require('./rooms.cjs')
@@ -37,7 +38,7 @@ const config = {seed:2617, difficulty:'normal'}
 test('creation fixes world across leadership changes and only creator can collect the final map', {timeout:5000}, async t=>{
   const enter=await setup(t)
   const world={...config,setup:{buoyancy:'easy',autoLevel:true},markers:true,
-    gen:[{p:[0,1],n:1}],map:{v:1,cells:[12,5],disc:[0],sq:[],laid:[[100,-200,300,150,0,0]],trails:[]}}
+    gen:[{p:[0,1],n:1}],map:{v:1,cells:[12,5],disc:[0],sq:[],laid:[[100,-200,300,150,0,0]],signs:[[1,-9,2,0,0,1,0,'旧牌'],[5,-9,2,0,0,1,1,'留着']],trails:[]}}
   const creator=await enter('create',{world,public:true,recover:true})
   const {key,code}=await creator.read('receipt')
   const original=(await creator.read('room')).room
@@ -80,6 +81,11 @@ test('creation fixes world across leadership changes and only creator can collec
   send(host,{type:'unrope',id:1})
   send(host,{type:'unrope',key:mate+':2'})
   for (const key of ['base:0','base:0','base:9','nobody:1']) send(host,{type:'unrope',key})
+  // 告示牌同样谁都能收：建房地图里的旧牌、队友新立的牌
+  for (const m of [{id:mate+':1',text:' 往左\n走 '},{id:mate+':2',text:'拆掉'},{id:'nobody:3',text:'x'},{id:mate+':4',text:'  '}])
+    send(guest,{type:'sign',p:[1,-9,8],f:[0,0,1],wall:true,...m})
+  while ((await host.read('packet')).data.id!==mate+':4') {}
+  for (const id of ['base:0',mate+':2','bad']) send(host,{type:'unsign',id})
   send(host,{type:'unglow',id:mate+':1'})
   assert.equal((await guest.read('packet')).data.type,'unrope')
   while ((await guest.read('packet')).data.type!=='unglow') {}
@@ -101,6 +107,8 @@ test('creation fixes world across leadership changes and only creator can collec
   assert.equal(map.ropes.length,1)
   assert.deepEqual(map.cut,[[mate+':2',[[4,0,0],[5,2,3]]],['base:0',[[1,-2,3],[2.5,-2,3]]],[mate+':3',[[7,0,0],[8,2,3]]]])
   assert.deepEqual(map.taken,[mate+':1'])
+  assert.deepEqual(map.signs,[[mate+':1',[1,-9,8,0,0,1,1,'往左 走']]])
+  assert.deepEqual(map.unposted,[['base:0',world.map.signs[0]],[mate+':2',[1,-9,8,0,0,1,1,'拆掉']]])
   send(diver,{type:'survey',cells:[9,2],sq:[7]})
   diver.send('leave')
   await host.read('packet')
@@ -625,4 +633,96 @@ test('常驻图分批回放超过普通远征容量的测绘和布线，重传�
     let k=0
     return (m.cells||[]).map(d=>k+=d)
   }),Array.from({length:16000},(_,i)=>i-14000))
+})
+
+test('全服共探的告示牌：清洗文字、限量、任何人可就近收走，重启后还在', {timeout:8000},async t=>{
+  const {commonWorld,terrain}=require('./common-world.cjs')
+  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'cave-signs-')),'w.sqlite')
+  const sent=[]
+  let room=commonWorld(file,'test',(socket,event)=>sent.push([socket,event]))
+  const player=(id,name,p)=>({id,name,synced:true,socket:{bufferedAmount:0,readyState:1,id},pose:{state:'diving',p,at:Date.now()}})
+  const a=player('aaaaaaaaaaaa','甲',[0,-10,0]), b=player('bbbbbbbbbbbb','乙',[200,-10,0])
+  room.players.push(a,b)
+  const say=(p,m)=>room.packet(p,{...m,v:1},200), heard=p=>sent.filter(([s])=>s===p.socket).map(([,e])=>e.map).filter(Boolean)
+  say(a,{type:'sign',id:a.id+':1',p:[1,-10,1],f:[0,0,1],wall:true,text:'  往\u202e左\n走  '})
+  assert.deepEqual(heard(b).at(-1).signs,[{id:a.id+':1',p:[1,-10,1],f:[0,0,1],wall:true,text:'往 左 走',by:'甲'}])
+  // 别人的编号、空文字、离得太远、坏坐标都不收
+  for (const m of [{id:b.id+':1'},{id:a.id+':2',text:' \u200b '},{id:a.id+':2',p:[400,-10,0]},{id:a.id+':2',f:[0,0,0]},{id:a.id+':2',p:[1,NaN,1]}])
+    say(a,{type:'sign',p:[1,-10,1],f:[0,0,1],text:'x',...m})
+  assert.equal(heard(b).filter(m=>m.signs).length,1)
+  for (let i=2;i<=9;i++) say(a,{type:'sign',id:a.id+':'+i,p:[i,-10,1],f:[0,0,1],text:'字'.repeat(60)})
+  assert.deepEqual(heard(b).filter(m=>m.unsign).at(-1).unsign,[a.id+':1'],'第九块立起时撤下自己最早的一块')
+  assert.equal(heard(b).at(-1).signs[0].text.length,40)
+  say(b,{type:'unsign',id:a.id+':5'})
+  assert(!heard(a).some(m=>m.unsign?.includes(a.id+':5')),'离得远收不走')
+  b.pose.p=[5,-10,3]
+  say(b,{type:'unsign',id:a.id+':5'})
+  assert.deepEqual(heard(a).at(-1).unsign,[a.id+':5'])
+  say(a,{type:'sign',id:a.id+':5',p:[5,-10,1],f:[0,0,1],text:'重发'})
+  room.close()
+  room=commonWorld(file,'test',(socket,event)=>sent.push([socket,event]))
+  t.after(()=>room.close())
+  room.players.push(a); sent.length=0
+  room.catchup(a,terrain)
+  while (!sent.at(-1)?.[1].done) await new Promise(resolve=>setTimeout(resolve,20))
+  const all=heard(a).find(m=>m.allSigns).allSigns.map(s=>s.id)
+  assert.deepEqual(all,[2,3,4,6,7,8,9].map(i=>a.id+':'+i))
+})
+
+test('遗体回收：委托自动补足，先到者拖带，放下、断线、送回岸上各有记录', {timeout:8000},async t=>{
+  const {commonWorld,terrain}=require('./common-world.cjs')
+  const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'cave-rescue-')),'w.sqlite')
+  let sent=[]
+  const open=()=>commonWorld(file,'test',(socket,event)=>sent.push([socket,event]),{gap:120})
+  let room=open()
+  const player=(id,name,p)=>({id,name,synced:true,socket:{bufferedAmount:0,readyState:1,id},pose:{state:'diving',p,at:Date.now()}})
+  const a=player('aaaaaaaaaaaa','甲',[0,-30,0]), b=player('bbbbbbbbbbbb','乙',[3,-30,0])
+  room.players.push(a,b)
+  const say=(p,m)=>{ p.pose.at=Date.now(); room.packet(p,{type:'body',v:1,...m},200) }, last=p=>sent.filter(([s])=>s===p.socket).map(([,e])=>e.map).filter(Boolean).at(-1)
+  assert.equal(room.squad.open,3); assert.equal(terrain,require('./rescue-sites.json').terrain)
+  const posts=room.squad.snapshot().allBodies
+  assert(posts.every(p=>p.kind==='post' && p.note && p.p[1]<-9) && new Set(posts.map(p=>p.name)).size===3)
+  // 活着的人不能登记遇难；位置要在身边
+  say(a,{op:'lost',p:[0,-34,0],ref:1})
+  assert.equal(room.squad.open,3)
+  a.pose.state='dying'
+  say(a,{op:'lost',p:[0,-90,0],ref:1})
+  assert.equal(room.squad.open,3)
+  say(a,{op:'lost',p:[0,-34,0],yaw:1,ref:77})
+  const body=last(b).bodies[0]
+  assert.deepEqual([body.name,body.author,body.ref,body.kind,body.by],['甲',a.id,77,'diver',null])
+  assert(!('depth' in body) && !('cause' in body),'不公布死因')
+  say(a,{op:'lost',p:[0,-34,0],ref:78})
+  assert.equal(room.squad.open,4,'短时间内不重复登记')
+  // 先到先得，太远不行，一次一位
+  a.pose.state='diving'
+  b.pose.p=[40,-30,0]; say(b,{op:'take',id:body.id}); assert.equal(last(b).bodies[0].by,null)
+  b.pose.p=[1,-33,0]; say(b,{op:'take',id:body.id}); assert.equal(last(a).bodies[0].by,b.id)
+  say(a,{op:'take',id:body.id}); assert.equal(last(a).bodies[0].by,b.id)
+  say(a,{op:'bring',id:body.id}); say(a,{op:'drop',id:body.id,p:[0,-30,0]})
+  assert.equal(room.squad.bodies.get(body.id).p[1],-34)
+  // 深处不能直接送达；放下后记在新位置
+  say(b,{op:'bring',id:body.id}); assert.equal(room.squad.open,4)
+  b.pose.p=[20,-20,0]; say(b,{op:'drop',id:body.id,p:[19,-24,0]})
+  assert.deepEqual(last(a).bodies[0].p,[19,-24,0])
+  // 拖带途中离开，留在最后的位置
+  say(b,{op:'take',id:body.id}); b.pose.p=[26,-15,0]; room.squad.pose(b)
+  room.forget(b)
+  assert.deepEqual([last(a).bodies[0].by,last(a).bodies[0].p],[null,[26,-15,0]])
+  // 送到水面
+  say(b,{op:'take',id:body.id}); b.pose.p=[26,-.6,0]; sent=[]
+  say(b,{op:'bring',id:body.id})
+  const maps=sent.filter(([s])=>s===a.socket).map(([,e])=>e.map)
+  assert.deepEqual(maps[0].unbody,[{id:body.id,why:'home',by:'乙'}])
+  assert.equal(maps[1].rescued.total,1); assert.deepEqual([maps[1].rescued.recent[0].name,{...maps[1].rescued.best[0]}],['甲',{by:'乙',n:1}])
+  // 委托被带回后，过一段时间补上新的。出水瞬间断线、没发出送达消息，也算送到
+  const p=posts[0]
+  a.pose.p=p.p; say(a,{op:'take',id:p.id}); a.pose.p=[0,-1,0]; room.squad.pose(a)
+  a.pose.state='surface'; room.squad.pose(a); a.pose.state='diving'
+  assert.equal(room.squad.open,2)
+  await new Promise(resolve=>setTimeout(resolve,320))
+  assert.equal(room.squad.open,3)
+  assert(!room.squad.snapshot().allBodies.some(x=>x.name===p.name),'新委托换了人')
+  room.close(); room=open(); t.after(()=>room.close())
+  assert.equal(room.squad.open,3); assert.equal(room.squad.snapshot().rescued.total,2)
 })

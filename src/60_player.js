@@ -208,8 +208,9 @@ const PACK_ITEMS = {
   bat:   { name: '通用电池', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `主灯约 ${torchMinutes()} 现实分钟，${casualDive()?'也可给推进器换电':'不能给动力电池充电'}。拖到设备槽或按 <kbd>${K('battery')}</kbd> 更换`; } },
   reel:  { name: '线轴', unit: '卷', cost: 1, w: 1, h: 1, max: 6, get desc() { return `每卷 ${REEL_UNIT} m，双击或按 <kbd>${K('reel')}</kbd> 布线`; } },
   glow:  { name: '荧光棒', unit: '包', cost: 1, w: 1, h: 1, max: 4, get desc() { return `每包 ${GLOW_PACK} 支，双击或按 <kbd>${K('glow')}</kbd> 投放。每支逐渐变暗，现实时间 10 分钟后熄灭。`; } },
+  sign:  { name: '告示牌', unit: '块', cost: 1, w: 1, h: 1, max: 4, get desc() { return `写上几句话，立在洞底或钉在岩壁上，不会消失。双击或按 <kbd>${K('sign')}</kbd> 放置，松开引导绳后按住 <kbd>${K('retrieve')}</kbd> 收回`; } },
 };
-const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, bat: 1, reel: 3, glow: 2, dpv: 0, ccr: 0 };
+const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, bat: 1, reel: 3, glow: 2, sign: 0, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
 const packUsed = (lo) => Object.keys(PACK_ITEMS).reduce((s, k) => s + (lo[k] || 0) * PACK_ITEMS[k].cost, 0);
 const PackGrid = {
@@ -459,6 +460,7 @@ class Diver {
     this.dpvFault = '';
     this.dpvStrikes = this.dpvHitAt = this.dpvSnag = 0;
     this.tow = null;
+    this.haul = false;   // 正在拖带遗体
     this.dpvBatWarned = false;
     this.active = 0;
     this.spareBat = lo.bat;
@@ -558,7 +560,7 @@ class Diver {
   get motorMinutes() {
     return this.dpvFault ? 0 : this.dpvBat * .01 * TS * DPV_MOTOR_MIN / (this.driveGear.power * this.towLoad);
   }
-  get towLoad() { return this.tow?.active && this.tow.lead ? 1.4 : 1; }
+  get towLoad() { return this.tow?.active && this.tow.lead ? 1.4 : this.haul ? 1.3 : 1; }
   untangle() {
     if (this.dpvFault!=='缠线' || this.speed>.25 || this.dpvThrust) return false;
     this.dpvSnag=0; this.dpvFault=''; this.dpvGear=0;
@@ -766,6 +768,7 @@ class Diver {
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
     let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
     if (dpvPropelling && this.towLoad>1) acc*=.7;
+    else if (this.haul) acc*=.74;
     if (this.hasDpv && !casualDive() && (this.dpvFault || this.dpvBat<=0)) acc *= .8;
     acc *= (1 - (dpvPropelling ? 0.04 : 0.06) * this.stages) * (1 - 0.45 * sqAmt);   // 侧挂瓶增加阻力；窄洞里只能一点点往前挪
     acc *= 1 - 0.3 * this.lean;   // 缺氧时手脚发软
@@ -886,7 +889,7 @@ class Diver {
     const sp = this.vel.length();
     const targetExert = dpvPropelling
       ? clamp((inp.inflate ? 0.05 : 0) + 0.04, 0, 0.08)
-      : clamp(tl * (boost ? 1 : 0.45) + sp * 0.12 + (inp.inflate ? 0.05 : 0), 0, 1);
+      : clamp(tl * (boost ? 1 : 0.45) * (this.haul ? 1.3 : 1) + sp * 0.12 + (inp.inflate ? 0.05 : 0), 0, 1);
     this.exert = damp(this.exert, targetExert, 1.2, dt);
     this.speed = sp;
     this.kicking = tl > 0.1 && !dpvPropelling;

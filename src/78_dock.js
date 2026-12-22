@@ -177,12 +177,13 @@ const Dock = (() => {
     game.history.length = Math.min(50, game.history.length);
   }
   function page(tab) {
-    for (const [button,content] of [['pcPlan','pcRoute'],['pcMap','planPage'],['pcLog','logPage']]) {
+    for (const [button,content] of [['pcPlan','pcRoute'],['pcMap','planPage'],['pcLog','logPage'],['pcRescue','rescuePage']]) {
       $(button).setAttribute('aria-pressed', String(button === tab));
       $(content).classList.toggle('hidden', button !== tab);
     }
     $('pcInputs').classList.toggle('hidden',tab!=='pcMap');
     if (tab === 'pcPlan') return;
+    if (tab === 'pcRescue') { Rescue.render(); return; }
     if (tab === 'pcMap') { estimate(); HoloMap.show(game, $('planPage')); return; }
     $('pcRouteReview').classList.toggle('hidden',!game.lastRoute);
     if (game.lastRoute) {
@@ -233,7 +234,7 @@ const Dock = (() => {
   for (const gas of Object.values(GASES)) $('planMix').add(new Option(gas.name + ' · ' + gas.mix, gas.id));
   $('planMix').add(new Option('CCR · 动态回路','ccr'));
   for (const id of ['planDepth','planTime','planMix']) $(id).oninput = estimate;
-  for (const tab of ['pcPlan','pcMap','pcLog']) $(tab).onclick = () => page(tab);
+  for (const tab of ['pcPlan','pcMap','pcLog','pcRescue']) $(tab).onclick = () => page(tab);
   $('pcRest').onclick = () => {
     const laptop = $('laptop');
     laptop.classList.add('hidden');

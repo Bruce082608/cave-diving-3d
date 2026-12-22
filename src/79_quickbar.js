@@ -1,7 +1,7 @@
 // 快捷栏只保存操作名，消耗品共用库存，气瓶按气体和当前瓶号匹配。
 const QuickBar = (() => {
   const defaults = ['dpv', 'primary', 'backup1', 'reel', 'glow', 'bat'];
-  const names = { dpv:'推进器', primary:'主灯', backup1:'备用灯1', backup2:'备用灯2', reel:'线轴', glow:'荧光棒', bat:'电池', ccr:'CCR', back:'主背瓶' };
+  const names = { dpv:'推进器', primary:'主灯', backup1:'备用灯1', backup2:'备用灯2', reel:'线轴', glow:'荧光棒', sign:'告示牌', bat:'电池', ccr:'CCR', back:'主背瓶' };
   const tankTypes = {};
   for (const [type, gas] of Object.entries(TANK_ITEM_GAS)) {
     for (let i = 1; i <= STAGE_MAX; i++) {
@@ -31,6 +31,7 @@ const QuickBar = (() => {
       }
       case 'reel': return [d.reel.laying, !d.reel.laying && d.reel.left < 4];
       case 'glow': return [false, !d.glows];
+      case 'sign': return [false, !Signs.count(d)];
       case 'bat': return [false, !d.spareBat, d.spareBat / PACK_ITEMS.bat.max];
       case 'ccr': return [d.ccrOn, !d.hasCCR];
       case 'back': return [!d.hasCCR && d.active === 0, d.hasCCR || d.tanks[0].bar <= 3, d.tanks[0].bar / START_BAR];
@@ -43,6 +44,7 @@ const QuickBar = (() => {
   // 消耗品的剩余数量（触屏托盘上替代原来的状态条读数）
   function count(key, d) {
     if (key === 'glow') return String(d.glows);
+    if (key === 'sign') return String(Signs.count(d));
     if (key === 'bat') return String(d.spareBat);
     if (key === 'reel') return Math.round(d.reel.left) + 'm';
     return '';
@@ -90,6 +92,7 @@ const QuickBar = (() => {
       case 'ccr': if (d.hasCCR) toggleCCR(); else UI.toast('未携带 CCR 主机', 'warn'); break;
       case 'dpv': toggleDpv(); break;
       case 'glow': dropGlow(); break;
+      case 'sign': Signs.open(); break;
       case 'reel': if (d.reel.laying) stopReel(); else startReel(); break;
       case 'bat': if (d.spareBat) swapBattery(); else UI.toast('没有备用电池', 'warn'); break;
       default: {

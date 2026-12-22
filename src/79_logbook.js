@@ -61,9 +61,11 @@ function logbookHTML(slots, selected) {
     ${logSketch(s)}
     ${s ? `<dl>${stats.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <footer>${selected === game.slot ? '<strong>✓ 当前使用</strong>' : `<button class="primary" data-slot-load="${selected}">切换载入</button>`}
-    <button data-slot-reset="${selected}">重随新图</button><button class="danger" data-slot-del="${selected}">删除</button></footer>` :
+    <button data-slot-reset="${selected}">重随新图</button><button class="danger" data-slot-del="${selected}">删除</button></footer>
+    <div class="leafFiles"><button data-slot-out="${selected}">导出存档</button><button data-slot-in="${selected}">导入存档</button><span class="leafNote" role="status"></span></div>` :
     `<p>选择难度后，生成一座新的随机洞穴。<br>每个存档独立保存地图、潜水进度、引导绳、气瓶和遗体记录。</p>
-    <footer><button class="primary" data-slot-new="${selected}">＋ 新建随机存档</button></footer>`}
+    <footer><button class="primary" data-slot-new="${selected}">＋ 新建随机存档</button></footer>
+    <div class="leafFiles"><button data-slot-in="${selected}">导入存档</button><span class="leafNote" role="status"></span></div>`}
   </article>
   <div class="leafTabs" aria-hidden="true">${slots.map((_,i) =>
     `<button data-leaf="${i}" aria-pressed="${selected === i}" tabindex="-1">${number(i)}</button>`).join('')}</div>`;

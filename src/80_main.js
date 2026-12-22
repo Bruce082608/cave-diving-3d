@@ -111,6 +111,7 @@ function writeSave() {
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, cacheReady: st.cacheReady || undefined, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
+    signs: Signs.save(),
     difficulty: game.difficulty, setup: game.diveSetup,
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
@@ -412,6 +413,7 @@ async function boot() {
       if (now-litAt < GLOW_LIFETIME) spawnGlow(new THREE.Vector3().fromArray(pos), null, litAt);
     }
   }
+  Signs.restore(save?.signs, !!game.coop);
   const packed = PackGrid.fromLoadout(game.loadout, game.loadoutGrid);
   const packedLoadout = PackGrid.toLoadout(packed);
   game.loadoutTrimmed = packUsed(packedLoadout) < packUsed(game.loadout);
@@ -775,6 +777,17 @@ function openSlotsPanel() {
         }, { cur: (old && DIFFICULTIES[old.difficulty]) ? old.difficulty : 'normal', title: `重随新图 · 存档位 ${idx + 1}`, back: render });
       };
     }
+    const file = async (work, done) => {
+      const note = root.querySelector('.leafNote');
+      note.textContent = ''; note.classList.remove('bad');
+      try { if (await work) done(); }
+      catch (e) { note.textContent = e.message; note.classList.add('bad'); }
+    };
+    const tell = text => { root.querySelector('.leafNote').textContent = text; };
+    for (const b of root.querySelectorAll('[data-slot-out]'))
+      b.onclick = () => file(SaveFile.save(+b.dataset.slotOut), () => tell('已导出，含地图、装备、日志和生涯'));
+    for (const b of root.querySelectorAll('[data-slot-in]'))
+      b.onclick = () => file(SaveFile.load(+b.dataset.slotIn), () => { render(); tell('已导入，点“切换载入”进入'); });
     for (const b of root.querySelectorAll('[data-slot-del]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
@@ -1190,7 +1203,7 @@ function showSkip(on) {
   $('skipHint').classList.toggle('hidden', !on || wristMode());
 }
 function lockPointer() {
-  if (!DEBUG && !IS_TOUCH && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+  if (!DEBUG && !IS_TOUCH && !game.stagePickerOpen && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
     const p = canvas.requestPointerLock();
     if (p && p.catch) p.catch(() => {});
   }
@@ -1324,6 +1337,7 @@ function surfaceOut(cen) {
   }
   if (d.reel.laying) stopReel();
   game.curTrail.push(d.pos.toArray());
+  Rescue.deliver();
   game.state = 'exiting';
   game.coop?.release();
   toggleMap(false); togglePack(false);
@@ -1569,6 +1583,7 @@ function die(cause) {
   CareerDive.cancel();
   game.state = 'dying'; game.deathT = 0; game.deathCause = cause;
   Census.death();
+  Rescue.drop();
   game.coop?.release();
   DiveGuide.clear();
   toggleMap(false); togglePack(false); closeCorpseModal(); closeStagePicker(); updateClickHint();
@@ -1585,6 +1600,7 @@ function showDeath() {
   // 在出事地点留下遗体与未用完的装备（地图不标出，下次路过可捡）
   Dock.record('lost');
   const corpse = leaveCorpse(game.deathCause);
+  if (game.coop?.trip.shared) Rescue.report(corpse);
   d.T = Deco.tissues(); d.cns = 0;
   game.pendingRest = 'rest';
   game.coop?.survey();
@@ -1625,7 +1641,7 @@ function nearestCenoteDist(p) { return Math.min(...game.world.cenotes.map(c => M
 renderShortcuts();
 addEventListener('keydown', (e) => {
   // 聊天面板展开期间，即使输入框失焦也不能把打字当作潜水或岸站快捷键。
-  if ($('routeReview').open || CoopChat.typing || RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open || $('feedbackDialog').open) return;
+  if ($('routeReview').open || CoopChat.typing || Signs.editing || RestClock.isOpen || $('rescueDialog').open || $('coopLeave')?.open || $('feedbackDialog').open) return;
   if ($('panel').classList.contains('station') && !$('panel').classList.contains('hidden')) {
     if (!e.repeat && (e.code === 'Escape' || (Dock.busy && Keys.is(e, 'interact')))) {
       e.preventDefault(); $('setClose')?.click();
@@ -1724,6 +1740,7 @@ function doAction(code, directTank = false) {
     case 'interact': interact(); break;
     case 'reel': if (d.reel.laying) stopReel(); else startReel(); break;
     case 'glow': dropGlow(); break;
+    case 'sign': Signs.open(); break;
     case 'swap': swapTank(); break;
     case 'stage': stageTank(); break;
     case 'battery': swapBattery(); break;
@@ -2150,7 +2167,9 @@ function interact() {
     d.onLine = true; d.lineInfo = { seg: near.seg, point: np };
     audio.click(0.1);
     if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
+    return;
   }
+  if (Rescue.drop()) UI.toast('已把遗体放在这里，回头还能找到');
 }
 // 完全拟真：不给“该怎么做”的建议，只留潜水电脑 / 仪表本身会报的内容
 function advise(text, kind, ms) { if (DIFF().advice) UI.toast(text, kind, ms); }
@@ -2582,7 +2601,9 @@ function frame(dt, elapsed = dt) {
   }
   deepLife.update(fishActive ? dt : 0, camP, camera, fishActive && !game.observer && !d.dead ? d : null,FLOW_LOD.view);
   updateGlowsticks(dt);
+  Signs.update(dt);
   if (!game.observer) updateCorpses(dt);
+  if (game.coop?.trip.shared) Rescue.update(dt);
 
   // 后期参数
   const pc = post.mComp.uniforms;
@@ -2789,7 +2810,7 @@ function readWarningSign(d) {
     if (ray.dot(sign.facing) > -0.25 || ray.dot(d.forward(_signLook)) < 0.94) continue;
     if (traceField(d.pos, ray, dist) >= dist) return sign.text;
   }
-  return '';
+  return Signs.read(d);
 }
 const _signLook = new THREE.Vector3();
 // 每个像素只算离相机最近的几根荧光棒（照岩壁、水中光晕都按这个上限）。棒越多越卡的问题就此封顶；
@@ -3481,19 +3502,21 @@ function updateDiving(dt, elapsed) {
       if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
       else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开' + (LineRetrieve.ready && !IS_TOUCH ? ' · <kbd>' + K('retrieve') + '</kbd> 按住收绳' : '');
       else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('interact') + '</kbd> 握住引导绳';
-      if (!atCen && !d.onLine && !IS_TOUCH && LineRetrieve.glow) prompt += (prompt ? ' · ' : '') + '<kbd>' + K('retrieve') + '</kbd> 按住收回荧光棒';
+      if (!atCen && !d.onLine && !IS_TOUCH && LineRetrieve.loose) prompt += (prompt ? ' · ' : '') + '<kbd>' + K('retrieve') + '</kbd> 按住收回' + LineRetrieve.loose;
       for (const t of tags) if (t.pos.distanceToSquared(p) < 9) { prompt = t.text; break; }
       const sign = readWarningSign(d);
       if (sign && !atCen && !game.timeWarp) prompt = sign;
       if (stN) prompt = '<kbd>' + K('interact') + '</kbd> 取下系在绳上的侧挂瓶（' + Math.round(stN.bar) + ' bar）';
-      if (cpN) {
+      if (cpN?.net) prompt = '<kbd>' + K('interact') + '</kbd> ' + (cpN.net.own ? '查看你留下的遗体' : '查看失联的潜水员');
+      else if (cpN) {
         const cnt = corpseLootCount(cpN.loot);
         prompt = cnt > 0
           ? '<kbd>' + K('interact') + '</kbd> 搜寻遗体余留装备（' + cnt + ' 项）'
           : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
+      if (Rescue.haul && !prompt) prompt = '<kbd>' + K('interact') + '</kbd> 放下遗体 · 拖带中，到天坑水面出水';
       if (LineRetrieve.progress) prompt = '正在收绳 ' + Math.round(LineRetrieve.progress * 100) + '%';
-      else if (LineRetrieve.picking) prompt = '正在收回荧光棒';
+      else if (LineRetrieve.picking) prompt = '正在收回' + LineRetrieve.picking;
       if (d.tow) prompt='<kbd>'+K('interact')+'</kbd> 解除拖带 · '+(d.tow.active?(d.tow.lead?'牵引中':'跟随中'):'等待接受');
       else if (game.coop && CoopTrade.target()) prompt = '<kbd>' + K('interact') + '</kbd> 交接装备 · 拖带队友';
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
@@ -3724,7 +3747,7 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : `${GLOW_PACK} 支`;
+    const sub = isTankItem(it.type) ? GASES[TANK_ITEM_GAS[it.type]].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : it.type === 'sign' ? '可写字' : `${GLOW_PACK} 支`;
     return `${packItemSVG(it.type)}<span class="piLabel">${def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
@@ -3760,6 +3783,7 @@ function packItemInnerHTML(it, mode) {
     return `${isLast && d.reel.laying ? '<span class="piBadge warn">布线中</span>' : ''}${packItemSVG('reel')}` +
       `<span class="piLabel">线轴</span><span class="piSub" data-live="reel-${it.id}">${meters} m</span>`;
   }
+  if (it.type === 'sign') return `${packItemSVG('sign')}<span class="piLabel">告示牌</span><span class="piSub">可写字</span>`;
   if (it.type === 'glow') {
     const st = it.sticks ?? GLOW_PACK;
     return `${packItemSVG('glow')}<span class="piLabel">荧光棒</span><span class="piSub">×${st}</span>`;
@@ -4194,6 +4218,7 @@ function usePackItem(item) {
   else if (item.type === 'bat') swapBattery(item);
   else if (item.type === 'reel') { if (d.reel.laying) stopReel(); else startReel(); }
   else if (item.type === 'glow') dropGlow(item);
+  else if (item.type === 'sign') Signs.open(item);
 }
 
 function setpointOptions(l) {
@@ -4558,9 +4583,9 @@ function leaveCorpse(cause = 'drown') {
   };
   const cp = addCorpseFromData(data);
   // 最多保留 12 具遗体（超出时优先移除最早已被搜空的遗体）
-  while (game.corpses.length > 12) {
-    let rmIdx = game.corpses.findIndex(c => corpseLootCount(c.loot) === 0);
-    if (rmIdx < 0) rmIdx = 0;
+  while (game.corpses.filter(c => !c.net).length > 12) {
+    let rmIdx = game.corpses.findIndex(c => !c.net && corpseLootCount(c.loot) === 0);
+    if (rmIdx < 0) rmIdx = game.corpses.findIndex(c => !c.net);
     const rm = game.corpses.splice(rmIdx, 1)[0];
     if (rm && rm.mesh) worldGroup.remove(rm.mesh);
   }
@@ -4587,23 +4612,25 @@ function addCorpseFromData(raw) {
     },
     mesh: null,
   };
-  const mesh = buildCorpseMesh(norm);
-  mesh.position.copy(norm.pos);
-  // 贴合地面法线倾斜（避免斜坡悬空，也防止倒扣）
-  const g = [0, 1, 0];
-  WF.grad(norm.pos.x, norm.pos.y + 0.12, norm.pos.z, g, 0.35);
-  const up = new THREE.Vector3(g[0], Math.max(0.55, g[1]), g[2]).normalize();
-  const qTilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-  const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), norm.yaw);
-  mesh.quaternion.copy(qTilt).multiply(qYaw);
-  worldGroup.add(mesh);
-  norm.mesh = mesh;
+  norm.mesh = buildCorpseMesh(norm);
+  seatCorpse(norm);
+  worldGroup.add(norm.mesh);
   game.corpses.push(norm);
   return norm;
+}
+// 贴合地面法线倾斜（避免斜坡悬空，也防止倒扣）
+function seatCorpse({ mesh, pos, yaw }) {
+  mesh.position.copy(pos);
+  const g = [0, 1, 0];
+  WF.grad(pos.x, pos.y + 0.12, pos.z, g, 0.35);
+  const up = new THREE.Vector3(g[0], Math.max(0.55, g[1]), g[2]).normalize();
+  const qTilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  mesh.quaternion.copy(qTilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
 }
 function nearCorpse(p, r = 2.5) {
   let best = null, bd = r * r;
   for (const cp of game.corpses) {
+    if (!Rescue.free(cp)) continue;
     const dd = cp.pos.distanceToSquared(p);
     if (dd < bd) { bd = dd; best = cp; }
   }
@@ -4820,7 +4847,7 @@ function renderCorpseModal() {
     </div>`);
   }
   const hasAny = rows.length > 0;
-  card.innerHTML = `<h2>潜水员遗体</h2>
+  card.innerHTML = cp.net ? Rescue.card(cp, rows) : `<h2>潜水员遗体</h2>
     <div class="corpseSub">第 ${cp.diveNum} 次下潜 · ${causeTxt} · 深度 ${cp.depth.toFixed(1)} m</div>
     ${hasAny ? `<div class="lootList">${rows.join('')}</div>` : '<div class="lootEmpty">遗体上已经没有可用装备了。</div>'}
     <div class="btnRow">
@@ -4834,6 +4861,7 @@ function renderCorpseModal() {
     };
   }
   if ($('btnLootAll')) $('btnLootAll').onclick = () => lootCorpseAll(cp);
+  if ($('btnHaul')) $('btnHaul').onclick = () => { closeCorpseModal(); Rescue.take(cp); };
   $('btnCorpseClose').onclick = () => closeCorpseModal();
 }
 $('corpseModal').addEventListener('click', (e) => { if (e.target === $('corpseModal')) closeCorpseModal(); });
@@ -4885,6 +4913,7 @@ function openStagePicker() {
 }
 
 function closeStagePicker() {
+  Signs.close();
   if (!game.stagePickerOpen) return;
   game.stagePickerOpen = false;
   $('stagePicker').classList.add('hidden');
@@ -5263,15 +5292,16 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   if (d.tow) tbSet('tAct','解拖','lit');
   else if (game.coop && CoopTrade.target()) tbSet('tAct','交接','lit');
   else if (wristMode()) tbSet('tAct', '交互', '');
-  else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : '交互', atCen || stN || cpN || grab || d.onLine ? 'lit' : 'dim');
+  else tbSet('tAct', DiveGuide.needsRelease ? '松绳' : DiveGuide.needsGrip ? '抓绳' : atCen ? '出水' : stN ? '取瓶' : cpN ? '搜寻' : d.onLine ? '松绳' : grab ? '抓绳' : Rescue.haul ? '放下' : '交互', atCen || stN || cpN || grab || d.onLine || Rescue.haul ? 'lit' : 'dim');
   $('tAct').classList.toggle('guideKey', DiveGuide.needsGrip || DiveGuide.needsRelease);
   // 换气固定在右手操作区底行。余量、挂瓶和回路状态不应让上升中的按钮移位。
   const gasWrong = d.outOfGas || d.gasUnder > 2 || d.gasOver > 2 || !!d.loopAlarm;
   tbShow('tTank',true);
   tbSet('tTank', '换气', gasWrong && !wristMode() ? 'lit' : '');
   tbShow('tStage', !!(d.stages && nearLine && nearLine.dist < 2.2));
-  tbShow('tRetrieve', LineRetrieve.ready || LineRetrieve.glow);
-  tbSet('tRetrieve', LineRetrieve.progress ? '收绳 ' + Math.round(LineRetrieve.progress * 100) + '%' : LineRetrieve.ready ? '按住收绳' : '收荧光棒',
+  const loose = LineRetrieve.loose;
+  tbShow('tRetrieve', LineRetrieve.ready || !!loose);
+  tbSet('tRetrieve', LineRetrieve.progress ? '收绳 ' + Math.round(LineRetrieve.progress * 100) + '%' : LineRetrieve.ready ? '按住收绳' : '收' + loose,
     LineRetrieve.progress || LineRetrieve.picking ? 'act' : '');
   tbShow('tGear',d.dpvHeld && !casualDive());
   tbSet('tGear',d.dpvFault || d.driveGear.name,d.dpvFault?'lit':'');
@@ -5394,7 +5424,7 @@ if (DEBUG) {
     adaptive, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
-    sq: () => sqState, squeezeAt, planChunks, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
+    sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
     DiveProfile, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},

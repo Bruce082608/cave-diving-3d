@@ -12,7 +12,7 @@ const maxPlayers = 4
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const code = () => Array.from({length: 8}, () => alphabet[randomInt(alphabet.length)]).join('')
 const token = () => randomBytes(16).toString('hex')
-const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'unrope', 'glow', 'unglow', 'permit', 'survey', 'sync'])
+const packets = new Set(['loaded', 'go', 'pose', 'request', 'book', 'rope', 'unrope', 'glow', 'unglow', 'sign', 'unsign', 'permit', 'survey', 'sync'])
 // 出发时房主附带的洞穴生成记录：每次打乱的排列和用掉的随机数个数，客机照此复现房主的单机洞穴
 const validGen = gen => Array.isArray(gen) && gen.length <= 8 && gen.every(g => g === null ||
   (g && Array.isArray(g.p) && g.p.length <= 512 && g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n)))
@@ -28,8 +28,10 @@ function lockedWorld(m) {
 }
 
 // 只累计本次远征的新增内容，初始地图始终保持不变。用于补位、断线和建房人提前离开。
-function surveyLog(laid) {
+function surveyLog(laid, posted) {
   const cells=new Set(), disc=new Set(), sq=new Set(), trails=[], ropes=new Map(), cut=new Map(), taken=new Set()
+  // 新立的告示牌按编号留存。建房存档带来的旧牌以序号指认，拆下后记下位置，供结算时核对。
+  const signs=new Map(), unposted=new Map()
   let trailBytes=0, points=0
   const ints=(a,n)=>Array.isArray(a) && a.length<=n && a.every(Number.isSafeInteger)
   // 建房存档带来的旧绳以序号指认。坐标是 0.01 米精度的逐点差分。
@@ -69,6 +71,19 @@ function surveyLog(laid) {
       if (typeof m.id==='string' && /^[a-f0-9]{12}:\d{1,12}$/.test(m.id) && taken.size<4000) taken.add(m.id)
       return
     }
+    if (m.type==='sign') {
+      const text=clean(m.text,40)
+      if (!text || typeof m.id!=='string' || !m.id.startsWith(from+':') || signs.size>=400 || signs.has(m.id) || unposted.has(m.id) ||
+          ![m.p,m.f].every(a=>Array.isArray(a) && a.length===3 && a.every(v=>Number.isFinite(v) && Math.abs(v)<20000))) return
+      signs.set(m.id,[...m.p,...m.f].map(v=>Math.round(v*1000)/1000).concat(m.wall===true?1:0,text))
+      return
+    }
+    if (m.type==='unsign') {
+      if (typeof m.id!=='string' || !/^(?:base|[a-f0-9]{12}):\d{1,12}$/.test(m.id) || unposted.size>=800) return
+      unposted.set(m.id,signs.get(m.id) || (m.id.startsWith('base:') && Array.isArray(posted) && posted[m.id.slice(5)]) || null)
+      signs.delete(m.id)
+      return
+    }
     if (m.type!=='survey') return
     let k=0
     if (ints(m.cells,20000)) for (const d of m.cells) {
@@ -88,7 +103,7 @@ function surveyLog(laid) {
   function snapshot() {
     const sorted=[...cells].sort((a,b)=>a-b)
     return {cells:sorted.map((v,i)=>i?v-sorted[i-1]:v),disc:[...disc],sq:[...sq],
-      trails:trails.map(x=>x.t),ropes:[...ropes],cut:[...cut],taken:[...taken]}
+      trails:trails.map(x=>x.t),ropes:[...ropes],cut:[...cut],taken:[...taken],signs:[...signs],unposted:[...unposted]}
   }
   return {record,snapshot}
 }
@@ -101,9 +116,9 @@ function clean(text, max) {
 
 // 邀请：弹窗显示 45 秒；同一房间 60 秒最多发一次，全服任意两次之间至少隔 5 秒
 const INVITE_TTL = 45000
-function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
+function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, rescueGap, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
-  const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send)
+  const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send,rescueGap && {gap:rescueGap})
   rooms.set(shared.id,shared)
   // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
   const results = new Map()
@@ -171,7 +186,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       state: r.players.length >= r.capacity ? 'full' : r.run ? refill(r) ? 'refill' : 'run' : 'open',
       capacity: r.capacity, at: r.at
     })).sort((a, b) => order[a.state] - order[b.state] || b.count - a.count || b.at - a.at)
-    return {type: 'lobby', shared:{shared:true,id:shared.id,name:shared.name,diff:shared.diff,count:shared.players.length,state:'open'}, rooms: list.slice(0, 60), total: list.length, online: presence.size}
+    return {type: 'lobby', shared:{shared:true,id:shared.id,name:shared.name,diff:shared.diff,count:shared.players.length,rescue:shared.squad.open,state:'open'}, rooms: list.slice(0, 60), total: list.length, online: presence.size}
   }
   function lobbyChanged(room) {
     if (room && !room.public) return
@@ -357,7 +372,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       const config = {run:room.run, seed:m.seed, difficulty:m.difficulty, ids:room.players.map(p => p.id)}
       if (room.world) {
         config.markers=room.world.markers
-        room.log=surveyLog(room.world.map.laid)
+        room.log=surveyLog(room.world.map.laid,room.world.map.signs)
       }
       if (room.plan) config.setup=room.plan.setup
       else if (['easy','real'].includes(m.setup?.buoyancy) && typeof m.setup.autoLevel==='boolean')

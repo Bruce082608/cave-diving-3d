@@ -1,4 +1,4 @@
-// 握住布设的绳，按住收回键，按绳长收 1.5–6 秒；松开绳时，同一个键逐根收回身边的荧光棒。
+// 握住布设的绳，按住收回键，按绳长收 1.5–6 秒；松开绳时，同一个键逐个收回身边的荧光棒和告示牌。
 // 联机时谁布的都能收，永久主绳不能动。
 const LineRetrieve = (() => {
   let t=0, line=null, stick=null, mode='', told=0;
@@ -41,6 +41,11 @@ const LineRetrieve = (() => {
     }
     return best;
   }
+  // 荧光棒和告示牌按距离取最近的一个。
+  function loose(d) {
+    const g=nearGlow(d), s=Signs.near(d);
+    return g && s ? (g.pos.distanceTo(d.pos)<=s.pos.distanceTo(d.pos)?g:s) : g||s;
+  }
   function pocket(d) {
     let it=d.inv.find(i=>i.type==='glow' && (i.sticks??GLOW_PACK)<GLOW_PACK);
     if (!it) {
@@ -79,6 +84,7 @@ const LineRetrieve = (() => {
     if (!game.coop) writeSave();
   }
   function pick(g) {
+    if (g.text) return Signs.take(g);
     const d=game.diver;
     game.coop?.takeGlow(g);
     removeGlow(g);
@@ -92,7 +98,7 @@ const LineRetrieve = (() => {
     const d=game.diver;
     if (!game.keys.retrieve || game.observer) { t=0; line=stick=null; mode=''; return; }
     // 一次按住只做一件事。收完荧光棒接着收下一根，中途抓到绳不会顺手把绳也收掉。
-    const l=mode!=='glow' && held(d), g=!l && mode!=='line' && nearGlow(d), target=l||g||null;
+    const l=mode!=='glow' && held(d), g=!l && mode!=='line' && loose(d), target=l||g||null;
     if (target!==(line||stick)) { t=0; line=stick=null; }
     if (!target) return;
     if (!line && !stick) {
@@ -113,8 +119,10 @@ const LineRetrieve = (() => {
   return {
     update,drop,length,
     get ready() { return !!held(game.diver); },
+    // 身边能收回的东西叫什么，没有则为空
+    get loose() { const g=loose(game.diver); return g?g.text?'告示牌':'荧光棒':''; },
     get glow() { return !!nearGlow(game.diver); },
-    get picking() { return !!stick; },
+    get picking() { return stick?stick.text?'告示牌':'荧光棒':''; },
     get progress() { return line?clamp(t/duration(line),0,1):0; },
   };
 })();

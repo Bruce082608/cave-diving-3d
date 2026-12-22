@@ -518,7 +518,7 @@ const CoopUI = (() => {
     const joinable=match.filter(canJoin).length;
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
-    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.witness,r.count,r.diff,r.state,r.capacity]),Census.shared]);
+    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared]);
     if (sig===lobbySig) return;
     lobbySig=sig;
     const rows=match.map(r=>{
@@ -535,7 +535,7 @@ const CoopUI = (() => {
       if (r.shared) {
         b.className='sharedWorld';
         b.querySelector('.rName').textContent='全服共探 · 常驻';
-        b.querySelector('.rMeta').textContent='正常 · '+(Census.shared?Census.text(Census.shared):'服务器自动存档');
+        b.querySelector('.rMeta').textContent='正常 · '+(Census.shared?Census.text(Census.shared):'服务器自动存档')+(r.rescue>0?' · '+r.rescue+' 人待搜寻':'');
         b.querySelector('.rSeats').textContent=r.count+' 人在此 · 随时加入';
         b.querySelector('.rAct').textContent='进入';
         b.setAttribute('aria-label',`全服共探，常驻地图，正常难度，${r.count} 人在此，进入`);

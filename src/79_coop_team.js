@@ -22,6 +22,7 @@ const CoopTeam = (() => {
       border-bottom:1px solid #ece6d222;font-size:11.5px;letter-spacing:.16em;color:var(--silt)}
     #coopTeam header b{font:400 13px var(--f-num);letter-spacing:.04em;color:var(--line)}
     #coopTeam header b.off{color:#ff8a6a}
+    #coopTeam .rescueLine{margin:3px 0 1px;color:#ffc79f;font-size:12px}
     #coopTeam .tm{display:grid;grid-template-columns:7px minmax(0,1fr) auto 62px;column-gap:7px;align-items:center;padding:4px 0}
     #coopTeam .tm>i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--c)}
     #coopTeam .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -154,7 +155,7 @@ const CoopTeam = (() => {
     const head=api.detached?'<b class="off">已离线 · 独自返程</b>':api.room.shared?`<b>${present} 人</b>`:`<b>${present} / ${api.room.capacity||4} 人</b>`;
     for (const [id,until] of flashing) if (until<time) flashing.delete(id);
     const nearby=api.room.shared?rows.filter(o=>!o.remote).sort((a,b)=>Number(b.me)-Number(a.me)).slice(0,4):rows;
-    const html=`<header><span>${api.room.shared?'全服共探':'远征队伍'}</span>${head}</header>`+nearby.map(o=>row(o,flashing.has(o.id))).join('');
+    const html=`<header><span>${api.room.shared?'全服共探':'远征队伍'}</span>${head}</header>`+(api.room.shared && !IS_TOUCH && Rescue.line()?`<p class="rescueLine">${Rescue.line()}</p>`:'')+nearby.map(o=>row(o,flashing.has(o.id))).join('');
     if (html===last) return;
     last=html; root.innerHTML=html;
     if (IS_TOUCH) {

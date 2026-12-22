@@ -35,7 +35,7 @@ function restoreAchievements(save) {
 const DiveProfile=(()=>{
   const key='wuguang_cave_profile_v1', halls=new Set(), legacy=new Set();
   let ready=false, dirty=false, observer=false, wake=false;
-  const totals={seconds:0,active:0,dives:0,distance:0,depth:0};
+  const totals={seconds:0,active:0,dives:0,distance:0,depth:0,brought:0};
   let elapsed=0, active=0, dives=0, distance=0;
   const positive=x=>Number.isFinite(x)&&x>0?x:0;
   function read(){try{return JSON.parse(localStorage.getItem(key));}catch{return null;}}
@@ -119,6 +119,15 @@ const DiveProfile=(()=>{
       }
     }
   }
+  // 存档文件里附带的生涯：只合并，不覆盖。勋章、图鉴取并集，累计数取较大的一份。
+  function dump(){ save(); return read(); }
+  function absorb(data){
+    if(!ready||!data||typeof data!=='object') return;
+    merge(data); collect(true); dirty=true;
+    announced=witness();
+    save();
+    if(game.state==='menu') render();
+  }
   const time=n=>[Math.floor(n/3600),Math.floor(n/60)%60,Math.floor(n)%60].map(v=>String(v).padStart(2,'0')).join(':');
   function render(){
     $('totalDiveTime').textContent=time(totals.seconds+elapsed);
@@ -130,7 +139,7 @@ const DiveProfile=(()=>{
     $('achievementLabel').textContent=count+' / 8　✦ '+SECRET_IDS.filter(id=>game.achievements.has(id)).length+' / 8';
     $('atlasLabel').textContent=game.atlas.found.size+' / '+ATLAS_ENTRIES.length;
     $('careerBadge').hidden=!witness();
-    $('careerStats').textContent=(totals.dives+dives)+' 潜　'+((totals.distance+distance)/1000).toFixed(2)+' km　↓ '+totals.depth.toFixed(1)+' m';
+    $('careerStats').textContent=(totals.dives+dives)+' 潜　'+((totals.distance+distance)/1000).toFixed(2)+' km　↓ '+totals.depth.toFixed(1)+' m'+(totals.brought?'　带回 '+totals.brought+' 人':'');
   }
   function witness(){return hasAllAchievements(game.achievements)&&SECRET_IDS.every(id=>game.achievements.has(id))&&game.atlas.found.size===ATLAS_ENTRIES.length;}
   function sync(e){
@@ -148,7 +157,8 @@ const DiveProfile=(()=>{
       game.coop?.publishTitle();
     }
   }
-  return {load,save,render,sync,unlock,witness,halls, get observer(){return observer;}, get depth(){return totals.depth;},
+  return {load,save,dump,absorb,render,sync,unlock,witness,halls, get observer(){return observer;}, get depth(){return totals.depth;},
+    get brought(){return totals.brought;}, recovered(){totals.brought++; dirty=true; save();},
     begin(){dives++; save();},
     tick(sec,real,meters,depth){
       elapsed+=positive(sec); active+=positive(real); distance+=positive(meters);

@@ -39,8 +39,19 @@ const packItemSVG = (() => {
     <path d="M65 100H94M65 107H94M65 114H94" stroke="#13212c" stroke-width="4"/>
     <circle cx="80" cy="81" r="13" fill="#13212c" stroke="#b18a50" stroke-width="3"/>
     <circle cx="80" cy="81" r="7" fill="#3c4f61"/></svg>`;
+  // 告示牌：旧塑料板、橙色边框和一根短桩。
+  const signIcon=`<svg class="gearArt" viewBox="0 0 160 154" aria-hidden="true">
+    <path d="M72 96H88L85 148H75Z" fill="#6e7a7c" stroke="#263238" stroke-width="2"/>
+    <path d="M75 98L77 146" stroke="#a9b6b5" stroke-width="3"/>
+    <g transform="rotate(-4 80 58)"><rect x="17" y="17" width="126" height="86" rx="6" fill="#221a10" opacity=".55" transform="translate(3 4)"/>
+      <rect x="17" y="17" width="126" height="86" rx="6" fill="#ded5b4" stroke="#8a8468" stroke-width="2"/>
+      <rect x="23" y="23" width="114" height="74" rx="3" fill="none" stroke="#c2611f" stroke-width="5"/>
+      <path d="M36 45H124M36 61H112M36 77H92" stroke="#25302e" stroke-width="7" stroke-linecap="round"/>
+      <path d="M20 21H140" stroke="#fffbe6" stroke-width="2" opacity=".7"/>
+      <g fill="#7b8583" stroke="#2f3a3a"><circle cx="26" cy="26" r="4"/><circle cx="134" cy="26" r="4"/><circle cx="26" cy="94" r="4"/><circle cx="134" cy="94" r="4"/></g></g></svg>`;
   return type => {
     if (type==='ccr') return loopIcon;
+    if (type==='sign') return signIcon;
     const id = type === 'backup1' || type === 'backup2' ? 'backup' : type;
     const [w,h] = GEAR_IMAGES[id === 'stageEAN' || id === 'stageO2' ? 'stage' : id];
     return `<svg class="gearArt" viewBox="0 0 ${w} ${h}" aria-hidden="true"><use href="#kit-${id}"/></svg>`;

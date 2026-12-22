@@ -5,6 +5,7 @@ const {mkdirSync}=require('node:fs')
 const path=require('node:path')
 const R=require('../src/79_coop_rules.js')
 const Motion=require('../src/79_coop_motion.js')
+const {rescue}=require('./rescue.cjs')
 const terrain='contact-v2:1:36276:3005511883'
 const seed=2617
 const point=p=>R.vector(p) && p.every(v=>Math.abs(v)<600)
@@ -23,7 +24,10 @@ function fits({space:c},i) {
   return c && Number.isInteger(c.free) && c.free>=0 && c.free<=16 && (i.type==='dpv'? !c.dpv && c.free>=4:
     c.free>=1 || (i.type==='reel' && c.reel>=i.amount))
 }
-function commonWorld(file,run,send) {
+// 告示牌全服可见，数量封顶：每人 8 块，全图 300 块，超出时撤下最早的一块。
+const SIGNS=300, OWN_SIGNS=8
+function commonWorld(file,run,send,options) {
+  const {clean}=require('./rooms.cjs')
   if (file!==':memory:') mkdirSync(path.dirname(file),{recursive:true})
   const db=new DatabaseSync(file)
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
@@ -31,7 +35,8 @@ function commonWorld(file,run,send) {
     CREATE TABLE IF NOT EXISTS survey(kind TEXT,k INTEGER,UNIQUE(kind,k));
     CREATE TABLE IF NOT EXISTS objects(key TEXT PRIMARY KEY,data TEXT);
     CREATE TABLE IF NOT EXISTS tanks(key TEXT PRIMARY KEY,data TEXT);
-    CREATE TABLE IF NOT EXISTS trails(data TEXT UNIQUE);`)
+    CREATE TABLE IF NOT EXISTS trails(data TEXT UNIQUE);
+    CREATE TABLE IF NOT EXISTS signs(id TEXT PRIMARY KEY,data TEXT);`)
   function transaction(fn) {
     db.exec('BEGIN IMMEDIATE')
     try { fn(); db.exec('COMMIT') } catch(e) { db.exec('ROLLBACK'); throw e }
@@ -82,7 +87,7 @@ function commonWorld(file,run,send) {
     send(p.socket,{type:'surveyAck',run,seq:m.seq})
   }
   function share(p,map) {
-    for (const other of room.players) if (other!==p && other.synced) send(other.socket,{type:'world',run,from:p.id,map})
+    for (const other of room.players) if (other!==p && other.synced) send(other.socket,{type:'world',run,from:p?.id,map})
   }
   // 谁布的绳和荧光棒都能收，但要亲自游到跟前。自己这次放的不查距离。
   function beside(p,pts) {
@@ -132,12 +137,36 @@ function commonWorld(file,run,send) {
     saveObject.run(key,JSON.stringify(pts))
     share(p,{ropes:[[key,pts.slice(index),index]]})
   }
+  const signs=new Map(db.prepare('SELECT data FROM signs ORDER BY rowid').all().map(r=>JSON.parse(r.data)).map(s=>[s.id,s]))
+  const saveSign=db.prepare('INSERT INTO signs VALUES(?,?)'), takeSign=db.prepare('DELETE FROM signs WHERE id=?')
+  function sign(p,m) {
+    if (typeof m.id!=='string' || !keyOK(m.id)) return
+    if (m.type==='unsign') {
+      const s=signs.get(m.id)
+      if (!s || (!m.id.startsWith(p.id+':') && !beside(p,[s.p]))) return
+      signs.delete(m.id); takeSign.run(m.id)
+      if ([...room.players,...room.returning.values()].some(q=>m.id.startsWith(q.id+':'))) gone.add('s'+m.id)
+      return share(p,{unsign:[m.id]})
+    }
+    const text=clean(m.text,40), {pose}=p
+    if (!text || !m.id.startsWith(p.id+':') || signs.has(m.id) || gone.has('s'+m.id) || !point(m.p) || !R.vector(m.f) ||
+        !(Math.hypot(...m.f)>.5) || pose?.state!=='diving' || distance(pose.p,m.p)>12) return
+    const own=[...signs.values()].filter(s=>s.id.startsWith(p.id+':'))
+    const old=own.length>=OWN_SIGNS?own[0]:signs.size>=SIGNS?signs.values().next().value:null
+    if (old) {
+      signs.delete(old.id); takeSign.run(old.id)
+      share(null,{unsign:[old.id]})
+    }
+    const s={id:m.id,p:m.p.map(v=>Math.round(v*100)/100),f:m.f.map(v=>Math.round(v*1000)/1000),wall:m.wall===true,text,by:clean(p.name,16)}
+    signs.set(s.id,s); saveSign.run(s.id,JSON.stringify(s))
+    share(p,{signs:[s]})
+  }
   // 分页读取，加载期间仍接收增量。引导绳按行读取后立刻发送，后续增量按下标续接。
   const page=db.prepare('SELECT rowid,* FROM objects WHERE rowid>? ORDER BY rowid LIMIT 8')
   function* snapshot(p) {
     let cursor=0
-    const lost=[...gone].filter(k=>k.replace(/^g/,'').startsWith(p.id+':'))
-    if (lost.length) yield {unrope:lost.filter(k=>k[0]!=='g'),unglow:lost.filter(k=>k[0]==='g').map(k=>k.slice(1))}
+    const lost=[...gone].filter(k=>k.replace(/^[gs]/,'').startsWith(p.id+':'))
+    if (lost.length) yield {unrope:lost.filter(k=>!/^[gs]/.test(k)),unglow:lost.filter(k=>k[0]==='g').map(k=>k.slice(1))}
     const cells=db.prepare('SELECT rowid,* FROM survey WHERE rowid>? ORDER BY rowid LIMIT 8000')
     for (;;) {
       const rows=cells.all(cursor)
@@ -152,6 +181,8 @@ function commonWorld(file,run,send) {
       yield map
     }
     for (const {data} of db.prepare('SELECT data FROM trails ORDER BY rowid').all()) yield {trails:[JSON.parse(data)]}
+    // 告示牌和失联名单直接给出当前全量，客户端据此去掉已撤下的。
+    yield {allSigns:[...signs.values()],...squad.snapshot()}
     cursor=0
     for (;;) {
       const rows=page.all(cursor)
@@ -207,7 +238,8 @@ function commonWorld(file,run,send) {
   }
   function forget(p) {
     clearCarried(p)
-    for (const k of gone) if (k.replace(/^g/,'').startsWith(p.id+':')) gone.delete(k)
+    squad.leave(p)
+    for (const k of gone) if (k.replace(/^[gs]/,'').startsWith(p.id+':')) gone.delete(k)
     book.receipts=book.receipts.filter(r=>r.id!==p.id)
     book.moves=book.moves.filter(r=>r.id!==p.id)
   }
@@ -274,6 +306,7 @@ function commonWorld(file,run,send) {
       if (!a || !point(a.p) || !R.vector(a.f) || !Array.isArray(a.kit) || a.kit.length>5 || !a.kit.every(tank)) return
       p.pose={...a,at:Date.now()}
       if (a.state==='shore') clearCarried(p)
+      squad.pose(p)
     }
     for (const q of p.listeners||[]) if (q.synced) send(q.socket,{type:'packet',from:p.id,data:m})
   }
@@ -287,8 +320,11 @@ function commonWorld(file,run,send) {
     if (m.type==='pose' && size<8192) return relay(p,m)
     if (m.type==='survey') return survey(p,m)
     if (['rope','unrope','glow','unglow'].includes(m.type)) return place(p,m)
+    if (m.type==='sign' || m.type==='unsign') return sign(p,m)
+    if (m.type==='body' && size<4096) return squad.packet(p,m)
     if (m.type==='request' && size<8192) request(p,m)
   }
-  return Object.assign(room,{catchup,forget,packet,relay,close(){clearInterval(timer);db.close()}})
+  const squad=rescue({db,room,run,send,point,clean,...options})
+  return Object.assign(room,{catchup,forget,packet,relay,squad,close(){clearInterval(timer);squad.close();db.close()}})
 }
 module.exports={commonWorld,terrain}

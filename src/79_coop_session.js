@@ -505,6 +505,39 @@ const Coop = (() => {
     if (trip.shared) sharedGlows.add(m.id);
     spawnGlow(new THREE.Vector3(...m.p), m.f ? new THREE.Vector3(...m.f) : null, Date.now()-age, m.id);
   }
+  // 告示牌和荧光棒一样，谁都能收。编号带上作者，重发不会立出第二块。
+  const takenSigns=new Set();
+  let signSeq=0;
+  const signPacket=s=>({type:'sign',id:s.id,p:s.pos.toArray(),f:s.facing.toArray(),wall:s.wall,text:s.text,by:s.by});
+  function sign(s) {
+    if (!trip || !started || detached) return null;
+    const id=room.me+':'+(++signSeq), by=nameOf(room,room.me);
+    broadcast(signPacket({...s,id,by}));
+    s.sent=!reconnecting;
+    return {id,by};
+  }
+  function receiveSign(from,m) {
+    const text=Signs.cleanText(m.text);
+    if (!text || !R.vector(m.p) || !R.vector(m.f) || !(Math.hypot(...m.f)>.5) || typeof m.id!=='string' || !/^[a-f0-9]{12}:\d{1,12}$/.test(m.id) ||
+        (from!==room.host && !m.id.startsWith(from+':')) || takenSigns.has(m.id)) return;
+    const by=CoopChat.clean(names.get(m.id.split(':')[0])||m.by||'',16);
+    Signs.add({id:m.id,pos:new THREE.Vector3(...m.p),facing:new THREE.Vector3(...m.f).normalize(),wall:m.wall===true,text,by,sent:true,mine:m.id.startsWith(room.me+':')});
+    scheduleMapUpdate();
+  }
+  function takeSign(s) {
+    if (!trip || !started || detached || !s.id) return;
+    takenSigns.add(s.id);
+    broadcast({type:'unsign',id:s.id});
+    scheduleMapUpdate();
+  }
+  function heardUnsign(id) {
+    if (typeof id!=='string') return;
+    takenSigns.add(id);
+    const s=Signs.list.find(s=>s.id===id);
+    if (s) { Signs.remove(s); scheduleMapUpdate(); }
+  }
+  // 遗体回收的上报、拖带和送达，只发给全服共探的服务器。
+  const body=m=>{ if (trip?.shared) broadcast({type:'body',...m}); };
   const catchups=new Map();
   function* replay(to,all) {
     function* chunks(line,id,author) {
@@ -515,6 +548,7 @@ const Coop = (() => {
     if (!net.web) {
       for (const key of cutKeys) yield {type:'unrope',key};
       for (const id of takenGlows) yield {type:'unglow',id};
+      for (const id of takenSigns) yield {type:'unsign',id};
     }
     for (const line of game.lines) if (line.netId) yield* chunks(line,line.netId);
     // 传递已燃时长，避免队友设备之间的时钟偏差。重发不重新点亮。
@@ -522,6 +556,11 @@ const Coop = (() => {
       if (!g.id || (!all && !g.id.startsWith(room.me+':'))) continue;
       const age=Math.max(0,Date.now()-g.litAt);
       if (trip.shared || age<GLOW_LIFETIME) yield {type:'glow',id:g.id,p:g.pos.toArray(),age};
+    }
+    for (const s of [...Signs.list]) {
+      if (s.id.startsWith('base:') || (!all && !s.id.startsWith(room.me+':'))) continue;
+      s.sent=true;
+      yield signPacket(s);
     }
     if (!all) return;
     for (const [key,line] of lines) {
@@ -585,6 +624,13 @@ const Coop = (() => {
       for (const key of m.unrope||[]) heardCut(key);
       for (const g of m.glows||[]) { listed?.add(g.id); receiveGlow(g.id.split(':')[0],g); }
       for (const id of m.unglow||[]) heardTake(id);
+      if (Array.isArray(m.allSigns)) {
+        const now=new Set(m.allSigns.map(s=>s?.id));
+        for (const s of [...Signs.list]) if (s.sent!==false && !now.has(s.id)) Signs.remove(s);
+      }
+      for (const s of [...m.allSigns||[],...m.signs||[]]) if (typeof s?.id==='string') receiveSign(s.id.split(':')[0],s);
+      for (const id of m.unsign||[]) heardUnsign(id);
+      Rescue.heard(m);
     }
     if (e.clearOwner) book.tanks=book.tanks.filter(t=>t.owner!==e.clearOwner);
     if (e.reset) initialTanks=[];
@@ -648,6 +694,8 @@ const Coop = (() => {
       heardSurvey(null,e.map);
       for (const [key] of e.map.cut||[]) heardCut(key);
       for (const id of e.map.taken||[]) heardTake(id);
+      for (const [id] of e.map.unposted||[]) heardUnsign(id);
+      for (const [id,a] of e.map.signs||[]) receiveSign(id.split(':')[0],{id,p:a.slice(0,3),f:a.slice(3,6),wall:!!a[6],text:a[7]});
       for (const [key,pts] of e.map.ropes) {
         const [from,id]=key.split(':');
         for (let index=0;index<pts.length;index+=64) appendLine(from,{id:Number(id),index,pts:pts.slice(index,index+64)});
@@ -716,6 +764,8 @@ const Coop = (() => {
       case 'unrope': heardCut(m.key ?? from+':'+m.id); break;
       case 'unglow': heardTake(m.id); break;
       case 'glow': receiveGlow(from,m); break;
+      case 'sign': receiveSign(from,m); break;
+      case 'unsign': heardUnsign(m.id); break;
       case 'survey': heardSurvey(from,m); break;
     }
   }
@@ -871,7 +921,7 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,release,chat,browse,survey,saveMap,
+  const api={decorated,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

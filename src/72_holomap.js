@@ -172,9 +172,10 @@ function createHoloMap(fig, plan = null) {
     const cp = Math.cos(DEF.pitch), sp = Math.sin(DEF.pitch);
     st.fit = Math.min(st.w * 0.9 / (2 * R), st.h * 0.7 / (Hc * cp + 2 * R * sp));
     st.cam = Math.max(st.w, st.h) * 2.6;
-    if (game.coop?.trip.shared && UI.showPlayers) {
+    if (game.coop?.trip.shared) {
       const half=Math.min(st.w,st.h)*.41;
-      for (const {p:[x,y,z]} of game.coop.chart.values()) {
+      const points=UI.showPlayers?[...game.coop.chart.values()].map(c=>c.p):[];
+      for (const [x,y,z] of points.concat(Rescue.spots().map(c=>[c.x,c.y,c.z]))) {
         const r=Math.hypot(x-S.cx,(y-S.yMid)*ZS,z-S.cz);
         st.fit=Math.min(st.fit,half/((1+half/st.cam)*Math.max(r,1)));
       }
@@ -498,7 +499,7 @@ function createHoloMap(fig, plan = null) {
       g.fillStyle='#ffffff'; g.strokeStyle='#096a71'; g.lineWidth=2;
       g.beginPath(); g.arc(qx,qy,6,0,TAU); g.fill(); g.stroke();
     }
-    UI.drawTeammates(g,(x,y,z)=>P(x,y,z)?{x:qx,y:qy}:null,W,H);
+    UI.drawMarks(g,(x,y,z)=>P(x,y,z)?{x:qx,y:qy}:null,W,H,!compact);
     if (plan) return;
     // 10) 全息质感：扫描光带、扫描线、偶尔的信号撕裂
     if (!still) {

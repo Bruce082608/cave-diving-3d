@@ -343,7 +343,7 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
   .kitTray #packBox .packLayout{grid-template-columns:1.15fr 1fr;--gap:2%;width:100%;max-width:max(560px,calc(150dvh - 394px));margin:auto}
   .kitTray #packBox .pack>.note{grid-column:1/-1}
   .kitTray #packBox .supplyTray{grid-template-columns:1fr;gap:0;padding:0 0 0 4%;border:0;margin:0}
-  .kitTray #packBox .supplyCard{padding:clamp(1px,.32dvh,6px) 0;gap:1px}
+  .kitTray #packBox .supplyCard{padding:clamp(1px,.2dvh,5px) 0;gap:1px}
   .kitTray .supplyGrab{gap:5px}
   .kitTray .supplyGrab svg{width:clamp(17px,2cqw,27px);height:clamp(23px,3.4dvh,38px)}
   .kitTray .supplyCtl{gap:2px;padding:0}
@@ -571,9 +571,9 @@ body:has(#packOverlay:not(.hidden)) #desktopShortcuts{visibility:hidden}
 @media(min-width:940px) and (min-height:536px){
   #panelCard[data-prop=trunk] .kitTray{padding-block:.6%}
   .kitTray #packBox .pack{grid-template-columns:minmax(0,1fr) clamp(196px,20cqw,322px)}
-  .kitTray #packBox .supplyCtl button{width:clamp(30px,2.6cqw,44px);height:clamp(28px,3.6dvh,42px);font-size:16px}
+  .kitTray #packBox .supplyCtl button{width:clamp(30px,2.6cqw,44px);height:clamp(25px,3.6dvh,42px);font-size:16px}
   .kitTray #packBox .supplyTxt b,.kitTray .loopSetup,.kitTray .packHead{font-size:clamp(13px,1.25cqw,18px)}
-  .kitTray #packBox .supplyGrab svg{width:clamp(22px,2.3cqw,36px);height:clamp(28px,3.6dvh,48px)}
+  .kitTray #packBox .supplyGrab svg{width:clamp(22px,2.3cqw,36px);height:clamp(25px,3.6dvh,48px)}
   .kitTray .piLabel{font-size:clamp(11px,calc(var(--item-cell)*.17),20px)}
   .kitTray .piSub,.kitTray .piRange{font-size:clamp(10px,calc(var(--item-cell)*.14),16px)}
   .kitTray .quickBar{width:min(44vw,620px)}
