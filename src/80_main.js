@@ -450,6 +450,7 @@ async function boot() {
 async function mountCarry(carried) {
   const go=$('btnCarry');
   if (CareerVault.away() && !window.caveWindow) {
+    $('newSite').hidden=false;
     // 旧地址本身能联机，入口放到设置页，只说明换地址。
     if (location.protocol!=='file:') {
       go.firstChild.data='换到新地址';

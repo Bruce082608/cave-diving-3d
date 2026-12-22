@@ -126,6 +126,8 @@ button[disabled]{opacity:.3;pointer-events:none}
 #planPage .holoBtns{flex-wrap:wrap;justify-content:center}
 /* 手机主菜单的测绘页放不下，地图里和岸站电脑上仍有这个开关。 */
 @media (max-width:760px){#menu #btnHoloLabels{display:none}}
+#menu:not(.survey) #btnHoloLabels{display:none}
+#menu .holoBtns button[aria-pressed="true"]{color:#102024;text-shadow:none}
 #planPage .holoBtns button{white-space:nowrap}
 .holoBtns button:focus-visible{outline:1px solid var(--holo);outline-offset:2px}
 body.touch #menu #menuMapCanvas{touch-action:none}
@@ -1997,6 +1999,7 @@ body.touch #dockUse::before{display:none}
       <button id="btnArchive">潜水档案</button>
       <button id="btnOptions">设置与帮助</button>
       <button id="btnCarry" hidden>去网页版联机<small>图鉴与成就一起带过去</small></button>
+      <p id="newSite" hidden><span>游戏已有正式域名：</span><a href="https://cavediving3d.com/" target="_blank" rel="noopener" translate="no">cavediving3d.com</a><span>，新玩家请前往新域名进行游戏</span><small>（存档不互通，可手动导入旧存档，联机互通）</small></p>
     </nav>
     <nav class="mbtns hidden" aria-label="潜水档案" id="archiveNav">
       <button id="btnSlots">存档管理<small id="slotLabel"></small></button>

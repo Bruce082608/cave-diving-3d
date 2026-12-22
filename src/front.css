@@ -230,6 +230,10 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu #btnCoop svg{display:none}
 .mbtns small,#diveTotals,#censusTotal,#menu .warnline{font:400 clamp(12px,1vw,21px)/1.6 var(--f-sans);letter-spacing:.055em;color:#aec9c6}
 .mbtns small{margin-left:1.4em}
+#newSite{max-width:min(40em,46vw);margin:1.1em 0 0;font:400 clamp(12px,1vw,21px)/1.65 var(--f-sans);letter-spacing:.04em;color:#dcebe6;text-shadow:0 1px 4px #000,0 0 10px #001316}
+#newSite a{color:#f4cf7a;font-weight:600;text-underline-offset:.2em}
+#newSite a:hover{color:#ffe4a6}
+#newSite small{display:block;margin:0;font-size:.92em;color:#aec9c6}
 #censusTotal{margin-top:.5em}
 #censusTotal b{color:#f0cf95;font-weight:600}
 #diveTotals,#menu .warnline{max-width:37vw;margin-top:1.2em}
@@ -298,6 +302,10 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
   #menu #btnContinue{font-size:20px;min-height:44px}
   #menu .mbtns button{font-size:16px;min-height:clamp(36px,10.9dvh,47px)}
   #menu #titleFoot button{font-size:12px}
+  /* 矮屏上多一行说明，按钮收紧一点，底部入口仍留在屏幕内。 */
+  #newSite{max-width:58vw;margin-top:2px;font-size:11px;line-height:1.4;letter-spacing:0}
+  #menu #homeNav:has(#newSite:not([hidden])) button{min-height:clamp(28px,8.6dvh,44px)}
+  #menu:has(#newSite:not([hidden])) .sub{margin-bottom:1.5dvh}
   #diveTotals,#menu .warnline,#menu #menuShout{margin-top:3px;max-width:58vw;font-size:11px}
   #titleFoot{padding-top:0;column-gap:clamp(9px,2vw,17px)}
   #menu:not(.survey){background:linear-gradient(90deg,#00090d70,transparent 50%),linear-gradient(transparent 78%,#01070bd9)}

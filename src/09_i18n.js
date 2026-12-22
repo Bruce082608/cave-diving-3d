@@ -29,6 +29,8 @@ const I18N = (() => {
     "拖到侧挂位、装备槽或背包，也可点 ＋ 添加": "Drag onto a sidemount, gear slot or the pack, or click + to add",
     "拖到别的侧挂位可以换位，拖出去或点 × 卸下": "Drag to another position to move it. Drag away or click × to remove",
     "点击换气。拖到别的侧挂位可换位配平，拖到引导绳存放，拖出窗口丢弃": "Click to breathe from it. Drag to another position to trim, to the line to stage, or out of the window to discard",
+    "游戏已有正式域名：": "The game has a new official address: ", "，新玩家请前往新域名进行游戏": ". New players, please play there.",
+    "（存档不互通，可手动导入旧存档，联机互通）": "(Saves do not carry over, but you can import an old save by hand. Co-op is shared.)",
     "卸下": "Remove", "探出水面": "look above water",
     "侧挂瓶挂在身上五个侧挂位，不占背包格，岸上装备台就能挂满": "Stage tanks clip to five sidemount positions and take no pack space. Fill all five at the gear bench",
     "点侧挂瓶换气，拖到别的侧挂位可以换位配平": "Click a stage tank to breathe from it, or drag it to another position to trim",
