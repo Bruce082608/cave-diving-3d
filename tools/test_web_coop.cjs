@@ -843,7 +843,8 @@ async function testContactAndTrade(host,guest,capture) {
   assert.equal(await host.$('#tradeOwn [data-type=ccr]'),null)
   for (const type of ['glow','reel','bat','dpv']) await move(host,`#tradeOwn [data-type=${type}]`)
   const inventory=p=>p.evaluate(()=>{const d=__G.diver; return [d.glows,d.reel.left,d.spareBat,d.hasDpv,d.dpvBat,d.hasCCR,d.inv.length]})
-  assert.deepEqual(await inventory(host),[0,0,0,false,0,true,2])
+  // 侧挂瓶不在背包里，只剩 CCR 主机
+  assert.deepEqual(await inventory(host),[0,0,0,false,0,true,1])
   assert.deepEqual(await inventory(guest),[4,18.5,1,true,46,false,4])
   await guest.evaluate(()=>__dbg.tp(0,-5,7))
   await host.waitForSelector('#teamTrade:not([open])',{timeout:3000})

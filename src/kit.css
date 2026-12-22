@@ -64,6 +64,10 @@
 .bay,.diverRig button.bay{position:relative;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;min-width:0;width:auto;height:100%;
   gap:0;padding:1.9cqw .5cqw 1.7cqw;border:0;border-radius:0;background:var(--prop-kit-cradle) center/100% 100% no-repeat;cursor:grab;line-height:1.1}
 .bay>*{position:relative;pointer-events:none}
+.bay>.piRm{position:absolute;pointer-events:auto;top:.6cqw;right:.4cqw;width:20px;height:20px;font:16px/20px var(--f-sans);z-index:2}
+.bayFit{font:clamp(8px,1.9cqw,12px)/1.25 var(--f-sans);white-space:nowrap;color:#9fb0b6;text-shadow:0 1px 2px #000}
+.bayFit.bad{color:#ff8a72;font-weight:600}
+.bay.over{filter:brightness(1.5);box-shadow:0 0 1.6cqw #ff7a26}
 .bayName{font:600 clamp(8px,2.15cqw,14px)/1.15 var(--f-sans);letter-spacing:.12em;color:#a9b8bd;text-shadow:0 1px 2px #000}
 .diverRig .bay .gearArt{flex:1 1 0;min-height:0;width:90%;height:0;margin:.3cqw 0;filter:drop-shadow(0 .5cqw .6cqw #000d)}
 .bayClamps{position:absolute!important;left:11%;right:11%;top:47%;height:18%;
@@ -92,7 +96,7 @@
   .bay,.diverRig button.bay{padding:2.4cqw 0 2.2cqw;justify-content:space-between}
   .diverRig .bay .gearArt{display:block;position:absolute;left:10%;top:15%;width:80%;height:72%;margin:0}
   .bayName,.diverRig .bay strong,.diverRig [data-side] strong{font-size:8px;letter-spacing:0;text-shadow:0 0 2px #000,0 0 3px #000,0 0 4px #000}
-  .bayGas{display:none}
+  .bayGas,.bayFit:not(.bad){display:none}
   .bayFree{font-size:8px;letter-spacing:.1em}
 }
 
@@ -150,11 +154,12 @@
 #packTip{padding:calc(var(--kp) + 2px) calc(var(--kp) + 5px)}
 #packTip .gearArt{background:radial-gradient(ellipse,#5c7f8a33,transparent 70%)}
 #packTip b{color:#f1f5f6}#packTip em{border-top-color:#ffffff1f;color:#b6c4c9}
-#status,.toast,#prompt,#warn,#clickHint,#returnGuide,.packDropWater,#dockClock{
+/* 新发现的地点保持无框，只留一层柔和的暗影衬字。 */
+#status,.toast:not(.discovery),#prompt,#warn,#clickHint,#returnGuide,.packDropWater,#dockClock{
   border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks);filter:drop-shadow(0 3px 5px #0009)}
 #status{padding:calc(var(--ks) + 2px) calc(var(--ks) + 4px)}
 #status .st{border:0}
-.toast{padding:calc(var(--ks) + 1px) calc(var(--ks) + 16px);margin:0 0 2px;-webkit-mask:none;mask:none}
+.toast:not(.discovery){padding:calc(var(--ks) + 1px) calc(var(--ks) + 16px);margin:0 0 2px;-webkit-mask:none;mask:none}
 .toast.bad,#warn{border-image-source:var(--prop-kit-strip);color:#ffb7a4;text-shadow:0 0 12px #ff3a1a,0 1px 2px #000}
 #prompt{padding:calc(var(--ks) + 1px) calc(var(--ks) + 14px)}
 #warn{padding:calc(var(--ks) + 2px) calc(var(--ks) + 24px)}
@@ -234,7 +239,11 @@ body.touch #mapCanvas{box-shadow:0 0 0 1px #0a0d0f,0 0 0 2px #7c898f,0 0 0 5px #
 #mapModeBar,#mapNav,#mapHint{border:1px solid transparent;border-radius:0;background:none;box-shadow:none;border-image:var(--prop-kit-strip) 32 fill / var(--ks)}
 #mapModeBar{padding:7px 9px}#mapNav{padding:7px 8px 7px 14px}#mapHint{padding:6px 14px}
 #mapView #mapModeBar button{padding:7px 14px}
-#mapView #mapModeBar button.active{border-image-source:var(--prop-kit-btnhot);color:#fff8ee;text-shadow:0 1px 1px #6b2a00}
+/* 开关按钮只用文字颜色区分，和选中的地图模式不混淆。 */
+#mapView #mapModeBar button[aria-pressed]{border-image-source:var(--prop-kit-btn);color:#8f9da3;text-shadow:none}
+#mapView #mapModeBar button[aria-pressed=true]{color:#ffb27a}
+body.touch #mapView .mapCtrls .mapZoomRow button{min-width:0;width:44px;padding-inline:0}
+#mapView #mapModeBar button.active:not([aria-pressed]){border-image-source:var(--prop-kit-btnhot);color:#fff8ee;text-shadow:0 1px 1px #6b2a00}
 
 /* 联机样式由脚本后插入，这里提高一级优先级。 */
 html body #coopDialog #coopFace :is(#coopLobby,.lobbyCard),html body #coopChat.room #chatLog,html body #coopChat.game.typing{

@@ -101,7 +101,7 @@ function bindPackTips(root, dive) {
       let html = el.dataset.tip;
       if (def) {
         const action = dive ? (type==='ccr'?'双击切换呼吸系统，主机仅可在岸上卸下':def.gas ? '拖到气源换气，拖到绳上存放，拖出窗口丢弃' : '双击使用，拖出窗口丢弃') :
-          (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖入装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
+          (el.dataset.supply ? (def.gas || type === 'ccr' || type === 'dpv' ? '拖到侧挂位、装备槽或背包，也可点 ＋ 添加' : '拖入背包或点 ＋ 添加') : '拖出背包移除');
         const gas = GASES[el.dataset.gas || def.gas];
         const desc = gas && (dive || el.dataset.gas) ? gas.mix + ' · 开放式适用 ' + gas.range : def.desc;
         html = `<b><small>${def.w} × ${def.h}</small>${def.name}</b>${desc}<em>${action}</em>`;
@@ -187,25 +187,6 @@ function stockSupplyLine(line) {
   }
 }
 
-// 五个侧挂位按入列顺序占用，水下取走一瓶后其余瓶子留在原位。
-const SIDE_MOUNTS = [
-  {key:'l1', name:'左肋'}, {key:'r1', name:'右肋'}, {key:'l2', name:'左髋'}, {key:'r2', name:'右髋'}, {key:'t', name:'尾挂'}
-];
-const mountOf = new WeakMap();
-function sideMounts(d) {
-  const mounts = SIDE_MOUNTS.map(() => null), late = [];
-  d.tanks.slice(1).forEach((t, i) => {
-    const at = mountOf.get(t);
-    if (at != null && !mounts[at]) mounts[at] = {t, i:i+1};
-    else late.push({t, i:i+1});
-  });
-  for (const e of late) {
-    const at = mounts.indexOf(null);
-    if (at < 0) break;
-    mounts[at] = e; mountOf.set(e.t, at);
-  }
-  return mounts;
-}
 // 人物、背挂和各侧挂瓶由同一机位分层渲染，挂上几瓶就叠几层。
 function diverFigure(d, mounts) {
   const layers = ['t','l1','r1','l2','r2'].map(key => {
@@ -231,17 +212,18 @@ function rigHTML(d, scope = 'dive') {
   const mounts = sideMounts(d);
   const side = ['l1','l2','t','r2','r1'].map(key => {
     const at = SIDE_MOUNTS.findIndex(m => m.key === key), {name} = SIDE_MOUNTS[at], m = mounts[at];
-    if (!m) return `<div class="bay empty" data-mount="${key}" data-tip="${name} · 空位<br>${preview ? '拖入侧挂瓶挂在这里，每瓶占 2 格' : '从引导绳取回气瓶后会挂在空位上'}"><span class="bayName">${name}</span><span class="bayFree">空位</span></div>`;
+    if (!m) return `<div class="bay empty" data-mount="${key}" data-tip="${name} · 空位<br>${preview ? '拖入侧挂瓶挂在这里，不占背包格' : '从引导绳取回气瓶后会挂在空位上'}"><span class="bayName">${name}</span><span class="bayFree">空位</span></div>`;
     const {t, i} = m, gas = GASES[t.gas];
     const label = d.tanks.some(other => other !== t && !other.back && GASES[other.gas]?.short === gas.short) ? t.short : gas.short;
-    return `<button ${preview ? 'disabled' : ''} class="bay" data-mount="${key}" data-side="${i}" aria-label="${name} · ${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i}" data-tip="${name} · ${t.name} · ${gas.mix} · ${gas.range}${preview ? '' : '<br>点击换气，或拖到引导绳存放'}">
-      <span class="bayName">${name}</span>${tankSVG(t.gas)}<i class="bayClamps" aria-hidden="true"></i><span class="bayGas" style="color:${gas.color}">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i}">${bar(t)} bar</strong></button>`;
+    const fit = preview || gasSuits(t.gas, d.depth), feed = preview ? '' : d.active === i ? '正在吸' : d.feeding(t) ? (t === d.loop.offO2 ? '供氧' : '稀释') : '';
+    return `<button class="bay" data-mount="${key}" data-side="${i}" aria-label="${name} · ${t.name} · ${gas.mix} · ${gas.range}" aria-pressed="${d.active === i}" data-tip="${name} · ${t.name} · ${gas.mix} · ${gas.range}${preview ? '<br>拖到别的侧挂位可以换位，拖出去或点 × 卸下' : '<br>点击换气。拖到别的侧挂位可换位配平，拖到引导绳存放，拖出窗口丢弃'}">${preview ? '<i class="piRm" title="卸下">×</i>' : ''}
+      <span class="bayName">${name}</span>${tankSVG(t.gas)}<i class="bayClamps" aria-hidden="true"></i><span class="bayGas" style="color:${gas.color}">${label}</span><strong class="${t.bar < 50 ? 'low' : ''}" data-live="side-${i}">${bar(t)} bar</strong><small class="bayFit${fit ? '' : ' bad'}" data-live="fit-${i}">${feed || gas.range}</small></button>`;
   }).join('');
   const mask = packItemSVG(d.ccrOn ? 'ccr' : 'mask');
   const lamp = packItemSVG('primary');
   return `<section class="diverRig">
     ${diverFigure(d, mounts)}
-    <button class="rigSlot rigMask dropZone" data-drop="use" data-accepts="ccr" aria-pressed="${d.ccrOn}"
+    <button class="rigSlot rigMask dropZone" data-drop="use" data-accepts="${preview ? 'ccr' : 'ccr,' + tankTypes}" aria-pressed="${d.ccrOn}"
       ${d.hasCCR ? control('btnToggleCCR', '点击切换开放式与 CCR 循环呼吸', '携带 CCR 时下潜自动开启循环呼吸') : 'disabled data-tip="默认携带开放式呼吸面罩"'}>
       <span class="rigName">呼吸系统</span><span class="rigLine">${mask}${d.ccrOn ? 'CCR 循环' : '开放式呼吸'}</span>
     </button>
@@ -255,7 +237,7 @@ function rigHTML(d, scope = 'dive') {
       ${meter('back',d.tanks[0].bar/(d.hasCCR?CCR.pressure:START_BAR)*100)}
     </button>
     <div class="rigSlot rigSide dropZone" data-drop="breathe" data-accepts="${tankTypes}">
-      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，每瓶占 2 格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂位 <b>${d.stages}/${STAGE_MAX}</b></span>
+      <span class="rigName" data-tip="${preview ? '从补给中添加侧挂瓶，不占背包格' : '拖入侧挂瓶或点击瓶子换气'}">侧挂位 <b>${d.stages}/${STAGE_MAX}</b></span>
       <div class="bays">${side}</div>
     </div>
     <div class="rigSlot rigLight dropZone" data-drop="light" data-accepts="${preview ? '' : 'bat'}" >

@@ -122,8 +122,10 @@ button[disabled]{opacity:.3;pointer-events:none}
 .holoBtns button{padding:5px 12px;font-size:12px;letter-spacing:.12em;border-radius:999px;color:var(--holo);
   background:rgba(8,36,46,.38);border:1px solid var(--holoHair);text-shadow:0 0 8px rgba(100,225,255,.45)}
 .holoBtns button:hover{color:#eafdff;background:rgba(70,190,230,.2);border-color:rgba(154,244,255,.7);box-shadow:0 0 14px rgba(100,225,255,.35)}
-:is(#btnHoloPlayers,#btnPlanPlayers)[aria-pressed="true"]{color:#102024;background:#85e4d1}
+:is(#btnHoloPlayers,#btnPlanPlayers,#btnHoloLabels,#btnPlanLabels)[aria-pressed="true"]{color:#102024;background:#85e4d1}
 #planPage .holoBtns{flex-wrap:wrap;justify-content:center}
+/* 手机主菜单的测绘页放不下，地图里和岸站电脑上仍有这个开关。 */
+@media (max-width:760px){#menu #btnHoloLabels{display:none}}
 #planPage .holoBtns button{white-space:nowrap}
 .holoBtns button:focus-visible{outline:1px solid var(--holo);outline-offset:2px}
 body.touch #menu #menuMapCanvas{touch-action:none}
@@ -956,6 +958,8 @@ body.touch #guideInstrumentNote{font-size:11px}
 #mapView{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:15;background:rgba(1,6,8,.72);display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;pointer-events:auto;box-sizing:border-box;padding:10px 0 62px}
 #mapToolbar{display:flex;align-items:center;justify-content:center;gap:8px;max-width:96vw}
 #mapCanvas{width:min(82dvh,92vw,calc(100dvh - 128px));height:auto;border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.85),0 0 0 1px rgba(236,230,210,.14);cursor:grab;touch-action:none}
+#mapStage{display:flex;flex-direction:column;align-items:center;gap:18px}
+body.touch #mapStage{display:contents}
 #mapCanvas.dragging{cursor:grabbing}
 #mapCanvas.mode3d{box-shadow:0 30px 90px rgba(0,0,0,.9),0 0 0 1px rgba(244,207,122,.3)}
 #mapModeBar{display:flex;flex:none;align-items:center;gap:3px;padding:4px;border-radius:10px;z-index:2;
@@ -964,8 +968,9 @@ body.touch #guideInstrumentNote{font-size:11px}
 #mapModeBar button:hover{color:var(--line);background:rgba(236,230,210,.07)}
 #mapModeBar button.active{background:var(--beam);border-color:var(--beam);color:#1c1607;font-weight:600}
 #mapModeBar .sep{width:1px;height:18px;background:var(--hair2);margin:0 4px}
-#map3dPresets{display:flex;align-items:center;gap:3px}
-.mapCtrls{position:absolute;right:20px;bottom:16px;display:flex;gap:6px;align-items:center;z-index:2}
+#map3dPresets,.mapZoomRow{display:flex;align-items:center;gap:6px}
+.mapCtrls{display:flex;gap:6px;align-items:center;justify-content:center;z-index:2}
+.mapCtrls #btnMapClose{order:9}
 /* 地图视角与导航共用上方工具栏，避免在宽屏上分散到两个角落。 */
 #mapNav{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px;border-radius:10px;min-width:0;z-index:2;
   background:rgba(5,13,16,.92);border:1px solid rgba(255,96,70,.45);box-shadow:0 8px 28px rgba(0,0,0,.55)}
@@ -983,6 +988,8 @@ body.touch #mapView.hasNav :is(#mapModeBar,.mapCtrls){top:calc(50% + 21px)}
 body.touch #mapModeBar{left:calc(50% - var(--map-side) / 2 - 12px);transform:translate(-100%,-50%)}
 body.touch .mapCtrls{left:calc(50% + var(--map-side) / 2 + 12px);right:auto;transform:translateY(-50%)}
 body.touch #map3dPresets{flex-direction:column;gap:5px}
+body.touch .mapZoomRow{gap:5px}
+body.touch .mapZoomRow button.sm{min-width:0;flex:1}
 body.touch #mapModeBar .sep{width:70%;height:1px;margin:2px auto}
 body.touch :is(#mapModeBar,.mapCtrls) button{min-width:66px;min-height:34px;padding:4px 10px;font-size:12px;border-radius:8px}
 body.touch .mapCtrls :is(#btnMapZoomIn,#btnMapZoomOut){font-size:20px;line-height:1}
@@ -1015,8 +1022,14 @@ body.touch #mapNavInfo{font-size:11px}
 .mapCtrls #btnMapCenter{color:#ffd9d2;border-color:#c4574a}
 /* 宽屏时控制按钮紧贴地图右边，不用跑到屏幕角落去找。 */
 @media (min-aspect-ratio:5/4) and (min-width:900px){
-  body:not(.touch) .mapCtrls{left:calc(50% + min(82dvh,92vw,calc(100dvh - 128px)) / 2 + 14px);right:auto;bottom:62px;flex-direction:column;align-items:stretch}
-  body:not(.touch) .mapCtrls button{min-width:74px}
+  /* 关闭按钮在地图右上角，缩放和视角依次往下排。切换 2D / 3D 时，已有按钮不挪位置。 */
+  body:not(.touch) #mapStage{flex-direction:row;align-items:flex-start;gap:26px}
+  body:not(.touch) #mapStage::before{content:"";width:96px}
+  body:not(.touch) .mapCtrls{flex-direction:column;align-items:stretch;width:96px}
+  body:not(.touch) .mapCtrls #btnMapClose{order:0;margin-bottom:12px}
+  body:not(.touch) .mapCtrls #map3dPresets{flex-direction:column;align-items:stretch;margin-top:12px}
+  body:not(.touch) .mapZoomRow button{flex:1}
+  body:not(.touch) .mapCtrls button{min-width:0;padding-inline:4px}
 }
 #mapHint{position:absolute;bottom:16px;left:20px;font-size:12px;color:rgba(236,230,210,.78);letter-spacing:.06em;pointer-events:none;white-space:nowrap;
   padding:5px 12px;border-radius:6px;background:rgba(5,13,16,.88);border:1px solid var(--hair)}
@@ -1346,7 +1359,7 @@ body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,
 .piMeter i{display:block;height:100%;transition:width .15s}
 .piRm{position:absolute;top:3px;right:3px;width:17px;height:17px;line-height:15px;text-align:center;font-size:12px;border-radius:4px;color:rgba(236,230,210,.8);
   background:rgba(0,0,0,.5);cursor:pointer;opacity:0;transition:opacity .12s}
-.packItem:hover .piRm{opacity:1}
+:is(.packItem,.bay):hover .piRm,body.touch .bay .piRm{opacity:1}
 .piRm:hover{background:rgba(255,85,68,.85);color:#fff}
 
 /* 补给（菜单 / 水面配置） */
@@ -1377,9 +1390,6 @@ body.touch #packOverlay,body.touch #wet{-webkit-backdrop-filter:none;backdrop-fi
 .dropZone.disabled{opacity:.45}
 .packGridCol{display:flex;flex-direction:column;gap:10px}
 .packGridCol .packHead{width:100%}
-.packOverflow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:7px 9px;border-radius:8px;border:1px dashed rgba(244,207,122,.38);background:rgba(244,207,122,.05)}
-.packOverflow .packItem{position:relative;width:62px;height:62px}
-.packOverflow > span{font-size:11.5px;color:var(--beam)}
 .packGhost{position:fixed;left:0;top:0;pointer-events:none;z-index:95;opacity:.94;transform:scale(1.04);
   box-shadow:0 14px 34px rgba(0,0,0,.7),0 0 0 1px var(--beam),0 0 20px rgba(244,207,122,.3)}
 .packDiscard{margin-left:auto;padding:5px 13px;border:1px dashed #c3877488;border-radius:5px;font-size:12px;color:#e5ae9d}
@@ -1419,8 +1429,6 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) :is(.packItem,.supplyGrab){
   .packItem[data-w="2"] svg{max-height:42%}
 }
 .packItem:has(.piRange.bad) .piLabel{color:#ff9a7d}
-.packOverflow .packItem{height:104px;--item-cell:54px}
-.packOverflow .piRange{display:none}
 
 @container (max-width:750px){
  .supplyTray{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1730,6 +1738,11 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-acti
 #dockExit:hover{opacity:1}
 #dockUse{bottom:8%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:17px;font-weight:500;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;isolation:isolate}
 #dockUse:disabled{display:none}
+#dockMap{top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);height:46px;padding:0 14px;white-space:nowrap;font-size:15px;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;opacity:.85}
+#dockMap:hover{opacity:1}
+#dockMap kbd{background:#fff7dc;border:none;color:#15201d;font:600 14px/1.65 var(--f-num);text-shadow:none;margin-right:8px;box-shadow:0 2px 4px #0007}
+body.touch #dockMap{border:1px solid #fff9e797;border-radius:40px;background:#091b1bb3}
+body.touch #dockMap kbd{display:none}
 #dockUse::before{content:'';position:absolute;inset:-40% -45%;z-index:-1;background:radial-gradient(ellipse,#061313a8,transparent 70%)}
 #dockUse kbd{background:#fff7dc;border:none;color:#15201d;font:600 17px/1.65 var(--f-num);text-shadow:none;margin-right:10px;box-shadow:0 2px 4px #0007}
 body.touch #dockUse{left:auto;right:max(5%,env(safe-area-inset-right));bottom:12%;transform:none;border:1px solid #fff9e797;border-radius:40px;background:#091b1bb3;padding:12px 20px;font-size:15px}
@@ -1933,16 +1946,12 @@ body.touch #dockUse::before{display:none}
 </svg></div>
 <div id="mapView" class="hidden">
   <div id="mapToolbar">
-  <div id="mapModeBar">
+  <div id="mapModeBar" role="group" aria-label="地图显示">
     <button class="sm active" id="btnMap2D" title="平面草图（快捷键 3 切换）">2D 平面</button>
     <button class="sm" id="btnMap3D" title="3D 立体地形图（快捷键 3 切换）">3D 立体</button>
+    <span class="sep"></span>
+    <button class="sm" id="btnMapLabels" aria-pressed="true">标签 · 开</button>
     <button class="sm hidden" id="btnMapPlayers" aria-pressed="true">玩家 · 开</button>
-    <div id="map3dPresets" class="hidden">
-      <span class="sep"></span>
-      <button class="sm" id="btnMapIso" title="等轴立体视角">等轴</button>
-      <button class="sm" id="btnMapSide" title="侧视剖面（观察多层深度）">侧视</button>
-      <button class="sm" id="btnMapTop" title="俯视角度">俯视</button>
-    </div>
   </div>
   <div id="mapNav" class="hidden">
     <span id="mapNavInfo" role="status"></span>
@@ -1951,9 +1960,20 @@ body.touch #dockUse::before{display:none}
     <button class="sm" id="btnNavClear">取消导航</button>
   </div>
   </div>
+  <div id="mapStage">
   <canvas id="mapCanvas" width="1100" height="1100"></canvas>
-  <div class="mapCtrls"><button class="sm" id="btnMapZoomIn" title="放大">＋</button><button class="sm" id="btnMapZoomOut" title="缩小">－</button><button class="sm" id="btnMapCenter" title="把自己移回画面中央（R）">回到我</button><button class="sm" id="btnMapClose">关闭</button></div>
-  <div id="mapHint">潜水板草图（只记录你到过的地方） · 拖动平移 · 滚轮缩放 · R 回到我 · 3 切换 2D/3D · M / Esc 关闭</div>
+  <div class="mapCtrls" role="group" aria-label="地图视角">
+    <button class="sm" id="btnMapClose">关闭</button>
+    <div class="mapZoomRow"><button class="sm" id="btnMapZoomOut" title="缩小" aria-label="缩小">－</button><button class="sm" id="btnMapZoomIn" title="放大" aria-label="放大">＋</button></div>
+    <button class="sm" id="btnMapCenter" title="把自己移回画面中央（R）">回到我</button>
+    <div id="map3dPresets" class="hidden">
+      <button class="sm" id="btnMapIso" title="等轴立体视角">等轴</button>
+      <button class="sm" id="btnMapSide" title="侧视剖面（观察多层深度）">侧视</button>
+      <button class="sm" id="btnMapTop" title="俯视角度">俯视</button>
+    </div>
+  </div>
+  </div>
+  <div id="mapHint"></div>
 </div>
 <div id="packOverlay" class="ov hidden"></div>
 
@@ -2053,6 +2073,7 @@ body.touch #dockUse::before{display:none}
 <div id="dockHud" class="ov hidden">
   <div id="dockPlace"></div>
   <time id="dockClock"></time>
+  <button id="dockMap"><kbd></kbd>地图</button>
   <button id="dockExit" aria-label="返回菜单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   <button id="dockUse" disabled></button>
 </div>
@@ -2086,6 +2107,7 @@ body.touch #dockUse::before{display:none}
         <span><i class="ln sq"></i>极限窄洞</span>
       </div>
       <div class="holoBtns" role="group" aria-label="地图视角">
+        <button type="button" id="btnHoloLabels" aria-pressed="true">标签 · 开</button>
         <button type="button" class="hidden" id="btnHoloPlayers" aria-pressed="true">玩家 · 开</button>
         <button type="button" data-holo="iso">等轴</button>
         <button type="button" data-holo="top">俯视</button>

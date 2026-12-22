@@ -250,7 +250,7 @@ function createPlanEngine(S, game, st) {
     }
     return rows;
   }
-  // 背包：推进器 4 格，每块电池 / 每卷线轴 1 格，每个气瓶 2 格；身上最多挂 STAGE_MAX 个侧挂瓶
+  // 背包：推进器 4 格，每块电池 / 每卷线轴 1 格；侧挂瓶不占格，身上最多挂 STAGE_MAX 个
   const dpvMin = sim => sim.motor / TS;
   function batteriesFor(sim, p, raw = false) {
     const realMin = sim.t / TS;
@@ -260,7 +260,7 @@ function createPlanEngine(S, game, st) {
   }
   function maxTanks(p, bats) {
     const fixed = (p.dpv ? PACK_ITEMS.dpv.cost : 0) + bats + 1 + (p.ccr ? PACK_ITEMS.ccr.cost : 0);
-    return Math.min(STAGE_MAX, Math.floor((PACK_CAP - fixed) / 2));
+    return fixed > PACK_CAP ? 0 : STAGE_MAX;
   }
   // 把气存在首次使用前的绳段上。穿越时也从入水端往返，不把出水口当作备气目的地。
   function dropRoute(route, g) {

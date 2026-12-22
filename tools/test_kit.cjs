@@ -40,6 +40,24 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     assert.deepEqual((await rig('#packBox')).bays,['l1:1','l2:3','t','r2','r1:2']);
     assert.deepEqual(await click('#packBox [data-k=bat][data-d="1"]'),['place']);
     assert.deepEqual(await click('#packBox [data-k=stageO2][data-d="-1"]'),['tank-off']);
+    // 背包塞满后仍能挂满五瓶；气瓶不进背包格，也能换到指定的侧挂位
+    const full16=await p.evaluate(()=>{
+      Object.assign(__G.loadout,{stage:0,stageTx:0,stageO2:0,ccr:1,dpv:1,bat:2,reel:4,glow:2}); __G.loadoutGrid=null; __dbg.renderPack(document.querySelector('#packBox'));
+      for(const k of ['stage','stageTx','stageDeep','stageEAN','stageO2']) document.querySelector(`#packBox [data-k=${k}][data-d="1"]`).click();
+      return {n:document.querySelectorAll('#packBox .bay[data-side]').length,head:document.querySelector('#packBox .packHead b').textContent,inGrid:document.querySelectorAll('#packBox .packGrid [data-type^=stage]').length,
+        more:document.querySelector('#packBox [data-k=stage][data-d="1"]').disabled};
+    });
+    assert.deepEqual(full16,{n:5,head:'16/16',inGrid:0,more:true});
+    const place=()=>p.evaluate(()=>Object.fromEntries([...document.querySelectorAll('#packBox .bay[data-side]')].map(b=>[b.querySelector('.bayGas').textContent,b.dataset.mount])));
+    const dragTo=async (from,to)=>{ const [a,b]=await p.evaluate((...s)=>s.map(q=>{ const r=document.querySelector(q).getBoundingClientRect(); return [r.x+r.width/2,r.y+r.height/2]; }),from,to); await p.mouse.move(...a); await p.mouse.down(); await p.mouse.move(a[0]+12,a[1]); await p.mouse.move(...b,{steps:4}); await p.mouse.up(); };
+    const was=await place(), gasAt=key=>Object.keys(was).find(k=>was[k]===key);
+    await dragTo('#packBox .bay[data-mount=l1]','#packBox .bay[data-mount=t]');
+    const now=await place(); assert.equal(now[gasAt('l1')],'t'); assert.equal(now[gasAt('t')],'l1');
+    await p.hover('#packBox .bay[data-mount=t]'); await p.click('#packBox .bay[data-mount=t] .piRm');
+    assert.equal(await p.$$eval('#packBox .bay[data-side]',e=>e.length),4);
+    // 旧存档把气瓶记在背包格里，读进来改挂到侧挂位
+    assert.deepEqual(await p.evaluate(()=>__dbg.PackGrid.fromLoadout({stage:2,bat:1,reel:0,glow:0},[{type:'stage',x:0,y:0},{type:'stage',x:3,y:0},{type:'bat',x:1,y:0}]).map(i=>[i.type,i.x,i.y])),[['stage',-1,0],['stage',-1,1],['bat',1,0]]);
+    await heard();
     if(process.env.CAVE_SHOTS) await p.screenshot({path:path.join(process.env.CAVE_SHOTS,'kit-trunk.png')});
     assert.deepEqual(await click('#setClose'),['close']);
     assert.deepEqual(await click('#btnArchive'),['button']);
@@ -52,7 +70,19 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
       Object.assign(__G.loadout,{stage:2,stageTx:1,stageEAN:1,stageO2:1,bat:1,reel:1,glow:1,dpv:0}); __G.loadoutGrid=null;
       __dbg.Dock.enter(0,false); const s=__dbg.shore,d=__G.diver;
       d.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV); d.pos.y=s.stand.y;
-      __dbg.Dock.update(0); document.querySelector('#dockUse').click(); __dbg.beginDiving(); __dbg.tp(s.drop.x,-9,s.drop.z);
+      __dbg.Dock.update(0);
+    });
+    // 岸上按 M 看地图，L 只收起文字，关掉后仍能走动
+    await p.evaluate(()=>{ const s=__dbg.shore; __dbg.Signs.add({pos:s.drop.clone().setY(-9),facing:s.u.clone(),wall:false,text:'此路不通',by:'',mine:true,id:'own:9'}); window.drawn=[]; const c=CanvasRenderingContext2D.prototype,f=c.fillText; c.fillText=function(t,...a){ drawn.push(t); return f.call(this,t,...a); }; });
+    const words=()=>p.evaluate(()=>{ drawn.length=0; __dbg.UI.drawMap(__G); return drawn.includes('此路不通'); });
+    await p.keyboard.press('KeyM'); assert(await p.$eval('#mapView',e=>!e.classList.contains('hidden')));
+    await p.evaluate(()=>{ __dbg.UI.mapZoom=4; });
+    assert.equal(await words(),true); await p.keyboard.press('KeyL'); assert.equal(await words(),false);
+    assert.equal(await p.$eval('#btnMapLabels',e=>e.getAttribute('aria-pressed')),'false');
+    await p.click('#btnMapLabels'); assert.equal(await words(),true);
+    await p.keyboard.press('Escape'); assert.deepEqual(await p.evaluate(()=>[__G.mapOpen,__G.state,__dbg.Dock.walking()]),[false,'shore',true]);
+    await p.evaluate(()=>{ const s=__dbg.shore;
+      document.querySelector('#dockUse').click(); __dbg.beginDiving(); __dbg.tp(s.drop.x,-9,s.drop.z);
       heard.length=0; __dbg.togglePack(true);
     });
     assert.deepEqual(await heard(),['open']);
@@ -60,7 +90,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
     assert.equal(full.worn.length,5); assert(full.inside);
     const moved=await p.evaluate(()=>{
       const d=__G.diver, at=()=>Object.fromEntries([...document.querySelectorAll('#packOverlay .bay[data-side]')].map(b=>[d.tanks[b.dataset.side].name,b.dataset.mount])), before=at();
-      const gone=d.tanks[2]; d.inv.splice(d.inv.findIndex(i=>i.tankRef===gone),1); d.tanks.splice(2,1); __dbg.renderDivePack();
+      const gone=d.tanks[2]; d.detachTank(2); __dbg.renderDivePack();
       const after=at(); delete before[gone.name];
       return {before,after,empty:document.querySelectorAll('#packOverlay .bay.empty').length};
     });

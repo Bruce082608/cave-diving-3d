@@ -132,9 +132,11 @@ const RemoteDivers = (() => {
     arm.quaternion.copy(body.quaternion).invert().multiply(upper);
     elbow.quaternion.copy(upper).invert().multiply(lower);
   }
+  // 头露出水面的队友竖起身子踩水，脚留在水下。
+  const upright=(wet,y)=>wet*smooth(-.26,.04,y);
   function pose(d,p,blend) {
     const {body,head,dpv}=d;
-    const wet=d.wet;
+    const wet=d.wet, up=d.up||0;
     d.loopRig.scale.setScalar(p.ccr?1:.00001);
     d.openRig.scale.setScalar(p.ccr ? .00001 : 1);
     d.hoses.scale.setScalar(p.loopOn?1:.00001);
@@ -156,9 +158,9 @@ const RemoteDivers = (() => {
     d.equip(!!p.dpv,!!hold,!!p.ccr,!!p.loopOn);
     d.torch.scale.setScalar(hold || p.dpv ? 1 : .00001);
     const step=Math.sin(d.stride), breath=Math.sin(d.cycle);
-    head.rotation.x=d.pitch*(1-wet)*.65;
+    head.rotation.x=d.pitch*(1-wet+up)*.65;
     body.position.y=-.117*wet-.028*gait*Math.abs(step)-.033*jump;
-    body.rotation.set(-half*wet-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
+    body.rotation.set(-half*(wet-.84*up)-.085*gait-.12*jump,.096*step*gait,.036*breath*swim);
     dpv.scale.setScalar(p.dpv ? 1 : .00001);
     dpv.position.set(0,-.251,-.355);
     for (const limb of d.limbs) {
@@ -178,7 +180,7 @@ const RemoteDivers = (() => {
       tip.rotation.x=.045+.28*kick*swim;
       // 岸上、入水和双手握把的基础姿势，只有空闲的手参与划水。
       const groundArm=p.climb ? 1.77+.68*swing : .13-.41*swing*d.along;
-      const reach=2.08+.064*breath;
+      const reach=lerp(2.08,.62,up)+.064*breath;   // 踩水时双手放在水面下
       const brace=s>0?1.16:.5;
       arm.rotation.set(lerp(lerp(groundArm,brace,jump),reach,wet),0,
         s*lerp(.16-.08*jump,.29,wet));
@@ -226,7 +228,8 @@ const RemoteDivers = (() => {
     const wet=Number.isFinite(p.wet) ? clamp(p.wet,0,1) : +(p.state==='diving');
     d.wet=reset ? wet : lerp(d.wet,wet,blend);
     d.pitch=Math.atan2(forward.y,horizontal);
-    targetRotation.setFromEuler(angles.set(d.pitch*d.wet,d.yaw,p.roll*d.wet,'YXZ'));
+    d.up=upright(d.wet,root.position.y);
+    targetRotation.setFromEuler(angles.set(d.pitch*(d.wet-d.up),d.yaw,p.roll*(d.wet-d.up),'YXZ'));
     root.quaternion.slerp(targetRotation, blend);
     forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     const dist = camera.position.distanceTo(root.position);

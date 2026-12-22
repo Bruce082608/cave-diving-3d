@@ -77,7 +77,31 @@ function WORLD_CODE() {
     }
   }
 
+  // 孤立石块清掉以后，碰撞场也要一起变成水。每块记一张 0.4 m 的占位格，按空间网格索引。
+  let hollow = null;
+  const HOLLOW = .4;
+  function clearRocks(list) {
+    hollow = list.length ? new Map() : null;
+    for (const r of list) {
+      const lo = [B0x, B0y, B0z].map((b, a) => Math.floor((r.o[a] - 1 - b) / CS));
+      const hi = [B0x, B0y, B0z].map((b, a) => Math.floor((r.o[a] + r.n[a] * HOLLOW + 1 - b) / CS));
+      for (let z = lo[2]; z <= hi[2]; z++) for (let y = lo[1]; y <= hi[1]; y++) for (let x = lo[0]; x <= hi[0]; x++) {
+        const c = x + GX * (y + GY * z), a = hollow.get(c);
+        if (a) a.push(r); else hollow.set(c, [r]);
+      }
+    }
+  }
+  function cleared(x, y, z) {
+    const a = hollow.get(Math.floor((x - B0x) / CS) + GX * (Math.floor((y - B0y) / CS) + GY * Math.floor((z - B0z) / CS)));
+    if (a) for (const { o, n, bits } of a) {
+      const i = Math.round((x - o[0]) / HOLLOW), j = Math.round((y - o[1]) / HOLLOW), k = Math.round((z - o[2]) / HOLLOW);
+      if (i >= 0 && j >= 0 && k >= 0 && i < n[0] && j < n[1] && k < n[2] && bits[i + n[0] * (j + n[1] * k)]) return true;
+    }
+    return false;
+  }
+
   function setup(prims, seed, bounds) {
+    hollow = null;
     P = prims; nPrim = (prims.length / STRIDE) | 0;
     seedNoise(seed);
     abL = new Float32Array(nPrim);
@@ -297,6 +321,10 @@ function WORLD_CODE() {
   }
 
   function field(x, y, z) {
+    const v = rockField(x, y, z);
+    return hollow && v < 1 && cleared(x, y, z) ? 1 : v;
+  }
+  function rockField(x, y, z) {
     const base = baseField(x, y, z);
     const core = _core;
     if (base < -3.8) return base > core ? base : core;
@@ -534,5 +562,5 @@ function WORLD_CODE() {
     return { pos: P32, nor: NOR, col: COL, idx: IDX, far };
   }
 
-  return { setup, field, baseField, grad, meshChunk, N3, seedNoise };
+  return { setup, clearRocks, field, baseField, grad, meshChunk, N3, seedNoise };
 }

@@ -179,6 +179,10 @@ assert.ok(seizure.ev.sim.oxMax>=1 && !planner.apply('support:0'));
 assert(planner.verdict(seizure).items.some(t=>t.includes('途中会抽搐')));
 // 保持 24 m/min 巡航，从较低的残余负荷开始验证多次运送。
 game.diver.cns=15;
+// 侧挂瓶不占背包格后，原路线一次备气就够。把主绳延长到 820 m，才需要分两次运送。
+const shortLine=line.pts;
+line.pts=[...shortLine.slice(0,2),point(820,-70),shortLine[3]];
+game.staged=[{...middle,np:point(600,-70)}];
 for (const interval of [0,45,720]) {
   game.restMinutes=interval;
   const r=calc('exit:1',fast);
@@ -214,6 +218,7 @@ for (const interval of [0,45,720]) {
   assert.equal(planner.markerFor(0).y,first.at.y);
   assert.equal(planner.activeFor(0).label,'备气潜水');
 }
+line.pts=shortLine;
 game.staged=Array.from({length:10},()=>({gas:'air',np:point(-100),bar:120,L:11}));
 game.staged.push(middle);
 const full=calc('exit:1',fast);

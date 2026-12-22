@@ -61,7 +61,7 @@ const SaveFile = (() => {
         bar:t.bar,L:STAGE_L,gas:t.gas||'air',placedDive:count(t.placedDive),cacheReady:t.cacheReady===true||undefined,supply:t.supply===true||undefined})),
       glowsticks:list(s.glowsticks,2000,g=>Array.isArray(g) && (g.length===3 || g.length===4) && g.every(Number.isFinite)).map(g=>[...g]),
       signs:Signs.clean(s.signs),
-      corpses:list(s.corpses,12,c=>c && [c.x,c.y,c.z].every(v=>fin(v,-20000,20000))).map((c,i)=>({id:count(c.id,i+1),x:c.x,y:c.y,z:c.z,yaw:num(c.yaw,0,-10,10),
+      corpses:list(s.corpses,12,c=>c && [c.x,c.y,c.z].every(v=>fin(v,-20000,20000))).map((c,i)=>({id:count(c.id,i+1),x:c.x,y:c.y,z:c.z,yaw:num(c.yaw,0,-10,10),ccr:c.ccr===true,
         cause:Object.hasOwn(CORPSE_CAUSE_LABEL,c.cause)?c.cause:'drown',diveNum:count(c.diveNum,1),depth:num(c.depth,0,0,400),
         time:num(c.time,Date.now(),1,864e13),inspected:c.inspected===true,loot:loot(c.loot)})),
       history:list(s.history,50,r=>r && Number.isInteger(r.num) && fin(r.depth) && fin(r.distance) && fin(r.seconds,0)).map(r=>({

@@ -10,9 +10,9 @@ const { generateWorld, WORLD_CODE, WF, buildGuidelines, buildFlowstones, karstCl
   vm.runInNewContext([
     read('10_boot').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
     read('20_worldcode'), read('25_worldgen'), read('43_karst'), read('43_flowstone'), read('43_wall_life'),
-    read('45_decor').split('function jitterGeo')[0], read('45_decor').match(/const LineIndex = [\s\S]*?\n};/)[0],
+    read('45_decor').split('function spireGeo(')[0], read('45_decor').match(/const LineIndex = [\s\S]*?\n};/)[0],
     '({generateWorld, WORLD_CODE, WF, buildGuidelines, buildFlowstones, karstClearance, Colliders, WallLife})'
-  ].join('\n'), { THREE, ALL_PATCHED: [], patchMaterial: m=>m });
+  ].join('\n'), { THREE, performance, Int8Array, Uint8Array, ALL_PATCHED: [], patchMaterial: m=>m });
 
 for (const seed of [2617, 2601, 921]) {
   const world = generateWorld(seed, WORLD_CODE());
@@ -71,7 +71,8 @@ for (const seed of [2617, 2601, 921]) {
     assert.ok(data && data.idx.length>1000);
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.BufferAttribute(data.pos,3));
-    geometry.setAttribute('normal',new THREE.BufferAttribute(data.nor,3));
+    geometry.setAttribute('normal',new THREE.BufferAttribute(new Int8Array(data.nor),3,true));
+    geometry.setIndex(new THREE.BufferAttribute(data.idx,1));
     geometry.computeBoundingSphere();
     chunks.push({geometry});
   }
@@ -89,13 +90,38 @@ for (const seed of [2617, 2601, 921]) {
   }
   for(const s of life.sites) assert.ok(roots.has(s.p.toArray().join()));
   const s=life.sites.find(s=>s.sponge && s.hydroid);
+  // 海绵沿岩面铺开：一座大厅的群落要盖住成片的岩壁，不是孤立的一团。
+  for(const n of halls) {
+    const area=life.sites.filter(s=>s.room===n.id && s.sponge).reduce((sum,{skin:{pos,index}})=>{
+      const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3();
+      for(let i=0;i<index.length;i+=3) {
+        a.fromArray(pos,3*index[i]); b.fromArray(pos,3*index[i+1]).sub(a); c.fromArray(pos,3*index[i+2]).sub(a);
+        sum+=b.cross(c).length()/2;
+      }
+      return sum;
+    },0);
+    assert.ok(area>150,n.name+' 群落面积 '+area.toFixed(0));
+    assert.ok(life.sites.filter(s=>s.room===n.id).reduce((sum,s)=>sum+s.tufts.length,0)>60);
+  }
+  // 水螅成丛：绝大多数在一米内有同伴。
+  const tufts=life.sites.flatMap(s=>s.tufts.map(m=>new THREE.Vector3().setFromMatrixPosition(m)));
+  assert.ok(tufts.filter(a=>tufts.some(b=>a!==b && a.distanceTo(b)<1)).length>tufts.length*.9);
+  life.finish(s);
   life.update(s.p,2);
-  assert.ok(life.batches[s.variant+4].count && life.batches[s.variant+12].count);
+  const grown=life.live.get(s);
+  assert.ok(grown.mesh[1].visible && !grown.mesh[0].visible && grown.shells.count>5);
+  assert.ok(grown.mesh[0].geometry.index.count*4<grown.mesh[1].geometry.index.count);
+  assert.ok(life.batches.slice(4).some(m=>m.count));
+  // 长出来的表面贴着岩壁，厚度在几十厘米以内。
+  { const g=grown.mesh[1].geometry, used=new Set(g.index.array); let off=0;
+    for(const i of used) { q.fromBufferAttribute(g.attributes.position,i).add(s.p); if(Math.abs(WF.field(q.x,q.y,q.z))>.55) off++; }
+    assert.ok(off<used.size*.02,'离开岩壁的顶点 '+off+'/'+used.size); }
   group.traverse(m=>{
     if(!m.isMesh) return;
     for(const attr of Object.values(m.geometry.attributes)) assert.ok(attr.array.every(Number.isFinite));
   });
   life.update(q.set(900,900,900),3);
   assert.ok(life.batches.every(m=>!m.visible && !m.count));
+  assert.ok(!life.live.size,'远处的群落已释放');
   console.log('两档细节、网格附着、顺序一致性、远距剔除通过');
 }

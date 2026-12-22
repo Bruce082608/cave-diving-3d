@@ -271,9 +271,12 @@ function buildKarst(world, group, clear, detail) {
         const len = height*(1-t*.56)*R(.78,1.19), rad = radius*R(.76,1.12);
         const tip = base.clone().addScaledVector(dir,len);
         if (!clear(base,tip,rad*1.15) || WF.field(tip.x,tip.y,tip.z)<.12) continue;
-        const root = base.clone().addScaledVector(dir,-rad*1.4-.18);
+        // 坡上的晶柱按最低的一侧往下接，根部不露在水里。
+        const need = rootDepth(base.x,base.y,base.z,-1,rad*(crystal?1:1.6),Math.min(1.4,.3+len*.4));
+        if (need == null) continue;
+        const sunk = Math.max(rad*1.4+.18,need+.25), root = base.clone().addScaledVector(dir,-sunk);
         const tint = crystal ? mineral : (i%3 ? [.39,.45,.51] : [.56,.46,.35]);
-        (crystal?gems:stone).prism(root,dir,len+rad*1.4+.18,rad,tint,a,crystal);
+        (crystal?gems:stone).prism(root,dir,len+sunk,rad,tint,a,crystal);
         capsule(base,tip.addScaledVector(dir,-rad),rad*.94,crystal?'crystal':'col');
         made++;
       }
@@ -286,7 +289,11 @@ function buildKarst(world, group, clear, detail) {
       if (kind==='organ' || kind==='crystal') return cluster(p,kind==='crystal');
       const size = (small ? .63 : 1.15)*R(.78,1.24);
       WF.grad(p.x,p.y,p.z,_g3);
-      if (_g3[1]<.74 || !clear(p,p,size*1.14)) return false;
+      if (_g3[1]<.86 || !clear(p,p,size*1.14)) return false;
+      // 池沿和化石座只放在平整的地面，不留悬空的底座。
+      const low = rootDepth(p.x,p.y,p.z,-1,size*.95,size*.24);
+      if (low == null) return false;
+      p.y -= low*.4;
       if (kind==='fossil') stone.fossil(p,size,a,low);
       else stone.basin(p,size,a,low,gems);
       // 扁平池沿以并列胶囊近似，避免球形碰撞把玩家悬在池面上。
@@ -309,7 +316,9 @@ function buildKarst(world, group, clear, detail) {
     const want = hall?(kind==='organ'?5:8):small?(pocket?1:3):5;
     const motif = kind==='remains' ? 'drape' : kind;
     // 交错近景和外圈，沿主绳也能在一束手电范围内发现地标。
-    for (let i=0;i<want*3 && made<want;i++) {
+    // 水洼、化石和石柱要挑平整的地面，多找几处；石幔和晶簇照旧。
+    const tries = want*(motif==='drape' || motif==='crystal' ? 3 : 14);
+    for (let i=0;i<tries && made<want;i++) {
       const a = phase + i*2.4;
       const r = i%3===0 && !small ? R(.15,.36) : R(.39,.76);
       if (find(motif,a,r)) made++;

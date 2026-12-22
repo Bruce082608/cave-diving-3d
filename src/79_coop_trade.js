@@ -22,7 +22,7 @@ const CoopTrade=(()=>{
     return best;
   }
   function capacity(d) {
-    // 各种异形装备先排大件再排小件，4×4 网格里 2×2、1×2、1×1 可无缝紧排。
+    // 先排大件再排小件，4×4 网格里 2×2、1×1 可无缝紧排。侧挂瓶不占格。
     return {free:PACK_CAP-d.inv.reduce((n,it)=>n+it.w*it.h,0),dpv:d.hasDpv,ccr:d.hasCCR,
       reel:d.inv.filter(it=>it.type==='reel').length*REEL_UNIT-d.reel.left};
   }
@@ -69,7 +69,13 @@ const CoopTrade=(()=>{
   }
   function receive(d,item) {
     if (item.type==='ccr') return;
-    const type=item.type==='tank'?tankItemOf(item.gas):item.type;
+    if (item.type==='tank') {
+      const t={netKey:item.key,gas:item.gas,L:item.L,bar:item.bar};
+      d.wear(t);
+      if (d.outOfGas && t.bar>3 && gasSuits(t.gas,d.depth)) d.switchToTank(d.tanks.length-1);
+      return;
+    }
+    const type=item.type;
     if (type==='reel' && capacity(d).reel>=item.amount) { d.reel.left+=item.amount; return; }
     const {w,h}=PACK_ITEMS[type];
     let slot=PackGrid.findSlot(d.inv,w,h);
@@ -78,13 +84,6 @@ const CoopTrade=(()=>{
       if (PackGrid.compact([...d.inv,trial])) slot=trial;
     }
     const it=PackGrid.makeItem(type,slot?.x,slot?.y);
-    if (item.type==='tank') {
-      const t=it.tankRef={netKey:item.key,gas:item.gas,L:item.L,bar:item.bar};
-      d.tanks.push(t); d.renumber();
-      (slot?d.inv:d.overflowStages).push(it);
-      if (d.outOfGas && t.bar>3 && gasSuits(t.gas,d.depth)) d.switchToTank(d.tanks.length-1);
-      return;
-    }
     d.inv.push(it);
     switch (type) {
       case 'bat': d.spareBat++; break;
@@ -191,7 +190,7 @@ const CoopTrade=(()=>{
     tow.textContent=invited(peer)?'接受拖带 · 由队友牵引':'邀请拖带 · 用我的推进器牵引';
     $('tradeTitle').textContent=name+' · '+d.pos.distanceTo(origin.fromArray(peer.p)).toFixed(1)+' m';
     $('tradeNotice').textContent=Coop.pending?'正在确认交接…':performance.now()<noticeUntil?message:'保持面对面 · 交接时游戏不会暂停';
-    const own=[...d.inv,...d.overflowStages].filter(it=>it.type!=='ccr').map(it=>{
+    const own=[...d.inv,...d.worn].filter(it=>it.type!=='ccr').map(it=>{
       const key=keyOf(it), t=it.tankRef;
       if (t) return {key,type:'tank',bar:t.bar,gas:t.gas,active:d.feeding(t)};
       return offer(d,key) || {type:it.type,key,amount:d.reelMeters(it),blocked:true};

@@ -7,12 +7,12 @@ const lib = readFileSync(new URL('../assets/lib/three.module.min.js', import.met
 const THREE = await import('data:text/javascript;base64,' + lib.toString('base64'));
 const game = { state: 'diving', difficulty: 'real' }, SETTINGS = { autoLevel: true };
 const boot = src('10_boot.js');
-const { Attitude: A, Diver, WF, generateWorld, WORLD_CODE, squeezeAt } = vm.runInNewContext([
+const { mountOf, Attitude: A, Diver, WF, generateWorld, WORLD_CODE, squeezeAt } = vm.runInNewContext([
   boot.match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   boot.match(/const DIFFICULTIES = [\s\S]+?(?=const buoyReal)/)[0],
   src('20_worldcode.js'), src('25_worldgen.js'), src('60_player.js'), src('61_attitude.js'),
   src('80_main.js').match(/function squeezeAt\(p\) [\s\S]+?\n}/)[0],
-  '({Attitude,Diver,WF,generateWorld,WORLD_CODE,squeezeAt})'
+  '({mountOf,Attitude,Diver,WF,generateWorld,WORLD_CODE,squeezeAt})'
 ].join('\n'), { THREE, game, SETTINGS, buoyReal:()=>true, Colliders:{resolve:()=>null} });
 const vec = () => new THREE.Vector3(), quat = () => new THREE.Quaternion();
 const near = (a, b, eps = 1e-6) => assert(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -66,13 +66,13 @@ run(d, 35, { roll: -1 }); run(d, 300, {}, { squeeze: 1 }); assert(d.roll < -0.9)
 SETTINGS.autoLevel = false; run(d, 300); assert(d.roll < -0.9);
 run(d, 150, { level: true }); near(d.roll, 0, 0.001);
 SETTINGS.autoLevel = true; run(d, 35, { roll: 1 }); run(d, 400); near(d.roll, 0, 0.001);
-// 真实网格、耗气、换位、摘瓶；持续失衡只形成有限倾斜。
+// 左右肋侧挂位、耗气、换位、摘瓶；持续失衡只形成有限倾斜。
 game.difficulty = 'real';
-d = fresh(2, [0, 3].map(x => ({ type: 'stage', x, y: 0 })));
+d = fresh(2, [0, 1].map(y => ({ type: 'stage', x: -1, y })));
 run(d, 100); near(d.roll, 0);
-d.inv[1].tankRef.bar = 15; run(d, 300); assert(d.roll > 0.04 && d.roll < 0.14);
+d.worn[1].tankRef.bar = 15; run(d, 300); assert(d.roll > 0.04 && d.roll < 0.14);
 const settled = d.roll; run(d, 1500); near(d.roll, settled, 1e-5);
-[d.inv[0].x, d.inv[1].x] = [3, 0]; run(d, 300); near(d.roll, -settled, 1e-5);
+mountOf.set(d.worn[0].tankRef, 1); mountOf.set(d.worn[1].tankRef, 0); run(d, 300); near(d.roll, -settled, 1e-5);
 d.detachTank(1); run(d, 300); assert(d.roll > 0 && d.roll < settled);
 d = fresh(); d.dpvThrust = 1; run(d, 60); near(d.roll, 0);
 for (let i = 0; i < 18; i++) { A.look(d, 0.03, 0); run(d, 1); }

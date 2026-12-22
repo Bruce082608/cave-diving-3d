@@ -37,7 +37,8 @@ function shadeDiver(shader) {
 
 // 米制坐标，原点为双眼中点。所有零件在绑定姿势中合成一个带骨骼的网格，
 // 软管在头和躯干之间混合权重，硬质装备与各自的骨骼刚性绑定。
-function buildDiverPattern(accent, title=false) {
+// fallen：遗体用。推进器不带握把上的手，另备五个侧挂瓶、线轴、电池和荧光棒，各占一根骨骼，逐件显隐。
+function buildDiverPattern(accent, title=false, fallen=false) {
   // 标题镜头只展示背挂双瓶。不要复制推进器、循环呼吸器与第一人称手套的全部顶点。
   const low=title && MOBILE_RENDER;
   const bones = [], positions = [], normals = [], colors = [], indices = [], joints = [], weights = [];
@@ -56,7 +57,7 @@ function buildDiverPattern(accent, title=false) {
     return node;
   }
   const body=bone(null,'Body'), head=bone(null,'Head'), dpv=bone(null,'Scooter');
-  const markers=[], limbs=[], pieces=[];
+  const markers=[], tankMarks=[], limbs=[], pieces=[];
   const openRig=bone(body,'OpenKit'), loopRig=bone(body,'ClosedKit');
   const hoses=bone(head,'LoopHoses');
   // 单次绘制。surface.xy 是粗糙度、金属度，z 区分织物、镜片、铭牌和碳纤维。
@@ -469,7 +470,7 @@ function buildDiverPattern(accent, title=false) {
   const hub=dpvRig.userData.propHub;
   const rotor=bone(dpv,'Propeller',0,0,hub.position.z);
   const leftLamp=bone(limbs[0].wrist,'LeftLamp',0,-.105,0);
-  if(!title) for(const child of dpvRig.children) if(child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
+  if(!title) for(const child of dpvRig.children) if(fallen ? !dpvRig.userData.hands.some(h=>h.gripFrame===child) : child!==dpvRig.userData.hands[0].gripFrame) bake(dpv,child);
   if(!title) for(const child of hub.children) bake(rotor,child);
 
   loft(loopRig,panel,[[-.14,.077,.055],[-.19,.097,.085],[-.63,.097,.085],[-.66,.08,.063]],.5,0,0,.293);
@@ -482,6 +483,59 @@ function buildDiverPattern(accent, title=false) {
   }
   box(loopRig,accent,0,-.294,.386,.095,.03,.008);
   for(let j=-1;j<2;j++) box(loopRig,black,j*.014,-.294,.391,.007,.022,.003,0,0,.46);
+  if(fallen) looseGear();
+  function looseGear() {
+    // 侧挂瓶：两肋、两髋和尾挂。原点在瓶阀，瓶身朝脚。
+    [[-.36,-.2,-.035,-.06],[.36,-.2,-.035,.06],[-.53,-.4,-.05,-.16],[.53,-.4,-.05,.16],[.04,-.83,.17,.08]].forEach(([x,y,z,turn],i)=>{
+      const b=bone(body,'LooseTank'+i,x,y,z), s=x<0?-1:1;
+      b.rotation.z=turn; b.updateWorldMatrix(true,false);
+      loft(b,steel,[[-.018,.022,.022],[-.034,.05,.05],[-.058,.07,.07],[-.085,.077,.077],[-.49,.077,.077],[-.535,.071,.071],[-.553,.05,.05]]);
+      cyl(b,black,0,-.006,0,.025,.05);
+      cyl(b,brass,0,.022,0,.019,.066,0,half);
+      cyl(b,seam,s*.05,.022,0,.024,.03,0,half);
+      for(let j=0;j<10;j++) {
+        const a=j*Math.PI/5;
+        box(b,black,s*.05,.022+.023*Math.cos(a),.023*Math.sin(a),.026,.005,.006,a);
+      }
+      cyl(b,seam,0,.026,-.036,.025,.042,half);
+      ring(b,steel,0,.026,-.056,.024,.003);
+      cyl(b,brass,0,.026,-.061,.01,.01,half);
+      const from=positions.length/3;
+      cyl(b,white,0,-.2,0,.0785,.12);
+      tankMarks.push([from,positions.length/3]);
+      for(const h of [-.262,-.138]) cyl(b,black,0,h,0,.0795,.008);
+      for(const h of [-.105,-.43]) {
+        cyl(b,black,0,h,0,.081,.032);
+        box(b,steel,-s*.082,h,0,.012,.026,.034);
+        ring(b,steel,-s*.1,h,0,.017,.003,0,half);
+      }
+      cyl(b,black,0,-.53,0,.079,.05);
+      for(const h of [-.515,-.545]) ring(b,seam,0,h,0,.079,.0022,half);
+      // 压力表短管和盘在瓶身上的中压管，二级头压在弹力绳下。
+      pipe(b,black,.0065,[[0,.026,-.05],[-s*.03,-.03,-.085],[-s*.022,-.1,-.088]]);
+      cyl(b,black,-s*.02,-.13,-.088,.027,.018,half);
+      ring(b,steel,-s*.02,-.13,-.098,.025,.0022);
+      cyl(b,0xb9c6c4,-s*.02,-.13,-.098,.023,.002,half);
+      pipe(b,black,.0075,[[0,.03,-.05],[s*.06,-.02,-.075],[s*.052,-.2,-.078],[s*.034,-.38,-.079],[0,-.415,-.082],[-s*.034,-.36,-.08],[-s*.03,-.27,-.082]]);
+      cyl(b,black,-s*.024,-.24,-.094,.031,.034,half);
+      ring(b,seam,-s*.024,-.24,-.112,.028,.0025);
+    });
+    const reel=bone(body,'LooseReel',.2,-.63,-.06);
+    reel.rotation.set(.5,.4,.3); reel.updateWorldMatrix(true,false);
+    cyl(reel,brass,0,0,0,.034,.036);
+    for(const h of [-.021,.021]) { cyl(reel,black,0,h,0,.05,.005); ring(reel,accent,0,h,0,.048,.003,half); }
+    for(let j=0;j<9;j++) ring(reel,j%2?0xd9a24a:0xb77f2f,0,-.015+j*.0037,0,.036,.0024,half);
+    pipe(reel,steel,.0045,[[0,.03,0],[.045,.034,0],[.07,.01,0],[.07,-.03,0]]);
+    cyl(reel,black,.07,-.045,0,.011,.05);
+    const cell=bone(body,'LooseBattery',-.2,-.62,-.05);
+    cell.rotation.set(.2,0,.35); cell.updateWorldMatrix(true,false);
+    cyl(cell,black,0,0,0,.025,.1); cyl(cell,accent,0,-.012,0,.0255,.044); cyl(cell,steel,0,.053,0,.012,.008);
+    for(const h of [-.046,.046]) ring(cell,seam,0,h,0,.0245,.002,half);
+    const glow=bone(body,'LooseGlow',.13,-.47,-.13);
+    glow.rotation.z=.5; glow.updateWorldMatrix(true,false);
+    for(let j=0;j<3;j++) { cyl(glow,0x3f8d48,(j-1)*.022,0,0,.0085,.12); cyl(glow,black,(j-1)*.022,.064,0,.0095,.014); }
+    box(glow,black,0,.02,0,.07,.012,.022);
+  }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
@@ -491,7 +545,7 @@ function buildDiverPattern(accent, title=false) {
   geo.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(joints,4));
   geo.setAttribute('skinWeight',new THREE.Float32BufferAttribute(weights,4));
   geo.setIndex(indices);
-  return {geo,bones,limbs,markers,pieces};
+  return {geo,bones,limbs,markers,tankMarks,pieces};
 }
 
 // 同一房间只建模一次。顶点、法线和蒙皮数据共享，姿势、队色和可见索引独立。
@@ -516,13 +570,17 @@ function buildDiverModel(material,accent,pattern) {
   mesh.receiveShadow=true;
   // 未携带的装备和备用手型直接从索引中剔除，避免绘制缩小的模型或拉长的残余软管。
   const all=pattern.geo.index.array;
-  let variant=-1;
-  function equip(drive,hold,ccr,loop) {
-    const state=+drive+2*hold+4*ccr+8*loop;
+  let variant='';
+  function equip(drive,hold,ccr,loop,shown=null) {
+    const state=[+drive,+hold,+ccr,+loop,...shown||[]].join();
     if(state===variant) return;
     variant=state;
     const hidden=new Set();
-    if(!drive) {hidden.add(dpv);hidden.add(rotor);hidden.add(leftLamp);}
+    for(const b of bones) if(b.name.startsWith('Loose') && !shown?.has(b.name)) hidden.add(b);
+    if(!drive) {
+      if(!shown?.has('Scooter')) {hidden.add(dpv);hidden.add(rotor);}
+      hidden.add(leftLamp);
+    }
     if(drive) hidden.add(limbs[1].glove);
     if(hold||drive) hidden.add(limbs[0].glove);
     else hidden.add(torch);
@@ -544,9 +602,14 @@ function buildDiverModel(material,accent,pattern) {
     for (const [a,b] of markers) for (let i=a;i<b;i++) attr.setXYZ(i,col.r,col.g,col.b);
     attr.needsUpdate=true;
   }
+  function setTankColor(i,hex) {
+    const attr=geo.attributes.color, col=new THREE.Color(hex), [a,b]=pattern.tankMarks[i];
+    for (let k=a;k<b;k++) attr.setXYZ(k,col.r,col.g,col.b);
+    attr.needsUpdate=true;
+  }
   setColor(accent);
   equip(false,false,false,false);
   loopRig.scale.setScalar(.00001); hoses.scale.setScalar(.00001);
-  return {mesh,body,head,dpv,rotor,leftLamp,torch,limbs,setColor,equip,openRig,loopRig,hoses};
+  return {mesh,body,head,dpv,rotor,leftLamp,torch,limbs,setColor,setTankColor,equip,openRig,loopRig,hoses};
 }
 

@@ -7,7 +7,7 @@ const lib = readFileSync(new URL('../assets/lib/three.module.min.js', import.met
 const THREE = await import('data:text/javascript;base64,'+lib.toString('base64'));
 const {generateWorld,WORLD_CODE,WF,WhaleFall,Colliders,atHiddenAbyssFloor} = vm.runInNewContext([
   src('10_boot.js').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],src('20_worldcode.js'),src('25_worldgen.js'),
-  src('45_decor.js').split('function jitterGeo')[0],src('48_whale_fall.js'),
+  src('45_decor.js').split('function spireGeo(')[0],src('48_whale_fall.js'),
   '({generateWorld,WORLD_CODE,WF,WhaleFall,Colliders,atHiddenAbyssFloor})'
 ].join('\n'),{THREE,ALL_PATCHED:[],waterShader:p=>new THREE.ShaderMaterial(p)});
 const fish = vm.runInNewContext(src('48_abyss.js').match(/this.fish = (\[[\s\S]+?\])\.map/)[1]);

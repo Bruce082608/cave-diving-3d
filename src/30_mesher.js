@@ -65,6 +65,125 @@ function planChunks(world, h, N) {
   }
   return { jobs, nFine: fine.size };
 }
+// 噪声会在水里留下和洞壁不相连的石块。每块网格先找出尺寸不大的连通片，记下没有闭合的边，
+// 主线程再把相邻网格块里的部分拼起来判断是否真的悬空。
+function looseParts(m) {
+  const {pos,idx,nor,center}=m, nv=pos.length/3, up=new Int32Array(nv);
+  for(let i=0;i<nv;i++) up[i]=i;
+  const find=a=>{ while(up[a]!==a) a=up[a]=up[up[a]]; return a; };
+  for(let i=0;i<idx.length;i+=3) { up[find(idx[i])]=find(idx[i+1]); up[find(idx[i+1])]=find(idx[i+2]); }
+  const parts=new Map();
+  for(let i=0;i<idx.length;i++) {
+    const v=idx[i], r=find(v);
+    let p=parts.get(r);
+    if(!p) parts.set(r,p={lo:[1e9,1e9,1e9],hi:[-1e9,-1e9,-1e9],tris:[]});
+    if(i%3===0) p.tris.push(i);
+    for(let a=0;a<3;a++) { const c=pos[3*v+a]; if(c<p.lo[a]) p.lo[a]=c; if(c>p.hi[a]) p.hi[a]=c; }
+  }
+  const out=[];
+  for(const p of parts.values()) {
+    // 16 m 以上的都是洞壁。水面以上的地表由井口的植被和岸线覆盖，不处理。
+    if(p.hi.some((v,a)=>v-p.lo[a]>16*1024) || p.hi[1]/1024+center[1]>3) continue;
+    const edges=new Map(), verts=new Set();
+    for(const i of p.tris) for(let k=0;k<3;k++) {
+      const a=idx[i+k], b=idx[i+(k+1)%3];
+      verts.add(a);
+      const key=Math.min(a,b)*nv+Math.max(a,b);
+      edges.set(key,(edges.get(key)||0)+1);
+    }
+    const name=v=>[0,1,2].map(a=>pos[3*v+a]+center[a]*1024).join();
+    const open=[];
+    for(const [key,n] of edges) if(n%2) open.push([name(Math.floor(key/nv)),name(key%nv)].sort().join('/'));
+    // 法线指向水。整体朝外的是石头，朝内的是封在岩层里的小水腔。
+    const mid=p.lo.map((v,a)=>(v+p.hi[a])/2);
+    let out3=0;
+    for(const v of verts) for(let a=0;a<3;a++) out3+=(pos[3*v+a]-mid[a])*nor[3*v+a];
+    out.push({verts:Uint32Array.from(verts),open,facing:out3});
+  }
+  return out;
+}
+function dropLoose(rows) {
+  const parts=[], byEdge=new Map();
+  for(const row of rows) {
+    for(const p of row.loose||[]) {
+      p.row=row; p.root=p; p.torn=false;
+      parts.push(p);
+      for(const e of p.open) { const a=byEdge.get(e); if(a) a.push(p); else byEdge.set(e,[p]); }
+    }
+    delete row.loose;
+  }
+  const find=p=>{ while(p.root!==p) p=p.root=p.root.root; return p; };
+  for(const list of byEdge.values()) {
+    for(const p of list) if(list.length%2) p.torn=true;
+    if(list.length>1) for(const p of list) find(p).root=find(list[0]);
+  }
+  const groups=new Map();
+  for(const p of parts) {
+    const r=find(p);
+    if(!groups.has(r)) groups.set(r,[]);
+    groups.get(r).push(p);
+  }
+  const rocks=[];
+  for(const list of groups.values()) {
+    if(list.some(p=>p.torn) || list.reduce((s,p)=>s+p.facing,0)<=0) continue;
+    const tris=[];
+    for(const {row,verts} of list) {
+      const inside=new Set(verts), at=v=>[0,1,2].map(a=>row.pos[3*v+a]/1024+row.center[a]);
+      for(const key of ['idx','far']) {
+        const src=row[key];
+        if(!src) continue;
+        const keep=[];
+        for(let i=0;i<src.length;i+=3) {
+          if(!inside.has(src[i]) && !inside.has(src[i+1]) && !inside.has(src[i+2])) keep.push(src[i],src[i+1],src[i+2]);
+          else if(key==='idx') tris.push([at(src[i]),at(src[i+1]),at(src[i+2])]);
+        }
+        row[key]=new src.constructor(keep);
+      }
+    }
+    rocks.push(rockCells(tris));
+  }
+  return rocks;
+}
+// 石块占住的 0.4 m 格子，向外多留一格余量，盖住网格与距离场之间的误差。
+function rockCells(tris) {
+  const S=.4, lo=[1e9,1e9,1e9], hi=[-1e9,-1e9,-1e9];
+  for(const t of tris) for(const p of t) for(let a=0;a<3;a++) { lo[a]=Math.min(lo[a],p[a]); hi[a]=Math.max(hi[a],p[a]); }
+  const o=lo.map(v=>v-2*S), n=hi.map((v,a)=>Math.ceil((v-o[a])/S)+3);
+  const core=new Uint8Array(n[0]*n[1]*n[2]), id=(i,j,k)=>i+n[0]*(j+n[1]*k);
+  // 竖直方向数穿过几层表面，填满内部；表面附近的格子直接标上。
+  const cross=new Map();
+  for(const [a,b,c] of tris) {
+    const d=(b[2]-c[2])*(a[0]-c[0])+(c[0]-b[0])*(a[2]-c[2]);
+    const steps=Math.ceil(Math.max(Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]),Math.hypot(a[0]-c[0],a[1]-c[1],a[2]-c[2]))/S*1.5)+1;
+    for(let u=0;u<=steps;u++) for(let v=0;v<=steps-u;v++) {
+      const w=steps-u-v, q=[0,1,2].map(k=>Math.round(((a[k]*u+b[k]*v+c[k]*w)/steps-o[k])/S));
+      core[id(...q)]=1;
+    }
+    if(Math.abs(d)<1e-9) continue;
+    for(let i=Math.ceil((Math.min(a[0],b[0],c[0])-o[0])/S);i*S+o[0]<=Math.max(a[0],b[0],c[0]);i++)
+      for(let k=Math.ceil((Math.min(a[2],b[2],c[2])-o[2])/S);k*S+o[2]<=Math.max(a[2],b[2],c[2]);k++) {
+        const x=i*S+o[0]+1e-5, z=k*S+o[2]+1e-5;
+        const u=((b[2]-c[2])*(x-c[0])+(c[0]-b[0])*(z-c[2]))/d, v=((c[2]-a[2])*(x-c[0])+(a[0]-c[0])*(z-c[2]))/d;
+        if(u<0 || v<0 || u+v>1) continue;
+        const key=i+n[0]*k;
+        if(!cross.has(key)) cross.set(key,[]);
+        cross.get(key).push((u*a[1]+v*b[1]+(1-u-v)*c[1]-o[1])/S);
+      }
+  }
+  for(const [key,ys] of cross) {
+    ys.sort((a,b)=>a-b);
+    for(let q=0;q+1<ys.length;q+=2) for(let j=Math.ceil(ys[q]);j<=ys[q+1];j++) core[id(key%n[0],j,Math.floor(key/n[0]))]=1;
+  }
+  const bits=new Uint8Array(core.length);
+  for(let k=0;k<n[2];k++) for(let j=0;j<n[1];j++) for(let i=0;i<n[0];i++) {
+    if(!core[id(i,j,k)]) continue;
+    for(let c=-1;c<2;c++) for(let b=-1;b<2;b++) for(let a=-1;a<2;a++) {
+      const x=i+a, y=j+b, z=k+c;
+      if(x>=0 && y>=0 && z>=0 && x<n[0] && y<n[1] && z<n[2]) bits[id(x,y,z)]=1;
+    }
+  }
+  return {o,n,bits};
+}
 function runJob(W, job) {
   const {o,n,h,ex,pre}=job;
   const water=job.coarse ? new Uint8Array(343) : null;
@@ -86,9 +205,10 @@ async function generateChunks(world, chunks, onProgress) {
   const nW = clamp((navigator.hardwareConcurrency || 4) - 1, 1, MOBILE_RENDER ? 4 : 12);
   const src = `const W=(${WORLD_CODE.toString()})();
 ${runJob.toString()}
+${looseParts.toString()}
 onmessage=(e)=>{const d=e.data;
  if(d.type==='init'){W.setup(d.prims,d.seed,d.bounds);postMessage({type:'ready'});return;}
- const out=d.chunks.map(c=>runJob(W,c)), tr=[];
+ const out=d.chunks.map(c=>{const m=runJob(W,c);if(m.pos)m.loose=looseParts(m);return m;}), tr=[];
  for(const m of out) for(const v of Object.values(m)) if(ArrayBuffer.isView(v)) tr.push(v.buffer);
  postMessage({type:'done',out,n:d.chunks.length},tr);};`;
   const workers = [];
@@ -148,7 +268,9 @@ onmessage=(e)=>{const d=e.data;
   W.setup(world.prims, world.seed, world.bounds);
   let last = performance.now();
   for (const c of chunks) {
-    results.push(runJob(W, c));
+    const m = runJob(W, c);
+    if (m.pos) m.loose = looseParts(m);
+    results.push(m);
     done++;
     if (performance.now() - last > (MOBILE_RENDER ? 24 : 60)) { onProgress(done / chunks.length); await nextFrame(); last = performance.now(); }
   }
@@ -195,7 +317,7 @@ async function meshCache(key, data) {
 async function meshWorld(world,h,N,onProgress) {
   const {jobs,nFine}=planChunks(world,h,N);
   // 同种子可能有不同联机生成记录。核对实际几何输入，网格算法或格式变化时递增版本。
-  const key=JSON.stringify([5, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
+  const key=JSON.stringify([6, world.seed, h, N, world.bounds, (world.squeezes||[]).map(s=>s.box)]);
   const cached=await meshCache(key);
   if (cached?.prims instanceof Float32Array && cached.prims.length===world.prims.length &&
       world.prims.every((v,i)=>v===cached.prims[i]) && Array.isArray(cached.rows) &&
@@ -205,12 +327,16 @@ async function meshWorld(world,h,N,onProgress) {
           r.col instanceof Uint8Array && r.pos.length===r.nor.length && r.pos.length===r.col.length &&
           (r.idx instanceof Uint16Array || r.idx instanceof Uint32Array) && r.idx.length%3===0)))) {
     console.log('网格缓存命中',world.seed);
+    WF.clearRocks(cached.rocks || []);
     onProgress(1);
     return cached.rows;
   }
   console.log(`网格任务：${jobs.length} 块（其中窄洞精细块 ${nFine}）`);
   const rows=await generateChunks(world,jobs,onProgress);
-  meshCache(key,{prims:world.prims,rows});
+  const rocks=dropLoose(rows);
+  WF.clearRocks(rocks);
+  console.log('清掉悬空石块',rocks.length);
+  meshCache(key,{prims:world.prims,rows,rocks});
   return rows;
 }
 

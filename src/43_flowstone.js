@@ -75,7 +75,6 @@ function buildFlowstones(world,group,clear,detail) {
   const mat=patchMaterial(new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.59,side:THREE.DoubleSide
   }),{tri:true,silt:.07});
-  mat.defines.CD_FLOWSTONE='';
   ALL_PATCHED.push(mat);
   // 由近及远的细分档；band 0/1/2 = 近/中/远 映射到其中一档。
   const tiers=[detail,...(detail>1?[1]:[]),...(detail>0?[0]:[])];
@@ -111,12 +110,15 @@ function buildFlowstones(world,group,clear,detail) {
         const tip=new V(x,y-dir*len,z);
         if(len<.33 || !clear(root,tip,rad*1.35) || WF.field(x,tip.y,z)<.2 ||
            Colliders.resolve(tip.clone(),rad*.45)) continue;
-        // 从岩面多埋入一小段，避免低画质网格与精确场值的偏差露出根部。
-        pose.position.set(x,y+dir*.12,z).sub(center);
-        pose.rotation.y=rnd()*6.28;
-        pose.scale.set(rad,len+.12,rad*(.81+rnd()*.45));
+        const turn=rnd()*6.28, squash=.81+rnd()*.45, form=(hanging?0:4)+Math.floor(rnd()*4);
+        // 根部整圈埋进岩面，斜坡上按最低的一侧加深，露出的长度不变。跨在陡坎边上的不要。
+        const need=rootDepth(x,y,z,dir,rad*1.3,Math.min(1.6,.3+len*.4));
+        if(need==null) continue;
+        const tall=(len+need+.24)/1.07;
+        pose.position.set(x,y-dir*(len-tall),z).sub(center);
+        pose.rotation.y=turn;
+        pose.scale.set(rad,tall,rad*squash);
         pose.updateMatrix();
-        const form=(hanging?0:4)+Math.floor(rnd()*4);
         // 距离按石体中段计算，长石帘的上下两端不会差出一档。
         const mid=y-dir*len*.53;
         stones.push({form,matrix:pose.matrix.clone(),tint,x,y:mid,z,width:rad*2.8+.12,height:len*.65+.25,near:12+10*rad,mid:25+20*rad,band:2});

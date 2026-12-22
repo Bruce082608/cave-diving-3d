@@ -54,15 +54,12 @@ const Attitude = (() => {
     return true;
   }
 
-  // 读当前格子的力臂和对应气瓶的余压；未放入格子的外挂只计外形，不臆测左右。
+  // 读各侧挂位的力臂和对应气瓶的余压。尾挂在中线上，不影响左右配平。
   function balance(d) {
     let sum = 0;
-    for (const it of d.inv) {
-      const tank = it.tankRef;
-      if (!tank || tank.back) continue;
-      const arm = (PACK_W - it.w - 2 * it.x) / (PACK_W - 1);
-      sum += arm * (0.24 + 0.76 * clamp(tank.bar / STAGE_BAR, 0, 1));
-    }
+    sideMounts(d).forEach((m, i) => {
+      if (m) sum += SIDE_MOUNTS[i].arm * (0.24 + 0.76 * clamp(m.t.bar / STAGE_BAR, 0, 1));
+    });
     return Math.tanh(sum * 0.7);
   }
 

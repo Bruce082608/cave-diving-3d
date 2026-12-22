@@ -57,97 +57,112 @@ function marchY(x, y, z, dir, maxD) {
 }
 const _g3 = [0, 0, 0];
 
+// 一圈根部要埋多深才处处碰到岩面。dir：-1 地面，1 顶板。跨过陡坎或悬空处时返回 null。
+function rootDepth(x, y, z, dir, r, limit) {
+  // 比网格还薄的岩片画不出来，长在上面就成了悬空。
+  if (WF.field(x, y + dir * .8, z) > -.2) return null;
+  let deepest = 0;
+  for (let k = 0; k < 8; k++) {
+    const a = k * Math.PI / 4, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+    let d = 0;
+    for (let v; (v = WF.field(px, y + dir * d, pz)) > -.03;) {
+      d += Math.max(.05, v * .7);
+      if (d > limit) return null;
+    }
+    if (d > deepest) deepest = d;
+  }
+  return deepest;
+}
+
 // ---------- 钟乳石几何 ----------
-function jitterGeo(geo, amt, freq, seed) {
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const r = Math.hypot(x, z);
-    if (r < 1e-4) continue;
-    const n = WF.N3(x * freq + seed, y * freq * 1.7, z * freq);
-    const k = 1 + n * amt;
-    p.setXYZ(i, x * k, y, z * k);
+// 自下而上的一叠截面，首尾相接不留接缝。at(t, 角度) 给出高度、半径和截面中心的偏移。
+function spireGeo(rows, sides, at) {
+  const pos = [], idx = [];
+  for (let i = 0; i <= rows; i++) for (let j = 0; j < sides; j++) {
+    const a = j / sides * Math.PI * 2, [y, r, dx = 0, dz = 0] = at(i / rows, a);
+    pos.push(dx + r * Math.cos(a), y, dz + r * Math.sin(a));
+    if (!i) continue;
+    const k = i * sides + j, n = i * sides + (j + 1) % sides;
+    idx.push(k - sides, k, n - sides, n - sides, k, n);
   }
-  geo.computeVertexNormals();
-  return geo;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
-function stalactiteGeo(low) {
-  const pts = [];
-  const rings = low ? 6 : 12;
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings;
-    const r = Math.pow(1 - t, 1.5) * (1 + 0.1 * Math.sin(t * 19)) + 0.025 * (1 - t) + 0.012;
-    pts.push(new THREE.Vector2(r, -t));
-  }
-  pts.push(new THREE.Vector2(0.0001, -1.01));
-  pts.unshift(new THREE.Vector2(0.0001, 0.15), new THREE.Vector2(1.25, 0.05));
-  return jitterGeo(new THREE.LatheGeometry(pts.reverse(), low ? 6 : 10), 0.22, 3.1, 1.7);
+// 根部向岩面张开，竖向浅沟顺着水流方向。高度 0 是岩面，1 是尖端，负值埋在岩石里。
+const SPIRE_ROOT = -.12;
+function calciteWall(seed, flutes, depth) {
+  return (h, a) => 1 + depth * Math.cos(flutes * a + 1.3 * Math.sin(h * 2.2 + seed)) + depth * .7 * Math.sin(2 * a + seed * 2 + h * 1.7)
+    + .16 * WF.N3(Math.cos(a) * .9 + seed, h * 2.6, Math.sin(a) * .9);
 }
-function stalagmiteGeo(low) {
-  const pts = [new THREE.Vector2(0.0001, -0.2), new THREE.Vector2(1.3, -0.15)];
-  const rings = low ? 5 : 10;
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings;
-    const r = (1 - Math.pow(t, 2.2) * 0.7) * (1 + 0.08 * Math.sin(t * 13)) * (t > 0.85 ? Math.sqrt(Math.max(0, 1 - (t - 0.85) / 0.17)) : 1);
-    pts.push(new THREE.Vector2(Math.max(0.0001, r * 0.9), t));
-  }
-  pts.push(new THREE.Vector2(0.0001, 1.02));
-  return jitterGeo(new THREE.LatheGeometry(pts, low ? 6 : 10), 0.25, 2.3, 5.1);
+function stalactiteGeo(low, seed, slim, bend) {
+  const wall = calciteWall(seed, 5, .07);
+  return spireGeo(low ? 8 : 14, low ? 6 : 10, (t, a) => {
+    // 从尖端往根部排，截面仍是自下而上。
+    const h = 1 - t * (1 - SPIRE_ROOT), up = Math.max(0, h);
+    const body = slim * Math.pow(1 - up, .8) + .85 * Math.exp(-up * 7) + .035;
+    const r = t ? body * wall(h, a) : .001;
+    return [-h, r, bend * up * up, -bend * .6 * up * up];
+  });
 }
-function columnGeo(low) {
-  const pts = [new THREE.Vector2(0.0001, -0.05)];
-  const rings = low ? 8 : 16;
-  for (let i = 0; i <= rings; i++) {
-    const t = i / rings;
-    const flare = 1 + 1.4 * Math.pow(Math.max(0, 1 - t * 6), 2) + 1.2 * Math.pow(Math.max(0, t * 6 - 5), 2);
-    pts.push(new THREE.Vector2((0.55 + 0.12 * Math.sin(t * 23) + 0.08 * Math.sin(t * 51)) * flare, t));
-  }
-  pts.push(new THREE.Vector2(0.0001, 1.05));
-  return jitterGeo(new THREE.LatheGeometry(pts, low ? 8 : 12), 0.2, 1.8, 9.3);
+function stalagmiteGeo(low, seed, top, bend) {
+  const wall = calciteWall(seed, 4, .06);
+  return spireGeo(low ? 7 : 13, low ? 7 : 12, (t, a) => {
+    const h = t === 1 ? 1 : SPIRE_ROOT + (.985 - SPIRE_ROOT) * (1 - (1 - t) ** 1.25), up = Math.max(0, h);
+    // 滴水打圆的顶端，下半截逐渐变粗并向地面张开。
+    const cap = Math.sqrt(Math.max(0, 1 - up ** 7));
+    const body = (top + (.72 - top) * (1 - up) ** 1.2) * cap + .62 * Math.exp(-up * 7.5);
+    return [h, t === 1 ? .001 : body * wall(h, a), bend * up, bend * .5 * up * up];
+  });
 }
-function boulderGeo(low) {
-  const g = new THREE.IcosahedronGeometry(1, low ? 1 : 2);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const k = 1 + 0.28 * WF.N3(x * 1.3, y * 1.3, z * 1.3) + 0.1 * WF.N3(x * 3.7, y * 3.7, z * 3.7);
-    p.setXYZ(i, x * k, y * k * 0.7, z * k);
+function columnGeo(low, seed, waist) {
+  const wall = calciteWall(seed, 6, .06);
+  return spireGeo(low ? 10 : 18, low ? 8 : 13, (t, a) => {
+    const r = waist + 1.2 * Math.exp(-t * 5) + 1.6 * Math.exp(-(1 - t) * 4.5);
+    return [t, r * wall(t * 3, a), .1 * Math.sin(t * 5 + seed) * t * (1 - t) * 4];
+  });
+}
+// 从母岩上崩落的石块：几刀随机的节理面切出棱面，再被水磨圆。
+function boulderGeo(low, seed, flat) {
+  const rnd = mulberry32(seed), cuts = [];
+  for (let i = 0; i < 9; i++) {
+    const y = rnd() * 2 - 1, a = rnd() * 6.283, r = Math.sqrt(1 - y * y);
+    cuts.push([r * Math.cos(a), y, r * Math.sin(a), .62 + .26 * rnd()]);
   }
+  const src = new THREE.IcosahedronGeometry(1, low ? 2 : 4).attributes.position;
+  const ids = new Map(), pos = [], idx = [];
+  for (let i = 0; i < src.count; i++) {
+    let x = src.getX(i), y = src.getY(i), z = src.getZ(i);
+    const key = [x, y, z].map(v => Math.round(v * 1e4)).join();
+    let id = ids.get(key);
+    if (id === undefined) {
+      ids.set(key, id = pos.length / 3);
+      let k = 1;
+      for (const [cx, cy, cz, d] of cuts) {
+        const dot = x * cx + y * cy + z * cz;
+        if (dot > d) k = Math.min(k, d / dot);
+      }
+      k *= 1 + .07 * WF.N3(x * 1.7 + seed, y * 1.7, z * 1.7) + .025 * WF.N3(x * 5, y * 5 + seed, z * 5);
+      pos.push(x * k, y * k * flat, z * k);
+    }
+    idx.push(id);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
   return g;
 }
 
 // 每个空间批次复用一套剖面，轮廓随沉积区改变，不增加实例批次数。
 function karstVariants(low) {
-  const calcite = (profile, flutes, phase) => {
-    const g = new THREE.LatheGeometry(profile.map(([y,r]) => new THREE.Vector2(r,y)), low?9:16);
-    const p = g.attributes.position;
-    for (let i=0;i<p.count;i++) {
-      const x=p.getX(i), y=p.getY(i), z=p.getZ(i), a=Math.atan2(x,z);
-      const ribs = 1+.18*Math.cos(flutes*a+y*1.2)+.09*Math.sin(3*a+phase);
-      p.setXYZ(i,x*ribs + .18*Math.sin(y*3+phase),y,z*ribs*.82);
-    }
-    return jitterGeo(g,.12,2.6,phase);
-  };
-  const block = (flat,seed) => {
-    const g = new THREE.IcosahedronGeometry(1,low?0:1), p = g.attributes.position;
-    for (let i=0;i<p.count;i++) {
-      const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-      const split = Math.min(.6,Math.max(-.7,y+.21*x)) + .1*WF.N3(x*3,seed,z*3);
-      p.setXYZ(i,x+.17*y,split*(flat ? .62 : 1.14),z*(flat ? 1.08 : .77));
-    }
-    g.computeVertexNormals();
-    return g;
-  };
   return {
-    tite:[stalactiteGeo(low),
-      calcite([[-1,.01],[-.97,.115],[-.56,.14],[-.35,.21],[-.22,.42],[-.12,.46],[0,.9],[.13,1.5]],4,2),
-      calcite([[-1,.01],[-.93,.21],[-.8,.24],[-.64,.5],[-.53,.41],[-.44,.69],[-.29,.64],[-.12,.93],[.1,1.4]],6,7)],
-    mite:[stalagmiteGeo(low),
-      calcite([[-.2,1.45],[.08,1],[.24,.86],[.31,.9],[.48,.53],[.74,.44],[.85,.58],[.96,.38],[1,.001]],5,9),
-      calcite([[-.18,1.2],[.15,.96],[.31,.72],[.45,.81],[.53,.62],[.59,.69],[.72,.49],[.92,.27],[1,.001]],4,3)],
-    col:[columnGeo(low),calcite([[-.05,1.7],[.1,1],[.23,.82],[.51,.56],[.74,.65],[.92,.99],[1.06,1.48]],7,4)],
-    rock:[boulderGeo(low),block(true,6),block(false,8)],
+    tite:[stalactiteGeo(low, 1.7, .62, .25), stalactiteGeo(low, 4.2, .42, -.5), stalactiteGeo(low, 7.9, .8, .12)],
+    mite:[stalagmiteGeo(low, 5.1, .42, .12), stalagmiteGeo(low, 9.4, .24, -.2), stalagmiteGeo(low, 3.3, .55, .06)],
+    col:[columnGeo(low, 9.3, .5), columnGeo(low, 4.6, .38)],
+    rock:[boulderGeo(low, 11, .72), boulderGeo(low, 26, .5), boulderGeo(low, 58, .86)],
   };
 }
 
@@ -189,6 +204,7 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
     const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((it, i) => {
       q.setFromAxisAngle(yAxis, it.rot);
+      if (it.lean) q.premultiply(it.lean);
       if (it.tilt) q.multiply(tilt.setFromAxisAngle(xAxis, it.tilt));
       m4.compose(v.set(it.x, it.y, it.z), q, s.set(it.sx, it.sy, it.sz));
       im.setMatrixAt(i, m4);
@@ -204,6 +220,16 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
     group.add(im);
     total += list.length;
   };
+  // 根部按最低（顶板按最高）的一侧加深，露在水里的长度不变。立不稳的位置放弃。
+
+  const seat = (it, root, dir, r) => {
+    const need = rootDepth(it.x, root, it.z, dir, r, Math.min(1.1, .25 + it.sy * .45));
+    if (need == null) return false;
+    const len = it.sy;
+    it.sy = (len + need + .22) / (1 - SPIRE_ROOT);
+    it.y = root - dir * (len - it.sy);
+    return true;
+  };
   const decorate = (cx, cy, cz, rx, rz, ry, count, density) => {
     const L = { tite: [], mite: [], col: [], rock: [] };
     for (let k = 0; k < count; k++) {
@@ -218,11 +244,14 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
         if (_g3[1] < -0.45) {
           if (gap < 5.5 && floor != null && rnd() < 0.22 * density) {
             const rad = R(0.25, 0.9) * Math.min(1, gap / 3);
-            L.col.push({ x, y: floor - 0.2, z, sx: rad, sy: gap + 0.35, sz: rad, rot: R(0, 6.3), c: R(0.85, 1) });
+            const it = { x, y: floor, z, sx: rad, sy: gap, sz: rad, rot: R(0, 6.3), c: R(0.85, 1) };
+            const lo = rootDepth(x, floor, z, -1, rad * 1.6, .9), hi = rootDepth(x, ceil, z, 1, rad * 1.9, 1);
+            if (lo != null && hi != null) { it.y = floor - lo - .22; it.sy = gap + lo + hi + .44; L.col.push(it); }
           } else {
             const len = Math.min(gap * 0.42, Math.pow(rnd(), 2.2) * 3.8 + 0.18);
             const rad = len * R(0.06, 0.14) + 0.025;
-            L.tite.push({ x, y: ceil + 0.06, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.8, 1), tilt: R(-0.08, 0.08) });
+            const it = { x, y: ceil, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.8, 1), tilt: R(-0.08, 0.08) };
+            if (seat(it, ceil, 1, rad * 1.5)) L.tite.push(it);
           }
         }
       }
@@ -231,7 +260,8 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
         if (_g3[1] > 0.6) {
           const len = Math.min(gap * 0.35, Math.pow(rnd(), 1.6) * 2.4 + 0.15);
           const rad = len * R(0.16, 0.3) + 0.04;
-          L.mite.push({ x, y: floor - 0.05, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.78, 0.98) });
+          const it = { x, y: floor, z, sx: rad, sy: len, sz: rad, rot: R(0, 6.3), c: R(0.78, 0.98) };
+          if (seat(it, floor, -1, rad * 1.45)) L.mite.push(it);
         }
       }
     }
@@ -250,7 +280,20 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
       const fl = marchY(x, n.y, z, -1, 25);
       if (fl == null) continue;
       const sz = Math.pow(rnd(),1.8) * (n.type==='hall'?1.6:n.type==='chamber'?1.28:.75) + .26;
-      L.rock.push({ x, y: fl + sz * 0.25, z, sx: sz * R(0.8, 1.3), sy: sz, sz: sz * R(0.8, 1.3), rot: R(0, 6.3), c: R(0.7, 0.95), tilt: R(-0.3, 0.3) });
+      const it = { x, y: fl, z, sx: sz * R(0.8, 1.3), sy: sz, sz: sz * R(0.8, 1.3), rot: R(0, 6.3), c: R(0.7, 0.95), tilt: R(-0.3, 0.3) };
+      // 石块躺在坡面上，下半截埋进沉积。太陡的地方留不住落石。
+      WF.grad(x, fl + .1, z, _g3, .5);
+      if (_g3[1] < .72) continue;
+      it.tilt *= .4;
+      const wide = Math.max(it.sx, it.sz), up = new THREE.Vector3(..._g3);
+      it.lean = new THREE.Quaternion().setFromUnitVectors(yAxis, up);
+      const low = rootDepth(x, fl, z, -1, wide * .8, wide * 1.5);
+      if (low == null) continue;
+      // 坡面本身的落差由倾斜抵消，剩下的是凹凸不平，再往下沉一点。
+      const rough = Math.max(0, low - wide * .8 * Math.hypot(up.x, up.z) / up.y);
+      if (rough > sz * .5) continue;
+      it.y = fl + sz * .12 - rough * .6;
+      L.rock.push(it);
     }
     collect(L);
   }
@@ -1825,7 +1868,7 @@ function findWarningSignSite(node, edge) {
 function buildWarningSigns(world, group, supportMat) {
   const faceGeo = new THREE.PlaneGeometry(WARNING_SIGN_WIDTH, WARNING_SIGN_HEIGHT);
   const plateGeo = new THREE.BoxGeometry(WARNING_SIGN_WIDTH, WARNING_SIGN_HEIGHT, 0.06);
-  const postGeo = new THREE.CylinderGeometry(0.045, 0.055, 1.67, 8);
+  const postGeo = new THREE.CylinderGeometry(0.045, 0.055, 2.17, 8);
   const signs = [];
   for (const node of world.nodes) {
     const copy = node.type === 'cenote' ? CENOTE_WARNINGS[node.id % CENOTE_WARNINGS.length]
@@ -1846,7 +1889,7 @@ function buildWarningSigns(world, group, supportMat) {
       const post = new THREE.Mesh(postGeo, supportMat);
       board.add(face, post);
       face.position.z = 0.031;
-      post.position.set(0, -0.9, -0.065);
+      post.position.set(0, -1.15, -0.065);
       board.position.copy(pos);
       board.rotation.y = Math.atan2(facing.x, facing.z);
       group.add(board);

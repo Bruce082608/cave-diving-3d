@@ -560,11 +560,9 @@ function patchMaterial(mat, opts = {}) {
         vec3 cdNo = objectNormal;
         #ifdef USE_INSTANCING
           cdWp = instanceMatrix * cdWp;
-          #ifdef CD_FLOWSTONE
-            // 细长石柱的轴向缩放远大于径向缩放。法线要用逆转置。
-            mat3 basis=mat3(instanceMatrix);
-            cdNo /= vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
-          #endif
+          // 细长石柱的轴向缩放远大于径向缩放。法线要用逆转置，否则岩纹会被拉成竖条。
+          mat3 basis=mat3(instanceMatrix);
+          cdNo /= vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
           cdNo = mat3(instanceMatrix) * cdNo;
         #endif
         cdWp = modelMatrix * cdWp;

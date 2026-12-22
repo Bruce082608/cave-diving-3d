@@ -16,7 +16,7 @@ const deepLife={group:{visible:true},routes:[],catfish:{fish:[]},clusters:[]};
 let calls=0, saved=0, blocked=false;
 const {DiveAtlas,Colliders,entries}=vm.runInNewContext([
   read('10_boot').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
-  read('45_decor').split('function jitterGeo')[0],
+  read('45_decor').split('function spireGeo(')[0],
   read('75_atlas'),
   '({DiveAtlas,Colliders,entries:ATLAS_ENTRIES})'
 ].join('\n'),{THREE,U,fish,game,wallLife,deepLife,abyssFish:null,camera:{position:origin},

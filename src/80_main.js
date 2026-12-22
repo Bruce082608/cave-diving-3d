@@ -78,6 +78,7 @@ function serializeCorpse(cp) {
     depth: +cp.depth.toFixed(1),
     time: cp.time || Date.now(),
     inspected: !!cp.inspected,
+    ...(cp.ccr ? { ccr: true } : {}),
     loot: {
       tanks: (l.tanks || []).map(t => ({ gas: t.gas || 'air', bar: +t.bar.toFixed(1), L: t.L || STAGE_L })),
       dpv: l.dpv ? { bat: Math.round(l.dpv.bat || 0) } : null,
@@ -1376,7 +1377,7 @@ function surfaceOut(cen) {
   DiveGuide.clear();
   updateClickHint(); showSkip(true);
   cine = { kind: 'out', t: 0, ph: 0, pt: 0, cen, sh: shores[cen.id], light: d.light.mode !== 'off', dcsNote, drop: 0,
-    p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: false };
+    p0: d.pos.clone(), yaw0: d.vy, pitch0: d.vp, riseT: clamp((0.12 - d.pos.y) * 0.8, 0.5, 1.2), broke: d.headOut };
 }
 function surfaceCard(cen, dcsNote) {
   if (!dcsNote) fileSurvey(true);
@@ -1723,12 +1724,7 @@ addEventListener('keydown', (e) => {
     else if (!e.repeat && Keys.is(e, 'map')) { e.preventDefault(); toggleMap(true); }
     return;
   }
-  if (game.mapOpen) {
-    if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'map'))) { e.preventDefault(); toggleMap(false); }
-    else if (!e.repeat && (e.code === 'Digit3' || e.code === 'Numpad3' || e.code === 'Space')) { e.preventDefault(); setMapMode(UI.mapMode === '3d' ? '2d' : '3d'); }
-    else if (!e.repeat && e.code === 'KeyR') { e.preventDefault(); centerMap(); }
-    return;
-  }
+  if (game.mapOpen) { mapKey(e); return; }
   if (DiveGuide.handleKey(e)) return;
   const act = Keys.press(e);
   if (cine && !e.repeat && (['Space', 'Enter', 'Escape'].includes(e.code) || act === 'interact')) { cineSkip(); return; }
@@ -1787,8 +1783,26 @@ function doAction(code, directTank = false) {
     case 'Escape': pause(); break;
   }
 }
+function mapKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const act = e.code === 'Escape' || Keys.is(e, 'map') ? () => toggleMap(false)
+    : ['Digit3','Numpad3','Space'].includes(e.code) ? () => setMapMode(UI.mapMode === '3d' ? '2d' : '3d')
+    : e.code === 'KeyR' ? centerMap : e.code === 'KeyL' ? toggleMapLabels : null;
+  if (!act) return;
+  e.preventDefault();
+  if (!e.repeat) act();
+}
 const mapDrag = { active: false, id: null, mode: 'pan', lx: 0, ly: 0 };
 try { UI.showPlayers=localStorage.getItem('cave.chart.players')!=='off'; } catch {}
+try { UI.showLabels=localStorage.getItem('cave.chart.labels')!=='off'; } catch {}
+function toggleMapLabels(e) {
+  e?.stopPropagation();
+  UI.showLabels=!UI.showLabels;
+  try { localStorage.setItem('cave.chart.labels',UI.showLabels?'on':'off'); } catch {}
+  UI.syncPlayerButtons();
+  if (game.mapOpen) UI.drawMap(game);
+  else { HoloMap.resize(); DivePlanner.redraw(); }
+}
 function togglePlayerMarkers(e) {
   e.stopPropagation();
   UI.showPlayers=!UI.showPlayers;
@@ -1809,19 +1823,13 @@ function updateMapHint() {
   $('btnMap3D').classList.toggle('active', is3);
   $('map3dPresets').classList.toggle('hidden', !is3);
   $('mapCanvas').classList.toggle('mode3d', is3);
-  if (IS_TOUCH) {
-    $('mapHint').textContent = is3
-      ? '3D 立体地形图 · 拖动旋转视角 · ＋/－ 缩放 · 点「等轴/侧视/俯视」快速切换'
-      : '潜水板草图 · 拖动平移 · ＋/－ 缩放 · 可切至 3D 立体查看多层洞道';
-  } else {
-    $('mapHint').textContent = is3
-      ? '3D 立体地形图 · 左键拖动旋转 · 右键/Shift拖动平移 · 滚轮缩放 · R 回到我 · 3 切回 2D · ' + K('map') + ' / Esc 关闭'
-      : `${game.observer ? '完整洞穴地图' : '潜水板草图（只记录你到过的地方）'} · 拖动平移 · 滚轮缩放 · R 回到我 · 3 切换 3D 立体 · ${K('map')} / Esc 关闭`;
-  }
-  if (Nav.enabled()) {
+  // 触屏不显示这行提示
+  const keys = ' · 滚轮缩放 · R 回到我 · L 标签 · 3 切换 2D / 3D · ' + K('map') + ' / Esc 关闭';
+  $('mapHint').textContent = (is3 ? '左键旋转 · 右键平移' : '拖动平移') + keys;
+  if (Nav.enabled() && game.state === 'diving') {
     const session = game.observer ? '本次观察' : '本次下潜';
     const keys = IS_TOUCH ? '' : (game.observer ? ' · 关图后按 ' + K('battery') + ' 切换穿墙' : '') + ' · ' + K('map') + ' / Esc 关闭';
-    $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + (IS_TOUCH ? '' : ' · R 回到我') + keys;
+    $('mapHint').textContent = (is3 ? '拖动旋转' : '拖动平移') + ` · 点编号回访 · 标记仅限${session}` + (IS_TOUCH ? '' : ' · R 回到我 · L 标签') + keys;
   }
   Nav.syncMapBar();
 }
@@ -1860,7 +1868,9 @@ function fitMapCanvas() {
 addEventListener('resize', () => { if (game.mapOpen) fitMapCanvas(); });
 function toggleMap(force) {
   const open = force != null ? force : !game.mapOpen;
-  if (open && !game.observer && !DIFF().map) return;
+  // 完全拟真水下没有草图，岸上随时能看。
+  if (open && game.state !== 'shore' && !game.observer && !DIFF().map) return;
+  if (open && game.state === 'shore' && !Dock.walking()) return;
   if (game.mapOpen === open) return;
   game.mapOpen = open; $('mapView').classList.toggle('hidden', !open);
   if (open) {
@@ -1882,7 +1892,7 @@ function toggleMap(force) {
     mapDrag.active = false; mapDrag.id = null;
     $('mapCanvas').classList.remove('dragging');
     if (IS_TOUCH) $('tLook').style.pointerEvents = 'auto';
-    if (game.state === 'diving' && !game.paused && !game.packOpen) lockPointer();
+    if ((game.state === 'diving' || Dock.walking()) && !game.paused && !game.packOpen) lockPointer();
   }
   if (IS_TOUCH) $('tMap').classList.toggle('lit', open);
   PanelCursor.sync();
@@ -2027,7 +2037,7 @@ addEventListener('wheel', (e) => {
   cv.addEventListener('pointercancel', endMapDrag);
   cv.addEventListener('lostpointercapture', endMapDrag);
   cv.addEventListener('dblclick', (e) => { e.preventDefault(); resetMapView(); });
-  mv.addEventListener('click', (e) => { if (e.target === mv) toggleMap(false); });
+  mv.addEventListener('click', (e) => { if (e.target === mv || e.target.id === 'mapStage') toggleMap(false); });
   $('btnMap2D').onclick = (e) => { e.stopPropagation(); setMapMode('2d'); };
   $('btnMap3D').onclick = (e) => { e.stopPropagation(); setMapMode('3d'); };
   $('btnMapIso').onclick = (e) => { e.stopPropagation(); resetMapView('iso'); };
@@ -2036,6 +2046,7 @@ addEventListener('wheel', (e) => {
   $('btnMapZoomIn').onclick = (e) => { e.stopPropagation(); zoomMapAt(1.25); };
   $('btnMapZoomOut').onclick = (e) => { e.stopPropagation(); zoomMapAt(0.8); };
   $('btnMapCenter').onclick = (e) => { e.stopPropagation(); centerMap(); };
+  $('dockMap').onclick = () => toggleMap(true);
   $('btnMapClose').onclick = (e) => { e.stopPropagation(); toggleMap(false); };
   $('btnNavPin').onclick = () => Nav.togglePin();
   $('btnNavExit').onclick = (e) => { e.stopPropagation(); Nav.toNearestExit(); };
@@ -3159,7 +3170,13 @@ function updateDiving(dt, elapsed) {
   LineRetrieve.update(dt);
   const previousDist = d.dist, previousDiveTime = d.diveTime;
   if (d.tow) CoopTrade.pull(dt);
+  const wasOut = d.headOut;
   const ev = d.update(dt, inp, env);
+  if (d.headOut !== wasOut) {
+    if (d.headOut) { audio.surfaceBreak(); wetLens(); }
+    else audio.paddle();
+    bubbles.spawn(p.clone().setY(-.35), d.headOut ? 24 : 40, .5);
+  }
   if (ev.motor && wristMode()) audio.beep(d.dpvFault?900:1500,2);
   if (ev.motor) UI.toast(ev.motor,d.dpvFault?'bad':'warn',4500);
   const atStop = updateDecoSkip(d, dt, inp, env, ev);
@@ -3179,6 +3196,8 @@ function updateDiving(dt, elapsed) {
   game.clockMinutes += (d.diveTime-previousDiveTime)/60;
   // 呼吸音效与气泡
   const strain = d.bar < 40 ? clamp((40 - d.bar) / 40, 0, 1) : 0;
+  // 头在水面以上时不经过调节器，没有咬嘴声和气泡。
+  if (d.airAbove) ev.inhale = ev.exhale = false;
   if (ev.inhale) audio.inhale(Math.min(1.6, d.breathDur * 0.38), strain, d.outOfGas);
   if (ev.exhale) audio.exhale(Math.min(2.0, d.breathDur * 0.5), (0.8 + d.exert * 0.5) * (d.ccrOn ? 0.3 : 1));
   if (d.ccrOn && d.loop.leak && (d.leakTimer-=dt)<=0) {
@@ -3473,7 +3492,7 @@ function updateDiving(dt, elapsed) {
     }
   }
   // 音频环境
-  audio.setEnv({
+  audio.setEnv(d.headOut ? { amb: 0, surf: 0, verb: 0.04, lp: 14000, swim: d.kicking ? .12 : 0 } : {
     amb: 0.11 + (1 - day) * 0.08,
     surf: smooth(-20, -2, p.y) * day,
     verb: clamp(0.08 + openness / 10, 0.08, 0.7),
@@ -3531,7 +3550,7 @@ function updateDiving(dt, elapsed) {
     if (IS_TOUCH) updateTouchButtons(d, atCen, nearLine, stN, cpN);
     if (!wristMode()) {
       let prompt = '';
-      if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）';
+      if (atCen) prompt = '<kbd>' + K('interact') + '</kbd> 出水休整（补充气瓶 / 电池 / 线轴）' + (d.afloat ? '' : d.pos.y > -.8 ? ' · <kbd>' + K('up') + '</kbd> 探出水面' : '');
       else if (d.onLine) prompt = '握着引导绳 · ' + (IS_TOUCH ? '推摇杆沿绳移动' : '<kbd>' + K('fwd') + '</kbd>/<kbd>' + K('back') + '</kbd> 沿绳移动') + ' · <kbd>' + K('interact') + '</kbd> 松开' + (LineRetrieve.ready && !IS_TOUCH ? ' · <kbd>' + K('retrieve') + '</kbd> 按住收绳' : '');
       else if (nearLine && nearLine.dist < 1.6) prompt = '<kbd>' + K('interact') + '</kbd> 握住引导绳';
       if (!atCen && !d.onLine && !IS_TOUCH && LineRetrieve.loose) prompt += (prompt ? ' · ' : '') + '<kbd>' + K('retrieve') + '</kbd> 按住收回' + LineRetrieve.loose;
@@ -3780,8 +3799,8 @@ function packItemInnerHTML(it, mode) {
       + (mode === 'loadout' ? '<span class="piRm" title="移出背包">×</span>' : '');
   }
   if (mode === 'loadout') {
-    const sub = isTankItem(it.type) ? GASES[itemGas(it)].range : it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : it.type === 'sign' ? '可写字' : `${GLOW_PACK} 支`;
-    return `${packItemSVG(it.type)}<span class="piLabel">${it.type === 'stageMix' ? GASES[itemGas(it)].mix : def.gas ? GASES[def.gas].short + '瓶' : it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
+    const sub = it.type === 'dpv' ? K('boost') + '推进·三挡' : it.type === 'bat' ? `${torchMinutes()}分·通用` : it.type === 'reel' ? `${REEL_UNIT} m` : it.type === 'sign' ? '可写字' : `${GLOW_PACK} 支`;
+    return `${packItemSVG(it.type)}<span class="piLabel">${it.type === 'bat' ? '电池' : def.name}</span><span class="piSub">${sub}</span><span class="piRm" title="移出背包">×</span>`;
   }
   if (it.type === 'dpv') {
     const pct = clamp(d.dpvBat, 0, 100), batR = Math.round(pct);
@@ -3790,21 +3809,6 @@ function packItemInnerHTML(it, mode) {
     return `${badge}${packItemSVG('dpv')}` +
       `<span class="piLabel">水下推进器</span><span class="piSub" data-live="dpv-grid-bat">${batR}% · ${d.driveStatus}</span>` +
       `<span class="piMeter"><i data-live-bar="dpv-grid-bat" style="width:${pct}%;background:${col}"></i></span>`;
-  }
-  if (isTankItem(it.type)) {
-    const t = it.tankRef || { name: '侧挂瓶', bar: 0, gas: itemGas(it) };
-    const g = GASES[t.gas] || GASES.air;
-    const idx = d.tanks.indexOf(t);
-    const active = idx >= 0 && idx === d.active;
-    const bar = Math.max(0, Math.round(t.bar));
-    const pct = clamp(t.bar / STAGE_BAR * 100, 0, 100);
-    const col = bar < 50 ? '#ff5544' : bar < STAGE_BAR * 2 / 3 ? '#ffa43a' : '#86e3a6';
-    const fit = gasSuits(t.gas, d.depth);
-    const badge=active?'正在吸':d.feeding(t)?(t===d.loop.offO2?'供氧':'稀释'):'';
-    return `${badge ? '<span class="piBadge">'+badge+'</span>' : ''}${packItemSVG(it.type)}` +
-      `<span class="piLabel">${g.custom ? g.mix : g.short + '瓶'}</span><span class="piSub" data-live="tank-${it.id}">${bar} bar</span>` +
-      `<span class="piMeter"><i data-live-bar="tank-${it.id}" style="width:${pct}%;background:${col}"></i></span>` +
-      `<span class="piRange${fit ? '' : ' bad'}" data-live="fit-${it.id}">${d.hasCCR?'OC ':''}${g.range}</span>`;
   }
   if (it.type === 'bat') {
     return `${packItemSVG('bat')}<span class="piLabel">电池</span><span class="piSub">${torchMinutes()}'</span>`;
@@ -3831,13 +3835,11 @@ function packGridHTML(items, mode) {
   }
   const els = items.map(it => {
     const d = game.diver;
-    const active = mode === 'dive' && ((isTankItem(it.type) && it.tankRef && dTankIndex(it.tankRef) === d.active)
-      || (it.type === 'dpv' && d.dpvOn) || (it.type === 'ccr' && d.ccrOn));
-    return `<div class="packItem${active ? ' active' : ''}" data-id="${it.id}" data-type="${it.type}"${it.type === 'stageMix' ? ` data-gas="${itemGas(it)}"` : ''} data-w="${it.w}" data-h="${it.h}" title="${PACK_ITEMS[it.type].name}" style="${packItemRectStyle(it.x, it.y, it.w, it.h)}">${packItemInnerHTML(it, mode)}</div>`;
+    const active = mode === 'dive' && ((it.type === 'dpv' && d.dpvOn) || (it.type === 'ccr' && d.ccrOn));
+    return `<div class="packItem${active ? ' active' : ''}" data-id="${it.id}" data-type="${it.type}"  data-w="${it.w}" data-h="${it.h}" title="${PACK_ITEMS[it.type].name}" style="${packItemRectStyle(it.x, it.y, it.w, it.h)}">${packItemInnerHTML(it, mode)}</div>`;
   }).join('');
   return `<div class="packGrid" data-mode="${mode}" style="--pack-cols:${PACK_W};--pack-rows:${PACK_H}"><div class="packCells">${cells.join('')}</div><div class="packItems">${els}</div></div>`;
 }
-function dTankIndex(t) { return game.diver.tanks.indexOf(t); }
 
 function cellMetrics(gridEl) {
   const cells = gridEl.firstElementChild, grid = gridEl.getBoundingClientRect();
@@ -3847,7 +3849,7 @@ function cellMetrics(gridEl) {
 }
 
 const packDrag = {
-  hook: null, active: false, started: false, mode: '', item: null, supplyType: '', overflow: false,
+  hook: null, active: false, started: false, mode: '', item: null, supplyType: '',
   el: null, gridEl: null, ghost: null, waterHint: null, ox: 0, oy: 0, sx: 0, sy: 0,
   gx: -1, gy: -1, gridValid: false, dropZone: null, loadoutEl: null, itemsRef: null,
 };
@@ -3855,7 +3857,7 @@ let lastPackSig = '', lastRope = null;
 
 function clearPackHighlight() {
   if (packDrag.gridEl) packDrag.gridEl.querySelectorAll('.packCell').forEach(c => c.classList.remove('hlOk', 'hlBad'));
-  document.querySelectorAll('.dropZone.over').forEach(z => z.classList.remove('over'));
+  document.querySelectorAll('.dropZone.over,.bay.over').forEach(z => z.classList.remove('over'));
   if (packDrag.dropZone instanceof Element) packDrag.dropZone.classList.remove('over');
   $('packOverlay').querySelector('.packDiscard.over')?.classList.remove('over');
   if (packDrag.waterHint) { packDrag.waterHint.remove(); packDrag.waterHint = null; }
@@ -3865,7 +3867,7 @@ function cleanupPackDrag() {
   document.querySelectorAll('.dropZone.canDrop').forEach(z => z.classList.remove('canDrop'));
   if (packDrag.el) packDrag.el.classList.remove('dragging');
   if (packDrag.ghost) packDrag.ghost.remove();
-  Object.assign(packDrag, { hook: null, active: false, started: false, item: null, supplyType: '', overflow: false, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, loadoutEl: null, itemsRef: null });
+  Object.assign(packDrag, { hook: null, active: false, started: false, item: null, supplyType: '', bay: null, el: null, gridEl: null, ghost: null, waterHint: null, gx: -1, gy: -1, gridValid: false, dropZone: null, loadoutEl: null, itemsRef: null });
 }
 
 function makePackGhost(D) {
@@ -3876,28 +3878,25 @@ function makePackGhost(D) {
       D.ox = D.oy = 24;
       return g;
     }
-    const source = D.el.dataset.side ? document.querySelector(`#packOverlay .packItem[data-id="${D.item.id}"]`) : D.el;
-    const g = source.cloneNode(true);
+    const source = D.el, type = D.supplyType || (D.el.dataset.side ? D.item.type : '');
+    const g = type ? document.createElement('div') : source.cloneNode(true);
     g.classList.remove('dragging');
     g.classList.add('packGhost');
-    g.style.width = source.offsetWidth + 'px';
-    g.style.height = source.offsetHeight + 'px';
     g.style.position = 'fixed';
     const m = cellMetrics(D.gridEl);
     g.style.setProperty('--pcell', m.cell + 'px');
-    if (D.el.dataset.side) {
-      D.ox = source.offsetWidth / 2;
-      D.oy = source.offsetHeight / 2;
-    }
-    if (D.supplyType) {
-      const def = PACK_ITEMS[D.supplyType];
+    if (!type) {
+      g.style.width = source.offsetWidth + 'px';
+      g.style.height = source.offsetHeight + 'px';
+    } else {
+      const def = PACK_ITEMS[type];
       const width = def.w * m.cell + (def.w - 1) * m.gap;
       const height = def.h * m.cell + (def.h - 1) * m.gap;
       g.style.width = width + 'px';
       g.style.height = height + 'px';
       g.className = 'packItem packGhost';
-      g.dataset.type = D.supplyType; g.dataset.w = def.w; g.dataset.h = def.h;
-      g.innerHTML = `${packItemSVG(D.supplyType)}<span class="piLabel">${def.name}</span>`;
+      g.dataset.type = type; g.dataset.w = def.w; g.dataset.h = def.h;
+      g.innerHTML = `${packItemSVG(type)}<span class="piLabel">${def.name}</span>`;
       D.ox = width / 2;
       D.oy = height / 2;
     }
@@ -3924,7 +3923,7 @@ function updatePackDrag(cx, cy) {
   D.ghost.style.left = (cx - D.ox) + 'px';
   D.ghost.style.top = (cy - D.oy) + 'px';
   clearPackHighlight();
-  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.hook = null; D.ghost.classList.remove('onHook');
+  D.gx = -1; D.gy = -1; D.gridValid = false; D.dropZone = null; D.hook = D.bay = null; D.ghost.classList.remove('onHook');
 
   // 快捷栏优先于背包网格和拖出丢弃，格子间隙松手也不消耗物品。
   const target = document.elementFromPoint(cx,cy);
@@ -3943,8 +3942,18 @@ function updatePackDrag(cx, cy) {
   const def = PACK_ITEMS[type];
   const w = D.item ? D.item.w : def.w, h = D.item ? D.item.h : def.h;
 
-  // 1. 先检查是否落在背包格子里
-  if (D.gridEl) {
+  // 1. 先检查是否落在背包格子里。侧挂瓶不进背包，拖到格子上等于挂到空位。
+  if (isTankItem(type)) {
+    const bay = target?.closest('.bay'), side = (D.loadoutEl || $('packOverlay')).querySelector('.rigSide');
+    if (side.contains(bay) && bay !== D.el) D.bay = bay;
+    if (D.bay || (D.gridEl.contains(target) && D.supplyType)) {
+      (D.bay || side).classList.add('over');
+      D.dropZone = 'mount';
+      return;
+    }
+    // 从身上摘下来又放回侧挂区或背包上，什么都不改。
+    if (!D.supplyType && (D.gridEl.contains(target) || side.contains(target))) { D.dropZone = 'stay'; return; }
+  } else if (D.gridEl) {
     const rect = D.gridEl.getBoundingClientRect();
     if (cx >= rect.left && cx <= rect.right && cy >= rect.top && cy <= rect.bottom) {
       const m = cellMetrics(D.gridEl);
@@ -3953,7 +3962,7 @@ function updatePackDrag(cx, cy) {
       const gx = clamp(Math.round(lx / m.step), 0, PACK_W - w);
       const gy = clamp(Math.round(ly / m.step), 0, PACK_H - h);
       const list = D.mode === 'dive' ? game.diver.inv : D.itemsRef;
-      const ignoreId = D.item && !D.overflow ? D.item.id : null;
+      const ignoreId = D.item ? D.item.id : null;
       const ok = PackGrid.canPlace(list, gx, gy, w, h, ignoreId);
       D.gx = gx; D.gy = gy; D.gridValid = ok;
       for (let yy = gy; yy < gy + h; yy++) for (let xx = gx; xx < gx + w; xx++) {
@@ -3997,18 +4006,27 @@ function finishPackDrag(cx, cy) {
   if (wasStarted) updatePackDrag(cx, cy);
   if (D.el.dataset.side || D.mode === 'quick') D.el.wasDragged = wasStarted;
   const quickKey = D.el.dataset.quickKey || D.item?.tankRef?.name || D.item?.type;
-  const { mode, item, supplyType, overflow, gx, gy, gridValid, dropZone, hook, loadoutEl, itemsRef } = D;
+  const { mode, item, supplyType, gx, gy, gridValid, dropZone, hook, bay, loadoutEl, itemsRef } = D;
   cleanupPackDrag();
   if (!wasStarted) return;
   if (dropZone instanceof Element) {
     QuickBar.drop(dropZone.parentElement, quickKey, Number(dropZone.dataset.slot));
     return;
   }
-  if (mode === 'quick' || dropZone === 'quickMargin') return;
+  if (mode === 'quick' || dropZone === 'quickMargin' || dropZone === 'stay') return;
+  const mount = bay ? SIDE_MOUNTS.findIndex(m => m.key === bay.dataset.mount) : -1;
 
   if (mode === 'loadout') {
     if (dropZone) {
-      if (supplyType) addLoadoutItem(loadoutEl, itemsRef, supplyType);
+      if (supplyType) addLoadoutItem(loadoutEl, itemsRef, supplyType, mount);
+      else if (mount >= 0) {
+        const other = itemsRef.find(it => isTankItem(it.type) && it.y === mount);
+        if (other) other.y = item.y;
+        item.y = mount;
+        syncLoadoutFromItems(itemsRef);
+        audio.gear('place',.8);
+        renderPack(loadoutEl);
+      }
       return;
     }
     if (supplyType) {
@@ -4038,7 +4056,13 @@ function finishPackDrag(cx, cy) {
 
   if (mode === 'dive' && item) {
     const d = game.diver;
-    if (dropZone === 'breathe' && isTankItem(item.type) && item.tankRef) {
+    if (dropZone === 'mount' && item.tankRef) {
+      const other = sideMounts(d)[mount], from = mountOf.get(item.tankRef);
+      if (other) mountOf.set(other.t, from);
+      mountOf.set(item.tankRef, mount);
+      audio.gear('place',.8);
+      renderDivePack();
+    } else if (dropZone === 'breathe' && isTankItem(item.type) && item.tankRef) {
       switchToTankIndex(d.tanks.indexOf(item.tankRef));
     } else if (dropZone === 'stage' && isTankItem(item.type) && item.tankRef) {
       stageTank(item.tankRef, hook);
@@ -4053,15 +4077,7 @@ function finishPackDrag(cx, cy) {
     } else if (dropZone === 'use') {
       usePackItem(item);
     } else if (gx >= 0 && gridValid) {
-      if (overflow) {
-        const oi = d.overflowStages.indexOf(item);
-        if (oi >= 0) d.overflowStages.splice(oi, 1);
-        const ni = PackGrid.makeItem(item.type, gx, gy);
-        ni.tankRef = item.tankRef;
-        d.inv.push(ni);
-      } else {
-        item.x = gx; item.y = gy;
-      }
+      item.x = gx; item.y = gy;
       audio.gear('place',.8);
       renderDivePack();
     }
@@ -4086,15 +4102,24 @@ function syncLoadoutFromItems(items) {
   if (game.world && game.state !== 'diving') writeSave();
 }
 
-function addLoadoutItem(el, items, key) {
+function addLoadoutItem(el, items, key, mount = -1) {
   if (!canAddPack(game.loadout, key)) return;
   const it = PACK_ITEMS[key];
+  if (isTankItem(key)) {
+    // 直接挂到指定的侧挂位；那里已有气瓶或没有指定时，挂到第一个空位。
+    const taken = items.some(i => isTankItem(i.type) && i.y === mount);
+    items.push(PackGrid.makeItem(key, -1, mount >= 0 && !taken ? mount : freeMount(items)));
+    syncLoadoutFromItems(items);
+    audio.gear('tank-on');
+    renderPack(el);
+    return;
+  }
   const slot = PackGrid.findSlot(items, it.w, it.h);
   const entry = PackGrid.makeItem(key, slot?.x ?? 0, slot?.y ?? 0);
   if (!slot && !PackGrid.compact([...items, entry])) return;
   items.push(entry);
   syncLoadoutFromItems(items);
-  audio.gear(isTankItem(key)?'tank-on':'place');
+  audio.gear('place');
   renderPack(el);
 }
 
@@ -4133,7 +4158,7 @@ function bindMixEditor(el, items) {
 function renderPack(el) {
   if (!el) return;
   const preview = new Diver(game.loadout, game.loadoutGrid);
-  const items = preview.inv;
+  const items = [...preview.inv, ...preview.worn];
   game.loadoutGrid = PackGrid.toLayout(items);
   const lo = game.loadout, used = packUsed(lo);
   const supply = Object.entries(PACK_ITEMS);
@@ -4155,7 +4180,7 @@ function renderPack(el) {
       <div class="packGridCol">
         <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${used / PACK_CAP * 100}%"></i></span>
           <span data-tip="${lo.ccr?'应急瓶共':'主背瓶与'} ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">${lo.ccr?'应急':'总气量'} ${Math.round(totalL)} L</span></div>
-        ${packGridHTML(items, 'loadout')}
+        ${packGridHTML(preview.inv, 'loadout')}
       </div>
     </div>
     <div class="supplyTray">
@@ -4201,11 +4226,13 @@ function renderPack(el) {
     audio.gear(isTankItem(key)?'tank-off':'lift');
     renderPack(el);
   });
-  el.querySelectorAll('.packItem').forEach(node => {
+  el.querySelectorAll('.packItem,.bay[data-side]').forEach(node => {
     const id = Number(node.dataset.id);
-    const item = items.find(x => x.id === id);
+    const item = node.dataset.side ? preview.worn.find(x => x.tankRef === preview.tanks[node.dataset.side]) : items.find(x => x.id === id);
     const rm = node.querySelector('.piRm');
-    if (rm) rm.onclick = (e) => {
+    // 侧挂位本身是按钮，点 × 时浏览器会把点击算到按钮上，按下时先记住点的是哪里。
+    let onRemove = false;
+    const remove = (e) => {
       e.stopPropagation();
       const idx = items.indexOf(item);
       if (idx >= 0) items.splice(idx, 1);
@@ -4213,11 +4240,13 @@ function renderPack(el) {
       audio.gear(isTankItem(item.type)?'tank-off':'lift');
       renderPack(el);
     };
+    if (rm) node.onclick = e => { if (onRemove) remove(e); };
     node.addEventListener('pointerdown', (e) => {
+      onRemove = !!e.target.closest('.piRm');
       if (e.target.closest('.piRm') || e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
       const r = node.getBoundingClientRect();
-      Object.assign(packDrag, { active: true, started: false, mode: 'loadout', item, supplyType: '', overflow: false, el: node, gridEl, loadoutEl: el, itemsRef: items, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
+      Object.assign(packDrag, { active: true, started: false, mode: 'loadout', item, supplyType: '', el: node, gridEl, loadoutEl: el, itemsRef: items, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });
   });
   el.querySelectorAll('.supplyGrab[data-supply]').forEach(node => {
@@ -4225,7 +4254,7 @@ function renderPack(el) {
     node.addEventListener('pointerdown', (e) => {
       if (e.button > 0 || !canAddPack(lo, key)) return;
       e.preventDefault(); e.stopPropagation();
-      Object.assign(packDrag, { active: true, started: false, mode: 'loadout', item: null, supplyType: key, overflow: false, el: node, gridEl, loadoutEl: el, itemsRef: items, ox: 20, oy: 20, sx: e.clientX, sy: e.clientY });
+      Object.assign(packDrag, { active: true, started: false, mode: 'loadout', item: null, supplyType: key, el: node, gridEl, loadoutEl: el, itemsRef: items, ox: 20, oy: 20, sx: e.clientX, sy: e.clientY });
     });
   });
 }
@@ -4237,14 +4266,14 @@ function discardName(item) {
 // 只移除本次潜水随身携带的实物，不生成水下掉落物，不改变岸上的配装。
 async function discardPackItem(item) {
   const d = game.diver;
-  if (!game.packOpen || (!d.inv.includes(item) && !d.overflowStages.includes(item))) return;
+  if (!game.packOpen || (!d.inv.includes(item) && !d.worn.includes(item))) return;
   if (item.type==='ccr') return UI.toast('CCR 主机只能在岸上卸下','warn');
   const name = discardName(item);
   if (!SETTINGS.discardConfirmed) {
     // 浏览器顶层对话框需要系统光标。关闭背包时再按原流程锁回视角。
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     if (!await stationConfirm(`丢弃「${name}」？`, '装备将立即消失，无法找回。确认后，再把物品拖出装备窗口会直接丢弃。双击仍可使用，侧挂瓶可拖到引导绳上存放。','确认丢弃')) return;
-    if (!game.packOpen || d!==game.diver || (!d.inv.includes(item) && !d.overflowStages.includes(item))) return;
+    if (!game.packOpen || d!==game.diver || (!d.inv.includes(item) && !d.worn.includes(item))) return;
     SETTINGS.discardConfirmed = true;
     try { saveSettings(); } catch { /* 存储不可用时，本次游戏内仍然记住选择。 */ }
   }
@@ -4402,7 +4431,7 @@ function renderDivePack(soft = false) {
   const nearLine = LineIndex.nearest(d.pos, 2.2, np);
   const view = nearLine && ropeWindow(nearLine, np);
   const sig = (view?.index ?? -1) + '#' + game.staged.length + '#' + d.inv.map(i => `${i.id}:${i.x},${i.y}:${i.sticks || 0}`).join('|') + '#' +
-    d.overflowStages.length + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + d.dpvFault + '#' + d.dpvStrikes + '#' + !!d.tow + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
+    sideMounts(d).map(m => m ? m.i : '').join() + '#' + d.active + '#' + L.mode + '#' + L.backupIdx + '#' + (d.reel.laying ? 1 : 0) + '#' + (nearLine ? 1 : 0) + '#' + (d.dpvOn ? 1 : 0) + '#' + (d.dpvHeld ? 1 : 0) + '#' + d.dpvFault + '#' + d.dpvStrikes + '#' + !!d.tow + '#' + (d.dpvBat <= 0 ? 1 : 0) + '#' + d.spareBat + '#' + d.tanks.length + '#' + (gasSuits(d.tanks[d.active].gas, d.depth) ? 1 : 0) + '#' + d.ccrOn;
   const feedSig=d.loop ? d.tanks.map((t,i)=>t.gas==='ean'?'':CCR.feedBlock(d.loop,t.gas==='o2'?'offO2':'offDil',i?t:null,d.depth)).join('|')
     +'#'+!!d.loop.bar+'#'+CCR.failure(d.loop)+'#'+d.loop.sensor : '';
   if (soft && sig+feedSig === lastPackSig && lastRope === view?.line) {
@@ -4415,7 +4444,9 @@ function renderDivePack(soft = false) {
     d.tanks.forEach((t,i) => {
       const key = i ? 'side-' + i : 'back';
       update(key, Math.max(0,Math.round(t.bar)) + ' bar');
-      if (i) ov.querySelector(`[data-live="${key}"]`)?.classList.toggle('low', t.bar < 50);
+      if (!i) return;
+      ov.querySelector(`[data-live="${key}"]`)?.classList.toggle('low', t.bar < 50);
+      ov.querySelector(`[data-live="fit-${i}"]`)?.classList.toggle('bad', !gasSuits(t.gas, d.depth));
     });
     for (const i of [1,2]) update('reserve-' + i, Math.round(L.bat[i]) + '%');
     const meter = (key, pct) => {
@@ -4435,15 +4466,8 @@ function renderDivePack(soft = false) {
     if (dpvGridEl) dpvGridEl.textContent = `${Math.round(d.dpvBat)}% · ${d.driveStatus}`;
     const dpvGridBarEl = ov.querySelector('[data-live-bar="dpv-grid-bat"]');
     if (dpvGridBarEl) dpvGridBarEl.style.width = clamp(d.dpvBat, 0, 100) + '%';
-    for (const it of [...d.inv, ...d.overflowStages]) {
-      if (isTankItem(it.type) && it.tankRef) {
-        const fe = ov.querySelector(`[data-live="fit-${it.id}"]`);
-        if (fe) fe.classList.toggle('bad', !gasSuits(it.tankRef.gas, d.depth));
-        const te = ov.querySelector(`[data-live="tank-${it.id}"]`);
-        const tb = ov.querySelector(`[data-live-bar="tank-${it.id}"]`);
-        if (te) te.textContent = `${Math.max(0, Math.round(it.tankRef.bar))} bar`;
-        if (tb) tb.style.width = clamp(it.tankRef.bar / STAGE_BAR * 100, 0, 100) + '%';
-      } else if (it.type === 'reel') {
+    for (const it of d.inv) {
+      if (it.type === 'reel') {
         const rem = d.reelMeters(it);
         const re = ov.querySelector(`[data-live="reel-${it.id}"]`);
         if (re) re.textContent = `${d.reel.left <= 0 ? 0 : Math.round(rem)} m`;
@@ -4474,7 +4498,6 @@ function renderDivePack(soft = false) {
       <div class="packGridCol">
         <div class="packHead"><span>背包　<b>${usedCells}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${usedCells / PACK_CAP * 100}%"></i></span></div>
         ${packGridHTML(d.inv, 'dive')}
-        ${d.overflowStages.length ? `<div class="packOverflow"><span style="font-size:11.5px;color:#ffd27a">外挂取回：</span>${d.overflowStages.map(it => `<div class="packItem" data-ov="1" data-id="${it.id}" data-type="${it.type}"${it.type === 'stageMix' ? ` data-gas="${itemGas(it)}"` : ''} data-w="${it.w}" data-h="${it.h}">${packItemInnerHTML(it, 'dive')}</div>`).join('')}</div>` : ''}
       </div>
     </div>
   </div>${QuickBar.editorHTML()}</div></div>`;
@@ -4512,7 +4535,7 @@ function renderDivePack(soft = false) {
   $('btnSwitchBack').onclick = () => { if (d.active) switchToTankIndex(0); };
   ov.querySelectorAll('[data-side]').forEach(node => {
     const idx = Number(node.dataset.side);
-    const item = [...d.inv, ...d.overflowStages].find(it => it.tankRef === d.tanks[idx]);
+    const item = d.worn.find(it => it.tankRef === d.tanks[idx]);
     node.onclick = e => { if ((!node.wasDragged || !e.detail) && idx !== d.active) switchToTankIndex(idx); };
     node.onpointerdown = e => {
       if (!item || e.button > 0) return;
@@ -4520,7 +4543,7 @@ function renderDivePack(soft = false) {
       if (e.isTrusted) node.setPointerCapture(e.pointerId);
       e.stopPropagation();
       Object.assign(packDrag, { active:true, started:false, mode:'dive', item, el:node, gridEl,
-        overflow:d.overflowStages.includes(item), sx:e.clientX, sy:e.clientY });
+        sx:e.clientX, sy:e.clientY });
     };
   });
   const ccr = $('btnToggleCCR'); if (ccr) ccr.onclick = toggleCCR;
@@ -4532,8 +4555,7 @@ function renderDivePack(soft = false) {
 
   ov.querySelectorAll('.packItem').forEach(node => {
     const id = Number(node.dataset.id);
-    const isOv = node.dataset.ov === '1';
-    const item = (isOv ? d.overflowStages : d.inv).find(x => x.id === id);
+    const item = d.inv.find(x => x.id === id);
     if (!item) return;
     node.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); usePackItem(item); });
     node.addEventListener('pointerdown', (e) => {
@@ -4541,7 +4563,7 @@ function renderDivePack(soft = false) {
       e.preventDefault(); e.stopPropagation();
       if (e.isTrusted) node.setPointerCapture(e.pointerId);
       const r = node.getBoundingClientRect();
-      Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', overflow: isOv, el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
+      Object.assign(packDrag, { active: true, started: false, mode: 'dive', item, supplyType: '', el: node, gridEl, ox: e.clientX - r.left, oy: e.clientY - r.top, sx: e.clientX, sy: e.clientY });
     });
   });
 }
@@ -4649,7 +4671,7 @@ function leaveCorpse(cause = 'drown') {
     x, y, z, yaw: d.yaw,
     cause, diveNum: game.dives || 1,
     depth: Math.max(0, -y),
-    time: Date.now(), inspected: false,
+    time: Date.now(), inspected: false, ccr: d.hasCCR,
     loot: captureCorpseLoot(d),
   };
   const cp = addCorpseFromData(data);
@@ -4658,7 +4680,7 @@ function leaveCorpse(cause = 'drown') {
     let rmIdx = game.corpses.findIndex(c => !c.net && corpseLootCount(c.loot) === 0);
     if (rmIdx < 0) rmIdx = game.corpses.findIndex(c => !c.net);
     const rm = game.corpses.splice(rmIdx, 1)[0];
-    if (rm && rm.mesh) worldGroup.remove(rm.mesh);
+    if (rm && rm.mesh) disposeCorpse(rm.mesh);
   }
   return cp;
 }
@@ -4674,6 +4696,7 @@ function addCorpseFromData(raw) {
     depth: Number.isFinite(raw.depth) ? raw.depth : Math.max(0, -raw.y),
     time: raw.time || Date.now(),
     inspected: !!raw.inspected,
+    ccr: !!raw.ccr,
     loot: {
       tanks: Array.isArray(loot.tanks) ? loot.tanks.filter(t => t && t.bar >= 5).map(t => ({ gas: t.gas || 'air', bar: +t.bar, L: t.L || STAGE_L })) : [],
       dpv: loot.dpv ? { bat: clamp(Math.round(loot.dpv.bat || 0), 0, 100) } : null,
@@ -4692,11 +4715,38 @@ function addCorpseFromData(raw) {
 // 贴合地面法线倾斜（避免斜坡悬空，也防止倒扣）
 function seatCorpse({ mesh, pos, yaw }) {
   mesh.position.copy(pos);
-  const g = [0, 1, 0];
-  WF.grad(pos.x, pos.y + 0.12, pos.z, g, 0.35);
-  const up = new THREE.Vector3(g[0], Math.max(0.55, g[1]), g[2]).normalize();
-  const qTilt = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
-  mesh.quaternion.copy(qTilt).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw));
+  // 人有两米长。沿身体量几处地面的高低，再决定俯仰和侧倾，手脚不会埋进坡里，也不会翘在半空。
+  const cs = Math.cos(yaw), sn = Math.sin(yaw);
+  const ground = (x, z) => {
+    const wx = pos.x + x * cs + z * sn, wz = pos.z - x * sn + z * cs;
+    let y = pos.y + .75, v = WF.field(wx, y, wz);
+    if (v < .1) return null;
+    for (; v > .02; v = WF.field(wx, y, wz)) {
+      y -= Math.max(.03, v * .6);
+      if (y < pos.y - 1.3) return null;
+    }
+    return y - pos.y;
+  };
+  const along = [-1.05, -.6, -.1, .4, .9, 1.45].map(z => [z, ground(0, z)]).filter(p => p[1] !== null);
+  let slope = 0, level = 0;
+  if (along.length > 1) {
+    const n = along.length, mz = along.reduce((s, p) => s + p[0], 0) / n, my = along.reduce((s, p) => s + p[1], 0) / n;
+    slope = clamp(along.reduce((s, p) => s + (p[0] - mz) * (p[1] - my), 0) / along.reduce((s, p) => s + (p[0] - mz) ** 2, 1e-6), -.8, .8);
+    level = my - slope * mz;
+    // 贴着最高的一处放平，凸起不会穿过身体。
+    level += clamp(Math.max(...along.map(([z, y]) => y - slope * z - level)), 0, .16) * .7;
+  }
+  const a = ground(-.34, 0), b = ground(.34, 0);
+  const lean = a === null || b === null ? 0 : clamp((b - a) / .68, -.6, .6);
+  mesh.position.y += clamp(level, -.6, .4);
+  mesh.quaternion.setFromEuler(new THREE.Euler(-Math.atan(slope), yaw, Math.atan(lean), 'YXZ'));
+  settleCorpse(mesh);
+  // 推进器落在一旁，按它自己脚下的地面摆高低。
+  const { model } = mesh.userData, spot = model.dpv.position;
+  const floor = ground(spot.x, spot.z + model.mesh.position.z);
+  mesh.updateMatrixWorld(true);
+  const at = model.mesh.localToWorld(spot.clone());
+  if (floor !== null) { at.y = pos.y + floor + .13; spot.copy(model.mesh.worldToLocal(at)); }
 }
 function nearCorpse(p, r = 2.5) {
   let best = null, bd = r * r;
@@ -4713,16 +4763,9 @@ function updateCorpses(dt) {
   const diving = game.state === 'diving' && !game.paused;
   for (const cp of game.corpses) {
     const d2 = cp.pos.distanceToSquared(p);
-    if (d2 < 450 && cp.mesh && cp.mesh.userData) {
-      const ud = cp.mesh.userData;
-      if (ud.hoseGrp) {
-        ud.hoseGrp.rotation.z = Math.sin(t * 0.9 + ud.phase) * 0.035;
-        ud.hoseGrp.rotation.x = Math.cos(t * 0.65 + ud.phase) * 0.025;
-      }
-      if (ud.fins) {
-        for (const f of ud.fins) f.fin.rotation.x = f.baseX + Math.sin(t * 0.75 + f.ph) * 0.03;
-      }
-    }
+    // 高精度模型只在看得到的距离内绘制。
+    if (!cp.net) cp.mesh.visible = d2 < 45 * 45;
+    if (d2 < 450) swayCorpse(cp.mesh, t);
     if (diving && !cp.inspected && d2 < 30.25) {
       cp.inspected = true;
       audio.cave('rumble', 0.45);
@@ -4759,13 +4802,9 @@ function lootCorpseItem(cp, kind, idx = 0, silent = false) {
     if (!t) return false;
     if (d.stages >= STAGE_MAX) { if (!silent) UI.toast('身上已经挂了 ' + d.stages + ' 个侧挂瓶，挂不下了', 'warn'); return false; }
     l.tanks.splice(idx, 1);
-    const gas = t.gas || 'air', type = tankItemOf(gas), def = PACK_ITEMS[type];
+    const gas = t.gas || 'air';
     const tank = { name: '', short: '', L: t.L || STAGE_L, bar: t.bar, gas };
-    d.tanks.push(tank); d.renumber();
-    let slot = PackGrid.findSlot(d.inv, def.w, def.h);
-    if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
-    if (slot) { const it = PackGrid.makeItem(type, slot.x, slot.y); it.tankRef = tank; d.inv.push(it); }
-    else d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
+    d.wear(tank);
     if (!silent) { audio.gear('tank-on'); UI.toast('从遗体取回' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(t.bar) + ' bar）'); }
     return true;
   }
@@ -4944,20 +4983,10 @@ function pickStaged(st, confirmed = false) {
   if (game.coop && !confirmed) return Coop.request('take',st);
   worldGroup.remove(st.mesh, st.tether);
   game.staged.splice(game.staged.indexOf(st), 1);
-  const gas = st.gas || 'air', type = tankItemOf(gas), def = PACK_ITEMS[type];
+  const gas = st.gas || 'air';
   const tank = { name: '', short: '', L: st.L, bar: st.bar, gas };
   if (game.coop) tank.netKey = st.netKey;
-  d.tanks.push(tank);
-  d.renumber();
-  let slot = PackGrid.findSlot(d.inv, def.w, def.h);
-  if (!slot && PackGrid.compact(d.inv)) slot = PackGrid.findSlot(d.inv, def.w, def.h);
-  if (slot) {
-    const it = PackGrid.makeItem(type, slot.x, slot.y);
-    it.tankRef = tank;
-    d.inv.push(it);
-  } else {
-    d.overflowStages.push({ id: PackGrid.nextId++, type, w: def.w, h: def.h, tankRef: tank });
-  }
+  d.wear(tank);
   audio.gear('tank-on');
   UI.toast('取下' + tank.name + '（' + (GASES[gas].custom ? GASES[gas].mix : GASES[gas].short) + ' · ' + Math.round(st.bar) + ' bar · 适用 ' + GASES[gas].range + '）');
   if(!game.coop) { CareerDive.pickup(st); writeSave(); }
@@ -5503,7 +5532,7 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
-    DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
+    DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, RemoteDivers, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
     Coop, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); /* 瞬移没有下潜过程，回路直接按新深度配平 */ if (d.loop) { const l=CCR.create(d.loop.gas,d.loop.sp,d.depth); Object.assign(d.loop,{contents:l.contents,readings:l.readings,depth:d.depth}); } if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },

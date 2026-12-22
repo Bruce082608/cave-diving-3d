@@ -49,7 +49,7 @@ const Rescue = (() => {
     if (game.corpseOpen===cp) closeCorpseModal();
     const i=game.corpses.indexOf(cp);
     if (i>=0) game.corpses.splice(i,1);
-    worldGroup.remove(cp.mesh);
+    disposeCorpse(cp.mesh);
     if (why==='home') {
       const who=CoopChat.clean(by||'',16)||'一位潜水员';
       if (brought===id) { brought=''; DiveProfile.recovered(); UI.showToast(`已把「${cp.net.name}」带回岸上`,'',6000); audio.collection('fieldnote'); }

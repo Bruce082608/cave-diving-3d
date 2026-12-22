@@ -482,8 +482,17 @@ const UI = {
     return `rgba(${r},${gg},${b},${alpha})`;
   },
 
-  showPlayers:true,
+  showPlayers:true, showLabels:true,
   syncPlayerButtons() {
+    for (const id of ['btnMapLabels','btnHoloLabels','btnPlanLabels']) {
+      const b=$(id);
+      if (!b) continue;
+      b.onclick=toggleMapLabels;
+      b.classList.toggle('active',this.showLabels);
+      b.setAttribute('aria-pressed',String(this.showLabels));
+      b.title='显示或隐藏玩家名字和告示牌文字，位置标记会保留';
+      b.textContent=this.showLabels?'标签 · 开':'标签 · 关';
+    }
     for (const id of ['btnMapPlayers','btnHoloPlayers','btnPlanPlayers']) {
       const b=$(id);
       if (!b) continue;
@@ -513,7 +522,7 @@ const UI = {
   // 地图上的附加标记：搜寻范围、告示牌，最上层是队友。
   drawMarks(g,project,width,height,label=true) {
     if (game.coop?.trip.shared) Rescue.draw(g,project,width,height);
-    Signs.draw(g,project,width,height,label);
+    Signs.draw(g,project,width,height,label && this.showLabels);
     this.drawTeammates(g,project,width,height);
   },
   drawTeammates(g,project,width,height) {
@@ -530,13 +539,13 @@ const UI = {
       const name=team.nameOf(id), w=Math.min(142,g.measureText(name).width+14);
       const x=clamp(q.x,w/2+2,width-w/2-2);
       let y=null;
-      for (const dy of [-19,19,-41,41,-63,63]) {
+      if (this.showLabels) for (const dy of [-19,19,-41,41,-63,63]) {
         const cy=q.y+dy;
         if (cy>=10 && cy<=height-10 && !labels.some(l=>Math.abs(cy-l.y)<21 && Math.abs(x-l.x)<(w+l.w)/2+2)) { y=cy; break; }
       }
       if (y===null) {
         g.fillStyle=color; g.strokeStyle='#06202b'; g.lineWidth=2;
-        g.beginPath(); g.arc(q.x,q.y,4,0,Math.PI*2); g.fill(); g.stroke();
+        g.beginPath(); g.arc(q.x,q.y,this.showLabels?4:5,0,Math.PI*2); g.fill(); g.stroke();
         continue;
       }
       labels.push({x,y,w});

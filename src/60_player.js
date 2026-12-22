@@ -397,15 +397,15 @@ const DPV_GEARS = [
   {name:'巡航',speed:24,power:.60,drag:1.8},
   {name:'高速',speed:36,power:1,drag:1.35}
 ];
-// ---------- 背包：侧挂瓶占 1×2 格，循环主机和推进器占 2×2 格 ----------
+// ---------- 背包：循环主机和推进器占 2×2 格，侧挂瓶挂在身上的侧挂位，不占格 ----------
 const PACK_W = 4, PACK_H = 4, PACK_CAP = PACK_W * PACK_H;
 const PACK_ITEMS = {
-  stage:     { name: '空气瓶',     unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'air',  get desc() { return `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>${K('swap')}</kbd> 换气；拖到引导绳或按 <kbd>${K('stage')}</kbd> 存放`; } },
-  stageTx:   { name: '标准三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${Math.ceil(lowLimit(GASES.tx))} m 浅会缺氧` },
-  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 2, w: 1, h: 2, max: 4, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${Math.ceil(lowLimit(GASES.deep))} m 浅会缺氧` },
-  stageEAN:  { name:'高氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
-  stageO2:   { name:'纯氧减压瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
-  stageMix:  { name:'自配气瓶', unit:'个', cost:2, w:1, h:2, max:4, gas:MIX_DEFAULT, desc:`${STAGE_L} L · ${STAGE_BAR} bar。岸上逐瓶设定氧、氦比例，适用深度随配比变化。含氧 40% 以下可接 CCR 稀释口` },
+  stage:     { name: '空气瓶',     unit: '个', cost: 0, w: 1, h: 2, max: 5, gas: 'air',  get desc() { return `普通空气 · 适用 ${GASES.air.range} · ${STAGE_L} L · ${STAGE_BAR} bar。拖到呼吸区或按 <kbd>${K('swap')}</kbd> 换气；拖到引导绳或按 <kbd>${K('stage')}</kbd> 存放`; } },
+  stageTx:   { name: '标准三混瓶', unit: '个', cost: 0, w: 1, h: 2, max: 5, gas: 'tx',   desc: `${GASES.tx.mix} · 适用 ${GASES.tx.range} · ${STAGE_L} L · ${STAGE_BAR} bar。含氦，深水里氮醉、碳醉轻得多；比 ${Math.ceil(lowLimit(GASES.tx))} m 浅会缺氧` },
+  stageDeep: { name: '深潜三混瓶', unit: '个', cost: 0, w: 1, h: 2, max: 5, gas: 'deep', desc: `${GASES.deep.mix} · 适用 ${GASES.deep.range} · ${STAGE_L} L · ${STAGE_BAR} bar。比 ${Math.ceil(lowLimit(GASES.deep))} m 浅会缺氧` },
+  stageEAN:  { name:'高氧减压瓶', unit:'个', cost:0, w:1, h:2, max:5, gas:'ean', desc:`${GASES.ean.mix} · ${GASES.ean.range} · 返程减压用，注意氧暴露与剩余气量` },
+  stageO2:   { name:'纯氧减压瓶', unit:'个', cost:0, w:1, h:2, max:5, gas:'o2', desc:`${GASES.o2.mix} · 开放式限 ${GASES.o2.range}，超深有严重氧中毒风险。可接 CCR 供氧口` },
+  stageMix:  { name:'自配气瓶', unit:'个', cost:0, w:1, h:2, max:5, gas:MIX_DEFAULT, desc:`${STAGE_L} L · ${STAGE_BAR} bar。岸上逐瓶设定氧、氦比例，适用深度随配比变化。含氧 40% 以下可接 CCR 稀释口` },
   ccr: {name:'CCR 闭式循环呼吸器',unit:'套',cost:4,w:2,h:2,max:1,
     desc:'替换双背瓶。氧气与稀释气各 3 L × 200 bar，吸收剂额定 180 潜水分钟。可在背包外接侧挂瓶，留足开放式撤离用气。'},
   dpv:   { name: '水下推进器', unit: '台', cost: 4, w: 2, h: 2, max: 1, get desc() { return `右手控速，左手照明。按住 <kbd>${K('boost')}</kbd> 推进，<kbd>${K('dpv')}</kbd> 收放。${casualDive() ? '按空间自动调速，可换通用电池' : '<kbd>'+K('dpvGear')+'</kbd> 换挡，独立动力电池仅上岸补满'}。高速转弯更慢，更容易扬沙。低电量自动限速`; } },
@@ -417,6 +417,31 @@ const PACK_ITEMS = {
 const DEFAULT_LOADOUT = { stage: 1, stageTx: 0, stageDeep: 0, stageEAN:0, stageO2:0, stageMix:0, bat: 1, reel: 3, glow: 2, sign: 0, dpv: 0, ccr: 0 };
 const loadoutTanks = (lo) => Object.keys(TANK_ITEM_GAS).reduce((s, k) => s + (lo[k] || 0), 0);
 const packUsed = (lo) => Object.keys(PACK_ITEMS).reduce((s, k) => s + (lo[k] || 0) * PACK_ITEMS[k].cost, 0);
+// 气瓶挂在哪个侧挂位（0–4）。配装里的气瓶用 x = -1 表示不在格子里，y 记挂位。
+const mountOf = new WeakMap();
+function freeMount(items) {
+  const used = new Set(items.filter(it => isTankItem(it.type)).map(it => it.y));
+  for (let i = 0; i < STAGE_MAX; i++) if (!used.has(i)) return i;
+  return -1;
+}
+// 五个侧挂位，arm 是左右力臂。水下取走一瓶后，其余瓶子留在原位。
+const SIDE_MOUNTS = [
+  {key:'l1', name:'左肋', arm:1}, {key:'r1', name:'右肋', arm:-1}, {key:'l2', name:'左髋', arm:.7}, {key:'r2', name:'右髋', arm:-.7}, {key:'t', name:'尾挂', arm:0}
+];
+function sideMounts(d) {
+  const mounts = SIDE_MOUNTS.map(() => null), late = [];
+  d.tanks.slice(1).forEach((t, i) => {
+    const at = mountOf.get(t);
+    if (at != null && !mounts[at]) mounts[at] = {t, i:i+1};
+    else late.push({t, i:i+1});
+  });
+  for (const e of late) {
+    const at = mounts.indexOf(null);
+    if (at < 0) break;
+    mounts[at] = e; mountOf.set(e.t, at);
+  }
+  return mounts;
+}
 const PackGrid = {
   nextId: 1,
   canPlace(items, x, y, w, h, ignoreId = null) {
@@ -436,7 +461,7 @@ const PackGrid = {
     return null;
   },
   compact(items) {
-    const ordered = items.slice().sort((a, b) => (b.w * b.h) - (a.w * a.h));
+    const ordered = items.filter(it => !isTankItem(it.type)).sort((a, b) => (b.w * b.h) - (a.w * a.h));
     const placed = [];
     for (const it of ordered) {
       const slot = this.findSlot(placed, it.w, it.h);
@@ -463,6 +488,15 @@ const PackGrid = {
       let ok = true;
       for (const s of savedLayout) {
         const def = s && PACK_ITEMS[s.type];
+        if (def && isTankItem(s.type)) {
+          // 旧存档的气瓶记的是背包格，改挂到空着的侧挂位。
+          const free = s.x === -1 && s.y >= 0 && s.y < STAGE_MAX && !test.some(it => isTankItem(it.type) && it.y === s.y);
+          const at = free ? s.y : freeMount(test);
+          if (at < 0) { ok = false; break; }
+          test.push(this.makeItem(s.type, -1, at, s.gas));
+          counts[s.type]++;
+          continue;
+        }
         if (!def || !Number.isInteger(s.x) || !Number.isInteger(s.y) || !this.canPlace(test, s.x, s.y, def.w, def.h)) { ok = false; break; }
         test.push(this.makeItem(s.type, s.x, s.y, s.gas));
         counts[s.type]++;
@@ -475,9 +509,14 @@ const PackGrid = {
     for (const [type, def] of ordered) {
       const n = Math.min(lo[type] || 0, def.max);
       for (let i = 0; i < n; i++) {
-        if (isTankItem(type) && items.filter(it=>isTankItem(it.type)).length >= STAGE_MAX) break;
+        if (isTankItem(type)) {
+          const at = freeMount(items);
+          if (at < 0) break;
+          items.push(this.makeItem(type, -1, at, lo.mixes?.[i]));
+          continue;
+        }
         const slot = this.findSlot(items, def.w, def.h);
-        if (slot) items.push(this.makeItem(type, slot.x, slot.y, lo.mixes?.[i]));
+        if (slot) items.push(this.makeItem(type, slot.x, slot.y));
       }
     }
     return items;
@@ -494,6 +533,7 @@ const PackGrid = {
   },
 };
 const PLAYER_R = 0.42;
+const FLOAT_Y = .17;                   // 浮在水面时眼睛高出水面多少
 const GF_LO = 0.4, GF_HI = 0.85;
 const ZHL16C = [[4, 1.2599, 0.505], [8, 1.0, 0.6514], [12.5, 0.8618, 0.7222], [18.5, 0.7562, 0.7825], [27, 0.62, 0.8126], [38.3, 0.5043, 0.8434],
   [54.3, 0.441, 0.8693], [77, 0.4, 0.891], [109, 0.375, 0.9092], [146, 0.35, 0.9222], [187, 0.3295, 0.9319], [239, 0.3065, 0.9403],
@@ -708,15 +748,18 @@ class Diver {
   }
   resetDive(full, loadout, savedGrid) {
     this.tanks = [{ name: '主背瓶', short: '背', L: TANK_L, bar: START_BAR, back: true, gas: 'air' }];
-    this.inv = PackGrid.fromLoadout(loadout, savedGrid);
-    const lo = PackGrid.toLoadout(this.inv);
+    const gear = PackGrid.fromLoadout(loadout, savedGrid);
+    const lo = PackGrid.toLoadout(gear);
     this.loadout = lo;
-    for (const it of this.inv) {
-      if (isTankItem(it.type)) { const t = { name: '', short: '', L: STAGE_L, bar: STAGE_BAR, gas: itemGas(it) }; this.tanks.push(t); it.tankRef = t; }
-      else if (it.type === 'glow') it.sticks = GLOW_PACK;
+    this.inv = gear.filter(it => !isTankItem(it.type));
+    this.worn = gear.filter(it => isTankItem(it.type));   // 侧挂瓶
+    for (const it of this.inv) if (it.type === 'glow') it.sticks = GLOW_PACK;
+    for (const it of this.worn) {
+      it.tankRef = { name: '', short: '', L: STAGE_L, bar: STAGE_BAR, gas: itemGas(it) };
+      mountOf.set(it.tankRef, it.y);
+      this.tanks.push(it.tankRef);
     }
     this.renumber();
-    this.overflowStages = [];
     this.hasCCR = this.inv.some(it => it.type === 'ccr');
     this.ccrOn = this.hasCCR;
     this.loop=this.hasCCR ? CCR.create(loadout?.diluent,loadout?.setpoint) : null;
@@ -752,6 +795,7 @@ class Diver {
     this.batWarned = false;
     this.onLine = false; this.lineInfo = null;
     this.swimmingForward = false;
+    this.afloat = this.headOut = false;   // 浮在水面 / 眼睛已经高过水面
     this.touching = 0; this.narc = 0; this.co2 = 0; this.co2Hold = 0; this.halluc = 0; this.po2 = 0.21; this.hypoxia = 0;
     if (this.ccrOn) this.po2=this.gasDef.po2;
     this.lean = 0; this.leanHold = 0; this.gasOver = 0; this.gasUnder = 0;   // 气体与深度不匹配：缺氧程度 / 超深 / 过浅
@@ -834,7 +878,9 @@ class Diver {
     const {dedicated,shared}=this.bailoutBreakdown;
     return dedicated+shared;
   }
-  get gasDef() { return this.ccrOn ? CCR.mix(this.loop,this.depth) : GASES[this.tanks[this.active].gas] || GASES.air; }
+  // 露出水面后吐掉咬嘴，直接呼吸空气。循环呼吸器的回路继续工作。
+  get airAbove() { return this.headOut && !this.ccrOn; }
+  get gasDef() { return this.airAbove ? GASES.air : this.ccrOn ? CCR.mix(this.loop,this.depth) : GASES[this.tanks[this.active].gas] || GASES.air; }
   get loopAlarm() {
     if (!this.ccrOn) return '';
     const l=this.loop;
@@ -979,6 +1025,14 @@ class Diver {
     if (this.outOfGas) { this.outOfGas = false; this.hold = 0; }
     return this.tanks[idx];
   }
+  // 取瓶、搜遗体、交接都从这里把气瓶挂到身上。
+  wear(tank) {
+    const it = PackGrid.makeItem(tankItemOf(tank.gas), -1, -1);
+    it.tankRef = tank;
+    this.worn.push(it); this.tanks.push(tank);
+    this.renumber();
+    return it;
+  }
   // 挂瓶和丢弃共用摘瓶逻辑。保留当前供气瓶，摘下在用瓶时自动选用剩余气源。
   detachTank(idx) {
     if (idx<=0 || !this.tanks[idx]) return false;
@@ -987,10 +1041,8 @@ class Diver {
       if (this.loop?.[port]===this.tanks[idx]) this.loop[port]=null;
     }
     const [tank] = this.tanks.splice(idx, 1);
-    for (const list of [this.inv, this.overflowStages]) {
-      const i = list.findIndex(it => it.tankRef === tank);
-      if (i >= 0) { list.splice(i, 1); break; }
-    }
+    const worn = this.worn.findIndex(it => it.tankRef === tank);
+    if (worn >= 0) this.worn.splice(worn, 1);
     const switched = this.active === idx;
     if (switched) {
       const best = this.bestTankFor(this.depth);
@@ -1163,6 +1215,16 @@ class Diver {
       }
     }
     Attitude.limit(this,this.squeezeFit);
+    // ---- 水面 ----
+    // 贴近天坑水面后继续往上，头就浮出来，随水波轻轻起伏。往下潜、排气或低头前游会重新没入水中。
+    if (this.pos.y > -.45 && !lineTan && WF.field(this.pos.x, .6, this.pos.z) > .6) {
+      if (inp.deflate || (tl > .1 && thrust.y < -.14)) this.afloat = false;
+      else if (inp.inflate || (tl > .1 && thrust.y > .2)) this.afloat = true;
+    } else this.afloat = false;
+    if (this.afloat) {
+      const rest = FLOAT_Y + .022 * Math.sin(t * 1.3) + .012 * Math.sin(t * 2.1);
+      this.vel.y += ((rest - this.pos.y) * 9 - this.vel.y * 4.5) * dt;
+    }
     const prevPos = this.pos.clone();
     this.pos.addScaledVector(this.vel, dt);
     // ---- 碰撞（窄洞自适应收紧半径 + 单调回溯松弛，彻底杜绝两壁之间来回弹跳卡死与画面抖动） ----
@@ -1203,11 +1265,18 @@ class Diver {
       if (vn < 0) { this.vel.addScaledVector(ch, -vn); impact = Math.max(impact, -vn); }
       touch = true; this.touchN = ch;
     }
-    if (this.pos.y > -0.3) { this.pos.y = -0.3; if (this.vel.y > 0) this.vel.y = 0; }
+    if (this.afloat) {
+      if (this.pos.y > FLOAT_Y + .1) { this.pos.y = FLOAT_Y + .1; if (this.vel.y > 0) this.vel.y = 0; }
+    } else if (this.pos.y > -0.3) {
+      // 刚从水面沉下去时平稳没入，不会一下跳到水下。
+      this.pos.y = Math.max(-0.3, Math.min(this.pos.y, prevPos.y - 1.1 * dt));
+      if (this.vel.y > 0) this.vel.y = 0;
+    }
+    this.headOut = this.pos.y > .02;
     // 对最终位移做扫掠，避免岩壁/装饰物的回推把人送过队友。滑动没有安全余量就停在原处。
     if (game.coop && CoopCollision.sweep(prevPos, this.pos, fwd, this.vel)) {
       const p = this.pos;
-      if (p.y > -.3 || WF.field(p.x, p.y, p.z) < Math.min(effR, openNow) - 1e-4 || Colliders.resolve(p.clone(), effR * .75)) {
+      if (p.y > Math.max(-.3, prevPos.y) + .02 || WF.field(p.x, p.y, p.z) < Math.min(effR, openNow) - 1e-4 || Colliders.resolve(p.clone(), effR * .75)) {
         p.copy(prevPos);
         this.vel.set(0, 0, 0);
       }
@@ -1382,6 +1451,8 @@ class Diver {
     if (this.ccrOn) {
       if (this.loop.starved || this.loop.flood) { this.outOfGas=true; this.hold+=dt; }
       else if (this.outOfGas) { this.outOfGas=false; this.hold=0; }
+    } else if (this.airAbove) {
+      this.outOfGas = false; this.hold = 0;
     } else if (!this.outOfGas) {
       this.gas -= gasUse(SAC, P, dt);
       if (this.gas <= 0) { this.gas = 0; this.outOfGas = true; this.hold = 0; events.tankEmpty = true; }

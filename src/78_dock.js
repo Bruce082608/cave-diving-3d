@@ -3,7 +3,7 @@ const Dock = (() => {
   let sh, guide, panel = '', stride = 0;
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
-  const walking = () => game.state === 'shore' && !panel && !game.paused;
+  const walking = () => game.state === 'shore' && !panel && !game.paused && !game.mapOpen;
 
   // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
   function teamStart(d) {
@@ -106,6 +106,7 @@ const Dock = (() => {
       }
       return;
     }
+    if (game.mapOpen) return;
     applyDesktopLook(dt);
     const d = game.diver, k = game.keys;
     const f = +!!k.fwd - +!!k.back + touch.f, s = +!!k.right - +!!k.left + touch.s;
@@ -123,6 +124,8 @@ const Dock = (() => {
     stride += len * step * 5;
     camera.position.copy(d.pos); camera.position.y += Math.sin(stride) * .019;
     camera.rotation.set(d.vp = d.pitch, d.vy = d.yaw, 0);
+    const mapKbd = $('dockMap').firstElementChild;
+    if (mapKbd.textContent !== K('map')) mapKbd.textContent = K('map');
     const active = target(), button = $('dockUse');
     if (button.dataset.target !== active) {
       button.dataset.target = active;
@@ -164,6 +167,8 @@ const Dock = (() => {
   }
   function key(e) {
     if (panel === 'rest') return;
+    if (game.mapOpen) { mapKey(e); return; }
+    if (!panel && Keys.is(e, 'map')) { e.preventDefault(); if (!e.repeat) toggleMap(true); return; }
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
       e.preventDefault(); if (e.repeat) return;
       if (panel) close(); else if (e.code === 'Escape') menu(); else use();

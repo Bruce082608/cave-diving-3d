@@ -19,7 +19,7 @@ const {sweep, Diver, Dock} = vm.runInNewContext([
 ].join('\n'), {
   THREE, game, WF, SETTINGS:{autoLevel:false}, Colliders:{resolve:() => null}, performance:{now:() => 4000},
   DIFF:() => ({id:game.difficulty||'normal'}), buoyReal:() => false, Coop:coop, shores:[sh],
-  $:() => ({add:noop, animate:noop, style:{}, dataset:{}, _minute:0}), Option:class {},
+  $:() => ({add:noop, animate:noop, style:{}, dataset:{}, _minute:0, firstElementChild:{}}), Option:class {},
   applyDesktopLook:noop, prepareDiveView:noop, resetDesktopLook:noop, lockPointer:noop,
   camera:{position:v(),rotation:new THREE.Euler()}, touch:{f:0,s:0}, K:noop, IS_TOUCH:false
 });

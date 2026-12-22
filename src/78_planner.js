@@ -272,7 +272,7 @@ const DivePlanner = (() => {
     }).join('');
     return `<section class="plCamp"><h3>分批备气 <small>${r.error ? '方案未通过核算' : '共 '+support.dives+' 次'}</small></h3>
       <ol>${steps}</ol><p>各次备气自带往返用气，预存满瓶留给目标潜。每次出水后按实际存瓶和休息重新规划。</p>
-      <p>背包 ${PACK_CAP} 格，最多侧挂 ${STAGE_MAX} 瓶。路线 5 m 内存气计入目标潜，存瓶和取瓶需要空位。</p></section>`;
+      <p>最多侧挂 ${STAGE_MAX} 瓶，气瓶不占背包格。路线 5 m 内存气计入目标潜，取瓶需要空着的侧挂位。</p></section>`;
   }
 
   function placeName(pt) {
@@ -387,7 +387,7 @@ const DivePlanner = (() => {
   function mapHTML() {
     return `<div class="plChart">
         <canvas class="plMap" tabindex="0" aria-label="三维规划图：点选已知路线或地点设置目的地"></canvas>
-        <div class="plViews">${game.coop?.trip.shared?'<button type="button" id="btnPlanPlayers"></button>':''}<button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
+        <div class="plViews">${game.coop?.trip.shared?'<button type="button" id="btnPlanPlayers"></button>':''}<button type="button" id="btnPlanLabels"></button><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
         <span class="plTip" role="status"></span>
       </div>
       <div class="plLegend"><span class="perm">已探索</span><span class="laid">自布线</span><span class="stg">存气瓶</span>

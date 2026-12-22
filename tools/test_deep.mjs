@@ -19,7 +19,7 @@ const { generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACH
   read('20_worldcode.js'), read('25_worldgen.js'),
   read('40_render.js').match(/const DAY_FADE_Y = .*/)[0],
   read('80_main.js').match(/function dayAt\(p\) \{[\s\S]*?\n\}/)[0],
-  read('45_decor.js').split('function jitterGeo')[0],
+  read('45_decor.js').split('function spireGeo(')[0],
   read('49_catfish.js'), read('49_deep_fish.js'), read('49_deep_life.js'), read('75_achievements.js'),
   '({generateWorld, WORLD_CODE, WF, dayAt, DeepLife, restoreAchievements, ACHIEVEMENTS, achievementsHTML, mainAchievementCount, hasAllAchievements, Colliders})'
 ].join('\n'), { THREE, game, audio, U, writeSave(){ saves++; }, wristMode:()=>true, ALL_PATCHED: [], waterShader: p => new THREE.ShaderMaterial(p) });
