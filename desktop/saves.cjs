@@ -10,6 +10,8 @@ const KEY_FILES = {
   wuguang_cave_active_slot_v3: 'active_slot.json',
   wuguang_cave_profile_v1: 'profile.json',
   wuguang_cave_settings_v1: 'settings.json',
+  wuguang_cave_ocean_v1: 'ocean.json',
+  wuguang_cave_region_v1: 'prefs.json',
   wuguang_coop_name_v1: 'prefs.json',
   wuguang_coop_public_v1: 'prefs.json',
   'cave.chart.players': 'prefs.json',
@@ -17,6 +19,7 @@ const KEY_FILES = {
 }
 
 const PREF_KEYS = new Set([
+  'wuguang_cave_region_v1',
   'wuguang_coop_name_v1',
   'wuguang_coop_public_v1',
   'cave.chart.players',
@@ -76,6 +79,7 @@ class CloudSaveStore {
       ['wuguang_cave_active_slot_v3', 'active_slot.json'],
       ['wuguang_cave_profile_v1', 'profile.json'],
       ['wuguang_cave_settings_v1', 'settings.json'],
+      ['wuguang_cave_ocean_v1', 'ocean.json'],
     ]
     for (const [key, filename] of singleFiles) {
       const file = this.fileFor(filename)

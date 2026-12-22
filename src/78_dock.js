@@ -54,7 +54,7 @@ const Dock = (() => {
     if ([...pick.options].map(o => o.text).join() !== list.map(c => c.name).join()) pick.replaceChildren(...list.map(c => new Option(c.name, c.id)));
     pick.value = String(game.lastCenote);
     pick.disabled = list.length < 2;
-    $('pcSite').title = pick.disabled ? '探索到新的天坑后可在这里切换' : '';
+    $('pcSite').title = pick.disabled ? game.sea ? '在外海潜点出过水以后可在这里切换' : '探索到新的天坑后可在这里切换' : '';
     $('pcClose').textContent = game.lastCenote === sh.cen.id ? '离开电脑' : '前往跳水点';
   }
   // 页头、规划表单和「更换入水点」共用，单机与联机都只改自己的位置。

@@ -12,3 +12,6 @@ Thumbs.db
 /tools/tense_score.py
 /tools/orchestra.json
 /tools/make_sfx.py
+# 尚未公开的内容和带有它的本地版，只留在作者电脑上，不进公开仓库。
+/ocean/
+/洞穴潜水-本地版.html
