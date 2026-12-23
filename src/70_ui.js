@@ -1164,7 +1164,7 @@ function creditsHTML() {
   </table>
   <p class="note">五首配乐收录于《无光带》。除遇难曲外，其余曲目循环播放。设置里也可以切换到程序合成音乐。<br>
   洞厅发现音效：<a href="https://freesound.org/people/zazz.sound.design/sounds/754424/" target="_blank" rel="noopener">Deep Cinematic Impact 5</a> · zazz.sound.design（CC0）。<br>
-  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌。</p></div></section>`;
+  合成版音乐和洞穴地形由程序实时生成。渲染引擎：three.js r160（MIT 许可，Copyright 2010-2023 Three.js Authors），已内嵌。${SEA_EDITION ? bi('<br>帕劳的岛形与礁形资料：© OpenStreetMap 贡献者（ODbL）、Sentinel-2 cloudless（EOX）。', '<br>Palau island and reef outlines: © OpenStreetMap contributors (ODbL), Sentinel-2 cloudless (EOX).') : ''}</p></div></section>`;
 }
 
 const QUALITY_HINT = { low: '最流畅', medium: '', high: '', ultra: '阴影/抗锯齿', extreme: '原生分辨率' };
