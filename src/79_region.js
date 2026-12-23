@@ -18,7 +18,7 @@ const RegionBoard = (() => {
         ['wall', ['大断层', 'Big Drop-off'], ['礁盘在这里断开，崖壁直落深海。', 'The reef ends here and the wall drops into deep water.']],
         ['pot', ['蓝洞', 'Blue Holes'], ['礁盘顶上四个洞口，阳光一束束落进大洞室。', 'Four holes in the reef top drop shafts of sunlight into a great cavern.']],
         ['cave', ['吊灯洞', 'Chandelier Cave'], ['浮到洞室的水面上，头顶是冰河时代长成的钟乳石。', 'Surface inside the chamber beneath stalactites that grew in the ice ages.']],
-        ['deep', ['大断层崖脚', 'Foot of the Drop-off'], ['两百多米深的石台上，躺着一副巨龟遗骨。', 'On a ledge more than 200 metres down lies the skeleton of a giant turtle.']],
+        ['deep', ['德国水道', 'German Channel'], ['水道口外的沙台上，蝠鲼常来让小鱼清理身体。', 'On the sand outside the channel, mantas come to be cleaned by small fish.']],
       ] },
     ...[['第三张图', 'Map Three'], ['第四张图', 'Map Four'], ['第五张图', 'Map Five'], ['第六张图', 'Map Six']].map(order => ({ order })),
   ];
