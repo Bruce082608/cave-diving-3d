@@ -2,7 +2,7 @@
 (() => {
   const { key, at, deep, m1, bar, depth, dive, examJump, read, ask, follow, way, spot, go, panic, swap, lamp, stops, leave, examUp, need, kbd } = SchoolKit;
   const HELITROX = 'm21-35', near = n => () => ({ near: n });
-  const picks = () => bi(IS_TOUCH ? '点「换气」轮换，也可以在背包里点气瓶。' : `按 ${key.swap()} 轮换，或按 <kbd>Alt</kbd> + 数字直接选。`, IS_TOUCH ? 'Tap Switch to cycle tanks.' : `Press ${key.swap()} to cycle, or <kbd>Alt</kbd> + a number.`);
+  const picks = () => bi(IS_TOUCH ? '点「换气」轮换，也可以在背包里点气瓶。' : `按 ${key.swap()} 轮换，或按 <kbd>Alt</kbd> + 数字直接选，也可以按 ${key.pack()} 在背包里点气瓶。`, IS_TOUCH ? 'Tap Switch to cycle tanks, or tap a tank in the pack.' : `Press ${key.swap()} to cycle, or <kbd>Alt</kbd> + a number. You can also click a tank in the pack (${key.pack()}).`);
   const toShaft = more => follow(() => [at(16, 1.9, 11), ...way([0, 8], .35, 1)()], { t: ['跟教练到竖井口', 'Follow to the shaft'], s: ['天坑底下还有一口井，直通百米深处。', 'Below the cenote floor a shaft drops a hundred metres.'], ...more });
   const sink = (ids, t, s, more) => follow(way(ids), { t, s, ...more });
   // 减压上升：余下的停留由玩家自己执行，可以快进
@@ -11,7 +11,7 @@
   const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 4, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
 
   // =============== 减压潜水员 ===============
-  const TANKS = { stageMix: 1, mixes: [HELITROX], stageEAN: 1, stageO2: 1, glow: 1 }, KEYS = ['line', 'swap', 'quick', 'deco', 'battery', 'glow'];
+  const TANKS = { stageMix: 1, mixes: [HELITROX], stageEAN: 1, stageO2: 1, glow: 1 }, KEYS = ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'];
   SCHOOL_COURSES.deco = { overhead: true, quiet: true, limit: 48, questions: 5, need: 4, kit: TANKS, allow: KEYS,
     about: ['待得够久，水面就不再是出口。学会带着四种气体，一站一站把自己还给空气。', 'Stay long enough and the surface stops being an exit. Carry four gases and earn your way back, stop by stop.'],
     lessons: [

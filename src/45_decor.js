@@ -348,10 +348,12 @@ const ROPE_VS = /* glsl */`
 attribute vec3 aTan;
 attribute vec3 aRef;
 attribute vec3 aParam;
-varying vec3 vW, vSide, vTan, vRef;
+attribute vec3 aTint;
+varying vec3 vW, vSide, vTan, vRef, vTint;
 varying float vV, vAa, vS, vCov, vClose;
 uniform float uPxScale;
 void main(){
+  vTint = aTint;
   vec3 c = (modelMatrix * vec4(position, 1.0)).xyz;
   vec3 vp = (viewMatrix * vec4(c, 1.0)).xyz;
   float depth = max(-vp.z, 0.05);
@@ -377,7 +379,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const ROPE_FS = /* glsl */`
-varying vec3 vW, vSide, vTan, vRef;
+varying vec3 vW, vSide, vTan, vRef, vTint;
 varying float vV, vAa, vS, vCov, vClose;
 uniform vec3 uColor;
 uniform float uWear;
@@ -405,7 +407,7 @@ void main(){
     vec3 helDir = normalize(tangPhi * 0.82 - T * 0.57);
     N = normalize(N + helDir * (cos(phase) * 0.38 * vClose));
   }
-  vec3 baseCol = uColor * mix(1.0, 0.74 + 0.28 * groove, vClose);
+  vec3 baseCol = (dot(vTint, vec3(1.0)) > 0.0 ? vTint : uColor) * mix(1.0, 0.74 + 0.28 * groove, vClose);
   baseCol *= mix(0.86, 1.0, nz);
   baseCol *= 1.0 - uWear * 0.08 * (0.5 + 0.5 * sin(vS * 0.67 + sin(vS * 0.17) * 2.3));
   vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; vec3 L = -lv / ld;
@@ -438,7 +440,7 @@ void main(){
     if (g.w > 0.0) {
       vec3 gv = g.xyz - vW; float gd = length(gv) + 1e-3;
       float gl = clamp(dot(N, gv / gd) * 0.6 + 0.4, 0.0, 1.0);
-      lit += baseCol * uGlowCol * g.w * gl / (gd * gd + 0.45) * 0.38;
+      lit += baseCol * cdGlowCol(i) * g.w * gl / (gd * gd + 0.45) * 0.38;
     }
   }
   lit += baseCol * 0.0028;
@@ -506,15 +508,18 @@ function buildRopeGeometry(strips) {
     g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setIndex([]);
     return g;
   }
   const pos = new Float32Array(nVert * 3), tan = new Float32Array(nVert * 3);
   const ref = new Float32Array(nVert * 3), par = new Float32Array(nVert * 3);
   const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+  const tint = new Float32Array(nVert * 3);   // 全 0 表示用材质本来的颜色
   let vb = 0, ib = 0;
   for (const st of strips) {
     if (st.pts.length < 2) continue;
+    if (st.tint) for (let i = 0; i < st.pts.length * 2; i++) st.tint.toArray(tint, (vb + i) * 3);
     fillRopeStrip(st.pts, st.radius, st.s0 || 0, pos, tan, ref, par, idx, vb, ib);
     vb += st.pts.length * 2;
     ib += (st.pts.length - 1) * 6;
@@ -523,6 +528,7 @@ function buildRopeGeometry(strips) {
   g.setAttribute('aTan', new THREE.BufferAttribute(tan, 3));
   g.setAttribute('aRef', new THREE.BufferAttribute(ref, 3));
   g.setAttribute('aParam', new THREE.BufferAttribute(par, 3));
+  g.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   if (g.boundingSphere) g.boundingSphere.radius += 0.8;
@@ -535,6 +541,7 @@ function createReelRopeMesh(mat) {
   g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   const idx = new Uint16Array(ni);
   for (let i = 0; i < rings - 1; i++) {
     const v0 = i * 2, io = i * 6;
@@ -936,7 +943,7 @@ function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
     const l = laid[li], pts = l.pts, n = pts.length;
     if (n < 1) continue;
     const cache = l._rockCache || (l._rockCache = new Map());
-    const breaks = new Set(), tethers = [];
+    const breaks = new Set(), tethers = [], tint = l.color ? ropeColor(l.color).body : null;
     let sinceTie = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
@@ -974,15 +981,22 @@ function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
     }
     if (n >= 2) {
       const strips = splitAndSmoothLine(pts, breaks, 0.0056, li * 13.7, true);
-      for (const st of strips) allStrips.push(st);
+      for (const st of strips) allStrips.push({...st, tint});
     }
-    for (const t of tethers) allStrips.push(t);
+    for (const t of tethers) allStrips.push({...t, tint});
   }
   ropeMesh.geometry.dispose();
   ropeMesh.geometry = buildRopeGeometry(allStrips);
   ropeMesh.visible = allStrips.length > 0;
   flushHardwareLists(hwLists, hw, hw.laidKnotMat, hwGroup, 0);
 }
+
+// 自布引导绳的颜色。顺序写进存档和联机编号，只能往后加。不设白色，免得和永久主绳混淆。
+const ROPE_COLORS = [
+  { name:'黄色', ui:'#eaa630' }, { name:'红色', ui:'#e0432e' }, { name:'绿色', ui:'#4fbf45' },
+  { name:'蓝色', ui:'#3a90ea' }, { name:'紫色', ui:'#a45be0' }, { name:'粉色', ui:'#f283b8' },
+].map(c => ({...c, body:new THREE.Color(c.ui)}));
+const ropeColor = n => ROPE_COLORS[n] || ROPE_COLORS[0];
 
 // 引导绳空间索引（找最近的绳段）
 const LineIndex = {
@@ -1231,7 +1245,7 @@ class Silt {
           float dv = cdDay(aCenter);
           vDay = dv;
           vec3 amb = uDayCol * dv * 0.55 + 0.003 * cdDayFade(aCenter.y);
-          for (int i = 0; i < uGlowCount; i++) { vec4 g = cdGlow(i); if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 g = cdGlow(i); if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += cdGlowCol(i) * g.w / (gd * gd + 1.0) * 0.28; } }
           vAmb = amb;
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -1360,7 +1374,7 @@ class Silt {
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
           vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
           vec3 lit = uDayCol * cdDay(p) * .05;
-          for (int i = 0; i < uGlowCount; i++) { vec4 gl = cdGlow(i); if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 gl = cdGlow(i); if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += cdGlowCol(i) * gl.w / (gd * gd + 0.6) * 0.05; } }
           vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
           vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);
           vec4 mv = viewMatrix * vec4(p, 1.0);

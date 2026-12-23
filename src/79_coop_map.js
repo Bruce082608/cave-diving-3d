@@ -48,10 +48,10 @@ const CoopMap = (() => {
     const trails=slot?(slot.trails||[]).slice(-60).map(points):game.trails;
     const map = slot ? {
       v:1,cells:packInts(slot.cells||[]),disc:slot.discovered||[],sq:slot.discSq||[],
-      laid:(slot.laid||[]).filter(a=>a.length>=6).map(a=>packPts(points(a),100)),signs:Signs.clean(slot.signs),trails:[],
+      laid:(slot.laid||[]).filter(a=>a.length>=6).map(a=>packPts(points(a),100)),signs:Signs.clean(slot.signs),trails:[],laidColors:cleanLaidColors(slot.laidColors),
     } : {
       v: 1, cells: packInts(game.explore.cells.keys()), disc: [...game.discovered], sq: [...game.discSq],
-      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), signs: Signs.save(), trails: [],
+      laid: game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => packPts(flat(l), 100)), signs: Signs.save(), trails: [], laidColors: laidColors(),
     };
     let size = JSON.stringify(map).length;
     if (size > BUDGET || map.laid.length>600 || map.laid.some(a=>a.length>60000) || map.cells.length>400000) return null;
@@ -79,7 +79,7 @@ const CoopMap = (() => {
         return pts && Object.assign(pts, { key: 'base:' + i });
       }).filter(Boolean),
       trails: (Array.isArray(m.trails) ? m.trails.slice(-60) : []).map(a => unpackPts(a, 10)).filter(Boolean),
-      signs: Signs.clean(m.signs),
+      signs: Signs.clean(m.signs), laidColors: cleanLaidColors(m.laidColors),
     });
     // 地点编号要等洞穴生成后才能核对
     Object.defineProperty(save, 'discovered', { get: () => disc.filter(i => i < game.world.nodes.length) });
@@ -208,16 +208,19 @@ const CoopMap = (() => {
       const line=live && game.lines.find(l=>!l.permanent && l.pts.length>=2 && (prefix(flat(l).flat().map(r2),f) || prefix(f,flat(l).flat().map(r2))));
       if (line) LineRetrieve.drop(line);
     }
-    for (const [,pts] of m.ropes) {
+    const tints=cleanLaidColors(s.laidColors);
+    for (const [key,pts] of m.ropes) {
       if (pts.length<2 || !pts.every(CoopRules.vector)) continue;
       const f=pts.flat();
       if (laid.some(a=>prefix(f,a))) continue;
       const index=laid.findIndex(a=>a.length>=6 && prefix(a,f));
       if (index<0) laid.push(f); else laid[index]=f;
+      const color=netColor(key,ROPE_COLORS);
+      if (color) tints[ropeTag(f)]=color;
       changed=lines=true;
       if (live) {
         let line=game.lines.find(l=>!l.permanent && l.pts.length>=2 && prefix(flat(l).flat().map(r2),f));
-        if (!line) { line={pts:[],exitAtStart:true,permanent:false}; game.lines.push(line); }
+        if (!line) { line={pts:[],exitAtStart:true,permanent:false,color}; game.lines.push(line); }
         for (const p of pts.slice(line.pts.length)) {
           line.pts.push(new THREE.Vector3(...p));
           if (line.pts.length>1) LineIndex.addSeg(line,line.pts.length-2);
@@ -239,7 +242,7 @@ const CoopMap = (() => {
     }
     if (!changed) return false;
     for (const k of cells) ex.addCell(k);
-    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid,signs});
+    Object.assign(s,{cells:[...cells],discovered:[...disc],discSq:[...sq],trails:trails.slice(-60),laid,laidColors:tints,signs});
     stats(s,w,ex);
     if (live) {
       for (const i of disc) game.discovered.add(i);
@@ -275,6 +278,7 @@ const CoopMap = (() => {
       const fresh = game.trails.filter(t => !t.fromHost && t.length > 1).map(t => t.flat().map(v => Math.round(v * 10) / 10));
       s.trails = [...base.trails, ...fresh].slice(-60);
       s.laid = game.lines.filter(l => !l.permanent && l.pts.length > 1).map(l => l.pts.flatMap(p => [r2(p.x), r2(p.y), r2(p.z)]));
+      s.laidColors = laidColors();
       s.signs = Signs.save();
       saveAllSlots(slots);
       return true;

@@ -9,12 +9,15 @@ const {GASES,mixId,isGas,tankItemOf,PackGrid,CCR,Deco}=G;
 assert.deepEqual(Object.keys(GASES),['air','tx','deep','ean','o2']);
 assert.deepEqual([[21,0],[12,60],[8,80],[50,0],[100,0]].map(([a,b])=>mixId(a,b)),['air','tx','deep','ean','o2']);
 // 越界输入会收进范围；伪造或不规范的编号一律不认。
-assert.equal(mixId(60,80),'m60-40'); assert.equal(mixId(1,0),'m5-0'); assert.equal(mixId(NaN,NaN),'m5-0');
-for (const bad of ['m032-0','m32-00','m21-0','m4-10','m60-50','m32','x','__proto__','constructor','toString',null,3,{}]) assert(!isGas(bad),String(bad));
-for (let o=5;o<=100;o++) for (let h=0;h<=Math.min(95,100-o);h++) {
+assert.equal(mixId(60,80),'m60-40'); assert.equal(mixId(1,0),'m1-0'); assert.equal(mixId(NaN,NaN),'m0-0'); assert.equal(mixId(-3,99),'m0-95');
+for (const bad of ['m032-0','m32-00','m21-0','m60-50','m32','x','__proto__','constructor','toString',null,3,{}]) assert(!isGas(bad),String(bad));
+for (let o=0;o<=100;o++) for (let h=0;h<=Math.min(95,100-o);h++) {
   const id=mixId(o,h),g=GASES[id];
   assert(isGas(id)&&g&&Math.abs(g.fO2+g.fHe+g.fN2-1)<1e-9&&g.fN2>=0);
-  assert(Number.isFinite(g.narcF)&&g.max>=g.min,id+' '+g.range);
+  const none=g.range==='无 · 只作稀释气';
+  assert(Number.isFinite(g.narcF)&&Number.isFinite(g.min)&&Number.isFinite(g.max)&&(none||g.max>=g.min),id+' '+g.range);
+  assert(o || none,id); assert(o<5 || !none,id);
+  if (none) for (let d=0;d<=160;d+=5) assert(!G.gasSuits(id,d),id+' '+d);
   if (g.custom && g.max<999) assert(g.fO2*(1.013+g.max/10)<=1.6001,id);
 }
 assert(GASES['m36-0'].max===34 && GASES['m32-0'].max>GASES['m36-0'].max && GASES['m21-35'].max>GASES['m32-0'].max && GASES['m10-70'].min>0);

@@ -1,6 +1,6 @@
 // 岸上只更新步行和相机。入水时才创建本潜装备、启动生理时钟和计数。
 const Dock = (() => {
-  let sh, guide, panel = '', stride = 0;
+  let sh, guide, panel = '', stride = 0, settle = null;
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel && !game.paused && !game.mapOpen;
@@ -20,7 +20,7 @@ const Dock = (() => {
     sh = shores[id] || shores[0]; guide = withGuide;
     const d = game.diver;
     game.lastCenote = sh.cen.id;
-    game.state = 'shore'; panel = ''; stride = 0;
+    game.state = 'shore'; panel = ''; stride = 0; settle = null;
     prepareDiveView();
     d.pos.copy(sh.stand); d.vel.set(0, 0, 0);
     d.yaw = d.vy = sh.yaw - .3; d.pitch = d.vp = -.24; d.roll = 0;
@@ -31,7 +31,7 @@ const Dock = (() => {
     resetDesktopLook(45);
     update(0);
     const ready = () => {
-      panel = '';
+      panel = ''; settle = null;
       place.animate([{opacity:1},{opacity:1,offset:.65},{opacity:0}], 3200);
       resetDesktopLook(45);
       lockPointer();
@@ -42,10 +42,11 @@ const Dock = (() => {
     updateClickHint();
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (panel !== 'rest' || game.state !== 'shore') return;
-      settleInterval(() => {
+      settle = () => settleInterval(() => {
         ready();
         updateClickHint();
       });
+      settle();
     }));
   }
   // 页头列出已发现的天坑。换跳水点后，合上电脑就站到那座平台。
@@ -103,7 +104,9 @@ const Dock = (() => {
       $('pcRest').firstElementChild.textContent = clockLabel(now).split(' · ')[1]+' · '+dayPhase(now)+'　';
     }
     if (panel) {
-      if (panel === 'computer' && !$('planPage').classList.contains('hidden')) HoloMap.tick(dt);
+      // 连按 Esc 或安卓返回键时，浏览器会不经确认就关掉弹窗。还没选完就重新打开，不然人会一直动不了。
+      if (settle && !RestClock.isOpen && !$('rescueDialog').open) settle();
+      else if (panel === 'computer' && !$('planPage').classList.contains('hidden')) HoloMap.tick(dt);
       else if (panel==='computer' && game.coop?.trip.markers && performance.now()-lastMarkers>150) {
         lastMarkers=performance.now(); DivePlanner.redraw();
       }

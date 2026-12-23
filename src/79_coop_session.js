@@ -453,7 +453,7 @@ const Coop = (() => {
     if (!trip || !started) return;
     // 系上起点后原地收线不算布线，不向常驻存档写入孤立的绳结。
     if (trip.shared && line.pts.length<2) return;
-    line.netId ||= ++serial;
+    line.netId ||= (line.color||0)*NET_COLOR_STEP + ++serial;
     if (reconnecting) return;
     const index=line.published||0, pts=line.pts.slice(index).map(p=>p.toArray());
     for (let i=0;i<pts.length;i+=64) broadcast({type:'rope',id:line.netId,index:index+i,pts:pts.slice(i,i+64)});
@@ -501,8 +501,8 @@ const Coop = (() => {
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
   const sharedGlows=new Set();
   let glowSeq=0;
-  function glow(p,f) {
-    const id=room.me+':'+(++glowSeq);
+  function glow(p,f,color=0) {
+    const id=room.me+':'+(color*NET_COLOR_STEP+ ++glowSeq);
     if (trip.shared) sharedGlows.add(id);
     broadcast({type:'glow',id,p:p.toArray(),f:f.toArray()});
     return id;
@@ -599,7 +599,7 @@ const Coop = (() => {
     const id=from+':'+m.id;
     if (cutKeys.has(id)) return;
     if (!lines.has(id) && m.index===0 && (trip.shared || lines.size<2048)) {
-      const line={pts:[],exitAtStart:true,permanent:false,netKey:id}; lines.set(id,line); game.lines.push(line);
+      const line={pts:[],exitAtStart:true,permanent:false,netKey:id,color:netColor(id,ROPE_COLORS)}; lines.set(id,line); game.lines.push(line);
     }
     const l=lines.get(id);
     if (!l || !Number.isSafeInteger(m.index) || m.index<0 || m.index>l.pts.length || m.index>8192 || m.index+m.pts.length<=l.pts.length) return;
