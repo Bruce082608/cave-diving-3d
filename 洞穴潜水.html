@@ -527,10 +527,6 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 @media(max-width:1000px){
   body:not(.touch) .achievementNotice{font-size:12px}
 }
-/* 触屏：潜水和岸上行走时挂在压力表下方，出水日志等界面里放到顶部正中。 */
-body.touch #achievementNotices{top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);justify-items:center;max-width:70vw}
-body.touch.playing #achievementNotices{top:calc(var(--gauge) + 10px);left:auto;right:calc(8px + var(--sr));transform:none;justify-items:end;max-width:40vw}
-body.touch .achievementNotice{font-size:11px;letter-spacing:.02em;padding:4px 7px}
 body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
 #stagePicker,#signEditor{z-index:29;background:rgba(2,8,10,.35)}
 #signEditor .card{width:min(470px,94vw);padding:18px 20px}
@@ -1119,161 +1115,6 @@ body.touch #mapNavInfo{font-size:11px}
   .log > div:first-child{border-top:0}
 }
 
-/* ---------- 触屏（只支持横屏） ----------
-   横屏手机约 640–932 × 360–430。分区：左上潜水电脑 · 中上罗盘与提示 · 右上压力表和系统键；
-   左手浮动摇杆，右手四个大圆键；底部居中是工具托盘（草图 · 快捷栏 · 背包），提示条叠在托盘上方。
-   换气 / 系瓶 / 看表 / 返航只在用得上时出现在右手大键上方。 */
-body.touch #gl{cursor:default}
-body.touch,body.touch *{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *,body.touch #corpseCard,body.touch #corpseCard *{touch-action:pan-y}
-body.touch .card .plScroll,body.touch .card .plScroll *{touch-action:pan-x pan-y}
-body.touch{
-  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);
-  --tCase:clamp(148px,min(21vw,46dvh),196px);   /* 潜水电脑机壳宽 */
-  --gauge:clamp(80px,25dvh,112px);              /* 压力表直径 */
-  --tk:1;--ta:1;                                /* 玩家设置的按键大小与不透明度 */
-  --act:min(calc(clamp(50px,15dvh,62px) * var(--tk)),10vw);   /* 右手大键，再大也不压到底部托盘 */
-  --dock:clamp(38px,min(11.5dvh,6vw),48px);     /* 底部托盘格高 */
-  --bot:calc(var(--dock) + max(6px,var(--sb)) + 14px)
-}
-/* 仪表 */
-body.touch #computer{--case:var(--tCase);left:calc(6px + var(--sl));top:6px;bottom:auto}
-body.touch #spg{right:calc(6px + var(--sr));top:4px;bottom:auto;width:var(--gauge);height:var(--gauge)}
-body.touch #compass{top:4px;width:min(36vw,320px);height:auto}
-body.touch #info{top:calc(var(--tCase) * .62 + 12px);left:calc(11px + var(--sl));max-width:var(--tCase)}
-body.touch #info .loc{font-size:13px;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.touch #info .prog{display:none}
-/* 罗盘下方：发现地点、操作回执和警报 */
-body.touch #signals{top:calc(34px + env(safe-area-inset-top,0px));width:min(52vw,500px);min-height:0;gap:4px}
-body.touch.guide-open #signals{top:142px}
-body.touch .toast.discovery{display:flex;flex-wrap:wrap;column-gap:10px;row-gap:0;line-height:1.3;margin:0}
-body.touch .discovery small::before,body.touch .discovery small::after{display:none}
-body.touch .discovery span{flex-basis:100%}
-body.touch .toast{font-size:12px;letter-spacing:.04em;padding:3px 26px;gap:6px}
-body.touch .discovery strong{font-size:20px}
-body.touch .discovery span,body.touch .discovery small{font-size:11px}
-body.touch #warn{font-size:13px;padding:6px 18px}
-body.touch #signals:has(#warn:not(:empty)) .toast[data-kind=""]{display:none}
-body.touch #lineDir{top:56%;font-size:12px}
-body.touch #lineDir .arr{width:40px;height:40px}
-/* 托盘上方的提示叠：减压卡 → 操作提示 → 气瓶 / 浮力，空的自动收起 */
-#tStack{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;max-width:min(60vw,540px);bottom:var(--bot);
-  display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none}
-body.touch #tStack > *{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;margin:0}
-body.touch #tStack > #prompt{width:auto;max-width:100%;padding:3px 26px;font-size:12px;line-height:1.6;white-space:normal;text-align:center}
-body.touch #tStack > #prompt kbd{font-size:11px;padding:0 5px}
-body.touch #tStack > #decoCard{width:228px;padding:7px 12px 8px;pointer-events:auto;touch-action:none;cursor:pointer}
-body.touch #decoCard:active{background:rgba(127,227,196,.22)}
-body.touch #decoCard .dsTop b{font-size:19px}
-body.wrist-mode.touch #tStack > #decoCard.wristWarp{position:fixed;left:auto;right:calc(12px + var(--sr));top:56px;width:auto}
-body.touch #tStack > #status{padding:2px;border-radius:8px}
-body.touch #status .st{padding:0 8px;flex-direction:row;gap:6px;align-items:baseline}
-body.touch #status .st i{font-size:10px}
-body.touch #status .st b{font-size:12.5px}
-body.touch #status .st small{display:none}
-body.touch #status .st:not([data-k=gas]):not([data-k=buoy]){display:none}
-body.touch #status:not(:has(.st[data-k=gas],.st[data-k=buoy])){display:none}
-/* 按钮 */
-#touchUI{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:16;pointer-events:none}
-body.touch:has(:is(#pause,#panel,#mapView,#packOverlay,#corpseModal,#stagePicker,#signEditor,#surface,#death,#entryModal):not(.hidden)) #touchUI{visibility:hidden}
-#tLook{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:auto}
-button.tb{pointer-events:auto;position:relative;box-sizing:border-box;min-width:0;margin:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:2px;
-  text-align:center;letter-spacing:.04em;line-height:1.1;font-size:12px;color:var(--line);white-space:nowrap;
-  background:radial-gradient(ellipse at 50% 0,rgba(236,230,210,.08),transparent 72%),rgba(4,12,15,.5);
-  border:1px solid rgba(236,230,210,.22);border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.22);transition:none}
-button.tb:hover{background:radial-gradient(ellipse at 50% 0,rgba(236,230,210,.08),transparent 72%),rgba(4,12,15,.5);border-color:rgba(236,230,210,.22)}
-button.tb svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-button.tb.on{background:rgba(244,207,122,.3);border-color:var(--beam);color:#fff8e6}
-button.tb.lit{border-color:var(--beam);box-shadow:0 0 0 1px rgba(244,207,122,.3),0 0 16px rgba(244,207,122,.42);color:#fff8e6;background:rgba(70,55,18,.6)}
-button.tb.act{border-color:rgba(244,207,122,.75);color:var(--beam)}
-button.tb.dim{opacity:.4}
-/* 右上：全屏 · 暂停（压力表左侧） */
-#tSys{position:absolute;top:8px;right:calc(6px + var(--sr) + var(--gauge) + 8px);display:flex;gap:6px}
-body.touch:is(.wrist-mode,.observing) #tSys{right:calc(8px + var(--sr))}   /* 没有压力表时贴到右上角 */
-#tSys .ti{width:38px;height:38px;border-radius:50%}
-#tSys .ti svg{width:18px;height:18px}
-/* 右手：交互 / 上浮 / 冲刺 / 下潜，上浮下潜竖排在最右 */
-#tRight{position:absolute;right:calc(10px + var(--sr));bottom:max(8px,var(--sb));display:grid;grid-template-columns:repeat(2,var(--act));gap:8px}
-#tRight .big{width:var(--act);height:var(--act);border-radius:50%;flex-direction:column;gap:0;font-size:11.5px;
-  background:radial-gradient(circle at 50% 30%,rgba(236,230,210,.1),rgba(4,12,15,.55) 70%);border-color:rgba(236,230,210,.28)}
-#tRight .big svg{width:22px;height:22px;margin-bottom:-1px}
-#tRight .big.on{background:rgba(244,207,122,.32);border-color:var(--beam)}
-#tAct{font-size:14px!important;font-weight:600;letter-spacing:.08em}
-#tAct.dim{opacity:.32;font-weight:400;font-size:12px!important}
-/* 情境键：只在能用时出现，按两列排在右手大键上方 */
-#tCtx{position:absolute;right:calc(10px + var(--sr));bottom:calc(max(8px,var(--sb)) + 2 * var(--act) + 18px);width:calc(2 * var(--act) + 8px);
-  display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:6px}
-#tTank{order:-1;margin-right:auto}
-#tCtx .chip,#tCtx #returnGuide{height:calc(30px * var(--tk));min-width:var(--act);padding:0 11px;border-radius:20px;font-size:12px}
-#tCtx #returnGuide{position:static;line-height:1.15;touch-action:none;white-space:pre;font-size:11px;padding:0 9px}
-/* 左手：充气 / 放气（写实浮力）与稳呼吸，摇杆在它右下方浮动出现 */
-#tLeft{position:absolute;left:calc(8px + var(--sl));top:calc(var(--tCase) * .62 + 42px);display:flex;flex-direction:column;gap:6px}
-#tLeft .pill{min-width:calc(58px * var(--tk));padding:0 8px;height:calc(32px * var(--tk));border-radius:21px;font-size:12px}
-#tStick{position:absolute;width:calc(120px * var(--tk));height:calc(120px * var(--tk));margin:calc(-60px * var(--tk)) 0 0 calc(-60px * var(--tk));border-radius:50%;border:1px solid rgba(236,230,210,.3);
-  background:radial-gradient(circle,rgba(4,11,13,.1),rgba(4,11,13,.32));pointer-events:none}
-#tKnob{position:absolute;left:50%;top:50%;width:calc(52px * var(--tk));height:calc(52px * var(--tk));margin:calc(-26px * var(--tk)) 0 0 calc(-26px * var(--tk));border-radius:50%;
-  background:radial-gradient(circle at 40% 35%,rgba(236,230,210,.4),rgba(236,230,210,.18));border:1px solid rgba(236,230,210,.6);box-shadow:0 2px 10px #0005}
-#tStick.idle{opacity:.42}
-#tStick.idle::after{content:'移动';position:absolute;left:0;right:0;bottom:100%;margin-bottom:4px;text-align:center;font-size:11px;color:rgba(236,230,210,.8);letter-spacing:.2em}
-html[lang="en"] #tStick.idle::after{content:'Move';letter-spacing:.06em}
-/* 底部工具托盘：草图 | 六个快捷格 | 背包 */
-#tDock{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;bottom:max(6px,var(--sb));display:flex;align-items:stretch;gap:4px;padding:3px;
-  border-radius:12px;background:linear-gradient(rgba(7,21,25,.78),rgba(4,13,16,.9));box-shadow:0 0 0 1px rgba(180,209,199,.2),0 6px 18px rgba(0,0,0,.35);pointer-events:none}
-#tDock .dockBtn{width:calc(var(--dock) + 4px);height:var(--dock);flex-direction:column;gap:1px;font-size:10px;border-radius:9px;background:transparent;border-color:transparent;box-shadow:none}
-#tDock .dockBtn svg{width:19px;height:19px}
-#tDock .dockBtn.lit{background:rgba(244,207,122,.2)}
-#tDock .dockBtn:first-child{margin-right:1px;box-shadow:1px 0 0 rgba(196,227,222,.14)}
-#tDock .dockBtn:last-child{margin-left:1px;box-shadow:-1px 0 0 rgba(196,227,222,.14)}
-body.touch #quickHud{position:static;transform:none;width:auto;display:grid;grid-template-columns:repeat(6,calc(var(--dock) + 2px));gap:2px;
-  padding:0;background:none;box-shadow:none;pointer-events:auto}
-body.touch #quickHud .quickSlot{height:var(--dock);font-size:10px;gap:1px;padding:1px 0}
-body.touch #quickHud .quickModel{height:calc(var(--dock) - 18px)}
-body.touch #quickHud .quickTrack{width:3px;right:5%}
-body.touch .quickBar .quickSlot kbd{display:none}
-body.touch #quickHud .quickSlot+.quickSlot::before{left:-2px}
-.quickCount{position:absolute;right:1px;top:1px;padding:1px 3px;border-radius:6px;background:rgba(4,11,13,.78);font:600 10px/1 var(--f-num);color:#cfe2dc;letter-spacing:0;pointer-events:none}
-.quickCount:empty{display:none}
-.quickSlot.unavailable .quickCount{color:#ff9b86}
-body:not(.touch) .quickCount{display:none}
-body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
-/* 岸上只留摇杆和视角 */
-.onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
-/* 玩家自己的布局：不透明度、左右手互换、拖动编辑 */
-body.touch :is(#tRight,#tCtx,#tLeft,#tDock,#tSys){opacity:var(--ta)}
-body.tFlip #tRight{right:auto;left:calc(10px + var(--sl));direction:rtl}
-body.tFlip #tRight .big{direction:ltr}
-body.tFlip #tCtx{right:auto;left:calc(10px + var(--sl));flex-direction:row-reverse}
-body.tFlip #tTank{margin-right:0;margin-left:auto}
-body.tFlip #tLeft{left:auto;right:calc(8px + var(--sr));top:calc(var(--gauge) + 14px);align-items:flex-end}
-/* 成就条让开右侧的充气键 */
-body.touch.playing.tFlip #achievementNotices{right:calc(20px + 58px * var(--tk) + var(--sr))}
-body.tFlip.wrist-mode.touch #tStack > #decoCard.wristWarp{right:auto;left:calc(12px + var(--sl))}
-body.tEdit #touchUI{visibility:visible!important;z-index:190;pointer-events:auto;background:radial-gradient(ellipse at center,#123038f2,#04100ff5)}
-body.tEdit #quickHud{display:grid!important}
-body.tEdit #tStack,body.tEdit #tCtx > :is(#tLight,#tClip,#tFlood,#returnGuide){display:none!important}
-body.tEdit :is(#tCtx > :is(#tWrist,#tGear,#tTank,#tStage),#tInf,#tDef){display:inline-flex!important}
-body.tEdit :is(#tLeft,#tStick,#tCtx,#tDock,#tRight,#tSys){pointer-events:auto;cursor:grab}
-body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm){outline:1.5px dashed #9fd6cc99;outline-offset:2px}
-body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).clash{outline:2px solid #ff8a70}
-body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).moving{outline:2px solid var(--beam)}
-#tEditBar{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;width:max-content;max-width:min(46vw,330px);padding:12px 18px;border:1px solid #8fc2ba66;border-radius:12px;
-  background:#061a1ef2;text-align:center;pointer-events:auto}
-#tEditBar[hidden]{display:none}
-#tEditBar b{font-size:15px;letter-spacing:.08em}
-#tEditBar p{margin:5px 0 10px;font-size:12px;line-height:1.5;color:#b9cdc7}
-#tEditBar div{display:flex;justify-content:center;gap:10px}
-#tEditBar button{min-height:36px;padding:0 16px}
-#tEditBar .primary{color:#1c1607;background:var(--beam);border-color:var(--beam);font-weight:600}
-/* 横屏小屏：再收紧一点 */
-@media (max-height:380px){
-  body.touch #tLeft{gap:5px}
-  body.touch #tLeft .pill{height:calc(30px * var(--tk))}
-  body.touch #tCtx .chip,body.touch #tCtx #returnGuide{height:calc(28px * var(--tk))}
-}
-@media (max-width:700px){
-  body.touch #tDock .dockBtn span{display:none}
-  body.touch #quickHud .quickSlot span{font-size:9px;letter-spacing:-.02em}
-}
 /* 只支持横屏：竖着拿手机时盖一层提示（触屏设备在任何界面都生效） */
 #rotateHint{margin:0;border:0;width:100%;height:100%;max-height:none;max-width:none;position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:200;display:none;flex-direction:column;align-items:center;justify-content:center;gap:8px;
   padding:24px;box-sizing:border-box;text-align:center;color:var(--line);background:radial-gradient(ellipse at 50% 40%,#12343a,#030b0e 72%)}
@@ -3491,9 +3332,6 @@ body dialog#qualitySwitch[open]{display:flex;align-items:center;gap:22px;animati
 .achievementNotice.struck b{display:block;font:700 20px/1.25 var(--f-sans);letter-spacing:.04em;color:#f3f7f8}
 @keyframes surfaceIn{0%{opacity:0}14%,80%{opacity:1}100%{opacity:0}}
 @media(max-width:1000px){body:not(.touch) .achievementNotice.struck{width:270px;height:93px}}
-body.touch .achievementNotice.struck{width:226px;height:77px;padding:0}
-body.touch .achievementNotice.struck b{font-size:14px}
-body.touch .achievementNotice.struck small{font-size:9.5px}
 #atlasList .seal{width:clamp(28px,3.7cqw,52px);filter:brightness(1.18) drop-shadow(0 2px 2px #2b1c0c99)}
 #atlasList i.seal::before{display:none}
 #atlasList .seal.blank u{text-decoration:none;font:600 clamp(9px,.95cqw,13px) var(--f-num);color:#a9b8bd}
@@ -3557,10 +3395,6 @@ html body #teamTrade .tradeCols button{border:1px solid transparent;border-image
 .plViews button{color:#dbe3e5;background:#1d2327eb;border-color:#4a555b}
 .plViews button:hover,.plViews button:focus-visible{background:#2a3237;border-color:#ff9a52}
 
-/* 触屏按键 */
-button.tb{background:#1a2024a8;border-color:#5f6c7380}
-button.tb.on,button.tb.lit{background:#ff7a2640;border-color:#ff9a52;box-shadow:0 0 0 1px #ff9a5240;color:#fff8ee}
-button.tb.act{border-color:#ff9a52b0;color:#ffb483}
 #decoCard{padding:calc(var(--kp) + 1px) calc(var(--kp) + 6px)}
 #decoCard.ds-ready{box-shadow:none;filter:drop-shadow(0 0 9px #7fe3c4aa)}
 #decoCard kbd,#decoCard.ds-rise kbd,#decoCard.ds-settle kbd{color:#fff8ee;background:#e8640f;box-shadow:0 2px 0 #7a3000}
@@ -3820,6 +3654,249 @@ html[lang="en"] :is(.regionKick,#panel .regionView h1){letter-spacing:.08em}
 }
 @media (prefers-reduced-motion:reduce){.regionShot{transition:none}}
 
+/* ---------- 触屏（只支持横屏） ----------
+   横屏手机约 640–932 × 360–430。画面优先：中间不放常驻的框，提示一次只留一行。
+   按键按用途分外观：
+     移动  上浮 / 下潜是一根拨杆，冲刺是圆角方键，中性灰白
+     交互  唯一的圆键，够得着东西才亮成橙色并写出动作
+     呼吸  充气 / 放气是并排的双键，稳呼吸和换气是青色小键
+     情境  系瓶、看表、返航等是带图标的小标签，只在用得上时出现
+     工具  草图、背包、快捷格和全屏、暂停没有底框，几秒不碰就变淡
+   图标旁的名字平时收起，入水头几秒、教学中和按键亮起时显示，设置里可以一直显示。 */
+body.touch #gl{cursor:default}
+body.touch,body.touch *{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *,body.touch #corpseCard,body.touch #corpseCard *{touch-action:pan-y}
+body.touch .card .plScroll,body.touch .card .plScroll *{touch-action:pan-x pan-y}
+body.touch{
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);
+  --tCase:clamp(132px,min(18vw,40dvh),172px);   /* 潜水电脑机壳宽 */
+  --gauge:clamp(70px,21dvh,96px);               /* 压力表直径 */
+  --tk:1;--ta:1;                                /* 玩家设置的按键大小与不透明度 */
+  --act:min(calc(clamp(48px,14dvh,58px) * var(--tk)),10vw);   /* 右手大键，再大也不压到底部托盘 */
+  --dock:clamp(34px,min(10dvh,5.2vw),42px);     /* 底部快捷格高 */
+  --bot:calc(var(--dock) + max(5px,var(--sb)) + 6px);
+  --glass:#0c141899;--edge:#dfeaec38;--air:#8fe0d4;--hot:#ff9a52
+}
+
+/* ---------- 仪表 ---------- */
+body.touch #computer{--case:var(--tCase);left:calc(6px + var(--sl));top:6px;bottom:auto}
+body.touch #spg{right:calc(6px + var(--sr));top:4px;bottom:auto;width:var(--gauge);height:var(--gauge)}
+body.touch #compass{top:4px;width:min(32vw,280px);height:auto}
+body.touch #info{top:calc(var(--tCase) * .62 + 10px);left:calc(11px + var(--sl));max-width:var(--tCase)}
+body.touch #info .loc{font-size:12px;letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch #info .prog{display:none}
+
+/* ---------- 罗盘下方的提示：只留文字和一层淡底，不用金属框 ---------- */
+body.touch #signals{top:calc(32px + env(safe-area-inset-top,0px));width:min(46vw,420px);min-height:0;gap:3px}
+body.touch.guide-open #signals{top:92px}
+body.touch #toasts{gap:2px}
+body.touch :is(.toast,.toast:not(.discovery),#warn){width:auto;max-width:100%;margin:0;padding:3px 11px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;
+  font-size:12px;line-height:1.45;letter-spacing:.02em;gap:6px;text-shadow:0 1px 2px #000c;text-wrap:balance}
+body.touch .toast svg{width:13px;height:13px}
+body.touch :is(.toast.bad,#warn){background:#4a120cc7;color:#ffd9cd}
+body.touch #warn{width:max-content;margin-inline:auto;font-size:12.5px;padding:4px 13px}
+body.touch #warn:empty{display:none}
+body.touch #signals:has(#warn:not(:empty)) .toast[data-kind=""]{display:none}
+body.touch .toast.discovery{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 8px;padding:0 8px;background:none;line-height:1.4;text-shadow:0 0 8px #000,0 1px 3px #000}
+body.touch .discovery small{font-size:10.5px;letter-spacing:.1em}
+body.touch .discovery small::before,body.touch .discovery small::after{display:none}
+body.touch .discovery strong{font-size:16px;letter-spacing:.12em;padding:0}
+body.touch .discovery span{font-size:11px;letter-spacing:.02em}
+body.touch #lineDir{top:58%;font-size:11px;gap:4px}
+body.touch #lineDir .arr{width:30px;height:30px;background:#0a121680}
+body.touch #lineDir .arr svg{width:18px;height:18px}
+/* 只出现一次的手势提示 */
+body.touch :is(#wristHint,#rollTip){top:20%;max-width:46vw;padding:4px 13px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;font-size:12px;line-height:1.5;letter-spacing:.02em}
+body.touch :is(#wristHint,#rollTip) small{display:none}
+
+/* ---------- 成就与图鉴：压力表下方一枚小章加一行字 ---------- */
+body.touch #achievementNotices{top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);justify-items:center;gap:4px;max-width:70vw}
+body.touch.playing #achievementNotices{top:calc(var(--gauge) + 10px);left:auto;right:calc(8px + var(--sr));transform:none;justify-items:end;max-width:min(30vw,250px)}
+body.touch.playing .achievementNotice:not(:last-child){display:none}
+body.touch :is(.achievementNotice,.achievementNotice.struck){display:flex;align-items:center;gap:7px;box-sizing:border-box;width:auto;height:30px;min-width:0;max-width:100%;padding:0 12px 0 4px;
+  border:0;border-radius:15px;background:#0a1216b8;box-shadow:none;filter:none;font:600 12px/1 var(--f-sans);letter-spacing:.02em;color:#f3f7f8}
+body.touch .achievementNotice:not(.struck){padding-inline:12px}
+body.touch .achievementNotice.struck{animation-duration:3.6s}
+body.touch .achievementNotice.struck>.seal{position:static;flex:none;width:25px;height:25px;margin:0}
+body.touch .achievementNotice .struckText{display:flex;align-items:center;gap:6px;min-width:0;padding:0}
+body.touch .achievementNotice.struck small{display:inline;flex:none;font-size:10.5px;line-height:1;letter-spacing:.02em}
+body.touch .achievementNotice.struck b{display:block;font-size:12px;line-height:1.3;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 快捷栏上方：减压条 → 操作提示 → 气瓶和浮力，空的自动收起 ---------- */
+#tStack{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;max-width:min(46vw,420px);bottom:var(--bot);
+  display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
+body.touch #tStack > *{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;margin:0}
+body.touch #tStack > #prompt{width:auto;max-width:100%;padding:2px 11px;border:0;border-image:none;border-radius:9px;background:#0a121680;font-size:12px;line-height:1.5;letter-spacing:.02em;white-space:normal;text-align:center}
+body.touch #tStack > #prompt kbd{font-size:11px;padding:0 5px}
+body.touch #tStack > #decoCard:not(.hidden,.wristWarp){display:flex;align-items:center;gap:9px;width:auto;max-width:100%;min-height:32px;padding:0 13px;overflow:hidden;border:0;border-image:none;border-radius:16px;
+  background:#0a1a1ac9;pointer-events:auto;touch-action:none;cursor:pointer;white-space:nowrap}
+body.touch #tStack > #decoCard.ds-ready{box-shadow:0 0 0 1px #7fe3c4b0}
+body.touch #decoCard:active{background:#1d4a40d9}
+body.touch #decoCard .dsTop{gap:7px}
+body.touch #decoCard .dsTag{font-size:10.5px;letter-spacing:.04em}
+body.touch #decoCard .dsTop b{font-size:16px}
+body.touch #decoCard .dsTime{margin:0;font-size:12.5px}
+body.touch #decoCard .dsLine{margin:0;font-size:12px;letter-spacing:.02em}
+body.touch #decoCard .dsBar{position:absolute;left:0;right:0;bottom:0;height:2px;margin:0;border-radius:0}
+body.wrist-mode.touch #tStack > #decoCard.wristWarp{position:fixed;left:auto;right:calc(12px + var(--sr));top:56px;width:auto;pointer-events:auto;padding:7px 14px;border:0;border-image:none;border-radius:16px;background:#0a1a1ac9}
+body.touch #tStack > #status{padding:0;border:0;border-image:none;background:none;text-shadow:0 0 5px #000,0 1px 2px #000}
+body.touch #status .st{padding:0 7px;flex-direction:row;gap:5px;align-items:baseline}
+body.touch #status .st i{font-size:10px;color:#b6c6c8}
+body.touch #status .st b{font-size:12px}
+body.touch #status .st small{display:none}
+body.touch #status .st:not([data-k=gas]):not([data-k=buoy]){display:none}
+body.touch #status:not(:has(.st[data-k=gas],.st[data-k=buoy])){display:none}
+
+/* ---------- 首潜引导与课程写字板：去掉厚框，压成窄条 ---------- */
+body.touch :is(#diveGuide:not(.instrument),#schoolCard){border:0;border-image:none;border-radius:11px;background:#0a1216b0;box-shadow:none;filter:none}
+body.touch #diveGuide:not(.instrument){top:calc(32px + env(safe-area-inset-top,0px));width:max-content;max-width:min(44vw,380px);padding:5px 8px 5px 12px;column-gap:10px;align-items:center}
+body.touch #diveGuide:not(.instrument) header{justify-content:flex-start;gap:8px}
+body.touch #diveGuide:not(.instrument) #guideTrack{display:none}
+body.touch #diveGuide:not(.instrument) :is(#guideTitle,#guideProgress){font-size:12.5px;letter-spacing:.03em}
+body.touch #diveGuide:not(.instrument) #guideCopy{margin:1px 0 0;font-size:12px;line-height:1.45}
+body.touch #diveGuide:not(.instrument) #guideCopy kbd,body.touch #schoolText kbd{padding:0 5px;font-size:11.5px}
+body.touch #diveGuide:not(.instrument) .guideActions{gap:2px;margin:0;padding:0}
+body.touch #diveGuide:not(.instrument) .guideActions button{min-height:28px;padding:2px 9px;font-size:11.5px}
+body.wrist-mode.touch #diveGuide:not(.instrument){max-width:min(34vw,290px)}
+body.touch #schoolCard{width:min(40vw,350px);padding:6px 12px 7px;font-size:12px}
+body.touch :is(#schoolCard h2,#schoolCard.alarm h2){font-size:13px}
+body.touch #schoolText{margin-top:1px;font-size:12px;line-height:1.42}
+body.touch #schoolLive{margin-top:2px;font-size:12.5px}
+body.touch #schoolBar{height:2px;margin-top:4px}
+body.touch #schoolCard.alarm{background:#4a120cb8}
+body.touch.reading-wrist #schoolCard{width:27vw}
+
+/* ---------- 按键底子 ---------- */
+#touchUI{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:16;pointer-events:none}
+body.touch:has(:is(#pause,#panel,#mapView,#packOverlay,#corpseModal,#stagePicker,#signEditor,#surface,#death,#entryModal):not(.hidden)) #touchUI{visibility:hidden}
+#tLook{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:auto}
+button.tb{display:inline-flex}
+#touchUI button.tb{pointer-events:auto;position:relative;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0;align-items:center;justify-content:center;gap:0;
+  text-align:center;letter-spacing:.02em;line-height:1.1;font-size:12px;font-weight:500;color:#e9f0f1;white-space:nowrap;
+  background:var(--glass);border:1px solid var(--edge);border-radius:12px;box-shadow:none;text-shadow:0 1px 2px #0009;transition:none}
+#touchUI button.tb svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #0008)}
+#touchUI button.tb.on{background:#e9f0f13d;border-color:#ffffffa0;color:#fff}
+#touchUI button.tb.lit{background:#ff7a2657;border-color:var(--hot);color:#fff8ee}
+#touchUI button.tb.act{border-color:#ff9a52b0;color:#ffc9a0}
+/* 名字：平时收起，需要时在图标下面显出来 */
+#touchUI :is(#tRight,#tLeft,#tDock) .tl{max-height:0;opacity:0;overflow:hidden;font-size:10px;line-height:12px;transition:opacity .3s,max-height .3s}
+body:is(.tNames,.tIntro,.guide-open,.in-school,.observing,.tEdit) #touchUI :is(#tRight,#tLeft,#tDock) .tl,
+#touchUI :is(#tRight,#tLeft) :is(.lit,.guideKey) .tl{max-height:12px;opacity:1}
+/* 看上去小的键，手指仍按得到 */
+#touchUI :is(.ti,.chip,.dockBtn)::after{content:'';position:absolute;inset:-6px -2px}
+
+/* 右上：全屏 · 暂停（压力表左侧），只有图标 */
+#tSys{position:absolute;top:4px;right:calc(6px + var(--sr) + var(--gauge) + 6px);display:flex;gap:2px}
+body.touch:is(.wrist-mode,.observing) #tSys{right:calc(8px + var(--sr))}   /* 没有压力表时贴到右上角 */
+#touchUI #tSys .ti{width:36px;height:36px;border-color:transparent;background:none}
+#touchUI #tSys .ti svg{width:19px;height:19px}
+
+/* 右手：交互 / 冲刺在内侧，上浮下潜拨杆在最右 */
+#tRight{position:absolute;right:calc(10px + var(--sr));bottom:max(8px,var(--sb));display:grid;grid-template-columns:var(--act) calc(var(--act) * .88);gap:2px 10px;place-items:center}
+#touchUI #tRight .big{width:var(--act);height:var(--act);flex-direction:column}
+#touchUI #tRight .big svg{width:calc(var(--act) * .46);height:calc(var(--act) * .46)}
+#touchUI #tAct{border-radius:50%}
+#touchUI #tAct.dim{background:none;border-color:#dfeaec24;color:#e9f0f180}
+#touchUI #tAct.lit{border-width:2px}
+#touchUI #tAct .tl{font-size:11px}
+#touchUI #tBoost{width:calc(var(--act) * .92);height:calc(var(--act) * .92);border-radius:30%}
+#touchUI #tUp{width:100%;border-radius:999px 999px 7px 7px;border-bottom-color:#dfeaec14}
+#touchUI #tDown{width:100%;border-radius:7px 7px 999px 999px;border-top-color:#dfeaec14}
+
+/* 情境标签：图标加文字，按两列排在右手大键上方 */
+#tCtx{position:absolute;right:calc(10px + var(--sr));bottom:calc(max(8px,var(--sb)) + 2 * var(--act) + 14px);width:max-content;max-width:calc(2 * var(--act) + 70px);
+  display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:7px 6px}
+#touchUI #tCtx .chip{height:calc(29px * var(--tk));padding:0 9px 0 7px;gap:4px;border-radius:8px;font-size:11.5px}
+#touchUI #tCtx .chip svg{width:16px;height:16px}
+#touchUI #tCtx .chip.lit{background:#ff7a2657}
+#touchUI #tCtx #returnGuide{position:static;padding:0 9px;line-height:1.15;touch-action:none;white-space:pre;font-size:11px;border-image:none}
+#tTank{order:-1}
+#touchUI #tTank:not(.lit){color:var(--air);border-color:#8fe0d447}
+
+/* 左手：浮力双键与稳呼吸，青色 */
+#tLeft{position:absolute;left:calc(8px + var(--sl));top:calc(var(--tCase) * .62 + 32px);display:grid;grid-template-columns:repeat(2,calc(40px * var(--tk)));gap:7px 2px}
+#touchUI #tLeft .pill{width:100%;height:calc(38px * var(--tk));flex-direction:column;color:var(--air);border-color:#8fe0d447}
+#touchUI #tLeft .pill svg{width:calc(21px * var(--tk));height:calc(21px * var(--tk))}
+#touchUI #tInf{border-radius:12px 4px 4px 12px}
+#touchUI #tDef{border-radius:4px 12px 12px 4px}
+#touchUI #tLeft .pill.on{background:#8fe0d44d;border-color:var(--air);color:#fff}
+#touchUI #tLeft .pill.lit{color:#fff8ee;border-color:var(--hot)}
+#tStick{position:absolute;width:calc(120px * var(--tk));height:calc(120px * var(--tk));margin:calc(-60px * var(--tk)) 0 0 calc(-60px * var(--tk));border-radius:50%;border:1px solid #e9f0f138;
+  background:radial-gradient(circle,transparent 46%,#0c141840);pointer-events:none}
+#tKnob{position:absolute;left:50%;top:50%;width:calc(46px * var(--tk));height:calc(46px * var(--tk));margin:calc(-23px * var(--tk)) 0 0 calc(-23px * var(--tk));border-radius:50%;
+  background:#e9f0f13d;border:1px solid #e9f0f180}
+#tStick.idle{opacity:.45}
+
+/* 底部工具：草图 | 六个快捷格 | 背包。没有托盘底，选中的装备下面有一小截橙线 */
+#tDock{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;bottom:max(5px,var(--sb));display:flex;align-items:stretch;gap:3px;pointer-events:none}
+#touchUI #tDock .dockBtn{width:calc(var(--dock) + 4px);height:var(--dock);flex-direction:column;border-color:transparent;background:none}
+#touchUI #tDock .dockBtn svg{width:21px;height:21px}
+#touchUI #tDock .dockBtn.lit{color:var(--hot)}
+body.touch #quickHud{position:static;transform:none;width:auto;display:grid;grid-template-columns:repeat(6,var(--dock));gap:2px;padding:0;background:none;box-shadow:none;pointer-events:auto}
+body.touch #quickHud .quickSlot,body.touch #quickHud .quickSlot:not(.equipped):hover{height:var(--dock);padding:3px 0;gap:0;border:0;border-image:none;border-radius:9px;background:#0c14185c;box-shadow:none;filter:none;font-size:9.5px}
+body.touch #quickHud .quickSlot.equipped{background:#0c14189c;border-image:none}
+body.touch #quickHud .quickSlot.equipped::after{content:'';position:absolute;left:28%;right:28%;bottom:1px;height:2px;border-radius:1px;background:var(--hot)}
+body.touch #quickHud .quickModel{flex:1;height:auto;min-height:0}
+body.touch #quickHud .quickModel svg{width:72%}
+body.touch #quickHud .quickTrack{width:3px;right:4%;height:78%}
+body.touch #quickHud .quickSlot>span{display:none;line-height:1}
+body:is(.tNames,.tIntro,.guide-open,.in-school,.tEdit).touch #quickHud .quickSlot>span,body.touch #quickHud .quickSlot.gas>span{display:block}
+body.touch .quickBar .quickSlot kbd{display:none}
+.quickCount{position:absolute;right:1px;top:1px;padding:1px 3px;border-radius:6px;background:rgba(4,11,13,.78);font:600 10px/1 var(--f-num);color:#cfe2dc;letter-spacing:0;pointer-events:none}
+.quickCount:empty{display:none}
+.quickSlot.unavailable .quickCount{color:#ff9b86}
+body:not(.touch) .quickCount{display:none}
+body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
+#touchUI .guideKey{box-shadow:0 0 0 2px var(--beam),0 0 14px #f5ce7466;color:var(--beam)}
+
+/* 岸上只留摇杆和视角 */
+.onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
+body.touch :is(#dockMap,#dockUse){border:1px solid var(--edge);border-radius:12px;background:var(--glass)}
+body.touch #dockUse{border-color:#ff9a52b0;padding:10px 18px;font-size:14px;letter-spacing:.06em}
+
+/* 联机：聊天键和队友标签 */
+html body.touch #chatPill{padding:4px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--glass);font-size:11.5px}
+html body.touch #coopTeam .tm{border-color:transparent;background:#0a121699}
+html body.touch #coopTeam .tm.dead{border-color:#ff7a6277}
+
+/* ---------- 玩家自己的布局：不透明度、左右手互换、拖动编辑 ---------- */
+body.touch :is(#tRight,#tCtx,#tLeft,#tDock,#tSys){opacity:var(--ta)}
+body.touch :is(#tDock,#tSys){transition:opacity .5s}
+body.touch.tQuiet:not(.tEdit) :is(#tDock,#tSys){opacity:calc(var(--ta) * .55)}
+body.tFlip #tRight{right:auto;left:calc(10px + var(--sl));direction:rtl}
+body.tFlip #tRight .big{direction:ltr}
+body.tFlip #tCtx{right:auto;left:calc(10px + var(--sl));flex-direction:row-reverse}
+body.tFlip #tLeft{left:auto;right:calc(8px + var(--sr));top:calc(var(--gauge) + 14px);direction:rtl}
+body.tFlip #tLeft .pill{direction:ltr}
+body.tFlip #touchUI #tInf{border-radius:4px 12px 12px 4px}
+body.tFlip #touchUI #tDef{border-radius:12px 4px 4px 12px}
+/* 成就条让开右侧的充气键 */
+body.touch.playing.tFlip #achievementNotices{right:calc(20px + 84px * var(--tk) + var(--sr))}
+body.tFlip.wrist-mode.touch #tStack > #decoCard.wristWarp{right:auto;left:calc(12px + var(--sl))}
+body.tEdit #touchUI{visibility:visible!important;z-index:190;pointer-events:auto;background:radial-gradient(ellipse at center,#123038f2,#04100ff5)}
+body.tEdit #quickHud{display:grid!important}
+body.tEdit #tStack,body.tEdit #tCtx > :is(#tLight,#tClip,#tFlood,#returnGuide){display:none!important}
+body.tEdit #touchUI :is(#tCtx > :is(#tWrist,#tGear,#tTank,#tStage),#tInf,#tDef){display:inline-flex!important}
+body.tEdit :is(#tLeft,#tStick,#tCtx,#tDock,#tRight,#tSys){pointer-events:auto;cursor:grab}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm){outline:1.5px dashed #9fd6cc99;outline-offset:2px}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).clash{outline:2px solid #ff8a70}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).moving{outline:2px solid var(--beam)}
+#tEditBar{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;width:max-content;max-width:min(46vw,330px);padding:12px 18px;border:1px solid #8fc2ba66;border-radius:12px;
+  background:#061a1ef2;text-align:center;pointer-events:auto}
+#tEditBar[hidden]{display:none}
+#tEditBar b{font-size:15px;letter-spacing:.08em}
+#tEditBar p{margin:5px 0 10px;font-size:12px;line-height:1.5;color:#b9cdc7}
+#tEditBar div{display:flex;justify-content:center;gap:10px}
+#tEditBar button{min-height:36px;padding:0 16px}
+#tEditBar .primary{color:#1c1607;background:var(--beam);border-color:var(--beam);font-weight:600}
+/* 横屏小屏：再收紧一点 */
+@media (max-height:380px){
+  #tLeft{row-gap:5px}
+  #touchUI #tLeft .pill{height:calc(34px * var(--tk))}
+  #touchUI #tCtx .chip{height:calc(27px * var(--tk))}
+}
+@media(prefers-reduced-motion:reduce){#touchUI .tl,body.touch :is(#tDock,#tSys){transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -3889,31 +3966,43 @@ html[lang="en"] :is(.regionKick,#panel .regionView h1){letter-spacing:.08em}
 <div id="touchUI" class="hidden">
   <div id="tLook"></div>
   <div id="tStick" class="idle"><div id="tKnob"></div></div>
-  <!-- 手机横屏布局：左上电脑 · 中上罗盘 · 右上压力表与系统键；左手摇杆，右手四键；底部是草图 / 快捷栏 / 背包的工具托盘。
+  <!-- 手机横屏布局：左上电脑 · 中上罗盘 · 右上压力表与系统键；左手摇杆，右手四键；底部是草图 / 快捷栏 / 背包。
        换气、系瓶、看表、返航只在用得上时出现在右手键上方，平时不占屏幕。 -->
+  <svg hidden aria-hidden="true">
+    <symbol id="ti-hand" viewBox="0 0 24 24"><path d="M8 12.5V6.2a1.4 1.4 0 0 1 2.8 0V11m0-.8V4.6a1.4 1.4 0 0 1 2.8 0V11m0-.8V5.8a1.4 1.4 0 0 1 2.8 0v6m0-2.6a1.4 1.4 0 0 1 2.8 0V15a6 6 0 0 1-6 6h-1.6a6 6 0 0 1-4.7-2.3L4 14.4c-1-1.4.8-2.9 2-1.8l2 2"/></symbol>
+    <symbol id="ti-rope" viewBox="0 0 24 24"><path d="M2.5 19.5 8 14m8-8 5.500-3.500M9.200 9.200 14 4.400a3.900 3.900 0 0 1 5.600 5.600l-4.800 4.800a3.900 3.900 0 0 1-5.600-5.600Z"/></symbol>
+    <symbol id="ti-exit" viewBox="0 0 24 24"><path d="M12 14V3.500m-4 4 4-4 4 4M3 14.500c1.500 0 1.500 1.300 3 1.300s1.500-1.300 3-1.300M15 14.500c1.500 0 1.500 1.300 3 1.300s1.500-1.300 3-1.300M3 19.500c1.500 0 1.500 1.300 3 1.300s1.500-1.300 3-1.300 1.500 1.300 3 1.300 1.500-1.300 3-1.300 1.500 1.300 3 1.300 1.500-1.300 3-1.300"/></symbol>
+    <symbol id="ti-tank" viewBox="0 0 24 24"><path d="M8 21V10.500a4 4 0 0 1 8 0V21ZM12 6.500V3.500M9.500 3.500h5M8 13.500h8"/></symbol>
+    <symbol id="ti-find" viewBox="0 0 24 24"><path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM15.300 15.300 20.500 20.500"/></symbol>
+    <symbol id="ti-swap" viewBox="0 0 24 24"><path d="M4 8.500h14m-3.500-4 4 4-4 4M20 16H6m3.500-4-4 4 4 4"/></symbol>
+    <symbol id="ti-drop" viewBox="0 0 24 24"><path d="M12 3.500V14m-4-4 4 4 4-4M4.500 19.500h15"/></symbol>
+    <symbol id="ti-home" viewBox="0 0 24 24"><path d="M9 6 4.500 10.500 9 15M5 10.500h9a5 5 0 0 1 0 10h-3"/></symbol>
+    <symbol id="ti-fin" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5m7-10 5 5-5 5"/></symbol>
+    <symbol id="ti-prop" viewBox="0 0 24 24"><path d="M12 13.700a1.700 1.700 0 1 0 0-3.400 1.700 1.700 0 0 0 0 3.400ZM12 10.300C9.500 7.500 10 4 12.500 3c2.300 2 2 5 .7 7.600M13.500 12.900c3.700-.8 6.500 1.300 6.100 4-2.900 1-5.400-.8-7-3.200M10.500 12.900c-1.200 3.500-4.400 4.900-6.500 3.200.6-3 3.400-4.300 6.300-4.400"/></symbol>
+  </svg>
   <div id="tSys">
     <button class="tb ti fsBtn" id="tFull" aria-label="全屏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
     <button class="tb ti" data-tap="Pause" id="tPause" aria-label="暂停"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12m6-12v12"/></svg></button>
   </div>
   <div id="tCtx">
-    <button class="tb chip" data-tap="light" id="tLight"><span class="tl">主灯</span></button>
-    <button class="tb chip" data-tap="battery" id="tClip"><span class="tl">穿墙</span></button>
-    <button class="tb chip" data-tap="level" id="tFlood"><span class="tl">照明</span></button>
-    <button class="tb chip hidden" data-hold="Wrist" id="tWrist"><span class="tl">看表</span></button>
-    <button class="tb chip hidden" data-tap="dpvGear" id="tGear"><span class="tl">换挡</span></button>
-    <button class="tb chip hidden" data-tap="swap" id="tTank"><span class="tl">换气</span></button>
-    <button class="tb chip hidden" data-tap="stage" id="tStage"><span class="tl">系瓶</span></button>
-    <button class="tb chip hidden" data-hold="retrieve" id="tRetrieve"><span class="tl">收绳</span></button>
+    <button class="tb chip" data-tap="light" id="tLight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 3.500h9L14.500 9v11.500h-5V9ZM9.500 9h5M12 12.500v2"/></svg><span class="tl">主灯</span></button>
+    <button class="tb chip" data-tap="battery" id="tClip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M20 4v16M7.500 12h9m-3-3 3 3-3 3"/></svg><span class="tl">穿墙</span></button>
+    <button class="tb chip" data-tap="level" id="tFlood"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM12 2.500v2m0 15v2M2.500 12h2m15 0h2M5.300 5.300l1.400 1.400m10.600 10.600 1.400 1.400m0-13.400-1.400 1.400M6.700 17.300l-1.400 1.400"/></svg><span class="tl">照明</span></button>
+    <button class="tb chip hidden" data-hold="Wrist" id="tWrist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.500h10v9H7ZM8.500 7.500 9.300 3h5.400l.8 4.500M8.500 16.500l.8 4.500h5.400l.8-4.500M12 10v2.200l1.500 1"/></svg><span class="tl">看表</span></button>
+    <button class="tb chip hidden" data-tap="dpvGear" id="tGear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.500 17a8 8 0 1 1 15 0M12 14.500l3.500-4.500"/></svg><span class="tl">换挡</span></button>
+    <button class="tb chip hidden" data-tap="swap" id="tTank"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ti-tank"/></svg><span class="tl">换气</span></button>
+    <button class="tb chip hidden" data-tap="stage" id="tStage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M12 5v3.500M8.500 21v-8a3.500 3.500 0 0 1 7 0v8Z"/></svg><span class="tl">系瓶</span></button>
+    <button class="tb chip hidden" data-hold="retrieve" id="tRetrieve"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18.500a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13ZM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18.500 12v9"/></svg><span class="tl">收绳</span></button>
   </div>
   <div id="tLeft">
-    <button class="tb pill" data-hold="inflate" id="tInf"><span class="tl">充气</span></button>
-    <button class="tb pill" data-hold="deflate" id="tDef"><span class="tl">放气</span></button>
-    <button class="tb pill" data-hold="calm" id="tCalm"><span class="tl">稳呼吸</span></button>
+    <button class="tb pill" data-hold="inflate" id="tInf"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM11 9v6m-3-3h6M19.500 6.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3Z"/></svg><span class="tl">充气</span></button>
+    <button class="tb pill" data-hold="deflate" id="tDef"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM8 12h6M19.500 20.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3Z"/></svg><span class="tl">放气</span></button>
+    <button class="tb pill" data-hold="calm" id="tCalm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8.500h10.500a2.700 2.700 0 1 0-2.700-2.700M3 12.500h15a2.700 2.700 0 1 1-2.700 2.700M3 16.500h7.500a2.200 2.200 0 1 1-2.200 2.200"/></svg><span class="tl">稳呼吸</span></button>
   </div>
   <div id="tRight">
-    <button class="tb big dim" data-tap="interact" id="tAct"><span class="tl">交互</span></button>
+    <button class="tb big dim" data-tap="interact" id="tAct"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ti-hand"/></svg><span class="tl">交互</span></button>
     <button class="tb big" data-hold="up" id="tUp"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5l6-6 6 6"/></svg><span class="tl">上浮</span></button>
-    <button class="tb big" data-hold="boost" id="tBoost"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5m7-10 5 5-5 5"/></svg><span class="tl">冲刺</span></button>
+    <button class="tb big" data-hold="boost" id="tBoost"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ti-fin"/></svg><span class="tl">冲刺</span></button>
     <button class="tb big" data-hold="down" id="tDown"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg><span class="tl">下潜</span></button>
   </div>
   <div id="tDock">
@@ -5121,7 +5210,7 @@ const SETTINGS = Object.assign({
   master: 0.9, music: 0.45, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
-  touchScale: 1, touchAlpha: 1,   // 触屏按键大小、不透明度
+  touchScale: 1, touchAlpha: 1, touchNames: false,   // 触屏按键大小、不透明度
   touchFlip: false,       // 左右手互换
   touchPos: {},           // 拖动过的按键：id → [横向, 纵向] 屏幕比例（见 79_touch_layout.js）
   buoyancy: 'real',       // real / easy
@@ -20578,6 +20667,8 @@ const UI = {
     if (game.state === 'dying' || game.state === 'dead') return;
     const stack = this.toastEl;
     const place = cls === 'discovery';
+    // 手机上提示只留一行，读完就走
+    if (IS_TOUCH) ms = Math.min(ms, (cls === 'bad' ? 3000 : place ? 2600 : 1400) + (text + (detail || '')).length * 55);
     // 连按同一按键时续时。重复的地名仍可能对应不同地点。
     const repeat = !place && Array.from(stack.children).find(el =>
       el.dataset.kind === cls && el.textContent === text);
@@ -20604,8 +20695,8 @@ const UI = {
       }
       stack.appendChild(d);
       // 先移除普通回执，危急信息不会被连续操作冲掉。
-      const limit = IS_TOUCH || innerHeight < 600 ? 2 : 3;
-      while (stack.childElementCount > limit) {
+      const limit = innerHeight < 600 ? 2 : 3;
+      while (IS_TOUCH ? stack.querySelectorAll('.toast:not(.discovery)').length > 1 : stack.childElementCount > limit) {
         (stack.querySelector('[data-kind=""]') || stack.querySelector('.warn') ||
           stack.querySelector('.discovery') || stack.firstElementChild).remove();
       }
@@ -21722,6 +21813,7 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? `<div class="row"><span>按键大小</span><input type="range" id="setTouchScale" min="0.8" max="1.3" step="0.05" value="${s.touchScale}"></div>
   <div class="row"><span>按键不透明度</span><input type="range" id="setTouchAlpha" min="0.35" max="1" step="0.05" value="${s.touchAlpha}"></div>
+  <label class="row"><span>一直显示按键名称</span><input type="checkbox" id="setTouchNames" ${s.touchNames ? 'checked' : ''}></label>
   <label class="row"><span>左右手互换</span><input type="checkbox" id="setTouchFlip" ${s.touchFlip ? 'checked' : ''}></label>
   <div class="row"><span>按键位置</span><button type="button" class="sm" id="setTouchEdit">拖动调整</button></div>` : ''}
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
@@ -21917,6 +22009,7 @@ function openPanel(html, onClose, prop = '') {
     if ($('setTouchScale')) {
       bind('setTouchScale', 'touchScale', Number, TouchLayout.apply);
       bind('setTouchAlpha', 'touchAlpha', Number, TouchLayout.apply);
+      $('setTouchNames').onchange = e => { SETTINGS.touchNames = e.target.checked; saveSettings(); TouchLayout.apply(); };
       $('setTouchFlip').onchange = e => TouchLayout.flip(e.target.checked);
       $('setTouchEdit').onclick = () => TouchLayout.edit();
     }
@@ -33747,6 +33840,7 @@ const QuickBar = (() => {
         const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
         const type = tankTypes[key], gas = GASES[TANK_ITEM_GAS[type]];
         b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span><b class="quickCount" aria-hidden="true"></b>`;
+        b.classList.toggle('gas', !!gas);
         b.setAttribute('aria-label', `${i+1} ${gas && type !== 'stageMix' ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
       }
       const n = count(key, d), badge = b.querySelector('.quickCount');
@@ -36771,6 +36865,7 @@ const TouchLayout = (() => {
     b.style.setProperty('--tk',scale());
     b.style.setProperty('--ta',alpha());
     b.classList.toggle('tFlip',!!SETTINGS.touchFlip);
+    b.classList.toggle('tNames',!!SETTINGS.touchNames);
     for (const id of IDS) if (id!=='tStick') move(id);
     if (touch.stickId==null) { const [x,y]=stick(); placeStick(x,y,0,0,false); }
   }
@@ -36794,7 +36889,7 @@ const TouchLayout = (() => {
   function clash() {
     const list=IDS.map(id=>{
       const el=$(id), r=el.getBoundingClientRect();
-      return {el,r,x:r.x+r.width/2,y:r.y+r.height/2,round:/^t(Stick|Act|Up|Boost|Down)$/.test(id)};
+      return {el,r,x:r.x+r.width/2,y:r.y+r.height/2,round:/^t(Stick|Act)$/.test(id)};
     }).filter(o=>o.r.width);
     let any=false;
     for (const a of list) {
@@ -36870,7 +36965,17 @@ const TouchLayout = (() => {
     restore?.(); restore=null;
     saveSettings(); apply();
   }
-  return {apply,flip,edit,done,stick,scale,get editing(){return editing;}};
+  // 底部工具和系统键几秒不碰就变淡，碰一下恢复。入水后先显示一会儿按键名称。
+  let quiet=0, intro=0;
+  function wake() {
+    document.body.classList.remove('tQuiet');
+    clearTimeout(quiet); quiet=setTimeout(()=>document.body.classList.add('tQuiet'),5000);
+  }
+  function greet() {
+    document.body.classList.add('tIntro'); wake();
+    clearTimeout(intro); intro=setTimeout(()=>document.body.classList.remove('tIntro'),9000);
+  }
+  return {wake,greet,apply,flip,edit,done,stick,scale,get editing(){return editing;}};
 })();
 const UPDATE_ARCHIVE = [{"id":"63","at":"2026-12-23T22:14:59+08:00","title":"潜水课程跳水后直接跟教练游过去，不再瞬移卡住","items":[["加回赶路","每节课都从平台跳水开始，跟着教练游到上课的地方。以前是一下子被送到洞里，画面会定住好几秒，看起来像卡死。"],["教练游得更快","教练比你冲刺还快三成，用推进器时也跟得上。你落后了他会等，你抢到前面他会追上来，不用停下来等他。天坑里的课十几秒就到，洞里的课冲刺大约二十到五十秒。"],["载入有提示","进出训练水域时马上出现载入画面和进度条。水下的画面都在这时准备好，开始上课后不再突然顿住。"]]},{"id":"62","at":"2026-12-23T21:58:56+08:00","title":"荧光棒和引导绳能选颜色，切换画质不再干等","items":[["荧光棒和引导绳选颜色","装备台和水下背包里都能选颜色，荧光棒和引导绳各有六种。联机时队友看到的颜色一样，全服共探里也能分清是谁布的。以前布的绳仍是黄色。"],["切换画质有提示，也快多了","在设置里换画质，会马上弹出「正在切换」的转圈和进度条，切好自动消失。准备画面的工作改到后台进行，测试电脑上水下第一次切到「低」从十几秒缩短到两秒左右。"],["自配气可以不含氧","自配气瓶的氧含量现在能一直调到 0，用来给 CCR 配稀释气。这种气不能直接吸，装备台会写明，吸错了会很快缺氧昏迷。"],["上岸后不再卡死","选休息时间或看救援提示时连按 Esc，或在手机上连按返回键，弹窗会消失，人却一直动不了，也转不了视角。现在没选完会重新弹出，确认后照常行动。感谢信箱 23 号和 45 号留言。"],["学校里打得开背包","减压潜水员和深洞三混的课程、考试里可以打开背包换气瓶了，电脑和手机都一样。感谢信箱 57 号和 59 号留言。"],["气瓶图例","岸站规划图下方“存气瓶”的图例改回黄色菱形，和地图上的标记一致。感谢信箱 54 号留言。"]]},{"id":"61","at":"2026-12-23T21:49:20+08:00","title":"全服共探限时开放帕劳","items":[["限时体验","联机大厅多了一张「全服共探 · 帕劳」，开放到 1 月 13 日 24:00。不用集齐成就，点进入就能和所有在线玩家一起下水。首次进入约下载 70 MB，之后再进会快很多。"],["大家共用一片海","一起探明的海域、布下的引导绳、荧光棒、告示牌和存放的气瓶，都会留给后来的人。洞里也有失联的潜水员等着被带回岸上。"],["上岸有小艇","在外海浮出水面，小艇会来接你。游到其他潜点出过水后，所有人都能从那里下水。"],["到点之后","结束前会在聊天里提醒。到点时还在水下的人可以独自返程。原来的全服共探照常开放，进度不受影响；单人模式的帕劳仍将在 Steam 正式版推出。"]]},{"id":"60","at":"2026-12-23T21:23:39+08:00","title":"出水结算改成横版","items":[["横着看的记录板","出水后的结算页铺满宽屏：横版记录板在左，下一潜的选择和按钮在右，不再挤成中间窄窄一列。单人下潜时，按钮排在记录板下方一行。"],["名单不再顶走按钮","全服共探人再多，也只滚动队员名单，返回岸上的按钮一直在原位。手机横屏也一样。"]]},{"id":"59","at":"2026-12-23T18:04:30+08:00","title":"潜水学校重排，补上配气和 CCR","items":[["CCR 从装机教起","新增 CCR 证书，四节课：背上主机、设好目标氧分压、配齐应急瓶，用面罩在循环和开放式之间切换，再学冲洗回路和外接供气。吸收剂耗尽、供氧阀卡开、回路进水都会遇到。"],["自己动手配气","新增混合气证书。在装备台亲手配一瓶高氧、一瓶三混，算出限深，再下水验证。深处吸错气瓶时，几秒内要换回来。"],["一百米的最后一张","新增 CCR 深洞证书。带着三混稀释气去一百米，回路在井底进水，灯也灭了，靠应急瓶一路换气回到水面。"],["前期更紧凑","开放水域从五节课合成四节，直接教面镜排水、换气瓶、浮力和断气。后面的课大多直接从水下开始，不再反复跳水、赶路。"],["越往后越难","完全洞穴以后的险情会叠在一起来，提示要等十秒才出现，考试限时也收紧了。完全洞穴新增推进器课，动力会在洞里耗尽。"],["装备台上有指引","上课时，装备台和背包里会圈出要点的按钮，教练的说明显示在顶上。"]]},{"id":"58","at":"2026-12-23T02:46:34+08:00","title":"下水之前，先选一张地图","items":[["选择地图","点“开始探索”后先选地图，再选难度。一共六个位置：第一张是现在的洞穴“无光之域”，后四张还在绘制。选图页会显示当前存档的进度，也可以在这里更换存档。"],["第二张图「帕劳」预告","洞穴之外是西太平洋的帕劳：鲤鱼岛、恩格梅利斯礁、大断层、蓝洞、吊灯洞，还有海床裂开的帕劳海沟。地名都来自真实海图。在选图页可以先看六处实景画面，海岸那张换成了重做海面、云层和岩岛之后的样子。这张图将在 Steam 正式版推出，现在选图页上还是锁定的。"],["八枚成就的新用处","Steam 正式版推出帕劳后，集齐“无光之域”的八枚成就即可进入，现在就可以开始攒。"],["天坑水面以上全部重做","天上是有厚度的积云，飘过时整座井会暗一暗。水面映得出井壁、树和栈桥，也看得清水下的石头。树冠、垂藤、蕨和气根重新画过，阳光从叶缝漏下来，在栈桥和水底落成光斑。入夜后，栈桥灯在水里拉出一道道暖光。"],["从水下抬头看","水面上的圆窗里现在是真实的井口：树冠、云和天都在原来的方位，随水波晃动。跳水、浮出和划水都会荡开涟漪。"],["岸上不戴面镜","站在栈桥上视野完整，跳水时才扣上面镜。入水那一刻的明暗变化也更柔和。"],["难度不再被跳过","修正了新存档没选难度就关掉页面，再打开时直接按“正常”难度开始的问题。"],["入水更顺","起跳时的片头字幕、刚入水时的仪表，还有第一次点亮图鉴或勋章的横幅，出现时会顿一下。现在加载时就准备好。滚转提示也等字幕淡完再出现，不再叠在一起。"],["小屏手机的主菜单","屏幕特别矮的手机上，主菜单底部的反馈信箱和更新手记会被切掉一截，现在能完整显示。"]]},{"id":"57","at":"2026-12-22T22:09:38+08:00","title":"教练游快了，贴着洞底走也不再心慌","items":[["教练跟得上了","课上教练赶路时和你冲刺一样快，你落后时他会放慢等你，近处也不会再挡在前面。上升时他仍按安全升速走。"],["看得见的备用二级头","教练胸前多了一只黄色的备用二级头。断气时接过来，就能看见黄色长管一头连着他背上的气瓶，一头咬在你嘴里：靠近时软管会垂下来，离得太远就绷直，再远就会脱口。"],["贴底不再发慌","蹭到洞底、贴着底游、自己扬起泥沙，都不再让人惊慌，也不会突然响起紧张的音乐。握着引导绳时，狭窄的洞道也不会让你越来越慌。真正卡人的窄缝、灯灭、丢绳和断气照旧。"],["地图上的告示牌单独开关","地图上原来的“标签”按钮改名“告示牌”，只收起或显示牌子上的字。玩家的名字和位置由旁边的“玩家”按钮单独控制，好友房间里也能用。"]]},{"id":"56","at":"2026-12-22T19:44:17+08:00","title":"潜水学校开课：六张证书，从第一口气到一百米","items":[["潜水学校","主菜单新增“潜水学校”。完全没玩过也不要紧，教练会在专用的训练洞穴里手把手带你学。训练不影响探索存档，也不计入成就和图鉴。"],["六张证书","开放水域、洞口、初级洞穴、完全洞穴、减压、深洞三混，训练深度从 18 米一直到 100 米，共 21 节课。课程随时能上，考试要先取得上一张证书。"],["课上就会出事","走散、漏气、充气阀卡死、面镜被踢歪、灯一支接一支熄灭、丢了主绳、被绳缠住、断气、减压气失效……突发状况不会提前通知。慌了就停下来，按住稳呼吸。"],["实操考试","考官随行，全程不提示操作。没通过的项目可以单独补考，已通过的保留。"],["笔试","实操通过后还有一份笔试，抽 5 道情景题，答对 4 题过关。答对答错都会讲解原因，重考会换题。"],["证书和联机头衔","两场考试都通过就颁发证书。联机时它显示在你的名字后面和头顶，也可以在证书页关掉。"],["头顶名牌","联机时走近队友，能看到对方头顶的名字和证书。隔着岩壁、泥沙太浓或太暗看不见人时不显示，完全拟真难度的水下也不显示。"]]},{"id":"55","at":"2026-12-22T17:56:43+08:00","title":"岸上的鼓声，水下的险情","items":[["主菜单的低鼓","《岸灯》的第一声鼓和后续重拍换成了管弦大鼓和定音鼓，减轻了刺耳的沙响，保留低沉的余音。默认音乐音量从 35% 调到 45%，已保存的音量不变。"],["险情发生时","正在用的气瓶低于 80 bar，即使备用瓶是满的，也能听到《零能见度》。遇到回路报警、岩缝受阻或泥沙遮挡视线，鼓点也会更快响起。脱险后多留几秒，再慢慢回到《沿绳而下》。"]]},{"id":"54","at":"2026-12-22T17:43:07+08:00","title":"低氧气体在浅水会真正缺氧，CCR 余量不足也能快进减压","items":[["浅水吸深混","深潜三混在 13 米以浅含氧不足。以前在 5 到 12 米一带吸它只有轻微反应，也不会昏迷。现在视野会逐渐变暗，正常和完全拟真难度下，大约 8 米以浅不换气最终会昏迷，越浅越快。标准三混在 2 米以浅同样如此。及时换回合适的气体，几秒就能缓过来。休闲难度只有症状，不会昏迷。"],["换气提示","13 到 100 米之间，深潜三混的含氧足够呼吸，但会拖长减压。没有更合适的气瓶时，换气提示会直接说明这一点。"],["CCR 快进减压","氧气或吸收剂撑不完全部减压时，以前整段都不让快进，也不说原因。现在能照常快进眼前这一站，并提醒缺的是哪一样，仪表上也会写出来。真的快用完时才停下。感谢信箱 34 号留言。"],["稀释气写明配比","在背包里给 CCR 外接稀释气时，按钮上直接写出瓶里的配比，例如“自配瓶1 · TX 18/45”，不用再猜是哪一瓶。"],["可以不用手划水","设置的“操作”里新增“游泳时用手划水”。关掉后只踢蹼，双手不再划水，队友看到的你也一样。游泳速度不变。"],["旧网址开不了麦","浏览器不允许在旧网址使用麦克风。现在旧网址的语音栏会直接说明，换到 cavediving3d.com 进入同一房间就能开麦。"]]},{"id":"53","at":"2026-12-22T12:45:52+08:00","title":"洞壁长满彩色海绵，浮出水面看风景，岸上挂满侧挂瓶","items":[["铺满岩壁的海绵","洞厅里的海绵不再是孤零零的一团。蓝紫、天蓝和青绿色的肉瓣沿着岩壁连成几米宽的一整片，中间夹着红褐藻壳、橙色海绵、黄色丝藻和成堆的贝壳。"],["成丛的水螅","羽状水螅改成一丛一丛生长，每丛二十来枝，有冰蓝、珊瑚粉、琥珀和丁香紫四种颜色，三五丛聚在一起随水流摇动。"],["探出水面","靠近天坑水面后继续上浮，头会露出水面，能看到水上的风景，按下潜键重新入水。露出水面时直接呼吸空气，不消耗气瓶。联机时能看到岸上的队友，岸上的人也能看到你浮在水面。"],["遗体模型重做","遗体换成和玩家一样的高精度潜水员模型，俯卧在洞底，身上落着一层淤泥。余留的侧挂瓶、推进器、线轴、电池和荧光棒逐件显示，取走一件少一件。"],["洞里的石头","清掉了浮在水里、和洞壁不相连的石块。石笋、钟乳石、石柱和落石会按坡度埋进岩面，立不稳的位置不再生长。水洼和化石只出现在平整的地方。"],["石笋和石柱重做","以前像棋子、像叠盘子的石笋和石柱换成了自然的滴水石形状，石柱上下都接到岩面，落石也有了棱面。石头上的岩纹不再被拉成竖条。"],["岸上挂满侧挂瓶","侧挂瓶挂在身上，不再占背包格。背包塞满时，也能在装备台把五个侧挂位全部挂满，不用再到水下布线存瓶。气瓶可以拖到指定的侧挂位，也能拖到别的位置调整左右配平。"],["岸上随时看地图","站在平台上按 M 或点上方的“地图”就能打开，不用走到电脑前。完全拟真在岸上也能看。"],["地图标签开关","地图上方新增“标签”按钮，快捷键 L。关掉后隐藏玩家名字和告示牌文字，位置标记还在。岸站电脑的地图也有这个按钮，选择会记住。"],["地图按钮重新排列","上方只放 2D、3D 和标签、玩家开关。关闭、缩放、回到我和视角按钮集中在地图右侧，切换 2D 和 3D 时位置不变。"],["发现洞厅的提示","发现新洞厅、新地点时的提示去掉了外框，恢复成原来的无框大字。"],["正式域名","游戏已有正式域名 cavediving3d.com。旧地址和下载版的主菜单会提示新玩家前往新域名。存档不互通，可以手动导入旧存档，联机互通。"]]},{"id":"52","at":"2026-12-22T09:53:09+08:00","title":"背包和界面换成潜水装备质感，图鉴和成就不再丢失","items":[["背包与侧挂位","背包换成黑色防水装备箱，人物改用真实模型。左肋、右肋、左髋、右髋和尾挂五个侧挂位单独显示，挂上几瓶，人物身上就能看到几瓶。侧挂瓶仍占两格，容量规则不变。"],["提示框和按键","提示框、说明框、状态条、确认框、地图、暂停、联机大厅和岸站电脑统一成细边深色面板，当前选中的装备用橙色标出。"],["图鉴与成就点亮","24 项图鉴和 16 枚成就换成浮雕章，点亮时渐显渐隐。一次点亮多项，音效只播放一次。"],["装备音效","挂瓶、取瓶、放置、丢弃、换气、开关灯和开合背包都有了各自的低沉音效，图鉴和成就的点亮声也一起重做。"],["图鉴与成就统一保存","单人、联机和所有存档位共用同一份图鉴与成就，并多存一份备份。浏览器存储写满，或同时开着旧版页面时，已点亮的条目也会在下次进入时补齐。"],["带着进度去联机","下载版主菜单新增“去网页版联机”，会把图鉴和成就一起带到网页版，确认后合并，原有进度不变。"]]},{"id":"51","at":"2026-12-22T08:41:27+08:00","title":"CCR 回路真实循环，气瓶可以自配混合气","items":[["CCR 动态回路","回路里的氧、氮、氦和二氧化碳分别变化，补气、排气、冲洗和漏气都会影响读数。换接稀释瓶后，要等新气进入回路才会改变配比。感谢 DslsDZC 贡献。"],["自配混合气","装备里新增自配气瓶，每瓶可选 EAN32、TX 21/35、Heliox 21/79 等常用配比，也能自己填氧和氦的比例。适用深度、减压和氧暴露都按这瓶气计算。导出和导入存档时，配比会一起保留。"],["规划不再卡顿","岸站规划改在后台计算，水下返程估算分多帧完成。遇到回路异常时，仪表会直接显示预测不可用。"]]},{"id":"50","at":"2026-12-22T08:27:32+08:00","title":"把失联的人带回岸上 · 告示牌 · 存档可以带走了","items":[["全服共探：遗体回收","在全服共探里遇难，遗体会留在水下，等人来找。岸站也会定期发布新的搜寻委托，被带回后会补上新的。打开岸站电脑的「遗体回收」看名单，地图上的橙色圆圈是搜寻范围，人在圈里的某处。找到后按 F 系上拖带绳，带到任意一座天坑的水面。拖着人游得慢，也更费气。谁把谁带了回来，会记在名录里。"],["新装备：告示牌","占背包 1×1 格，从补给里拿。按 P 写几句话，面前是岩壁就钉在壁上，否则立在洞底。牌子会一直留在存档里，也会标在地图上。联机时所有人都能看到，全服共探里会留给后来的人。不想要了，松开绳子按住 Z 就能收回。手机可以把告示牌拖进快捷格使用。"],["存档导入与导出","主菜单的「存档管理」可以把一个存档位存成文件，里面有地图、布线、装备、日志和个人生涯。换电脑、换浏览器，或者想留个备份时，再选一个存档位导入。导入前会显示这份存档的内容，确认后才会替换。生涯只合并，已有的勋章和图鉴不会丢。"]]},{"id":"49","at":"2026-12-22T00:50:55+08:00","title":"抬手时，光也跟着走 · 表镜上的细痕","items":[["光束跟着手走","主灯握在左手。抬腕看表时，光束会从灯头射出并转向右前方，照亮侧面的洞壁，正前方会暗下来。放下手，光又回到前方。拿着推进器时也一样。"],["队友的灯也会转","联机时，队友抬手看表，你能看到光束扫向一侧，和对方自己看到的方向一致。"],["表镜有了使用痕迹","潜水电脑的玻璃上多了细微划痕。转动手腕时，划痕会顺着反光一闪而过。读数仍然清晰，关灯后划痕几乎看不见。"]]},{"id":"48","at":"2026-12-21T20:57:58+08:00","title":"岸上直接换跳水点 · 一起收拾洞里的绳和荧光棒","items":[["跳水点随时换","岸站笔记本左上角新增「跳水点」，单人和联机都能选任意一座已发现的天坑，合上电脑就站到那边的平台。潜水规划会跟着换起点，联机时每人各选各的。"],["谁布的都能收","联机时，握住任何人布的引导绳，按住 Z 就能收回线轴，包括房主存档里的旧绳和全服共探里的旧绳。收走后不会再出现。队友刚布的绳要等约 8 秒。"],["荧光棒也能收回","松开绳子靠近荧光棒，按住 Z 逐根收回背包，单人和联机都可以。手机靠近时会出现「收荧光棒」按钮。背包放不下时，荧光棒也会从洞里清掉。"],["岸上有音乐了","修复上岸整备时没有背景音乐的问题。出水、遇难重来和联机出发后，《岸灯》都会在平台上响起，跳水后换成水下的曲子。"]]},{"id":"47","at":"2026-12-21T16:59:32+08:00","title":"潜水员生涯 · 带着勋章与图鉴去下一座洞穴","items":[["一份永久个人档案","五个存档、单人潜水和联机远征共用成就、图鉴与生涯统计。旧图鉴会自动合并，换图或删档也能保留首见记录。"],["八枚主章，八个秘密","从首次归航到探索三座大厅，集齐主章即可开启自由观察。老玩家已经解锁的观察权限继续有效。翻到第二页寻找隐藏勋章，悬停或点按查看线索。"],["听见回响","新勋章伴随鼓声和金光，图鉴收录时响起短促的铃音。集齐全部勋章与 24 项图鉴，可获得「无光带的见证者」称号。"]]},{"id":"46","at":"2026-12-21T14:16:11+08:00","title":"支持英文界面，桌面版接入 Steam 联机、云存档与成就","items":[["中英文切换","新增完整英文本地化（I'll Handle the Panicking），默认自动跟随系统或 Steam 客户端语言，也可在主菜单右下角或设置页随时实时切换中英文。"],["Steam 桌面版准备","桌面版重新接入 Steamworks：支持 Steam 好友与公开大厅联机、Steam 好友邀请、Steam 成就自动同步和独立 JSON 云存档目录；主菜单与暂停腕表新增退出游戏按钮，设置页补充重启入口并配备全新游戏图标。"]]},{"id":"45","at":"2026-12-21T14:15:40+08:00","title":"收得回的绳，听你手的按键","items":[["CNS 不再一到 100% 就遇难","正常和完全拟真模式里，CNS 超过 100% 后，肌肉会先抽动，视野变窄。吸的氧分压越高，抽搐来得越快。换吸空气歇一段，风险和 CNS 都会往回落。CNS 高时，警告会直接告诉你换什么气、调到多少。"],["CCR 自动调氧","目标 SP 新增「自动」档，浅水 0.7，下潜后 1.28，CNS 偏高时自己往下降。正常模式在水下也能调 SP。"],["减压气体和快进","只要当前气体在这里含氧合适，就能减压和快进，不再要求刚好在推荐深度。有氧中毒风险时会先提醒，再按一次 T 才开始。"],["规划更会照顾你","长潜的 CNS 太高时，潜水规划会告诉你从多少米开始改吸空气，CNS 能降到多少，要多带几瓶。"],["布错的绳能收回了","握住自己布的绳，按住 Z，绳子就回到线轴里。绳上系着气瓶时要先取瓶。联机时只能收自己这次布的绳，队友那边会一起消失。手机上握绳时会出现「按住收绳」。"],["地图找得到自己","「居中」改名「回到我」，按钮移到地图边上，也可以按 R。自己在画面外时，边缘的红色「我」会指方向，点它就回来。岸上规划好的路线，在 2D 和 3D 草图里都用虚线画出来。"],["关灯没那么可怕","握着引导绳，或者身边有荧光棒，关灯后紧张会慢很多。两样都有，就能安心待在黑暗里。"],["手机按键随你摆","设置里可以调按键大小和不透明度，左右手互换，还能把每个按键拖到顺手的位置。"],["联机难度单独选","建房时可以给这次远征选别的难度，存档原来的难度不变。比存档简单时，测绘和布线不写回存档。"],["全服下水人数","主菜单会显示今天有多少次下水，多少人没回来。全服共探单独统计。只记次数，不记名字、位置和原因。"],["反馈信箱","可以给别人的留言点支持，按支持数排序。留言会标出「已采纳」「已上线」，作者公告固定在最上面。写信时要先选是游戏问题还是意见建议。"]]},{"id":"44","at":"2026-12-20T19:51:32+08:00","title":"信封回来了，抬腕操作更清楚","items":[["主菜单","点开带火漆印的信封，就能直接向作者留言。原来的「好友远征」入口改名为「联机模式」，全服共探和组队房间都从这里进入。"],["暂停菜单","腕表上的按键加上了边框和图标。金色按钮用来继续，放弃潜水的按钮单独放在下方，点开后仍需确认。"]]},{"id":"43","at":"2026-12-20T19:39:02+08:00","title":"全图会合，出水复盘","items":[["全服共探","常驻地图默认标出全图玩家，远处的位置也会更新。在水下地图或岸上电脑点「玩家」即可关闭，本机会记住选择。"],["个人轨迹","出水报告和岸站电脑的潜水日志可以回看最近一次带回的路线。拖动滑块，对照俯视图和深度剖面查看沿途位置。"],["完全拟真","安全出水或到达另一座天坑时，才会保存此前的测绘。遇难、放弃或中断时，尚未确认的部分作废。已布的绳和存放的装备仍留在洞里。"],["换气和减压","手机换气键固定在右手操作区。开放式气瓶余量不够整站也能快进，吸空时快进自动停止，需要手动换气。"],["深井窄口","修整了深处极限窄洞中央的尖锐凸起，顺着窄缝前进或倒退时更容易摆脱岩棱，仍要调整姿态通过。"],["好友远征","网络切换后大厅会主动检查连接。加入码支持全角字符和带分隔符的粘贴，发送邀请后可以看到回执或重试提示。"]]},{"id":"42","at":"2026-12-20T18:29:31+08:00","title":"岸站整备，开箱出发","items":[["出发前","三块金属挂牌并排对照难度。打开防水箱可查看配装，线轴、侧挂瓶和推进器换了新模型。选择天坑时，测绘夹板旁保留真实的入水点预览。"],["潜水档案","五个存档位收进岸站档案箱，点抽屉查看对应记录。图鉴换上调查手册，勋章陈列在收藏盒里。"],["设备与通讯","远征大厅和设置台换上新外壳，更新手记和反馈信箱的光线更柔和。删除或重置存档、首次丢弃装备时，会在游戏里再次确认。"]]},{"id":"41","at":"2026-12-20T16:32:59+08:00","title":"循着绳，望向天光","items":[["从洞口出发","主菜单换成水下动态镜头。存档、成就、图鉴和自由观察收进「潜水档案」，右侧全息地图可直接旋转、缩放，点展开按钮或底部测绘进度可以查看大图。更新手记有新内容时会亮起圆点。"],["整装与集合","载入时，绳标显示地图准备进度。读档时能看到测绘手记，好友远征时能看到队伍气瓶和每位队员的准备状态。手机仅支持横屏游玩。"],["抬腕看表","水下按 Esc 或点暂停，在潜水电脑上查看深度、余压和已潜时长。单人放弃潜水前会再确认一次。联机打开个人菜单时，队友仍可行动。"]]},{"id":"40","at":"2026-12-20T16:03:53+08:00","title":"《无光带》五首原创配乐","items":[["从岸边到深处","在《岸灯》中整装，入水后跟着《沿绳而下》探路。扬泥、卡洞或余气告急时，《零能见度》渐渐响起。低鼓停顿的间隙，还能听见自己的呼吸。"],["水下的回声","遇难后，《留在水下的名字》只响一次。自由观察时，可以伴着《天坑来光》慢慢游过洞厅。五首曲目都能在主菜单的「音乐与署名」里找到。"]]},{"id":"39","at":"2026-12-20T14:29:32+08:00","title":"全服共探，一张一直在的地图","items":[["一个人也能出发","网页版联机大厅置顶了「全服共探」。点一下就能从岸站出发，难度为正常，不用等房主或队友准备。这里没有四人组队限制。"],["把路留给后来的人","大家一起点亮同一张草图。服务器会保存探索进度、引导绳、荧光棒和挂在绳上的气瓶。即使所有人都离开，回来也能接着探索。其他潜水员可以取走气瓶，荧光棒在这里会一直亮着。"],["在洞里相遇","文字聊天面向整张地图，语音和潜水员动作只在附近同步。常驻图里大家可以互相穿过，岸站和窄洞不会被人群堵住。个人存档和自建房间规则不变。"]]},{"id":"38","at":"2026-12-20T13:53:41+08:00","title":"聊天时仪表不再误关","items":[["水下聊天","点开麦或静音后可以接着打字。聊天框开着时，即使光标移到了按钮上，按键也不会再误关仪表、打开地图或让潜水员游动。"],["返回潜水","按 Esc 收起聊天，不会同时暂停游戏。聊天收起后，仍可用 H 键隐藏或恢复界面。"]]},{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
@@ -38276,11 +38381,11 @@ function syncRollTip() {
     const kbd = id => '<kbd>' + K(id) + '</kbd>';
     const real = DIFF().id === 'real';
     el.innerHTML = '<small>水下滚转</small>' + (IS_TOUCH
-      ? '在右侧视角区放上两根手指，像拧旋钮一样旋转身体'
+      ? '两根手指按在右侧，像拧旋钮一样转，可以侧身过窄缝'
       : '按住 ' + kbd('rollL') + ' / ' + kbd('rollR') + ' 向左或向右滚转，<kbd>←</kbd> / <kbd>→</kbd> 也可以，鼠标侧键微调')
-      + '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>'
-      + (real ? '完全拟真不会自动回正，反向滚转恢复水平'
-        : (IS_TOUCH ? '' : '按住 ' + kbd('level') + ' 回正，') + '设置里可开启自动回正');
+      + (IS_TOUCH ? '' : '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>')
+      + (IS_TOUCH ? '' : real ? '完全拟真不会自动回正，反向滚转恢复水平'
+        : '按住 ' + kbd('level') + ' 回正，设置里可开启自动回正');
   }
   el.classList.toggle('hidden', !on);
 }
@@ -40755,6 +40860,8 @@ function updateDiving(dt, elapsed) {
           : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
       if (SEA) prompt = SEA.prompt(atCen, prompt);
+      // 手机上交互键已经写着动作，不再重复一遍
+      if (IS_TOUCH && !stN && !cpN && (prompt.endsWith('</kbd> 握住引导绳') || (d.onLine && prompt.startsWith('握着引导绳')) || (atCen && prompt.includes('出水休整')))) prompt = '';
       if (Rescue.haul && !prompt) prompt = '<kbd>' + K('interact') + '</kbd> 放下遗体 · 拖带中，到天坑水面出水';
       if (LineRetrieve.progress) prompt = '正在收绳 ' + Math.round(LineRetrieve.progress * 100) + '%';
       else if (LineRetrieve.picking) prompt = '正在收回' + LineRetrieve.picking;
@@ -40763,6 +40870,7 @@ function updateDiving(dt, elapsed) {
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
       if (game.school) prompt = game.school.prompt(sign, prompt);
       if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
+      if (IS_TOUCH) prompt = prompt.replace('<kbd>' + K('interact') + '</kbd> ', '');
       UI.setText('prompt', prompt);
       $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
     }
@@ -42438,6 +42546,8 @@ function syncDiveUI() {
   touchUI.classList.toggle('hidden', !playing);
   document.body.classList.toggle('playing', playing);
   if (wasVisible !== playing) { resetTouch(); TouchLayout.apply(); }
+  if (diving && !touch.greeted) TouchLayout.greet();
+  touch.greeted = diving;
 }
 // ---------- 全屏 ----------
 const deskWin = window.caveWindow && typeof window.caveWindow.setFullscreen === 'function' ? window.caveWindow : null;
@@ -42573,11 +42683,13 @@ function enterFullscreen(manual = false) {
 // 竖屏提示上的「全屏并横屏」：安卓浏览器全屏后可以直接锁定横屏；iPhone 不支持网页全屏，按钮不显示
 if (FS_OK) { $('rotateGo').hidden = false; $('rotateGo').onclick = (e) => { e.stopPropagation(); enterFullscreen(); }; }
 const _tb = {};
-// 触屏按钮的文字与状态：只改 .tl 文字和 lit / dim / act，不动按钮自己的形状类
+// 触屏按钮的文字与状态：只改 .tl 文字、图标和 lit / dim / act，不动按钮自己的形状类
+const TB_ICON = { 抓绳: 'rope', 松绳: 'rope', 出水: 'exit', 取瓶: 'tank', 搜寻: 'find', 交接: 'swap', 解拖: 'drop', 放下: 'drop', 回起点: 'home', 推进: 'prop', 冲刺: 'fin', 加速: 'fin' };
 function tbSet(id, text, cls) {
   const el = $(id); if (!el) return;
   const key = text + '|' + cls; if (_tb[id] === key) return; _tb[id] = key;
   (el.querySelector('.tl') || el).textContent = text;
+  if (id === 'tAct' || id === 'tBoost') el.querySelector('use').setAttribute('href', '#ti-' + (TB_ICON[text] || (id === 'tAct' ? 'hand' : 'fin')));
   const has = ' ' + (cls || '') + ' ';
   for (const c of ['lit', 'dim', 'act']) el.classList.toggle(c, has.includes(' ' + c + ' '));
 }
@@ -42603,6 +42715,7 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tGear',d.dpvHeld && !casualDive());
   tbSet('tGear',d.dpvFault || d.driveGear.name,d.dpvFault?'lit':'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
+  tbSet('tCalm', '稳呼吸', sqState.stuck > 0 || d.co2 > .7 ? 'lit' : '');
   const real = buoyReal();
   tbShow('tInf', real); tbShow('tDef', real);
 }
@@ -42616,6 +42729,7 @@ function setupTouch() {
   stack.id = 'tStack';
   stack.append($('decoCard'), $('prompt'), $('status'));
   $('touchUI').insertBefore(stack, $('tDock'));
+  for (const id of ['tDock', 'tSys']) $(id).addEventListener('pointerdown', TouchLayout.wake, true);
   for (const b of document.querySelectorAll('#touchUI [data-hold], #touchUI [data-tap]')) {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();

@@ -1,0 +1,242 @@
+/* ---------- 触屏（只支持横屏） ----------
+   横屏手机约 640–932 × 360–430。画面优先：中间不放常驻的框，提示一次只留一行。
+   按键按用途分外观：
+     移动  上浮 / 下潜是一根拨杆，冲刺是圆角方键，中性灰白
+     交互  唯一的圆键，够得着东西才亮成橙色并写出动作
+     呼吸  充气 / 放气是并排的双键，稳呼吸和换气是青色小键
+     情境  系瓶、看表、返航等是带图标的小标签，只在用得上时出现
+     工具  草图、背包、快捷格和全屏、暂停没有底框，几秒不碰就变淡
+   图标旁的名字平时收起，入水头几秒、教学中和按键亮起时显示，设置里可以一直显示。 */
+body.touch #gl{cursor:default}
+body.touch,body.touch *{touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body.touch .card,body.touch .card *,body.touch #menu,body.touch #menu *,body.touch #surfaceCard,body.touch #surfaceCard *,body.touch #entryCard,body.touch #entryCard *,body.touch #corpseCard,body.touch #corpseCard *{touch-action:pan-y}
+body.touch .card .plScroll,body.touch .card .plScroll *{touch-action:pan-x pan-y}
+body.touch{
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);
+  --tCase:clamp(132px,min(18vw,40dvh),172px);   /* 潜水电脑机壳宽 */
+  --gauge:clamp(70px,21dvh,96px);               /* 压力表直径 */
+  --tk:1;--ta:1;                                /* 玩家设置的按键大小与不透明度 */
+  --act:min(calc(clamp(48px,14dvh,58px) * var(--tk)),10vw);   /* 右手大键，再大也不压到底部托盘 */
+  --dock:clamp(34px,min(10dvh,5.2vw),42px);     /* 底部快捷格高 */
+  --bot:calc(var(--dock) + max(5px,var(--sb)) + 6px);
+  --glass:#0c141899;--edge:#dfeaec38;--air:#8fe0d4;--hot:#ff9a52
+}
+
+/* ---------- 仪表 ---------- */
+body.touch #computer{--case:var(--tCase);left:calc(6px + var(--sl));top:6px;bottom:auto}
+body.touch #spg{right:calc(6px + var(--sr));top:4px;bottom:auto;width:var(--gauge);height:var(--gauge)}
+body.touch #compass{top:4px;width:min(32vw,280px);height:auto}
+body.touch #info{top:calc(var(--tCase) * .62 + 10px);left:calc(11px + var(--sl));max-width:var(--tCase)}
+body.touch #info .loc{font-size:12px;letter-spacing:.1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.touch #info .prog{display:none}
+
+/* ---------- 罗盘下方的提示：只留文字和一层淡底，不用金属框 ---------- */
+body.touch #signals{top:calc(32px + env(safe-area-inset-top,0px));width:min(46vw,420px);min-height:0;gap:3px}
+body.touch.guide-open #signals{top:92px}
+body.touch #toasts{gap:2px}
+body.touch :is(.toast,.toast:not(.discovery),#warn){width:auto;max-width:100%;margin:0;padding:3px 11px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;
+  font-size:12px;line-height:1.45;letter-spacing:.02em;gap:6px;text-shadow:0 1px 2px #000c;text-wrap:balance}
+body.touch .toast svg{width:13px;height:13px}
+body.touch :is(.toast.bad,#warn){background:#4a120cc7;color:#ffd9cd}
+body.touch #warn{width:max-content;margin-inline:auto;font-size:12.5px;padding:4px 13px}
+body.touch #warn:empty{display:none}
+body.touch #signals:has(#warn:not(:empty)) .toast[data-kind=""]{display:none}
+body.touch .toast.discovery{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:0 8px;padding:0 8px;background:none;line-height:1.4;text-shadow:0 0 8px #000,0 1px 3px #000}
+body.touch .discovery small{font-size:10.5px;letter-spacing:.1em}
+body.touch .discovery small::before,body.touch .discovery small::after{display:none}
+body.touch .discovery strong{font-size:16px;letter-spacing:.12em;padding:0}
+body.touch .discovery span{font-size:11px;letter-spacing:.02em}
+body.touch #lineDir{top:58%;font-size:11px;gap:4px}
+body.touch #lineDir .arr{width:30px;height:30px;background:#0a121680}
+body.touch #lineDir .arr svg{width:18px;height:18px}
+/* 只出现一次的手势提示 */
+body.touch :is(#wristHint,#rollTip){top:20%;max-width:46vw;padding:4px 13px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;font-size:12px;line-height:1.5;letter-spacing:.02em}
+body.touch :is(#wristHint,#rollTip) small{display:none}
+
+/* ---------- 成就与图鉴：压力表下方一枚小章加一行字 ---------- */
+body.touch #achievementNotices{top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);justify-items:center;gap:4px;max-width:70vw}
+body.touch.playing #achievementNotices{top:calc(var(--gauge) + 10px);left:auto;right:calc(8px + var(--sr));transform:none;justify-items:end;max-width:min(30vw,250px)}
+body.touch.playing .achievementNotice:not(:last-child){display:none}
+body.touch :is(.achievementNotice,.achievementNotice.struck){display:flex;align-items:center;gap:7px;box-sizing:border-box;width:auto;height:30px;min-width:0;max-width:100%;padding:0 12px 0 4px;
+  border:0;border-radius:15px;background:#0a1216b8;box-shadow:none;filter:none;font:600 12px/1 var(--f-sans);letter-spacing:.02em;color:#f3f7f8}
+body.touch .achievementNotice:not(.struck){padding-inline:12px}
+body.touch .achievementNotice.struck{animation-duration:3.6s}
+body.touch .achievementNotice.struck>.seal{position:static;flex:none;width:25px;height:25px;margin:0}
+body.touch .achievementNotice .struckText{display:flex;align-items:center;gap:6px;min-width:0;padding:0}
+body.touch .achievementNotice.struck small{display:inline;flex:none;font-size:10.5px;line-height:1;letter-spacing:.02em}
+body.touch .achievementNotice.struck b{display:block;font-size:12px;line-height:1.3;letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 快捷栏上方：减压条 → 操作提示 → 气瓶和浮力，空的自动收起 ---------- */
+#tStack{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;max-width:min(46vw,420px);bottom:var(--bot);
+  display:flex;flex-direction:column;align-items:center;gap:3px;pointer-events:none}
+body.touch #tStack > *{position:relative;left:auto;right:auto;top:auto;bottom:auto;transform:none;margin:0}
+body.touch #tStack > #prompt{width:auto;max-width:100%;padding:2px 11px;border:0;border-image:none;border-radius:9px;background:#0a121680;font-size:12px;line-height:1.5;letter-spacing:.02em;white-space:normal;text-align:center}
+body.touch #tStack > #prompt kbd{font-size:11px;padding:0 5px}
+body.touch #tStack > #decoCard:not(.hidden,.wristWarp){display:flex;align-items:center;gap:9px;width:auto;max-width:100%;min-height:32px;padding:0 13px;overflow:hidden;border:0;border-image:none;border-radius:16px;
+  background:#0a1a1ac9;pointer-events:auto;touch-action:none;cursor:pointer;white-space:nowrap}
+body.touch #tStack > #decoCard.ds-ready{box-shadow:0 0 0 1px #7fe3c4b0}
+body.touch #decoCard:active{background:#1d4a40d9}
+body.touch #decoCard .dsTop{gap:7px}
+body.touch #decoCard .dsTag{font-size:10.5px;letter-spacing:.04em}
+body.touch #decoCard .dsTop b{font-size:16px}
+body.touch #decoCard .dsTime{margin:0;font-size:12.5px}
+body.touch #decoCard .dsLine{margin:0;font-size:12px;letter-spacing:.02em}
+body.touch #decoCard .dsBar{position:absolute;left:0;right:0;bottom:0;height:2px;margin:0;border-radius:0}
+body.wrist-mode.touch #tStack > #decoCard.wristWarp{position:fixed;left:auto;right:calc(12px + var(--sr));top:56px;width:auto;pointer-events:auto;padding:7px 14px;border:0;border-image:none;border-radius:16px;background:#0a1a1ac9}
+body.touch #tStack > #status{padding:0;border:0;border-image:none;background:none;text-shadow:0 0 5px #000,0 1px 2px #000}
+body.touch #status .st{padding:0 7px;flex-direction:row;gap:5px;align-items:baseline}
+body.touch #status .st i{font-size:10px;color:#b6c6c8}
+body.touch #status .st b{font-size:12px}
+body.touch #status .st small{display:none}
+body.touch #status .st:not([data-k=gas]):not([data-k=buoy]){display:none}
+body.touch #status:not(:has(.st[data-k=gas],.st[data-k=buoy])){display:none}
+
+/* ---------- 首潜引导与课程写字板：去掉厚框，压成窄条 ---------- */
+body.touch :is(#diveGuide:not(.instrument),#schoolCard){border:0;border-image:none;border-radius:11px;background:#0a1216b0;box-shadow:none;filter:none}
+body.touch #diveGuide:not(.instrument){top:calc(32px + env(safe-area-inset-top,0px));width:max-content;max-width:min(50vw,400px);padding:5px 8px 5px 12px;column-gap:10px;align-items:center}
+body.touch #diveGuide:not(.instrument) header{justify-content:flex-start;gap:8px}
+body.touch #diveGuide:not(.instrument) #guideTrack{display:none}
+body.touch #diveGuide:not(.instrument) :is(#guideTitle,#guideProgress){font-size:12.5px;letter-spacing:.03em}
+body.touch #diveGuide:not(.instrument) #guideCopy{margin:1px 0 0;font-size:12px;line-height:1.45;text-wrap:balance}
+body.touch #diveGuide:not(.instrument) #guideCopy kbd,body.touch #schoolText kbd{padding:0 5px;font-size:11.5px}
+body.touch #diveGuide:not(.instrument) .guideActions{gap:2px;margin:0;padding:0}
+body.touch #diveGuide:not(.instrument) .guideActions button{min-height:28px;padding:2px 9px;font-size:11.5px}
+body.wrist-mode.touch #diveGuide:not(.instrument){max-width:min(34vw,290px)}
+body.touch #schoolCard{width:min(40vw,350px);padding:6px 12px 7px;font-size:12px}
+body.touch :is(#schoolCard h2,#schoolCard.alarm h2){font-size:13px}
+body.touch #schoolText{margin-top:1px;font-size:12px;line-height:1.42}
+body.touch #schoolLive{margin-top:2px;font-size:12.5px}
+body.touch #schoolBar{height:2px;margin-top:4px}
+body.touch #schoolCard.alarm{background:#4a120cb8}
+body.touch.reading-wrist #schoolCard{width:27vw}
+
+/* ---------- 按键底子 ---------- */
+#touchUI{position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:16;pointer-events:none}
+body.touch:has(:is(#pause,#panel,#mapView,#packOverlay,#corpseModal,#stagePicker,#signEditor,#surface,#death,#entryModal):not(.hidden)) #touchUI{visibility:hidden}
+#tLook{position:absolute;top:0;right:0;bottom:0;left:0;inset:0;pointer-events:auto}
+button.tb{display:inline-flex}
+#touchUI button.tb{pointer-events:auto;position:relative;box-sizing:border-box;min-width:0;min-height:0;margin:0;padding:0;align-items:center;justify-content:center;gap:0;
+  text-align:center;letter-spacing:.02em;line-height:1.1;font-size:12px;font-weight:500;color:#e9f0f1;white-space:nowrap;
+  background:var(--glass);border:1px solid var(--edge);border-radius:12px;box-shadow:none;text-shadow:0 1px 2px #0009;transition:none}
+#touchUI button.tb svg{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px #0008)}
+#touchUI button.tb.on{background:#e9f0f13d;border-color:#ffffffa0;color:#fff}
+#touchUI button.tb.lit{background:#ff7a2657;border-color:var(--hot);color:#fff8ee}
+#touchUI button.tb.act{border-color:#ff9a52b0;color:#ffc9a0}
+/* 名字：平时收起，需要时在图标下面显出来 */
+#touchUI :is(#tRight,#tLeft,#tDock) .tl{max-height:0;opacity:0;overflow:hidden;font-size:10px;line-height:12px;transition:opacity .3s,max-height .3s}
+body:is(.tNames,.tIntro,.guide-open,.in-school,.observing,.tEdit) #touchUI :is(#tRight,#tLeft,#tDock) .tl,
+#touchUI :is(#tRight,#tLeft) :is(.lit,.guideKey) .tl{max-height:12px;opacity:1}
+/* 看上去小的键，手指仍按得到 */
+#touchUI :is(.ti,.chip,.dockBtn)::after{content:'';position:absolute;inset:-6px -2px}
+
+/* 右上：全屏 · 暂停（压力表左侧），只有图标 */
+#tSys{position:absolute;top:4px;right:calc(6px + var(--sr) + var(--gauge) + 6px);display:flex;gap:2px}
+body.touch:is(.wrist-mode,.observing) #tSys{right:calc(8px + var(--sr))}   /* 没有压力表时贴到右上角 */
+#touchUI #tSys .ti{width:36px;height:36px;border-color:transparent;background:none}
+#touchUI #tSys .ti svg{width:19px;height:19px}
+
+/* 右手：交互 / 冲刺在内侧，上浮下潜拨杆在最右 */
+#tRight{position:absolute;right:calc(10px + var(--sr));bottom:max(8px,var(--sb));display:grid;grid-template-columns:var(--act) calc(var(--act) * .88);gap:2px 10px;place-items:center}
+#touchUI #tRight .big{width:var(--act);height:var(--act);flex-direction:column}
+#touchUI #tRight .big svg{width:calc(var(--act) * .46);height:calc(var(--act) * .46)}
+#touchUI #tAct{border-radius:50%}
+#touchUI #tAct.dim{background:none;border-color:#dfeaec24;color:#e9f0f180}
+#touchUI #tAct.lit{border-width:2px}
+#touchUI #tAct .tl{font-size:11px}
+#touchUI #tBoost{width:calc(var(--act) * .92);height:calc(var(--act) * .92);border-radius:30%}
+#touchUI #tUp{width:100%;border-radius:999px 999px 7px 7px;border-bottom-color:#dfeaec14}
+#touchUI #tDown{width:100%;border-radius:7px 7px 999px 999px;border-top-color:#dfeaec14}
+
+/* 情境标签：图标加文字，按两列排在右手大键上方 */
+#tCtx{position:absolute;right:calc(10px + var(--sr));bottom:calc(max(8px,var(--sb)) + 2 * var(--act) + 14px);width:max-content;max-width:calc(2 * var(--act) + 70px);
+  display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:7px 6px}
+#touchUI #tCtx .chip{height:calc(29px * var(--tk));padding:0 9px 0 7px;gap:4px;border-radius:8px;font-size:11.5px}
+#touchUI #tCtx .chip svg{width:16px;height:16px}
+#touchUI #tCtx .chip.lit{background:#ff7a2657}
+#touchUI #tCtx #returnGuide{position:static;padding:0 9px;line-height:1.15;touch-action:none;white-space:pre;font-size:11px;border-image:none}
+#tTank{order:-1}
+#touchUI #tTank:not(.lit){color:var(--air);border-color:#8fe0d447}
+
+/* 左手：浮力双键与稳呼吸，青色 */
+#tLeft{position:absolute;left:calc(8px + var(--sl));top:calc(var(--tCase) * .62 + 32px);display:grid;grid-template-columns:repeat(2,calc(40px * var(--tk)));gap:7px 2px}
+#touchUI #tLeft .pill{width:100%;height:calc(38px * var(--tk));flex-direction:column;color:var(--air);border-color:#8fe0d447}
+#touchUI #tLeft .pill svg{width:calc(21px * var(--tk));height:calc(21px * var(--tk))}
+#touchUI #tInf{border-radius:12px 4px 4px 12px}
+#touchUI #tDef{border-radius:4px 12px 12px 4px}
+#touchUI #tLeft .pill.on{background:#8fe0d44d;border-color:var(--air);color:#fff}
+#touchUI #tLeft .pill.lit{color:#fff8ee;border-color:var(--hot)}
+#tStick{position:absolute;width:calc(120px * var(--tk));height:calc(120px * var(--tk));margin:calc(-60px * var(--tk)) 0 0 calc(-60px * var(--tk));border-radius:50%;border:1px solid #e9f0f138;
+  background:radial-gradient(circle,transparent 46%,#0c141840);pointer-events:none}
+#tKnob{position:absolute;left:50%;top:50%;width:calc(46px * var(--tk));height:calc(46px * var(--tk));margin:calc(-23px * var(--tk)) 0 0 calc(-23px * var(--tk));border-radius:50%;
+  background:#e9f0f13d;border:1px solid #e9f0f180}
+#tStick.idle{opacity:.45}
+
+/* 底部工具：草图 | 六个快捷格 | 背包。没有托盘底，选中的装备下面有一小截橙线 */
+#tDock{position:absolute;left:0;right:0;margin-inline:auto;width:max-content;bottom:max(5px,var(--sb));display:flex;align-items:stretch;gap:3px;pointer-events:none}
+#touchUI #tDock .dockBtn{width:calc(var(--dock) + 4px);height:var(--dock);flex-direction:column;border-color:transparent;background:none}
+#touchUI #tDock .dockBtn svg{width:21px;height:21px}
+#touchUI #tDock .dockBtn.lit{color:var(--hot)}
+body.touch #quickHud{position:static;transform:none;width:auto;display:grid;grid-template-columns:repeat(6,var(--dock));gap:2px;padding:0;background:none;box-shadow:none;pointer-events:auto}
+body.touch #quickHud .quickSlot,body.touch #quickHud .quickSlot:not(.equipped):hover{height:var(--dock);padding:3px 0;gap:0;border:0;border-image:none;border-radius:9px;background:#0c14185c;box-shadow:none;filter:none;font-size:9.5px}
+body.touch #quickHud .quickSlot.equipped{background:#0c14189c;border-image:none}
+body.touch #quickHud .quickSlot.equipped::after{content:'';position:absolute;left:28%;right:28%;bottom:1px;height:2px;border-radius:1px;background:var(--hot)}
+body.touch #quickHud .quickModel{flex:1;height:auto;min-height:0}
+body.touch #quickHud .quickModel svg{width:72%}
+body.touch #quickHud .quickTrack{width:3px;right:4%;height:78%}
+body.touch #quickHud .quickSlot>span{display:none;line-height:1}
+body:is(.tNames,.tIntro,.guide-open,.in-school,.tEdit).touch #quickHud .quickSlot>span,body.touch #quickHud .quickSlot.gas>span{display:block}
+body.touch .quickBar .quickSlot kbd{display:none}
+.quickCount{position:absolute;right:1px;top:1px;padding:1px 3px;border-radius:6px;background:rgba(4,11,13,.78);font:600 10px/1 var(--f-num);color:#cfe2dc;letter-spacing:0;pointer-events:none}
+.quickCount:empty{display:none}
+.quickSlot.unavailable .quickCount{color:#ff9b86}
+body:not(.touch) .quickCount{display:none}
+body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
+#touchUI .guideKey{box-shadow:0 0 0 2px var(--beam),0 0 14px #f5ce7466;color:var(--beam)}
+
+/* 岸上只留摇杆和视角 */
+.onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
+body.touch :is(#dockMap,#dockUse){border:1px solid var(--edge);border-radius:12px;background:var(--glass)}
+body.touch #dockUse{border-color:#ff9a52b0;padding:10px 18px;font-size:14px;letter-spacing:.06em}
+
+/* 联机：聊天键和队友标签 */
+html body.touch #chatPill{padding:4px 10px;border:1px solid var(--edge);border-radius:8px;background:var(--glass);font-size:11.5px}
+html body.touch #coopTeam .tm{border-color:transparent;background:#0a121699}
+html body.touch #coopTeam .tm.dead{border-color:#ff7a6277}
+
+/* ---------- 玩家自己的布局：不透明度、左右手互换、拖动编辑 ---------- */
+body.touch :is(#tRight,#tCtx,#tLeft,#tDock,#tSys){opacity:var(--ta)}
+body.touch :is(#tDock,#tSys){transition:opacity .5s}
+body.touch.tQuiet:not(.tEdit) :is(#tDock,#tSys){opacity:calc(var(--ta) * .55)}
+body.tFlip #tRight{right:auto;left:calc(10px + var(--sl));direction:rtl}
+body.tFlip #tRight .big{direction:ltr}
+body.tFlip #tCtx{right:auto;left:calc(10px + var(--sl));flex-direction:row-reverse}
+body.tFlip #tLeft{left:auto;right:calc(8px + var(--sr));top:calc(var(--gauge) + 14px);direction:rtl}
+body.tFlip #tLeft .pill{direction:ltr}
+body.tFlip #touchUI #tInf{border-radius:4px 12px 12px 4px}
+body.tFlip #touchUI #tDef{border-radius:12px 4px 4px 12px}
+/* 成就条让开右侧的充气键 */
+body.touch.playing.tFlip #achievementNotices{right:calc(20px + 84px * var(--tk) + var(--sr))}
+body.tFlip.wrist-mode.touch #tStack > #decoCard.wristWarp{right:auto;left:calc(12px + var(--sl))}
+body.tEdit #touchUI{visibility:visible!important;z-index:190;pointer-events:auto;background:radial-gradient(ellipse at center,#123038f2,#04100ff5)}
+body.tEdit #quickHud{display:grid!important}
+body.tEdit #tStack,body.tEdit #tCtx > :is(#tLight,#tClip,#tFlood,#returnGuide){display:none!important}
+body.tEdit #touchUI :is(#tCtx > :is(#tWrist,#tGear,#tTank,#tStage),#tInf,#tDef){display:inline-flex!important}
+body.tEdit :is(#tLeft,#tStick,#tCtx,#tDock,#tRight,#tSys){pointer-events:auto;cursor:grab}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm){outline:1.5px dashed #9fd6cc99;outline-offset:2px}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).clash{outline:2px solid #ff8a70}
+body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,#tCalm).moving{outline:2px solid var(--beam)}
+#tEditBar{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);z-index:3;width:max-content;max-width:min(46vw,330px);padding:12px 18px;border:1px solid #8fc2ba66;border-radius:12px;
+  background:#061a1ef2;text-align:center;pointer-events:auto}
+#tEditBar[hidden]{display:none}
+#tEditBar b{font-size:15px;letter-spacing:.08em}
+#tEditBar p{margin:5px 0 10px;font-size:12px;line-height:1.5;color:#b9cdc7}
+#tEditBar div{display:flex;justify-content:center;gap:10px}
+#tEditBar button{min-height:36px;padding:0 16px}
+#tEditBar .primary{color:#1c1607;background:var(--beam);border-color:var(--beam);font-weight:600}
+/* 横屏小屏：再收紧一点 */
+@media (max-height:380px){
+  #tLeft{row-gap:5px}
+  #touchUI #tLeft .pill{height:calc(34px * var(--tk))}
+  #touchUI #tCtx .chip{height:calc(27px * var(--tk))}
+}
+@media(prefers-reduced-motion:reduce){#touchUI .tl,body.touch :is(#tDock,#tSys){transition:none!important}}

@@ -79,7 +79,7 @@ const SETTINGS = Object.assign({
   master: 0.9, music: 0.45, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
-  touchScale: 1, touchAlpha: 1,   // 触屏按键大小、不透明度
+  touchScale: 1, touchAlpha: 1, touchNames: false,   // 触屏按键大小、不透明度
   touchFlip: false,       // 左右手互换
   touchPos: {},           // 拖动过的按键：id → [横向, 纵向] 屏幕比例（见 79_touch_layout.js）
   buoyancy: 'real',       // real / easy

@@ -206,9 +206,6 @@
 .achievementNotice.struck b{display:block;font:700 20px/1.25 var(--f-sans);letter-spacing:.04em;color:#f3f7f8}
 @keyframes surfaceIn{0%{opacity:0}14%,80%{opacity:1}100%{opacity:0}}
 @media(max-width:1000px){body:not(.touch) .achievementNotice.struck{width:270px;height:93px}}
-body.touch .achievementNotice.struck{width:226px;height:77px;padding:0}
-body.touch .achievementNotice.struck b{font-size:14px}
-body.touch .achievementNotice.struck small{font-size:9.5px}
 #atlasList .seal{width:clamp(28px,3.7cqw,52px);filter:brightness(1.18) drop-shadow(0 2px 2px #2b1c0c99)}
 #atlasList i.seal::before{display:none}
 #atlasList .seal.blank u{text-decoration:none;font:600 clamp(9px,.95cqw,13px) var(--f-num);color:#a9b8bd}
@@ -272,10 +269,6 @@ html body #teamTrade .tradeCols button{border:1px solid transparent;border-image
 .plViews button{color:#dbe3e5;background:#1d2327eb;border-color:#4a555b}
 .plViews button:hover,.plViews button:focus-visible{background:#2a3237;border-color:#ff9a52}
 
-/* 触屏按键 */
-button.tb{background:#1a2024a8;border-color:#5f6c7380}
-button.tb.on,button.tb.lit{background:#ff7a2640;border-color:#ff9a52;box-shadow:0 0 0 1px #ff9a5240;color:#fff8ee}
-button.tb.act{border-color:#ff9a52b0;color:#ffb483}
 #decoCard{padding:calc(var(--kp) + 1px) calc(var(--kp) + 6px)}
 #decoCard.ds-ready{box-shadow:none;filter:drop-shadow(0 0 9px #7fe3c4aa)}
 #decoCard kbd,#decoCard.ds-rise kbd,#decoCard.ds-settle kbd{color:#fff8ee;background:#e8640f;box-shadow:0 2px 0 #7a3000}

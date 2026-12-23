@@ -25,6 +25,8 @@ const UI = {
     if (game.state === 'dying' || game.state === 'dead') return;
     const stack = this.toastEl;
     const place = cls === 'discovery';
+    // 手机上提示只留一行，读完就走
+    if (IS_TOUCH) ms = Math.min(ms, (cls === 'bad' ? 3000 : place ? 2600 : 1400) + (text + (detail || '')).length * 55);
     // 连按同一按键时续时。重复的地名仍可能对应不同地点。
     const repeat = !place && Array.from(stack.children).find(el =>
       el.dataset.kind === cls && el.textContent === text);
@@ -51,8 +53,8 @@ const UI = {
       }
       stack.appendChild(d);
       // 先移除普通回执，危急信息不会被连续操作冲掉。
-      const limit = IS_TOUCH || innerHeight < 600 ? 2 : 3;
-      while (stack.childElementCount > limit) {
+      const limit = innerHeight < 600 ? 2 : 3;
+      while (IS_TOUCH ? stack.querySelectorAll('.toast:not(.discovery)').length > 1 : stack.childElementCount > limit) {
         (stack.querySelector('[data-kind=""]') || stack.querySelector('.warn') ||
           stack.querySelector('.discovery') || stack.firstElementChild).remove();
       }
@@ -1169,6 +1171,7 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? `<div class="row"><span>按键大小</span><input type="range" id="setTouchScale" min="0.8" max="1.3" step="0.05" value="${s.touchScale}"></div>
   <div class="row"><span>按键不透明度</span><input type="range" id="setTouchAlpha" min="0.35" max="1" step="0.05" value="${s.touchAlpha}"></div>
+  <label class="row"><span>一直显示按键名称</span><input type="checkbox" id="setTouchNames" ${s.touchNames ? 'checked' : ''}></label>
   <label class="row"><span>左右手互换</span><input type="checkbox" id="setTouchFlip" ${s.touchFlip ? 'checked' : ''}></label>
   <div class="row"><span>按键位置</span><button type="button" class="sm" id="setTouchEdit">拖动调整</button></div>` : ''}
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
@@ -1364,6 +1367,7 @@ function openPanel(html, onClose, prop = '') {
     if ($('setTouchScale')) {
       bind('setTouchScale', 'touchScale', Number, TouchLayout.apply);
       bind('setTouchAlpha', 'touchAlpha', Number, TouchLayout.apply);
+      $('setTouchNames').onchange = e => { SETTINGS.touchNames = e.target.checked; saveSettings(); TouchLayout.apply(); };
       $('setTouchFlip').onchange = e => TouchLayout.flip(e.target.checked);
       $('setTouchEdit').onclick = () => TouchLayout.edit();
     }
