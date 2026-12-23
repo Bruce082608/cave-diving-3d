@@ -22,6 +22,7 @@ const DiveLog = (() => {
 
   // 死因由 Diver.update 或出水判定给出，措辞和建议使用当时的装备、暴露与减压数据。
   function explain(cause, d) {
+    const own = game.sea?.explain(cause); if (own) return own;
     const tank = d.tanks[d.active], gas = d.gasDef;
     const swap = IS_TOUCH ? '点「换气」' : '按 X ';
     const gauge = wristMode() ? '抬腕查看' : '查看';

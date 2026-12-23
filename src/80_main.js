@@ -5051,7 +5051,7 @@ function renderCorpseModal() {
   const cp = game.corpseOpen, card = $('corpseCard');
   if (!cp || !card) return;
   const d = game.diver, l = cp.loot;
-  const causeTxt = CORPSE_CAUSE_LABEL[cp.cause] || '遇难';
+  const causeTxt = CORPSE_CAUSE_LABEL[cp.cause] || SEA && SEA.causes[cp.cause] || '遇难';
   const rows = [];
   l.tanks.forEach((t, i) => {
     const g = GASES[t.gas] || GASES.air;

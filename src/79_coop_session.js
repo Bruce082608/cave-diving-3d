@@ -367,6 +367,8 @@ const Coop = (() => {
   function acks() {
     const out={}, time=now();
     for (const [id,r] of recv) if (time-r.t<3000) out[id]=[Math.round(r.at),Math.round(time-r.t)];
+    // 帕劳：被我招惹的鲨鱼跟着姿态一起发，服务器和旧版客户端会原样略过
+    const wild=SEA && SEA.tell(); if (wild) out['~sea']=wild;
     return out;
   }
   function validKit(k) {
@@ -380,6 +382,7 @@ const Coop = (() => {
     const time=now();
     if (Number.isFinite(p.at)) recv.set(from,{at:p.at,t:time});
     const echo=p.ack && typeof p.ack==='object' ? p.ack[room.me] : null;
+    if (SEA && p.ack) SEA.hear(from,p.ack['~sea']);
     if (Array.isArray(echo) && echo.length===2 && echo.every(Number.isFinite)) {
       const rtt=time-echo[0]-echo[1], link=links.get(from);
       if (rtt>=0 && rtt<20000) links.set(from,{rtt:link?link.rtt*.75+rtt*.25:rtt,at:time});
