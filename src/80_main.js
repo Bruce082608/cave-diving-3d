@@ -3507,7 +3507,7 @@ function updateDiving(dt, elapsed) {
           : n.tier === 3 ? '百米深渊禁区 · ' + depth + (DIFF().advice ? ' —— 别久留' : '')
           : n.type === 'grotto' ? '藏在窄洞后面的密室 · ' + depth
           : n.type === 'cenote' ? SEA ? SEA.siteNote(n) : '另一个天坑出口' : depth;
-        if (!game.school) UI.discovery(n.name, detail);
+        if (!game.school) UI.discovery(n.name, SEA ? detail + SEA.tag(n) : detail);
         if (n === abyss) {
           advise('灯光照不到底。沿绳留设补给，再往深处探。', 'warn', 6500);
           saveProgress = true;

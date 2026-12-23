@@ -10,6 +10,7 @@ const DesktopBridge = (() => {
     'wuguang_cave_profile_v1',
     'wuguang_cave_settings_v1',
     'wuguang_cave_ocean_v1',
+    'wuguang_cave_ocean_v2',
     'wuguang_cave_region_v1',
     'wuguang_coop_name_v1',
     'wuguang_coop_public_v1',
