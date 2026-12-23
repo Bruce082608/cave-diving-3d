@@ -433,6 +433,7 @@ async function boot() {
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
+  if (school) await school.survey();
   game.atlas.photo();      // 浏览器头一次压照片要一百多毫秒，趁加载先压一张，发现第一种岩石时就不顿
   if (game.coop || school) RemoteDivers.update(0, []);
   setLoad('完成', 1);

@@ -22,15 +22,39 @@ const School = (() => {
     game.diveSetup = { buoyancy: 'real', autoLevel: true };
     game.loadout = Object.fromEntries(Object.keys(DEFAULT_LOADOUT).map(k => [k, 0]));
   }
+  // 载入前先把提示画上屏，浏览器换页时画面会停住
+  async function depart(text) {
+    const box = $('loading');
+    $('panel').classList.add('hidden');
+    box.classList.remove('hidden'); box.style.transition = 'none'; box.style.opacity = 1;
+    setLoad(text, 0);
+    await Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))), new Promise(r => setTimeout(r, 300))]);
+    CareerVault.reload();
+  }
+  // 载入时把整片训练水域先画一遍，显存和着色器都备好，上课途中就不会顿住
+  async function survey() {
+    const s = shores[0], parts = [], spots = [s.stand.clone().setY(s.stand.y + .1), ...game.world.nodes.map(n => new THREE.Vector3(n.x, n.y, n.z))];
+    SchoolCoach.place(s.drop); RemoteDivers.update(0, [SchoolCoach.pose()]); SchoolHose.update(RemoteDivers.rig('coach'), false);
+    worldGroup.traverse(o => { if (o.frustumCulled) { parts.push(o); o.frustumCulled = false; } });
+    try {
+      for (let i = 0; i < spots.length; i++) {
+        setLoad(bi('准备训练水域…', 'Preparing the training site…'), .98 + .02 * i / spots.length);
+        await nextFrame();
+        camera.position.copy(spots[i]); camera.lookAt(i ? spots[1] : s.drop); camera.updateMatrixWorld();
+        caveVisibility.update(camera.position, false, 1);
+        warmDiveFrame();
+      }
+    } finally { for (const o of parts) o.frustumCulled = true; SchoolHose.update(null); }
+  }
   function enter(cert, go) {
     writeSave();
     try { sessionStorage.setItem(KEY, JSON.stringify({ cert, go })); }
     catch { UI.showToast(bi('浏览器禁止保存数据，无法进入训练水域', 'The browser blocks storage, so training cannot start'), 'bad', 6000); return; }
-    CareerVault.reload();
+    depart(bi('正在前往训练水域…', 'Heading to the training site…'));
   }
   function leave() {
     try { sessionStorage.removeItem(KEY); } catch {}
-    DiveProfile.save(); CareerVault.reload();
+    DiveProfile.save(); depart(bi('正在离开训练水域…', 'Leaving the training site…'));
   }
   function ready() {
     for (const k of ['card', 'tag', 'title', 'count', 'text', 'bar', 'live', 'ask', 'next', 'marks']) el[k] = $('school' + k[0].toUpperCase() + k.slice(1));
@@ -48,7 +72,7 @@ const School = (() => {
   // ---------- 一次训练 ----------
   function start(cert, go, need) {
     choose(cert); clearSite();
-    const c = course(), l = c.lessons.find(l => l.id === go), kit = l ? l.kit || c.kit || {} : c.examKit?.(need) || c.kit || {}, from = l?.from?.();
+    const c = course(), l = c.lessons.find(l => l.id === go), kit = l ? l.kit || c.kit || {} : c.examKit?.(need) || c.kit || {};
     game.loadout = { ...Object.fromEntries(Object.keys(DEFAULT_LOADOUT).map(k => [k, 0])), ...kit }; game.loadoutGrid = null;
     game.diver.T = Deco.tissues(); game.diver.cns = 0;
     run = { go, exam: !l, tag: l ? bi(`第 ${l.id} 课`, `Lesson ${l.id}`) : bi('考试', 'Exam'), marks: {}, i: -1, need, gap: 0, shut: false, limit: (l && l.limit) || c.limit, allow: new Set([...ALLOWED, ...((l || c).allow || c.allow || [])]) };
@@ -60,36 +84,19 @@ const School = (() => {
     $('menu').classList.add('hidden');
     Dock.enter(0, false);
     // 第一课从平台后方走过去，之后直接站到跳台上
-    if (cert !== 'ow' || go !== '1' || from) {
+    if (cert !== 'ow' || go !== '1') {
       const s = shores[0], d = game.diver;
       d.pos.copy(s.origin).addScaledVector(s.u, s.front + .5).addScaledVector(s.v, s.jumpV); d.pos.y = s.stand.y;
       d.yaw = d.vy = s.yaw;
     }
     const s = shores[0];
     SchoolCoach.place(s.drop.clone().addScaledVector(s.u, -3.6).addScaledVector(s.v, .9).setY(.02));
-    if (from) { plunge(from); run.placed = true; }
     next();
-  }
-  // 直接从水下的 at 开始，省掉重复的跳水和赶路。look 是面朝的方向，教练在前面等。
-  function plunge({ at, look }) {
-    const d = game.diver;
-    run.launch = true; startDive(0); run.launch = false;
-    if (!cine) return;
-    cine.t = 1; cineSkip();
-    const dir = look.clone().sub(at).normalize();
-    d.pos.copy(at); d.vel.set(0, 0, 0);
-    d.yaw = d.vy = Math.atan2(-dir.x, -dir.z); d.pitch = d.vp = Math.asin(clamp(dir.y, -.9, .9)) * .6;
-    resetDesktopLook(); Attitude.reset(d);
-    d.bcd = Math.max(0, 4.6 * ambP(d.depth) - 4.2);   // 浮力先配平
-    if (d.loop) { const l = CCR.create(d.loop.gas, d.loop.sp, d.depth); Object.assign(d.loop, { contents: l.contents, readings: l.readings, depth: d.depth, deep: l.deep }); }
-    d.lastDepth = d.maxDepth = d.depth; d.ascRate = 0; d.planTimer = 0;
-    game.curTrail.splice(0, game.curTrail.length, at.toArray());
-    SchoolCoach.place(at.clone().addScaledVector(dir, 2.2));
   }
   // 步骤里能用到的状态和动作
   function context() {
     return { d: game.diver, t: 0, held: 0, kept: 0,
-      get sharing() { return !!run.share; }, shut, reopen, plunge, placed: run.i === 0 && run.placed, event: SchoolEvents, memo: run.memo ||= {}, skip,
+      get sharing() { return !!run.share; }, shut, reopen, event: SchoolEvents, memo: run.memo ||= {}, skip,
       pass: (k, note) => grade(k, true, note), fail: (k, note) => grade(k, false, note) };
   }
   const step = () => run?.steps[run.i];
@@ -352,7 +359,7 @@ const School = (() => {
   const act = () => run?.shut && !run.share ? (SchoolCoach.gap < 2.5 ? bi('接气', 'Take') : '') : SchoolEvents.get('inflator') ? bi('拔管', 'Unplug') : step()?.exit && atSurfaceCenote() ? bi('出水', 'Exit') : '';
   const grips = () => !!run?.allow.has('line');
   // 岸上只有轮到跳水时才能跳
-  const canJump = () => !!(run?.launch || step()?.jump);
+  const canJump = () => !!step()?.jump;
   const canGear = () => !!step()?.gear;
 
   // ---------- 收尾 ----------
@@ -394,7 +401,7 @@ const School = (() => {
     SchoolBoard.after(r, true);
   }
 
-  const api = { prepare, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, canGear, surfaced, abort, died, leave, pick, pair,
+  const api = { prepare, survey, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, canGear, surfaced, abort, died, leave, pick, pair,
     render(dt) {
       const wet = run && (['shore', 'diving'].includes(game.state) || cine?.kind === 'in');
       const seen = wet && !SchoolCoach.hidden;

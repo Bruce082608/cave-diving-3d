@@ -11,7 +11,7 @@ const SCHOOL_COURSES = {};
 const SchoolKit = (() => {
   const kbd = (id, zh, en) => '<kbd>' + (IS_TOUCH ? bi(zh, en) : id === 'mouse' ? bi('鼠标左键', 'Left mouse') : K(id)) + '</kbd>';
   // 触屏没有对应按键的动作，直接说按钮名
-  const key = { line: () => kbd('interact', '抓绳', 'Grab'), exit: () => kbd('interact', '出水', 'Exit'), take: () => kbd('interact', '接气', 'Take'), jump: () => kbd('interact', '跳水', 'Jump'),
+  const key = { line: () => kbd('interact', '抓绳', 'Grab'), exit: () => kbd('interact', '出水', 'Exit'), take: () => kbd('interact', '接气', 'Take'), sprint: () => kbd('boost', '冲刺', 'Sprint'), jump: () => kbd('interact', '跳水', 'Jump'),
     calm: () => kbd('calm', '稳呼吸', 'Calm'), up: () => kbd('up', '上浮', 'Up'), down: () => kbd('down', '下潜', 'Down'), fwd: () => kbd('fwd', '摇杆 ↑', 'Stick ↑'),
     pack: () => kbd('pack', '背包', 'Pack'), battery: () => kbd('battery', '电池', 'Battery'), boost: () => kbd('boost', '推进', 'Drive'), gear: () => kbd('dpvGear', '挡位', 'Gear'), dpv: () => kbd('dpv', '推进器', 'Scooter'), inf: () => kbd('inflate', '充气', 'Inflate'), def: () => kbd('deflate', '放气', 'Deflate'), swap: () => kbd('swap', '换气', 'Switch'), reel: () => kbd('reel', '线轴', 'Reel'),
     clip: () => kbd('stage', '系瓶', 'Clip'), backup: () => kbd('backup', '备用灯', 'Backup'), glow: () => kbd('glow', '荧光棒', 'Glowstick'), deco: () => kbd('deco', '减压卡', 'Deco card'), cut: () => kbd('retrieve', '按住剪绳', 'Cut') };
@@ -70,25 +70,26 @@ const SchoolKit = (() => {
   const examJump = max => ({ ...jump, t: ['考试开始', 'Exam begins'], s: [`考试中不再提示操作，深度上限 ${max} 米。准备好后按 ${key.jump()} 跳水。`, `No hints from here on. Depth limit ${max} m. Press ${key.jump()} when ready.`] });
   const read = (t, s, more) => ({ read: true, t, s, ...more });
   const ask = (q, opts, ok, why, more) => ({ t: ['考考你', 'Quick check'], ask: () => ({ q, opts, ok, why, once: !!more?.grade }), ...more });
-  // 跟着教练走一段。path 返回路点，学员落后时教练会等。
-  const follow = (path, more) => ({ act: 'follow', lead: true,
-    coach: c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true }),
-    check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; return c.leg / c.path.length; },
+  // 跟着教练走一段。path 返回路点，学员落后时教练会等，学员抢在前面也算数。
+  const lead = c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true, pass: c.leg < c.path.length - 1 });
+  const trail = c => { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && (SchoolCoach.gap < 7 || SchoolCoach.passed)) c.leg++; return c.leg / c.path.length; };
+  const follow = (path, more) => ({ act: 'follow', lead: true, coach: lead, check: trail,
     live: c => bi(`深度 ${m1(c.d.depth)}　余压 ${bar(c.d)} bar`, `Depth ${m1(c.d.depth)}　Gas ${bar(c.d)} bar`),
-    ...more, start(c) { c.path = path(); c.leg = c.placed ? nearest(c.path) : 0; more?.start?.(c); } });
-  // 直接从水下开始的课，跳过身后的路点
+    ...more, start(c) { c.path = path(); c.leg = 0; more?.start?.(c); } });
   const nearest = path => path.reduce((b, p, i) => p.distanceTo(SchoolCoach.pos) < path[b].distanceTo(SchoolCoach.pos) ? i : b, 0);
+  // 下水后赶去上课的地方：和 follow 一样，另外提醒可以冲刺
+  const travel = (path, t, s, more) => follow(path, { t, s: hurry(s), ...more });
+  const hurry = s => [`${s[0]}赶路时按住 ${key.sprint()} 冲刺。`, `${s[1]} Hold ${key.sprint()} to sprint.`];
   // 沿水道取一段路点。from、to 是 0–1 的比例。
   const way = (ids, from = 0, to = 1) => () => { const r = schoolRoute(...ids), n = r.length - 1; return r.slice(Math.round(n * from), Math.round(n * to) + 1).filter((_, i, a) => i % 2 === 0 || i === a.length - 1); };
-  // 课程的水下起点：水道上的一点，面朝前进方向；或天坑里的一点，面朝中心
-  const spot = (ids, k) => () => { const r = schoolRoute(...ids), i = Math.min(r.length - 2, Math.round((r.length - 1) * k)); return { at: r[i].clone(), look: r[i + 1].clone() }; };
-  const pool = (r, a, y) => () => ({ at: at(r, a, y), look: at(r * .4, a, y + .5) });
+  const toShaft = more => travel(() => [at(16, 1.9, 11), ...way([0, 8], .35, 1)()], ['跟教练到竖井口', 'Follow to the shaft'], ['竖井在天坑底下，直通百米深处。', 'The shaft lies below the cenote floor and drops a hundred metres.'], more);
+  // 在天坑里跟教练下到 y 米
+  const descend = (y, more) => ({ t: [`跟教练下到 ${y} 米`, `Follow down to ${y} m`], s: hurry([`看着教练往下游，也可以按住 ${key.down()} 下潜。`, `Look at your instructor and swim down, or hold ${key.down()}.`]), focus: 'computer',
+    coach: () => ({ at: at(y > 12 ? 20 : 14.5, -.4, y) }), check: c => deep(c.d, y - 1, y + 2), live: depth, ...more });
   // 岸上装备台、水下背包里的一步
   const bench = (t, s, mark, check, more) => ({ on: 'shore', gear: true, act: 'gear', mark, t, s, check, ...more });
   const openBench = () => bi(`按 ${kbd('interact', '装备台', 'Gear')} 打开装备台。`, `Press ${kbd('interact', '装备台', 'Gear')} to open the gear station.`);
   const inPack = (t, s, mark, check, more) => ({ pack: true, act: 'pack', mark, t, s: [`按 ${key.pack()} 打开背包。${s[0]}`, `Open the pack with ${key.pack()}. ${s[1]}`], check, coach: () => ({ near: 2.7 }), ...more });
-  // 岸上收拾好之后直接到水下某处
-  const dropIn = where => ({ on: 'shore', act: 'drop', t: ['出发', 'Off we go'], s: ['', ''], start(c) { c.plunge(where()); }, check: () => game.state === 'diving' });
   // 回到开阔水域。grip 要求一路握着绳。
   const home = (t, s, more) => ({ act: 'home', t, s, coach: () => ({ near: 2.3 }), live: away,
     ...more, start(c) { c.from = Math.max(1, out(c.d.pos)); c.on = 0; more?.start?.(c); },
@@ -131,6 +132,6 @@ const SchoolKit = (() => {
       c.pass('up', deco ? bi(`减压全部完成，余压 ${left} bar`, `Deco complete, ${left} bar left`) : bi(`停留 ${clock(c.stop)}，出水余压 ${left} bar`, `Stop ${clock(c.stop)}, surfaced with ${left} bar`));
     } });
   const need = (steps, list) => steps.filter(s => s.always || !(s.grade || s.only) || list.includes(s.grade || s.only));
-  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, HASTE, safetyStop, gasQuestion, jump, dive, examJump, read, ask, follow, way, spot, pool, bench, openBench, inPack, dropIn, home, go, panic,
+  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, HASTE, safetyStop, gasQuestion, jump, dive, examJump, read, ask, lead, trail, nearest, follow, travel, way, toShaft, descend, bench, openBench, inPack, home, go, panic,
     shareGas, swap, lamp, grab, laid, stops, leave, up, examUp, need };
 })();

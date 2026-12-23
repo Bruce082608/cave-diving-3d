@@ -1,6 +1,6 @@
 // 洞口、初级洞穴、完全洞穴：头顶有岩石之后，出了事不能直接往上走。
 (() => {
-  const { key, at, node, deep, m1, bar, out, depth, away, dive, examJump, read, ask, follow, way, spot, home, go, panic, shareGas, lamp, grab, laid, leave, up, examUp, need } = SchoolKit;
+  const { key, at, node, deep, m1, bar, out, depth, away, dive, examJump, read, ask, lead, trail, nearest, follow, travel, way, home, go, panic, shareGas, lamp, grab, laid, leave, up, examUp, need } = SchoolKit;
   const line = ['line'], inside = d => out(d.pos) > 0;
   // 被水流冲离主绳：往洞壁一侧推，推向离绳更远的方向
   const shove = c => {
@@ -10,8 +10,9 @@
   };
 
   // =============== 洞口潜水员 ===============
-  const enterCavern = () => follow(() => [at(15, 2.6, 9), ...way([0, 6], .5, .62)()], { t: ['跟教练到洞口', 'Follow to the entrance'],
-    s: ['洞口那块牌子上写着「停」。从现在起，你要学的是在它后面怎么活着回来。', 'The sign at the entrance says STOP. From now on you learn how to come back alive from behind it.'] });
+  const enterCavern = () => travel(() => [at(15, 2.6, 9), ...way([0, 6], .5, .62)()], ['跟教练到洞口', 'Follow to the entrance'],
+    ['洞口那块牌子上写着「停」。从现在起，你要学的是在它后面怎么活着回来。', 'The sign at the entrance says STOP. From now on you learn how to come back alive from behind it.']);
+  const toLine = (t, s) => travel(() => [at(17, -2.9, 10), ...way([0, 1], .38, .5)()], t, s);
   const layIn = (min, more) => ({ act: 'lay', to: () => node(6), t: ['边游边放线', 'Lay line as you swim'],
     s: [`朝洞里游，线会从线轴上自己放出来。至少放 ${min} 米，别让绳子绷在岩角上。`, `Swim in and the reel pays out behind you. Lay at least ${min} m.`],
     coach: () => ({ at: node(6), lead: true }), check: c => Math.min(1, laid(c.d) / min), live: c => bi(`已布线 ${Math.round(laid(c.d))} m　`, `Line out ${Math.round(laid(c.d))} m　`) + depth(c), ...more });
@@ -19,10 +20,10 @@
     check: c => c.d.reel.laying, ...more });
   const tieEnd = more => ({ act: 'tie', t: ['系住线尾', 'Tie the end'], s: [`再按一次 ${key.reel()}，把线尾固定住。`, `Press ${key.reel()} again to fix the end.`], check: c => !c.d.reel.laying, ...more });
   // 气在漏，自己判断什么时候掉头。越过转身压力还往里走，教练会拦下来。
-  const turnAt = (turn, rate, more) => ({ act: 'turn', turn, start(c) { c.path = way([0, 1], .3, 1)(); c.leg = 0; c.far = 0; c.event.start('leak', { rate, floor: 30 }); },
-    coach: c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true }),
+  const turnAt = (turn, rate, more) => ({ act: 'turn', turn, start(c) { c.path = way([0, 1], .3, 1)(); c.leg = nearest(c.path); c.far = 0; c.event.start('leak', { rate, floor: 30 }); },
+    coach: lead,
     check(c) {
-      while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.4 && SchoolCoach.gap < 6) c.leg++;
+      trail(c);
       const o = out(c.d.pos), b = c.d.tanks[0].bar; c.far = Math.max(c.far, o);
       if (b < turn - 25 && !c.told && !more?.grade) { c.told = true; UI.toast(bi('你已经越过转身压力了，马上掉头！', 'You are past your turn pressure. Turn now!'), 'bad', 4000); }
       if (more?.grade && b < turn - 25) { c.fail(more.grade, bi(`剩 ${Math.round(b)} bar 还在往里游`, `Still heading in at ${Math.round(b)} bar`)); return 1; }
@@ -42,15 +43,13 @@
           grab(['抓住你布的线', 'Hold your line'], [`靠近那条金色的线，按 ${key.line()} 握住。手不离绳，就不会迷路。`, `Move close to the golden line and press ${key.line()}. With a hand on the line you cannot get lost.`]),
           home(['沿线出洞', 'Follow it out'], ['握着绳往光的方向游，回到阔水域。', 'Hold the line and swim toward the light until you reach open water.'], { grip: true })] },
       { id: '2', name: ['三分之一', 'The rule of thirds'], goals: [['算出转身压力', 'Work out your turn pressure'], ['自己盯表，到点就掉头', 'Watch the gauge and turn on time'], ['气在漏，还得冷静地出来', 'Leave calmly while gas leaks away']],
-        from: spot([0, 1], .45),
-        steps: () => [
+        steps: () => [dive(), toLine(['跟教练到主绳入口', 'Follow to the main line'], ['白色主绳通向更深的洞穴。', 'The white main line leads deeper into the cave.']),
           turnAt(153, 2.6, { alarm: true, focus: 'pressure', t: ['自己盯住压力表', 'Watch your own gauge'], s: ['满瓶 230，去程用三分之一，回程三分之一，留三分之一给意外，所以 153 bar 必须掉头。你的二级头在漏气，教练会一直往里游，不会提醒你。', 'From 230: a third in, a third out, a third for trouble. So you turn at 153 bar. Your regulator is leaking, and your instructor will swim on without reminding you.'] }),
           home(['还在漏，快出去', 'Still leaking. Get out'], ['剩下的气足够出去，前提是你不慌。沿主绳往外游。', 'You have enough to get out, as long as you do not panic. Follow the main line.'], { alarm: true })] },
         
       { id: '3', name: ['闭着眼睛出洞', 'Out with your eyes shut'], goals: [['泥沙扬起时先抓绳', 'Grab the line before the silt closes in'], ['零能见度沿绳出洞', 'Exit by touch in zero visibility'], ['用绳上的箭头认方向', 'Read direction from line arrows']],
-        from: spot([0, 1], .45),
-        steps: () => [
-          follow(way([0, 1], .3, .92), { t: ['沿主绳进洞', 'Follow the main line in'], s: ['跟着教练，让主绳一直在手边。光越来越暗了。', 'Follow your instructor and keep the main line within reach. The light is fading.'] }),
+        steps: () => [dive(),
+          travel(way([0, 1], .3, .92), ['沿主绳进洞', 'Follow the main line in'], ['让主绳一直在手边，光会越来越暗。', 'Keep the main line within reach. The light will fade.']),
           grab(['泥沙扬起来了！', 'Silt-out!'], [`有人踢到了洞底，几秒钟后就什么都看不见。现在就按 ${key.line()} 抓住主绳！`, `Someone kicked the bottom. In seconds you will see nothing. Press ${key.line()} and grab the main line now!`], { alarm: true, start: c => c.event.start('silt') }),
           panic(['看不见自己的手', 'You cannot see your hand'], [`灯光照出去只有一团黄雾。绳子还在你手里，这就够了。按住 ${key.calm()} 稳住。`, `Your light hits a wall of yellow fog. The line is still in your hand, and that is enough. Hold ${key.calm()}.`], { level: .8 }),
           home(['摸着绳子出去', 'Feel your way out'], ['手别离开绳子。屏幕上的线箭头永远指向出口，沿它一点点挪出去。', 'Never let go. The line arrow always points to the exit. Move along it, a little at a time.'], { alarm: true, grip: true, coach: () => ({ near: 2 }), end: c => c.event.stop('silt') })] },
@@ -85,7 +84,7 @@
     ] };
 
   // =============== 初级洞穴潜水员 ===============
-  const toHall = (from, to, t, s, more) => follow(way([0, 1, 2], from, to), { t, s, ...more });
+  const toHall = (from, to, t, s, more) => travel(way([0, 1, 2], from, to), t, s, more);
   const findLine = more => ({ act: 'find', alarm: true, t: ['你丢了主绳！', 'You lost the line!'],
     s: [`一股水流把你推开，四周全是泥沙。先按住 ${key.calm()} 停下，再贴着洞底慢慢找那条白绳。摸到就按 ${key.line()} 抓牢。`, `A surge pushed you away and silt is everywhere. Stop and hold ${key.calm()} first. Then search along the floor for the white line and press ${key.line()} to grab it.`],
     start(c) { c.event.start('silt'); shove(c); c.event.start('alone'); },
@@ -105,8 +104,7 @@
     about: ['这里没有阳光，也没有直接上浮的路。灯灭、丢绳、断气、走散，每一样都会遇到。', 'No sunlight and no direct way up. Lights fail, lines vanish, gas stops, buddies disappear. You will face all of it.'],
     lessons: [
       { id: '1', name: ['三支灯', 'Three lights'], goals: [['主灯灭了，摸黑打开备用灯', 'Switch to a backup light in the dark'], ['任何一支灯坏了就结束潜水', 'End the dive after any light failure'], ['黑暗里压住惊慌', 'Control panic in total darkness']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           toHall(.15, .8, ['沿主绳进洞', 'Follow the main line'], ['从转角开始就没有阳光了。跟着教练，主绳始终在手边。', 'Past the bend there is no sunlight. Follow your instructor and keep the main line close.']),
           lamp(['主灯灭了！', 'Your light died!'], [`眼前一片漆黑。先别动，按 ${key.backup()} 打开备用灯。`, `Total darkness. Do not move. Press ${key.backup()} for your backup light.`]),
           panic(['黑暗贴着你的脸', 'The dark presses in'], [`只剩一道昏黄的光，你听得见自己的心跳。按住 ${key.calm()}，把呼吸放慢。`, `Only a dim beam is left and you can hear your own heart. Hold ${key.calm()} and slow down.`], { level: .9 }),
@@ -115,23 +113,20 @@
           lamp(['备用灯也灭了！', 'The backup died too!'], [`这就是要带三支灯的原因。手别松绳，再按 ${key.backup()} 换最后一支。`, `This is why you carry three. Keep hold of the line and press ${key.backup()} for the last one.`]),
           home(['最后一支灯', 'The last light'], ['它要撑到你出去。别停。', 'It has to last until you are out. Keep moving.'], { alarm: true, grip: true })] },
       { id: '2', name: ['丢了主绳', 'Lost line'], goals: [['先停下，再找绳', 'Stop first, then search'], ['在泥沙里摸回主绳', 'Find the main line through silt'], ['找到以后立刻出洞', 'Leave as soon as you have it']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           toHall(.15, 1, ['跟教练到风铃厅', 'Follow to the first room'], ['一直走到第一个洞厅。留意主绳在你的哪一侧、哪个深度。', 'Swim to the first room. Note which side of you the line is on, and how deep.']),
           findLine(),
           panic(['抓到了，先别松手', 'You have it. Hold on'], [`手在抖，气在飞快地减少。握紧绳子，按住 ${key.calm()}。`, `Your hands shake and gas is racing away. Grip the line and hold ${key.calm()}.`], { level: .75 }),
           home(['直接出洞', 'Exit now'], ['找回主绳后不再继续潜水。沿绳出去。', 'After a lost line the dive is over. Follow the line out.'], { grip: true })] },
       { id: '3', name: ['在黑暗里共用一口气', 'Sharing gas in the dark'], goals: [['洞里断气，去找潜伴', 'Reach your buddy when gas fails'], ['共用气源沿绳出洞', 'Exit on shared gas along the line'], ['泥沙里保持触碰', 'Stay in contact in zero visibility']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           toHall(.15, .85, ['沿主绳进洞', 'Follow the main line'], ['跟紧教练。', 'Stay close to your instructor.']),
           shareGas(['吸不到气了！', 'No gas!'], [`头顶是岩石，往上没有出路。游向教练，按 ${key.take()} 接过他的长管。`, `There is rock above you and no way up. Swim to your instructor and press ${key.take()} for the long hose.`]),
           { t: ['稳住，贴紧他', 'Settle and stay close'], s: ['两个人现在用同一瓶气。先喘几口，再动。', 'Two people now breathe from one tank. Take a few breaths before moving.'], act: 'wait', hold: 3, coach: () => ({ near: 1.5 }), check: c => c.sharing },
           home(['一起沿绳出洞', 'Exit together'], [`泥沙涌上来了。按 ${key.line()} 握住主绳，和教练保持在一臂之内，慢慢往外挪。`, `Silt is rolling in. Press ${key.line()} to hold the line, stay within arm's reach and work your way out.`], { alarm: true, coach: () => ({ near: 1.5 }), start: c => { c.hose = 5; c.event.start('silt', { sec: 24 }); }, live: c => away(c) + bi('　间距 ', '　Gap ') + m1(SchoolCoach.gap) }),
         ] },
       { id: '4', name: ['队友走失', 'Lost buddy'], goals: [['发现身后没人了', 'Notice when nobody follows'], ['系一条搜索线去找', 'Search on a tied-off line'], ['限时搜索，保住自己的气', 'Limit the search and keep your reserve']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           toHall(.15, 1, ['跟教练到风铃厅', 'Follow to the first room'], ['两人保持能看见对方灯光的距离。', 'Stay close enough to see each other\'s lights.']),
           findBuddy(),
           read(['找到他了', 'You found him'], ['他的灯坏了，停在原地等你。走失的人停住不动，找的人才有机会。', 'His light failed and he waited in place. A lost diver who stays put can be found.']),
@@ -164,9 +159,9 @@
   // =============== 完全洞穴潜水员 ===============
   const clip = more => ({ act: 'clip', t: ['把侧挂瓶挂在主绳上', 'Clip the stage to the line'], s: [`靠近主绳，按 ${key.clip()} 把侧挂瓶挂上去。它就是你回程的保险。`, `Move to the main line and press ${key.clip()} to clip off the stage tank. It is your insurance for the way back.`], check: () => game.staged.length > 0, ...more });
   const pickUp = more => ({ act: 'pick', to: () => game.staged[0]?.np, t: ['取回侧挂瓶', 'Pick up the stage'], s: [`回到存瓶的地方，按 ${key.line()} 取下它。`, `Return to the stage and press ${key.line()} to take it.`], check: c => !game.staged.length && c.d.stages > 0, live: c => bi('距离存瓶 ', 'Stage ') + (game.staged[0] ? m1(c.d.pos.distanceTo(game.staged[0].np)) : '0 m'), coach: () => ({ near: 2.6 }), ...more });
-  const reelTo = (id, min, t, s, more) => ({ act: 'lay', to: () => node(id), t, s, coach: c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true }),
+  const reelTo = (id, min, t, s, more) => ({ act: 'lay', to: () => node(id), t, s, coach: lead,
     start(c) { c.path = way([2, id])(); c.leg = 0; }, live: c => bi(`跳线 ${Math.round(laid(c.d))} m　`, `Jump line ${Math.round(laid(c.d))} m　`) + depth(c),
-    check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.4 && SchoolCoach.gap < 6) c.leg++; return Math.min(1, laid(c.d) / min, .3 + c.leg / c.path.length); }, ...more });
+    check: c => Math.min(1, laid(c.d) / min, .3 + trail(c)), ...more });
   const jumpReel = more => ({ act: 'reel', near: true, t: ['从主绳上接一条跳线', 'Tie a jump into the main line'], s: [`支洞里没有主绳。靠近主绳，按 ${key.reel()} 把线头系在主绳上，再往里走。`, `The side passage has no line. Move to the main line and press ${key.reel()} to tie in before you leave it.`],
     check: c => c.d.reel.laying, coach: () => ({ near: 2.6 }), ...more });
   const chooseWay = (more) => ask(['你站在岔路口，泥沙散去后分不清来路。该信什么？', 'You are at a T and no longer know which way you came. What do you trust?'], [['绳上的线箭头和自己放的标记', 'Line arrows and the marker you placed'], ['感觉哪边眼熟', 'Whichever side looks familiar'], ['水流方向', 'The current'], ['跟着鱼走', 'Follow the fish']], 0,
@@ -176,8 +171,7 @@
     about: ['离开主绳，走进岔路和支洞。你要自己决定走哪条，也要自己保证回得来。', 'Leave the main line for junctions and side passages. You choose the way, and you make sure you can return.'],
     lessons: [
       { id: '1', name: ['岔路口', 'The junction'], goals: [['在岔路口放标记', 'Mark a junction'], ['记住回程该走哪边', 'Know which way leads home'], ['在窄处控制住自己', 'Stay in control in tight passages']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           follow(way([0, 1, 2], .15, 1), { t: ['沿主绳到风铃厅', 'Follow to the first room'], s: ['路程比以前长。留意压力表，153 bar 是你的转身压力。', 'This is a longer swim. Watch your gauge: you turn at 153 bar.'] }),
           follow(way([2, 3]), { t: ['穿过窄道', 'Through the narrows'], s: ['中间有一段只容一人通过。一个一个来，别急着往前挤。', 'One stretch fits only one diver. Go one at a time and do not force it.'] }),
           { act: 'glow', t: ['给回家的路做标记', 'Mark the way home'], s: [`这里主绳分成两条。在来路这一侧按 ${key.glow()} 放一支荧光棒。`, `The main line splits here. Press ${key.glow()} to drop a glowstick on the way you came.`], check: () => game.glowsticks.length > 0 },
@@ -187,8 +181,7 @@
           chooseWay(),
           home(['沿正确的方向出洞', 'Take the right way out'], ['荧光棒那一侧就是回家的路。', 'The glowstick marks the way home.'])] },
       { id: '2', name: ['跳线', 'The jump'], goals: [['从主绳上接一条线进支洞', 'Tie a jump line off the main line'], ['在支洞里断光', 'Lose your light in a side passage'], ['沿自己的线退回主绳', 'Return along your own line']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           follow(way([0, 1, 2], .15, 1), { t: ['沿主绳到风铃厅', 'Follow to the first room'], s: ['支洞的入口在洞厅侧面。', 'The side passage opens off this room.'] }),
           jumpReel(),
           reelTo(7, 22, ['放线进支洞', 'Lay line into the side passage'], ['没有这条线，你就回不到主绳。线放到尽头的小室。', 'Without this line you will not find the main line again. Lay it to the small room at the end.']),
@@ -198,8 +191,7 @@
           grab(['抓住你自己的线', 'Take your own line'], [`现在唯一的路就是你刚才放的那条线。按 ${key.line()} 握住它。`, `The only way out is the line you just laid. Press ${key.line()} to hold it.`], { alarm: true }),
           home(['先回主绳，再出洞', 'Main line first, then out'], ['沿跳线回到主绳，换手，再沿主绳出洞。', 'Follow the jump back to the main line, change lines, then follow it out.'], { alarm: true })] },
       { id: '3', name: ['存一瓶气', 'Stage a tank'], goals: [['把侧挂瓶存在半路', 'Leave a stage on the line'], ['主瓶出事，靠存瓶回家', 'Get home on the stage when the main tank fails'], ['在压力下切换气瓶', 'Switch tanks under pressure']],
-        from: spot([0, 1], .5),
-        steps: () => [
+        steps: () => [dive(),
           follow(way([0, 1], .15, 1), { t: ['沿主绳到转角', 'Follow to the bend'], s: ['今天多带了一瓶气。', 'You carry an extra tank today.'] }),
           clip(),
           follow(way([1, 2]), { t: ['轻装继续往里', 'Continue without it'], s: ['记住存瓶的位置。', 'Remember where you left it.'] }),
@@ -209,8 +201,8 @@
           { act: 'swapTo', t: ['换到这瓶气', 'Switch to it'], s: [`按 ${key.swap()} 换到侧挂瓶。`, `Press ${key.swap()} to breathe from the stage.`], alarm: true, check: c => c.d.active > 0 && c.d.bar > 60, end: c => c.event.stop('leak') },
           home(['用存瓶出洞', 'Exit on the stage'], ['喘匀了再走。半路那一瓶气救了你。', 'Catch your breath, then go. That tank just saved you.'])] },
       { id: '4', name: ['推进器', 'The scooter'], goals: [['推进、换挡、收放', 'Drive, change gear, stow'], ['进窄处前先降速', 'Slow down before tight passages'], ['动力在洞底耗尽，靠脚蹼回家', 'Kick home when the motor dies far inside']],
-        kit: { dpv: 1, bat: 1, glow: 1 }, from: spot([0, 1], .5),
-        steps: () => [
+        kit: { dpv: 1, bat: 1, glow: 1 },
+        steps: () => [dive(),
           follow(way([0, 1], .15, 1), { act: 'ride', t: ['按住，让它拉你走', 'Hold on and let it pull'], s: [`按住 ${key.boost()} 推进，视线朝哪就往哪去。跟上教练，别擦到岩壁。`, `Hold ${key.boost()} to drive. It takes you where you look. Keep up and stay off the walls.`],
             live: c => bi('动力 ', 'Motor ') + c.d.driveStatus + '　' + m1(c.d.depth) }),
           { act: 'gearDown', t: ['进窄处前降到低速', 'Low gear before it narrows'], s: [`按 ${key.gear()} 换挡，换到低速。高速擦碰会撞坏它，贴着绳跑还会缠线。`, `Press ${key.gear()} until you are in low gear. Hitting rock at speed breaks it, and running close to the line can foul the propeller.`],

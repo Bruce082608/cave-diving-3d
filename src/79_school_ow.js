@@ -1,6 +1,6 @@
 // 开放水域潜水员：四节课、一场实操考试、一份笔试。每节课里都藏着一次突发状况。
 SCHOOL_COURSES.ow = (() => {
-  const { kbd, key, at, deep, m1, bar, hover, STOP, HASTE, jump, rate, depth, shareGas, pool, inPack, leave, up, clock, safetyStop, gasQuestion } = SchoolKit;
+  const { kbd, key, at, deep, m1, bar, hover, STOP, HASTE, jump, dive, descend, rate, depth, shareGas, inPack, leave, up, clock, safetyStop, gasQuestion } = SchoolKit;
 
   const lift = c => bi('浮力 ', 'Buoyancy ') + (c.d.lift >= 0 ? '+' : '−') + Math.abs(c.d.lift).toFixed(1) + ' L　' + m1(c.d.depth);
   const together = (lo, hi, t, s, more) => ({ t, act: 'shareUp', to: (lo + hi) / 2, s, hold: 1.2, coach: () => ({ near: 1.5 }), check: c => c.sharing && deep(c.d, lo, hi),
@@ -25,9 +25,9 @@ SCHOOL_COURSES.ow = (() => {
         { ...up({ coach: null }), t: bi('走散就去水面会合', 'Meet at the surface'), s: bi(`找不到人，就慢慢上升，到水面会合。按住 ${key.up()}，边升边呼气，不要冲刺。`, `If you cannot find each other, rise slowly and meet at the surface. Hold ${key.up()}, breathe out, do not sprint.`), end: c => { c.event.stop('alone'); SchoolCoach.place(at(14, .3, .1)); } },
         leave(),
       ] },
-    { id: '2', name: ['气瓶和仪表', 'Tanks and gauges'], kit: { stage: 1 }, from: pool(16, -.4, 9), allow: ['pack', 'swap', 'quick'],
+    { id: '2', name: ['气瓶和仪表', 'Tanks and gauges'], kit: { stage: 1 }, allow: ['pack', 'swap', 'quick'],
       goals: [['看懂潜水电脑和压力表', 'Read your computer and gauge'], ['在背包里换气瓶，再用快捷键换回来', 'Switch tanks in the pack, then by key'], ['主气瓶爆管，靠另一瓶活下来', 'Survive a burst main tank on the spare']],
-      steps: () => [
+      steps: () => [dive(),
         { t: bi('下到 14 米，看电脑', 'Go to 14 m and read the computer'), focus: 'computer', s: bi('大数字是深度。「免减压时间」是还能停留的分钟数，越深减得越快，归零就不能直接出水。', 'The big number is depth. No-deco time is how many minutes you can stay. It drops faster with depth, and at zero you can no longer go straight up.'), hold: 1.5,
           coach: () => ({ at: at(20.5, -.4, 13.8) }), check: c => deep(c.d, 13, 15.8), live: depth },
         { focus: 'pressure', t: bi('读压力表', 'Read the gauge'), ask: c => ({ ...gasQuestion(c), q: bi('看压力表。满瓶是 230 bar，现在大约还剩多少？', 'Look at the gauge. Full is 230 bar. About how much is left?'),
@@ -39,21 +39,21 @@ SCHOOL_COURSES.ow = (() => {
           start(c) { c.d.tanks[0].bar = Math.min(c.d.tanks[0].bar, 75); c.event.start('leak', { rate: 8, floor: 0, tank: c.d.tanks[0] }); }, check: c => c.d.active > 0 && c.d.bar > 50, live: c => bi(`主瓶 ${bar(c.d)} bar`, `Main ${bar(c.d)} bar`) },
         { ...up(), t: bi('带着剩下的气回去', 'Take what is left and go'), s: bi(`丢了一瓶气，这一潜就结束了。按住 ${key.up()} 上升到 5 米，升速别超过 12 米/分。`, `One tank gone ends the dive. Hold ${key.up()} and rise to 5 m, slower than 12 m/min.`), act: 'shareUp', check: c => c.d.depth < 6 },
       ] },
-    { id: '3', name: ['中性浮力', 'Neutral buoyancy'], from: pool(14.5, -.4, 10),
+    { id: '3', name: ['中性浮力', 'Neutral buoyancy'],
       goals: [['充气、放气，找到不沉不浮的状态', 'Inflate and vent until neutral'], ['不踢水悬停', 'Hover without kicking'], ['充气阀卡死，阻止失控上升', 'Stop a runaway ascent from a stuck inflator']],
-      steps: () => [
+      steps: () => [dive(), descend(10),
         { t: bi('充气到不沉不浮', 'Inflate until you float level'), s: bi(`水压压扁了浮力背心，你在往下沉。短促地按 ${key.inf()} 充气，过头了按 ${key.def()} 放气，让浮力接近 0。`, `Pressure has squeezed your BCD and you are sinking. Tap ${key.inf()} to add air, ${key.def()} to release it, until buoyancy is near 0.`), hold: 1,
-          start: c => { c.d.bcd = Math.max(0, c.d.bcd - 6); }, check: c => Math.abs(c.d.lift) < .45 && !c.d.kicking && c.d.depth > 4, live: lift },
+          start: c => { c.d.bcd = Math.max(0, 4.6 * ambP(c.d.depth) - 10.2); }, check: c => Math.abs(c.d.lift) < .45 && !c.d.kicking && c.d.depth > 4, live: lift },
         { ...hover(10), t: bi('悬停 10 秒', 'Hover for 10 s'), s: bi('手脚都别动，深度变化不超过 1 米。漂走了就点一下充气或放气。考试要做 20 秒。', 'Keep still, within 1 m. Tap inflate or deflate if you drift. The exam asks for 20 seconds.') },
         { t: bi('升到 6 米，再配平一次', 'Rise to 6 m and trim again'), s: bi(`越往上，背心里的气越膨胀，人会越升越快。边升边按 ${key.def()} 放气。`, `The BCD expands as you rise and speeds you up. Vent with ${key.def()} on the way.`), hold: 1,
           coach: () => ({ at: at(14, -.4, 5.8) }), check: c => deep(c.d, 5, 7) && Math.abs(c.d.lift) < .45 && !c.d.kicking, live: lift },
         { alarm: true, act: 'inflator', t: bi('充气阀卡住了！', 'Your inflator is stuck!'), s: bi(`气一直往背心里灌，你正被拽向水面。按 ${kbd('interact', '拔管', 'Unplug')} 拔掉充气管，再按住 ${key.def()} 放气。`, `Gas keeps pouring into your BCD and drags you up. Press ${kbd('interact', '拔管', 'Unplug')} to disconnect the hose, then hold ${key.def()} to vent.`),
           start: c => c.event.start('inflator', { rate: 3.6 }), hold: 1.2, check: c => !c.event.get('inflator') && c.d.lift < .6 && Math.abs(c.d.ascRate) < 5, live: rate },
       ] },
-    { id: '4', name: ['没气了怎么办', 'Out of gas'], from: pool(20, -.4, 14),
+    { id: '4', name: ['没气了怎么办', 'Out of gas'],
       goals: [['从潜伴那里接过备用二级头', 'Take your buddy\'s spare regulator'], ['共用一瓶气，控制住上升速度', 'Share gas and control your ascent'], ['在 5 米做安全停留', 'Make a safety stop at 5 m']],
-      steps: () => [
-        shareGas(bi('吸不到气了！', 'No gas!'), bi(`别往水面冲。你能憋 30 秒：游向教练，靠近后按 ${key.take()} 接过他的备用二级头。`, `Do not bolt for the surface. You have 30 seconds. Swim to your instructor and press ${key.take()} to take the spare regulator.`), { start: () => SchoolCoach.place(at(14, -.4, 13)) }),
+      steps: () => [dive(), descend(14),
+        shareGas(bi('吸不到气了！', 'No gas!'), bi(`别往水面冲。你能憋 30 秒：游向教练，靠近后按 ${key.take()} 接过他的备用二级头。`, `Do not bolt for the surface. You have 30 seconds. Swim to your instructor and press ${key.take()} to take the spare regulator.`)),
         together(8, 11, bi('一起升到 10 米', 'Ascend together to 10 m'), bi('软管只有两米长，保持在一臂之内。升速超过 12 米/分电脑会报警，听到就松手。', 'The hose is only two metres long, so stay within arm\'s reach. Above 12 m/min the computer beeps. Let go when it does.')),
         shareGas(bi('又断了，这次看不见人', 'Gone again, and you cannot see'), bi('刚换回自己的气瓶，气又断了，泥沙也起来了。先找到教练的灯！', 'You were just back on your own tank when it failed again, and silt is rising. Find your instructor\'s light!'), { start: c => { c.event.start('silt', { sec: 6 }); }, coach: c => ({ near: c.sharing ? 1.5 : 5 }) }),
         together(4, 6, bi('升到 5 米', 'Up to 5 m'), bi('越慌越要慢。贴紧教练，一起停在 5 米。', 'The more frightened you are, the slower you go. Stay close and stop together at 5 m.')),

@@ -66,7 +66,9 @@ function bot() {
     if (d.plan.pending) return;
     if (Math.hypot(d.pos.x, d.pos.z) > 17 && away !== false) home(); else toDepth(Math.max(upTo, stop + .25));
   };
-  let n = 0;
+  // 全程不许瞬移：教练再急，也要自己游过去
+  let n = 0, last = null; window.leap = 0;
+  const watch = () => { const p = G.state === 'diving' ? G.diver.pos : null; if (p && last) window.leap = Math.max(window.leap, p.distanceTo(last)); last = p && p.clone(); };
   window.play = (until, max = 9000, opt = {}) => {
     // 推进时不画面，物理和判定照常，快很多。一次最多跑 25 秒。
     const dt = opt.dt || 1 / 20, { post } = __dbg, draw = post.render, begun = performance.now();
@@ -77,7 +79,7 @@ function bot() {
       if (!r || until?.(r) || performance.now() - begun > 25000) break;
       const s = r.steps[r.i], c = r.c, d = G.diver;
       if (!decoFF.on) G.keys = {};
-      if (decoFF.on) { step(3, dt); continue; }
+      if (decoFF.on) { step(3, dt); last = null; continue; }
       if (!s || r.wait) {}
       else if (opt.idle?.(s)) {}
       else if (s.read) School.key({ code: 'Enter', preventDefault() {} });
@@ -139,7 +141,7 @@ function bot() {
           case 'hypoxia': toDepth(1.3); if (d.depth < 2) use('tx'); break;
           case 'lostGas': { const i = d.tanks.findIndex(t => !t.loop && t.bar > 5 && (d.depth > 40 ? t.gas === 'tx' : t.gas === 'air')); if (c.t > .3 && i >= 0 && d.outOfGas) switchToTankIndex(i); break; }
           case 'depth': if (d.depth > 24) home(); else toDepth((s.lo + s.hi) / 2); break;
-          case 'decoTo': if (d.depth > 21.6) deco(21); else if (d.depth < 18.8) G.keys.down = true; break;
+          case 'decoTo': if (d.depth > s.hi - .2) deco(Math.min(21, s.hi - .5)); else if (d.depth < 18.8) G.keys.down = true; break;
           case 'ascendSwap': if (d.depth > 21) deco(20.6); else use('ean'); break;
           case 'deco': if (s.exit && !d.plan.firstStop && !d.plan.pending && d.ceil <= 0 && d.depth < 6.5) { if (d.pos.y > -.9) doAction('interact'); else if (d.ascRate < 7) G.keys.up = true; } else deco(5); break;
           case 'wait': if (/turned/.test(text)) { d.yaw += .06; Attitude.reset(d); } break;
@@ -154,9 +156,9 @@ function bot() {
             else if (/gap|sharing/.test(text) && SchoolCoach.gap > 2.2) swim(SchoolCoach.pos);
         }
       }
-      step(3, dt);
+      step(3, dt); watch();
     }
-    G.keys = {}; post.render = draw; if (School.run) step(1, .01);
+    last = null; G.keys = {}; post.render = draw; if (School.run) step(1, .01);
     const r = School.run, d = G.diver;
     return { trace, frames: n, ms: Math.round(performance.now() - begun), step: r ? r.i : null, title: r && r.steps[r.i]?.t, state: G.state, pos: d.pos.toArray().map(v => +v.toFixed(1)), bar: d.tanks.map(t => t.gas + ':' + Math.round(t.bar)), stop: d.plan.firstStop, dead: d.dead, ev: ['panic', 'leak', 'inflator', 'silt', 'snag', 'drift'].filter(k => SchoolEvents.get(k)), live: document.querySelector('#schoolLive').textContent };
   };
@@ -218,6 +220,7 @@ async function main() {
     for (let i = from; i <= to; i++) {
       await shot(p, `${cert}${i}-brief`);
       await begin(p);
+      assert.equal(await p.evaluate(() => { window.leap = 0; return __G.state; }), 'shore', `${cert} 第 ${i} 课没有从岸上开始`);
       let at = -1, tense = 0, shared = 0;
       for (let guard = 0; guard < 30; guard++) {
         const r = await play(p, `r=>r.i>${at}&&!r.wait&&(r.c.t>.5||r.steps[r.i].alarm||r.steps[r.i].read||r.answer)`, 9000);
@@ -230,6 +233,7 @@ async function main() {
         if (await p.evaluate(() => { const r = __dbg.School.run; return !!r.steps[r.i].alarm; })) { tense++; if (shots) await play(p, null, 18, '{idle:()=>true}'); await shot(p, `${cert}${i}-${at}`); }
       }
       assert(await p.evaluate(k => __dbg.SchoolRecord.has(k), `${cert}.${i}`), `${cert} 第 ${i} 课没有完成 ` + await p.$eval('#panelCard', e => e.innerText));
+      const leap = await p.evaluate(() => window.leap); assert(leap < 1.5, `${cert} 第 ${i} 课里人被瞬移了 ${leap.toFixed(1)} 米`);
       assert(tense > 0, `${cert} 第 ${i} 课没有突发状况`);
       if (cert + i === 'ow4' || cert + i === 'intro3') assert(shared > 0, '没有测到共用气源');
       console.log(cert, '第', i, '课通过，突发', tense, '次');
@@ -288,10 +292,14 @@ async function main() {
     await click(p, '#schoolWear');
     console.log(cert, '考试、笔试、发证通过', got.no);
   }
-  // 教练领路和玩家冲刺一样快，学员落后时停下来等
+  // 教练领路比玩家冲刺快，学员落后时停下来等，学员抢在前面时追上来。进场后不再有新的着色器要编译。
   async function pace() {
     const p = await open(false, enrolled('ow', 1));
-    await enter(p, 'ow', '1'); await begin(p);
+    await enter(p, 'ow', '1');
+    const programs = await p.evaluate(() => __dbg.renderer.info.programs.length);
+    await begin(p);
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(await p.evaluate(() => __dbg.renderer.info.programs.length), programs, '开始上课后又编译了着色器');
     await play(p, 'r=>r.i>=3&&r.c.t>.2');
     const r = await p.evaluate(() => {
       const { SchoolCoach, THREE, step, Attitude } = __dbg, d = __G.diver, to = new THREE.Vector3(-4, -9, 16), top = f => { let m = 0; for (let i = 0; i < 90; i++) m = Math.max(m, f()); return m; };
@@ -302,10 +310,14 @@ async function main() {
       for (let i = 0; i < 300; i++) SchoolCoach.update(1 / 30, { at: to, lead: true });
       const wait = SchoolCoach.gap;
       d.pos.set(-4, -9, 12); d.vel.set(0, 0, 0); d.yaw = d.vy = 0; d.pitch = d.vp = 0; Attitude.reset(d);
+      SchoolCoach.place(new THREE.Vector3(-14, -9, -8)); d.pos.set(-4, -9, 14);
+      last.copy(SchoolCoach.pos);
+      const chase = top(() => { SchoolCoach.update(1 / 30, { at: to, lead: true }); const s = SchoolCoach.pos.distanceTo(last) * 30; last.copy(SchoolCoach.pos); return s; });
+      d.pos.set(-4, -9, 12); d.vel.set(0, 0, 0); d.yaw = d.vy = 0; d.pitch = d.vp = 0; Attitude.reset(d);
       const sprint = top(() => { __G.keys = { fwd: true, boost: true }; step(1, 1 / 30); return d.speed; });
-      return { lead, wait, sprint };
+      return { lead, wait, chase, sprint };
     });
-    assert(r.lead > r.sprint * .95 && r.lead < r.sprint * 1.15, '教练速度和冲刺不一致 ' + JSON.stringify(r));
+    assert(r.lead > r.sprint * 1.1 && r.chase > r.lead * 1.15, '教练游得不够快 ' + JSON.stringify(r));
     assert(r.wait > 4 && r.wait < 7, '学员落后时教练没有等 ' + JSON.stringify(r));
     console.log('教练速度通过', JSON.stringify(r));
   }
@@ -331,7 +343,7 @@ async function main() {
     await click(p, '#btnSchool'); if (shots) await new Promise(r => setTimeout(r, 700)); await shot(p, 'touch-board');
     assert(await p.$eval('#schoolGo', b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), '手机上点不到开始按钮');
     await click(p, '#setClose');
-    // 深洞第 3 课直接从水下开始，第一步是朗读
+    // 深洞第 3 课的第一步是岸上朗读
     await enter(p, 'deep', '3');
     await begin(p);
     await play(p, 'r=>r.c.t>.3', 30, '{idle:()=>true}'); await shot(p, 'touch-read');
