@@ -774,3 +774,28 @@ test('限时地图：独立的说明文件、范围和开放时间，到点停�
   assert.equal((await get('/palau/pass',{headers:{cookie}})).status,403)
   assert.match((await (await dial(join)).read('error')).message,/已结束/)
 })
+
+test('限时地图的下载按人数平分带宽，满员时请后来的稍后再进', {timeout:5000},async t=>{
+  const http=require('node:http'), {pace}=require('./pace.cjs')
+  const back=http.createServer((q,r)=>{ if (q.method==='POST') { let b=''; q.on('data',d=>b+=d); return q.on('end',()=>r.writeHead(b==='ok'?204:403,{'Set-Cookie':'cave_event=x; Path=/'}).end()) }
+    r.writeHead(/cave_event=p/.test(q.headers.cookie)?204:403).end() }).listen(0,'127.0.0.1')
+  await once(back,'listening')
+  let clock=1e6
+  const front=pace({port:0,target:back.address().port,budget:1200000,seats:2,now:()=>clock})
+  await once(front,'listening')
+  t.after(()=>{ for (const s of [front,back]) { s.closeAllConnections(); s.close() } })
+  const url='http://127.0.0.1:'+front.address().port+'/palau/'
+  const pass=(id,uri='/palau/pack/a.bin')=>fetch(url+'pass',{headers:{cookie:'a=1; cave_event='+id,'x-original-uri':uri}}).then(r=>[r.status,r.headers.get('x-rate')])
+  const enter=body=>fetch(url+'enter',{method:'POST',body})
+  assert.deepEqual(await pass('no'),[403,null])
+  assert.deepEqual(await pass('p1'),[204,'100000'])
+  assert.deepEqual(await pass('p1'),[204,'100000'])
+  const ok=await enter('ok'); assert.equal(ok.status,204); assert.match(ok.headers.get('set-cookie'),/^cave_event=x/)
+  assert.equal((await enter('bad')).status,403)
+  assert.deepEqual(await pass('p2'),[204,'50000'])
+  assert.equal((await enter('ok')).status,503)
+  clock+=16000
+  assert.deepEqual(await pass('p3','/palau/'),[204,'1200000'])
+  clock+=16000
+  assert.deepEqual(await pass('p1'),[204,'50000'],'网页还在下载的人要算在内')
+})
