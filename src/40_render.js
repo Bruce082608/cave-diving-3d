@@ -13,7 +13,7 @@ function glowTexture(rows=1) {
 const GLOW_GLSL = `
 uniform highp sampler2D uGlow;
 uniform int uGlowCount;
-uniform vec3 uGlowCol;
+vec3 cdGlowCol(int i) { return texelFetch(uGlow, ivec2(i, 1), 0).rgb; }
 vec4 cdGlow(int i) { return texelFetch(uGlow, ivec2(i % 256, i / 256), 0); }
 `;
 renderer.setPixelRatio(1);
@@ -131,9 +131,8 @@ const U = {
   uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
   uPeerAxis: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 方向、外锥斜率
   uPeerRGB: {value:Array.from({length:3},()=>new THREE.Vector3())},
-  uGlow: { value: glowTexture() },
+  uGlow: { value: glowTexture(3) },   // 第 0 行位置和亮度，第 1 行光晕颜色，第 2 行照在岩壁上的颜色
   uGlowCount: { value: 0 },
-  uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
   uHall: { value: 0 },
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
@@ -542,7 +541,7 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
     vec4 g = cdGlow(i); if (g.w <= 0.0) continue;
     vec3 lp = g.xyz - ro; float b = dot(lp, rd); float h = sqrt(max(dot(lp, lp) - b * b, 0.04));
     float I = (atan((tMax - b) / h) + atan(b / h)) / h;
-    acc += uGlowCol * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
+    acc += cdGlowCol(i) * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
   }
   return acc + cdSunShafts(ro, rd, tMax);
 }
@@ -670,7 +669,7 @@ function patchMaterial(mat, opts = {}) {
               vec3 gv = gg.xyz - vCdW;
               float gd2 = dot(gv, gv) + 0.35;
               float gAtt = gg.w / gd2 * (0.35 + 0.65 * max(dot(wnH, normalize(gv)), 0.0));
-              reflectedLight.indirectDiffuse += diffuseColor.rgb * uGlowCol * gAtt * 0.32;
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * cdGlowCol(i) * gAtt * 0.32;
             }
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(wnH, vCdW) * 0.6;
@@ -684,7 +683,7 @@ function patchMaterial(mat, opts = {}) {
           if (dd >= 169.) continue;
           float falloff = 1. - pow(dd / 169., 2.);
           float ndl = max(dot(normal, mat3(viewMatrix) * v) * inversesqrt(max(dd, .0001)), 0.);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.133,1.,.091) * g.w
+          reflectedLight.directDiffuse += diffuseColor.rgb * texelFetch(uGlow, ivec2(i, 2), 0).rgb * g.w
             * (.66845 * ndl * falloff * falloff / max(dd,.01));
         }
         #endif

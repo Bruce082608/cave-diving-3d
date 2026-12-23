@@ -52,7 +52,7 @@ const SaveFile = (() => {
       cells:list(s.cells,400000,k=>Number.isSafeInteger(k) && k>=-16777216 && k<33554432),
       discSq:list(s.discSq,4096,i=>w.squeezes.some(q=>q.id===i)),
       exploreFrac:num(s.exploreFrac,0,0,1), discoveredNamed:count(s.discoveredNamed,0,4096), namedTotal:w.nodes.filter(n=>n.name).length,
-      trails:list(s.trails,60,a=>xyz(a,60000)).map(a=>[...a]), laid:list(s.laid,2000,a=>xyz(a,60000)).map(a=>[...a]),
+      trails:list(s.trails,60,a=>xyz(a,60000)).map(a=>[...a]), laid:list(s.laid,2000,a=>xyz(a,60000)).map(a=>[...a]), laidColors:cleanLaidColors(s.laidColors),
       lastCenote:int(w.cenotes.length)(s.lastCenote)?s.lastCenote:0,
       dives:count(s.dives), maxDepthEver:num(s.maxDepthEver,0,0,400), totalDist:num(s.totalDist,0,0,1e9),
       cns:num(s.cns,0,0,1000), restMinutes:count(s.restMinutes,720,1440), inWater:s.inWater===true, supplyInstalled:s.supplyInstalled===true,
@@ -60,7 +60,7 @@ const SaveFile = (() => {
       staged:list(s.staged,200,t=>t && [t.x,t.y,t.z].every(v=>fin(v,-20000,20000)) && fin(t.bar,0,300) && isGas(t.gas??'air')).map(t=>({
         x:t.x,y:t.y,z:t.z,d:Array.isArray(t.d) && t.d.length===3 && t.d.every(v=>fin(v,-1,1))?[...t.d]:[1,0,0],
         bar:t.bar,L:STAGE_L,gas:t.gas||'air',placedDive:count(t.placedDive),cacheReady:t.cacheReady===true||undefined,supply:t.supply===true||undefined})),
-      glowsticks:list(s.glowsticks,2000,g=>Array.isArray(g) && (g.length===3 || g.length===4) && g.every(Number.isFinite)).map(g=>[...g]),
+      glowsticks:list(s.glowsticks,2000,g=>Array.isArray(g) && g.length>=3 && g.length<=5 && g.every(Number.isFinite)).map(g=>[...g]),
       signs:Signs.clean(s.signs),
       corpses:list(s.corpses,12,c=>c && [c.x,c.y,c.z].every(v=>fin(v,-20000,20000))).map((c,i)=>({id:count(c.id,i+1),x:c.x,y:c.y,z:c.z,yaw:num(c.yaw,0,-10,10),ccr:c.ccr===true,
         cause:Object.hasOwn(CORPSE_CAUSE_LABEL,c.cause)?c.cause:'drown',diveNum:count(c.diveNum,1),depth:num(c.depth,0,0,400),

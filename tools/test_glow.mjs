@@ -8,9 +8,9 @@ const main=read('src/80_main.js'), render=read('src/40_render.js');
 let wall=1000000;
 const game={t:0,glowsticks:[]}, worldGroup=new THREE.Group();
 const {restore,snapshot,step,U}=vm.runInNewContext([
-  read('src/10_boot.js').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
+  'const ROPE_COLORS=[{}], SETTINGS={};',read('src/10_boot.js').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   render.match(/function glowTexture[\s\S]+?\n}/)[0],
-  'const U={uGlow:{value:glowTexture()},uGlowCount:{value:0}};',
+  'const U={uGlow:{value:glowTexture(3)},uGlowCount:{value:0}};',
   main.match(/const glowGeometry =[\s\S]+?(?=function interact\()/)[0],
   main.match(/const GLOW_LIT_MAX[\s\S]+?\nfunction updateGlowsticks[\s\S]+?\n}/)[0],
   'function restore(save){',main.match(/if \(Array.isArray\(save\?\.glowsticks\)\) \{[\s\S]+?\n  }/)[0],'}',
@@ -21,7 +21,7 @@ restore({updatedAt:wall-300000,glowsticks:[[1,2,3],[4,5,6,wall-600000],[0,0,0,Na
 step(0);
 assert.equal(game.glowsticks.length,257);
 assert.equal(U.uGlowCount.value,8);
-assert.equal(U.uGlow.value.image.height,1);
+assert.equal(U.uGlow.value.image.height,3);
 assert(Array.from(U.uGlow.value.image.data.slice(0,32)).every(Number.isFinite));
 assert.equal(game.glowsticks[0].strength,.5);
 game.t+=100000; step(.01);

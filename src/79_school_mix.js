@@ -7,7 +7,7 @@
   const deepMix = id => GASES[id].fHe > 0 && GASES[id].min === 0 && GASES[id].max >= 45;
   const richMix = id => GASES[id].fHe === 0 && o2(id) >= 28 && GASES[id].max >= 30;
   const worn = test => game.diver.tanks.find(t => !t.loop && test(t.gas))?.gas;
-  const range = () => mixes().map(id => GASES[id].mix + bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m').join('　');
+  const range = () => mixes().map(id => GASES[id].mix + (GASES[id].range === DILUENT_ONLY ? bi(' 不能直接呼吸', ' not breathable') : bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m')).join('　');
   const shaft = spot([8, 9], 0);
   const wrongTank = c => { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); audio.clank(.8); };
   const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });

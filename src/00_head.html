@@ -378,10 +378,10 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .plTip{position:absolute;pointer-events:none;bottom:6px;left:6px;right:6px;text-align:center;color:#c4dddb;font-size:12px;text-shadow:0 1px 3px #020c12,0 0 6px #020c12}
 .plLegend span[hidden]{display:none}
 .plLegend .optimal::before{content:'';width:20px;border-bottom:3px solid #ff4854;border-radius:2px}
-.plLegend .stg::before{background:#f0ba2c;border-radius:1px;transform:rotate(45deg)}
 .plLegend{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:5px 20px;margin-top:10px;color:var(--muted);font-size:12px}
 .plLegend span{display:flex;align-items:center;gap:6px}
 .plLegend i,.plLegend :is(.stg,.drop,.tgt)::before{content:'';box-sizing:border-box;width:9px;height:9px;border-radius:50%;background:#d6dfe2}
+.plLegend .stg::before{background:#f0ba2c;border-radius:1px;transform:rotate(45deg)}
 .plLegend .drop::before{background:none;border:1px dashed var(--beam)}
 .plLegend .tgt::before{background:none;border:2px solid var(--beam)}
 .plLegend :is(.perm,.laid,.ceiling)::before{content:'';width:18px;border-bottom:2px dashed #c4d2d0}
@@ -1799,6 +1799,9 @@ body.touch #dockUse::before{display:none}
 }
 #loopLed{position:absolute;left:calc(50% - 4px);bottom:17%;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor,0 0 14px currentColor}
 .loopSetup{grid-column:1/-1;display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;color:#b8d6d1;font-size:13px;margin:0 0 7px}
+.tintRow{display:flex;align-items:center;gap:8px;font-size:13px;color:#b8d6d1}
+.tintNext{display:inline-flex;align-items:center;gap:7px;margin:0}
+.tintNext i{width:15px;height:15px;border-radius:50%;background:var(--tint);border:1px solid #0b1416}
 .loopSetup b{color:#90e3c3;letter-spacing:.1em}
 .loopSetup small{color:#eac784}
 .mixEditor{grid-column:1/-1;margin:0 0 7px}

@@ -122,6 +122,7 @@ function slotData() {
     lastRoute:game.lastRoute,
     trails: game.trails.slice(-60).map(t => t.flat().map(v => Math.round(v * 10) / 10)),
     laid: game.lines.filter(l => !l.permanent).map(l => l.pts.flatMap(p => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100, Math.round(p.z * 100) / 100])),
+    laidColors: laidColors(),
     lastCenote: game.lastCenote, dives: game.dives, maxDepthEver: Math.max(game.maxDepthEver || 0, d.maxDepth), totalDist: game.totalDist || 0,
     T: Array.from(d.T), cns: d.cns,
     clockMinutes:game.clockMinutes, restMinutes:game.restMinutes, pendingRest:game.pendingRest,
@@ -130,7 +131,7 @@ function slotData() {
     history: game.history,
     supplyInstalled: true,
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, cacheReady: st.cacheReady || undefined, supply: st.supply || undefined })),
-    glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
+    glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt, ...(g.color ? [g.color] : [])]),
     signs: Signs.save(),
     difficulty: game.diffChosen ? game.difficulty : undefined, setup: game.diveSetup,   // 还没选难度的新档不替玩家定下来
     corpses: game.corpses.map(serializeCorpse),
@@ -373,7 +374,7 @@ async function boot() {
   laidLineMesh = registerRopeMesh(new THREE.Mesh(buildRopeGeometry([]), ropeMaterial(0xeaa630, 0.2)));
   laidLineMesh.frustumCulled = false; laidLineMesh.visible = false; worldGroup.add(laidLineMesh);
   laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
-  reelLineMesh = createReelRopeMesh(laidLineMesh.material);
+  reelLineMesh = createReelRopeMesh(ropeMaterial(0xeaa630, 0.2));
   worldGroup.add(reelLineMesh);
   buildArrowsAndTags(world, perm);
   // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
@@ -381,9 +382,10 @@ async function boot() {
   const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(signMat);
   warningSigns = buildWarningSigns(world, worldGroup, signMat);
+  const tints = cleanLaidColors(save?.laidColors);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
-    if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false, netKey: arr.key }; game.lines.push(l); LineIndex.addLine(l); }
+    if (pts.length > 1) { const l = { pts, exitAtStart: true, permanent: false, netKey: arr.key, color: tints[ropeTag(arr)] || 0 }; game.lines.push(l); LineIndex.addLine(l); }
   }
   rebuildLaidLines();
 
@@ -475,10 +477,10 @@ async function restoreProgress(world, save, career, supplyLine) {
   if (Array.isArray(save?.glowsticks)) {
     const now = Date.now();
     for (const pos of save.glowsticks) {
-      if (!Array.isArray(pos) || ![3,4].includes(pos.length) || !pos.every(Number.isFinite)) continue;
+      if (!Array.isArray(pos) || ![3,4,5].includes(pos.length) || !pos.every(Number.isFinite)) continue;
       // 旧存档只存位置，按最后保存时间估算。
       const litAt = Math.min(now, pos[3] ?? (Number.isFinite(save.updatedAt) ? save.updatedAt : now));
-      if (now-litAt < GLOW_LIFETIME) spawnGlow(new THREE.Vector3().fromArray(pos), null, litAt);
+      if (now-litAt < GLOW_LIFETIME) spawnGlow(new THREE.Vector3().fromArray(pos), null, litAt, null, pos[4]);
     }
   }
   Signs.restore(save?.signs, !!game.coop);
@@ -1347,6 +1349,8 @@ function pause() {
 document.addEventListener('pointerlockchange', () => {
   resetDesktopLook(45);
   if (document.pointerLockElement !== canvas && canDesktopLook() && !DEBUG) pause();
+  // 锁定要等浏览器批准。批准前已经打开电脑、聊天或暂停菜单时立刻放开，免得鼠标点不到界面。
+  if (document.pointerLockElement === canvas && (game.paused || CoopChat.typing || (game.state === 'shore' && Dock.busy))) document.exitPointerLock();
   updateClickHint();
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
@@ -2158,7 +2162,8 @@ function startReel() {
       if (WF.field(cand.x, cand.y, cand.z) >= 0.20) { start = cand; onRock = true; }
     }
   }
-  const line = { pts: [start], exitAtStart: true, permanent: false };
+  const line = { pts: [start], exitAtStart: true, permanent: false, color: ROPE_COLORS[SETTINGS.ropeColor] ? SETTINGS.ropeColor : 0 };
+  reelLineMesh.material.uniforms.uColor.value.copy(ropeColor(line.color).body);
   game.lines.push(line);
   game.coop?.lineUpdate(line);
   d.reel.laying = true; d.reel.line = line;
@@ -2225,20 +2230,55 @@ function dropGlow(specificItem = null) {
     if (item.sticks <= 0) { const idx = d.inv.indexOf(item); if (idx >= 0) d.inv.splice(idx, 1); }
   }
   d.glows--;
-  const pos = d.handPos(new THREE.Vector3()), dir = d.forward(new THREE.Vector3());
-  spawnGlow(pos,game.coop?.trip.shared ? null : dir,Date.now(),game.coop?.glow(pos,dir));
+  const pos = d.handPos(new THREE.Vector3()), dir = d.forward(new THREE.Vector3()), color = glowColorOf(SETTINGS.glowColor);
+  spawnGlow(pos,game.coop?.trip.shared ? null : dir,Date.now(),game.coop?.glow(pos,dir,color),color);
   audio.click(0.08);
   UI.toast('已放下荧光棒，剩 ' + d.glows + ' 支');
   if (game.packOpen) renderDivePack();
 }
 const glowGeometry = new THREE.CylinderGeometry(.017, .017, .21, 10);
 const GLOW_LIFETIME = 10 * 60 * 1000;
-const glowColor = new THREE.Color(.65, 3.8, .58);
-function spawnGlow(pos, dir = null, litAt = Date.now(), id = null) {
-  const mesh = new THREE.Mesh(glowGeometry, new THREE.MeshBasicMaterial({color:glowColor}));
+// 棒身、水中光晕、照在岩壁上的颜色，以及界面色块。顺序写进存档和联机编号，只能往后加。
+const GLOW_COLORS = [
+  { name:'绿色', ui:'#63f05c', tube:[.65,3.8,.58], halo:[.35,1,.3], wall:[.133,1,.091] },
+  { name:'蓝色', ui:'#4aa8ff', tube:[.45,1.9,4.8], halo:[.2,.62,1.35], wall:[.06,.5,1.6] },
+  { name:'红色', ui:'#ff4b3e', tube:[4.8,.45,.35], halo:[1.4,.2,.15], wall:[1.7,.07,.045] },
+  { name:'橙色', ui:'#ffa62e', tube:[4.4,1.9,.25], halo:[1.2,.6,.1], wall:[1.4,.45,.03] },
+  { name:'紫色', ui:'#d66bff', tube:[3.2,.7,4.4], halo:[.9,.28,1.2], wall:[.95,.12,1.35] },
+  { name:'白色', ui:'#eef4f6', tube:[3.1,3.3,3.5], halo:[.78,.84,.9], wall:[.72,.82,.92] },
+].map(c => ({...c, body:new THREE.Color(...c.tube)}));
+const glowColorOf = n => GLOW_COLORS[n] ? n : 0;
+// 联机编号的十亿位带颜色，服务器和旧版网页都不用改，旧版一律显示原来的颜色。
+const NET_COLOR_STEP = 1e9;
+const netColor = (id, list) => { const n = Math.floor(Number(String(id).split(':').at(-1)) / NET_COLOR_STEP); return list[n] ? n : 0; };
+const TINTS = {
+  glowColor: { label:'荧光棒颜色', short:'荧光棒', list:GLOW_COLORS },
+  ropeColor: { label:'引导绳颜色', short:'引导绳', list:ROPE_COLORS },
+};
+// 点一下换下一种颜色，色点显示当前选的。装备台和水下背包共用。
+function tintPickerHTML(key) {
+  const {label, short, list} = TINTS[key], now = list[SETTINGS[key]] || list[0];
+  return `<button type="button" class="sm tintNext" data-tint-next="${key}" style="--tint:${now.ui}" aria-label="${label}" data-tip="${label} · 点击换下一种"><i></i>${short}</button>`;
+}
+function bindTintPicker(root) {
+  root.querySelectorAll('[data-tint-next]').forEach(b => b.onclick = () => {
+    const key = b.dataset.tintNext, {list} = TINTS[key], n = ((SETTINGS[key] || 0) + 1) % list.length;
+    SETTINGS[key] = n; saveSettings();
+    b.style.setProperty('--tint', list[n].ui);
+  });
+}
+// 存档里的绳只是坐标。颜色另存一份，用开头两个点指认，合并和续接绳子时不会对错号。
+const ropeTag = flat => flat.slice(0, 6).join();
+const flatRope = l => l.pts.slice(0, 2).flatMap(p => p.toArray()).map(v => Math.round(v * 100) / 100);
+const laidColors = () => Object.fromEntries(game.lines.filter(l => !l.permanent && l.color && l.pts.length > 1).map(l => [ropeTag(flatRope(l)), l.color]));
+const cleanLaidColors = o => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).slice(0, 2000)
+  .filter(([k, n]) => k.length < 120 && Number.isInteger(n) && n > 0 && ROPE_COLORS[n]));
+function spawnGlow(pos, dir = null, litAt = Date.now(), id = null, color = id ? netColor(id, GLOW_COLORS) : 0) {
+  color = glowColorOf(color);
+  const mesh = new THREE.Mesh(glowGeometry, new THREE.MeshBasicMaterial({color:GLOW_COLORS[color].body}));
   mesh.position.copy(pos); mesh.rotation.set(Math.random() * 3, 0, Math.random() * 3);
   worldGroup.add(mesh);
-  game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, litAt, id, strength:1});
+  game.glowsticks.push({mesh, pos:mesh.position, vel:dir?.clone().multiplyScalar(.6), settled:!dir, litAt, id, color, strength:1});
 }
 function removeGlow(g) {
   const i=game.glowsticks.indexOf(g);
@@ -2946,7 +2986,7 @@ function updateGlowsticks(dt) {
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
     g.strength=game.coop?.trip.shared ? 1 : clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
     if (!g.strength) { removeGlow(g); continue; }
-    g.mesh.material.color.copy(glowColor).multiplyScalar(g.strength);
+    g.mesh.material.color.copy(GLOW_COLORS[g.color].body).multiplyScalar(g.strength);
     if (!g.settled) {
       g.vel.multiplyScalar(Math.exp(-dt * 1.5)); g.vel.y -= 0.12 * dt;
       g.pos.addScaledVector(g.vel, dt);
@@ -2972,6 +3012,8 @@ function updateGlowsticks(dt) {
     if (w<=0) continue;
     g.pos.toArray(data,n*4);
     data[n*4+3]=w;
+    const c=GLOW_COLORS[g.color];
+    data.set(c.halo,(256+n)*4); data.set(c.wall,(512+n)*4);
     n++;
   }
   U.uGlowCount.value=n;
@@ -3538,7 +3580,7 @@ function updateDiving(dt, elapsed) {
       W.gasMis = key;
       // 完全拟真：电脑只会在氧分压过低时报警（太深用错气的后果只能自己从仪表和身体感觉里察觉）
       if (advising()) {
-        UI.toast((d.gasUnder > 1 ? g.short + '只能在 ' + Math.ceil(lowLimit(g)) + ' m 以下吸' : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 1 ? 'bad' : 'warn', 6000);
+        UI.toast((d.gasUnder > 1 ? g.short + lowText(g) : g.short + '只适合 ' + g.range) + ' —— ' + gasMismatchAdvice(d), d.gasUnder > 1 ? 'bad' : 'warn', 6000);
         audio.beep(d.gasUnder > 1 ? 2500 : 2100, 2, 0.05);
       } else if (d.gasUnder > 1) audio.beep(2500, 2, 0.05);
     } else if (d.gasUnder < 0.5 && d.gasOver < 0.5) W.gasMis = '';
@@ -3696,7 +3738,7 @@ function updateDiving(dt, elapsed) {
   if (advising() || (game.school && d.outOfGas)) {
     if (d.loopAlarm) warn = 'CCR · '+d.loopAlarm+' · '+loopAdvice(d);
     else if (d.outOfGas) warn = '气体耗尽 —— 屏住呼吸 ' + Math.max(0, 32 - d.hold).toFixed(0) + ' 秒';
-    else if (d.gasUnder > 1) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + '只能在 ' + Math.ceil(lowLimit(d.gasDef)) + ' m 以下吸 —— ' + gasMismatchAdvice(d);
+    else if (d.gasUnder > 1) warn = (d.lean > 0.3 ? '缺氧！' : '') + d.gasDef.short + lowText(d.gasDef) + ' —— ' + gasMismatchAdvice(d);
     else if (d.co2 > 0.85) warn = '严重碳醉（CO₂ 过高）—— 立刻停下按住 ' + K('calm') + ' 稳呼吸或上浮！';
     else if (d.violation > 0.4) warn = '越过减压天花板！立刻下潜到 ' + Math.ceil(d.ceil) + ' m 以下';
     else if (d.vertigo > 0.3) warn = '眩晕 —— 停止上浮，往下沉一两米，稳住别乱游';
@@ -4232,8 +4274,8 @@ function bindMixEditor(el, items) {
       el.querySelector(`[data-mix="${row.dataset.mix}"] [${focus}]`)?.focus({preventScroll:true});
     };
     row.querySelector('[data-mix-preset]').onchange = e => { if (e.target.value) set(e.target.value, 'data-mix-preset'); };
-    o2.onchange = () => set(mixId(o2.valueAsNumber || GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-o2');
-    he.onchange = () => set(mixId(o2.valueAsNumber || GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-he');
+    o2.onchange = () => set(mixId(Number.isFinite(o2.valueAsNumber) ? o2.valueAsNumber : GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-o2');
+    he.onchange = () => set(mixId(Number.isFinite(o2.valueAsNumber) ? o2.valueAsNumber : GASES[it.gas].fO2 * 100, he.valueAsNumber), 'data-mix-he');
   });
 }
 function renderPack(el) {
@@ -4262,6 +4304,7 @@ function renderPack(el) {
         <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${used / PACK_CAP * 100}%"></i></span>
           <span data-tip="${lo.ccr?'应急瓶共':'主背瓶与'} ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">${lo.ccr?'应急':'总气量'} ${Math.round(totalL)} L</span></div>
         ${packGridHTML(preview.inv, 'loadout')}
+        ${lo.reel || lo.glow ? `<div class="tintRow"><span>颜色</span>${lo.reel ? tintPickerHTML('ropeColor') : ''}${lo.glow ? tintPickerHTML('glowColor') : ''}</div>` : ''}
       </div>
     </div>
     <div class="supplyTray">
@@ -4284,6 +4327,7 @@ function renderPack(el) {
     syncLoadoutFromItems(items); renderPack(el);
   });
   bindMixEditor(el, items);
+  bindTintPicker(el);
   const bail=el.querySelector('[data-bail]');
   if (bail) bail.onclick=()=>{
     const order=['stage','stageTx','stageDeep'].slice(0,['air','tx','deep'].indexOf(preview.loop.gas)+1);
@@ -4566,6 +4610,7 @@ function renderDivePack(soft = false) {
     <div class="packTop">
       <div class="packTitle">潜水装备${d.loop?`<small data-live="controller"></small><small data-live="loopGas"></small>`:''}</div>
       ${d.loop?'<span data-live="bailout" data-tip="当前深度能直接呼吸的侧挂余气，外接会共用。撤离全程需求请在岸站核算"></span>':''}
+      ${d.inv.some(it => it.type === 'reel') ? tintPickerHTML('ropeColor') : ''}${d.glows ? tintPickerHTML('glowColor') : ''}
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
       <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
     </div>
@@ -4608,6 +4653,7 @@ function renderDivePack(soft = false) {
   });
   bindRope(ov, hooks);
   bindPackTips(ov, true);
+  bindTintPicker(ov);
   QuickBar.bind(ov, d);
   ov.querySelector('.packBody').scrollTop = scrollTop;
   const gridEl = ov.querySelector('.packGrid');
@@ -5179,7 +5225,7 @@ function gasMismatchAdvice(d) {
   const g = d.gasDef;
   if (d.gasUnder > 0) {
     const other = d.tanks.findIndex((t, i) => !t.loop && i !== d.active && t.bar > 3 && GASES[t.gas].min < g.min);
-    return other >= 0 ? '按 ' + K('swap') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : '往下潜到 ' + Math.ceil(lowLimit(g)) + ' m 以下';
+    return other >= 0 ? '按 ' + K('swap') + ' 换回' + (d.tanks[other].back ? '主背瓶' : d.tanks[other].name) : g.range === DILUENT_ONLY ? '马上换别的气' : '往下潜到 ' + Math.ceil(lowLimit(g)) + ' m 以下';
   }
   if (d.depth < g.min) return '能呼吸，但会拖长减压';
   return '往上游到 ' + g.max + ' m 以内';

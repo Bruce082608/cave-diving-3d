@@ -113,7 +113,7 @@ function deepMaterial(fish,cat=false) {
         for(int i=0;i<uGlowCount;i++) {
           vec4 g=cdGlow(i);
           vec3 delta=g.xyz-vW;
-          lit+=base*uGlowCol*g.w*.3/(dot(delta,delta)+.5);
+          lit+=base*cdGlowCol(i)*g.w*.3/(dot(delta,delta)+.5);
         }
         glow*=exp(-range*.045)*(1.-smoothstep(19.,33.,range))*(1.-.65*uFlood);
         gl_FragColor=vec4(cdWater(lit+glow,vW,0.),1.);

@@ -32,18 +32,21 @@ for (const g of Object.values(GAS_PRESETS)) {
 }
 // 开放式气体的安全氧分压。推荐深度只影响麻醉和提示，能不能呼吸看这里。
 const PO2_LOW = .18, PO2_HIGH = 1.6;
-const lowLimit = g => Math.max(0,(PO2_LOW/g.fO2-1.013)*10);   // 比这个深度浅就会缺氧
+const lowLimit = g => g.fO2>0 ? Math.max(0,(PO2_LOW/g.fO2-1.013)*10) : 999;   // 比这个深度浅就会缺氧；不含氧的气在哪里都不够
+// 任何深度都不能直接呼吸的自配气，只能接到 CCR 稀释口。
+const DILUENT_ONLY = '无 · 只作稀释气';
+const lowText = g => g.range===DILUENT_ONLY ? '不能直接呼吸' : '只能在 '+Math.ceil(lowLimit(g))+' m 以下吸';
 // 开放式缺氧：氧分压低于 0.18 开始有症状，0.146 以下最终昏迷。越低发作越快，0.10 约 23 秒、0.145 约 50 秒。
 const leanLevel = po2 => 1-smooth(.14,PO2_LOW,po2);
 const leanSpeed = po2 => lerp(.3,.08,smooth(.1,.15,po2));
 // ---------- 自配混合气 ----------
 // 气瓶只是容器，配比写在气体编号里：m32-0 是 32% 氧，m21-35 是 21% 氧、35% 氦，其余为氮。
 // 存档、存瓶、遗体和联机都只传这个编号，不需要登记新的瓶型。
-const MIX_DEFAULT = 'm32-0', MIX_O2 = [5,100], MIX_HE = 95;
+const MIX_DEFAULT = 'm32-0', MIX_O2 = [0,100], MIX_HE = 95;
 const MIX_CHOICES = [[21,0],[32,0],[36,0],[50,0],[21,35],[18,45],[15,55],[10,70],[21,79],[10,90]];
 // 与标准气配比相同时直接归到标准气，同一种气不会有两套适用深度。
 function mixId(o2,he) {
-  o2=clamp(Math.round(o2)||MIX_O2[0],...MIX_O2); he=clamp(Math.round(he)||0,0,Math.min(MIX_HE,100-o2));
+  o2=clamp(Math.round(o2)||0,...MIX_O2); he=clamp(Math.round(he)||0,0,Math.min(MIX_HE,100-o2));
   return Object.values(GAS_PRESETS).find(g=>Math.round(g.fO2*100)===o2 && Math.round(g.fHe*100)===he)?.id || 'm'+o2+'-'+he;
 }
 const mixCache = new Map();
@@ -58,9 +61,12 @@ function mixGas(id) {
   const narcP=lerp(ambP(30),ambP(100)*(.28+.23*.6)/.79,Math.min(1,fHe/.6));
   const rho=(1.429*fO2+1.251*fN2+.1785*fHe)/1.013;
   const min=Math.ceil(lowLimit({fO2}));
-  const max=abyss?999:Math.max(min,Math.floor((Math.min(1.6/fO2,narcP/Math.max(narcF,.01),6.9/rho)-1.013)*10));
-  const g={id,custom:true,name:'自配混合气',short:'自配',tag:'配',mix:!he?'EAN'+o2:o2+he===100?'Heliox '+o2+'/'+he:'TX '+o2+'/'+he,
-    fO2,fHe,fN2,narcF,min,max,color:'#c5a5ff',deco:max<30,range:abyss?min+' m 以深':min+'–'+max+' m'};
+  const limit=Math.floor((Math.min(fO2?1.6/fO2:Infinity,narcP/Math.max(narcF,.01),6.9/rho)-1.013)*10);
+  // 含氧低到够呼吸时已经超过深度上限，等于哪里都不能直接吸。上限仍留给 CCR 稀释气用。
+  const none=!o2 || (o2<5 && !abyss && limit<min);
+  const max=abyss?999:none?limit:Math.max(min,limit);
+  const g={id,custom:true,name:'自配混合气',short:'自配',tag:'配',mix:!o2&&!he?'N₂':!he?'EAN'+o2:o2+he===100?'Heliox '+o2+'/'+he:'TX '+o2+'/'+he,
+    fO2,fHe,fN2,narcF,min,max,color:'#c5a5ff',deco:none||max<30,range:none?DILUENT_ONLY:abyss?min+' m 以深':min+'–'+max+' m'};
   mixCache.set(id,g);
   return g;
 }
