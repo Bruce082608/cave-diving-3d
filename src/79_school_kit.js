@@ -1,7 +1,8 @@
 // =====================================================================
-//  潜水学校的步骤工具箱：六门课共用的动作、突发场面和判定。
+//  潜水学校的步骤工具箱：九门课共用的动作、突发场面和判定。
 //  步骤字段：t 标题，s 说明，read 只需读完，ask 提问，check 达成条件（返回真假或 0–1 进度），hold 需要保持的秒数，
 //  live 实时读数，coach 教练的动作，focus 点亮的仪表，exit 需要出水，alarm 突发状况；
+//  gear 在岸上装备台做，pack 在背包里做，mark 是要圈出来的控件（选择器），teach 表示高级课程里也立刻给出做法；
 //  grade 是考核项目，limit 是限时秒数，always 表示补考时也要走一遍；act 标出这一步要做的动作，供自动测试使用。
 //  课程与考核参照公开的潜水培训标准，按游戏的操作和 6 倍生理时间改写，不能代替真实培训。
 // =====================================================================
@@ -12,7 +13,7 @@ const SchoolKit = (() => {
   // 触屏没有对应按键的动作，直接说按钮名
   const key = { line: () => kbd('interact', '抓绳', 'Grab'), exit: () => kbd('interact', '出水', 'Exit'), take: () => kbd('interact', '接气', 'Take'), jump: () => kbd('interact', '跳水', 'Jump'),
     calm: () => kbd('calm', '稳呼吸', 'Calm'), up: () => kbd('up', '上浮', 'Up'), down: () => kbd('down', '下潜', 'Down'), fwd: () => kbd('fwd', '摇杆 ↑', 'Stick ↑'),
-    inf: () => kbd('inflate', '充气', 'Inflate'), def: () => kbd('deflate', '放气', 'Deflate'), swap: () => kbd('swap', '换气', 'Switch'), reel: () => kbd('reel', '线轴', 'Reel'),
+    pack: () => kbd('pack', '背包', 'Pack'), battery: () => kbd('battery', '电池', 'Battery'), boost: () => kbd('boost', '推进', 'Drive'), gear: () => kbd('dpvGear', '挡位', 'Gear'), dpv: () => kbd('dpv', '推进器', 'Scooter'), inf: () => kbd('inflate', '充气', 'Inflate'), def: () => kbd('deflate', '放气', 'Deflate'), swap: () => kbd('swap', '换气', 'Switch'), reel: () => kbd('reel', '线轴', 'Reel'),
     clip: () => kbd('stage', '系瓶', 'Clip'), backup: () => kbd('backup', '备用灯', 'Backup'), glow: () => kbd('glow', '荧光棒', 'Glowstick'), deco: () => kbd('deco', '减压卡', 'Deco card'), cut: () => kbd('retrieve', '按住剪绳', 'Cut') };
   // 以天坑中心为原点的位置：r 离中心多远，a 与岸站方向的夹角，y 深度。
   const at = (r, a, y) => {
@@ -48,11 +49,11 @@ const SchoolKit = (() => {
         `Hovering ${Math.floor(c.kept || 0)} / ${sec} s　Drift ${off >= 0 ? '+' : '−'}${m1(Math.abs(off))}`);
     },
   });
-  // 5 米停留 3 个游戏分钟（现实 30 秒）
-  const STOP = 3;
+  // 5 米停留 3 分钟。停得住就行，时钟快走，现实里约 10 秒。
+  const STOP = 3, HASTE = 3;
   const safetyStop = { act: 'stop',
     start(c) { c.stop = 0; },
-    check(c, dt) { if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60; return c.stop / STOP; },
+    check(c, dt) { if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60 * HASTE; return c.stop / STOP; },
     live: c => bi(`停留 ${clock(Math.min(STOP, c.stop))} / 3:00　当前 ${m1(c.d.depth)}`, `Stop ${clock(Math.min(STOP, c.stop))} / 3:00　Depth ${m1(c.d.depth)}`),
   };
   // 问当前余压。选项相差 40 bar，真实读数总在正确选项的 20 bar 以内，并且都落在 10 到满瓶之间。
@@ -74,9 +75,20 @@ const SchoolKit = (() => {
     coach: c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true }),
     check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; return c.leg / c.path.length; },
     live: c => bi(`深度 ${m1(c.d.depth)}　余压 ${bar(c.d)} bar`, `Depth ${m1(c.d.depth)}　Gas ${bar(c.d)} bar`),
-    ...more, start(c) { c.path = path(); c.leg = 0; more?.start?.(c); } });
+    ...more, start(c) { c.path = path(); c.leg = c.placed ? nearest(c.path) : 0; more?.start?.(c); } });
+  // 直接从水下开始的课，跳过身后的路点
+  const nearest = path => path.reduce((b, p, i) => p.distanceTo(SchoolCoach.pos) < path[b].distanceTo(SchoolCoach.pos) ? i : b, 0);
   // 沿水道取一段路点。from、to 是 0–1 的比例。
   const way = (ids, from = 0, to = 1) => () => { const r = schoolRoute(...ids), n = r.length - 1; return r.slice(Math.round(n * from), Math.round(n * to) + 1).filter((_, i, a) => i % 2 === 0 || i === a.length - 1); };
+  // 课程的水下起点：水道上的一点，面朝前进方向；或天坑里的一点，面朝中心
+  const spot = (ids, k) => () => { const r = schoolRoute(...ids), i = Math.min(r.length - 2, Math.round((r.length - 1) * k)); return { at: r[i].clone(), look: r[i + 1].clone() }; };
+  const pool = (r, a, y) => () => ({ at: at(r, a, y), look: at(r * .4, a, y + .5) });
+  // 岸上装备台、水下背包里的一步
+  const bench = (t, s, mark, check, more) => ({ on: 'shore', gear: true, act: 'gear', mark, t, s, check, ...more });
+  const openBench = () => bi(`按 ${kbd('interact', '装备台', 'Gear')} 打开装备台。`, `Press ${kbd('interact', '装备台', 'Gear')} to open the gear station.`);
+  const inPack = (t, s, mark, check, more) => ({ pack: true, act: 'pack', mark, t, s: [`按 ${key.pack()} 打开背包。${s[0]}`, `Open the pack with ${key.pack()}. ${s[1]}`], check, coach: () => ({ near: 2.7 }), ...more });
+  // 岸上收拾好之后直接到水下某处
+  const dropIn = where => ({ on: 'shore', act: 'drop', t: ['出发', 'Off we go'], s: ['', ''], start(c) { c.plunge(where()); }, check: () => game.state === 'diving' });
   // 回到开阔水域。grip 要求一路握着绳。
   const home = (t, s, more) => ({ act: 'home', t, s, coach: () => ({ near: 2.3 }), live: away,
     ...more, start(c) { c.from = Math.max(1, out(c.d.pos)); c.on = 0; more?.start?.(c); },
@@ -93,7 +105,7 @@ const SchoolKit = (() => {
     live: c => bi(`心率 ${Math.round(c.d.heart)}　先别动，按住稳呼吸`, `Heart rate ${Math.round(c.d.heart)}　Stop and hold Calm`) });
   const shareGas = (t, s, more) => ({ act: 'share', alarm: true, t, s, coach: c => ({ near: c.sharing ? 1.5 : 4 }), check: c => c.sharing,
     live: () => SchoolCoach.hidden ? '' : bi('距离教练 ', 'Instructor ') + m1(SchoolCoach.gap), ...more, start(c) { c.shut(); more?.start?.(c); } });
-  const swap = (gas, t, s, more) => ({ act: 'swap', gas, t, s, check: c => c.d.gasDef.id === gas, live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix + '　' + m1(c.d.depth), ...more });
+  const swap = (gas, t, s, more) => ({ act: 'swap', gas, t, s, check: c => !c.d.ccrOn && c.d.gasDef.id === (typeof gas === 'function' ? gas() : gas), live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix + '　' + m1(c.d.depth), ...more });
   const lamp = (t, s, more) => ({ act: 'lamp', alarm: true, t, s, check: c => c.d.activeLightKind !== 'off', ...more, start(c) { c.event.start('lamp'); more?.start?.(c); } });
   const grab = (t, s, more) => ({ act: 'grab', t, s, check: c => c.d.onLine, ...more });
   const laid = d => { const l = d.reel.line; return l ? l.pts.reduce((s, p, i) => i ? s + p.distanceTo(l.pts[i - 1]) : 0, 0) : 0; };
@@ -109,9 +121,9 @@ const SchoolKit = (() => {
     s: deco ? [`完成全部减压停留再出水，到站可按 ${key.deco()} 快进。余压不得低于 ${min} bar。`, `Complete every deco stop before surfacing. ${key.deco()} fast-forwards a stop. Surface with at least ${min} bar.`]
       : [`控制升速，在 5 米做 3 分钟安全停留，再出水。余压不得低于 ${min} bar。`, `Control your speed, make a 3-minute stop at 5 m, then surface with at least ${min} bar.`],
     start(c) { c.fast = 0; c.stop = 0; c.broke = 0; },
-    check(c, dt) { if (c.d.ascRate > 12.5 && !decoFF.on) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60; if (c.d.violation > .5) c.broke += dt; return false; },
+    check(c, dt) { if (c.d.ascRate > 12.5 && !decoFF.on) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60 * HASTE; if (c.d.violation > .5) c.broke += dt; return false; },
     out(c) {
-      const left = Math.round(Math.max(...c.d.tanks.map(t => t.bar)));
+      const left = Math.round(Math.max(...c.d.tanks.filter(t => !t.loop || c.d.ccrOn).map(t => t.bar)));
       if (c.fast > 3) return c.fail('up', bi(`升速超标 ${c.fast.toFixed(0)} 秒`, `Too fast for ${c.fast.toFixed(0)} s`));
       if (deco && (c.d.ceil > .3 || c.broke > 3)) return c.fail('up', bi('没有做完减压停留', 'Missed decompression'));
       if (!deco && c.stop < STOP) return c.fail('up', bi(`安全停留只做了 ${clock(c.stop)}`, `Safety stop only ${clock(c.stop)}`));
@@ -119,6 +131,6 @@ const SchoolKit = (() => {
       c.pass('up', deco ? bi(`减压全部完成，余压 ${left} bar`, `Deco complete, ${left} bar left`) : bi(`停留 ${clock(c.stop)}，出水余压 ${left} bar`, `Stop ${clock(c.stop)}, surfaced with ${left} bar`));
     } });
   const need = (steps, list) => steps.filter(s => s.always || !(s.grade || s.only) || list.includes(s.grade || s.only));
-  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, safetyStop, gasQuestion, jump, dive, examJump, read, ask, follow, way, home, go, panic,
+  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, HASTE, safetyStop, gasQuestion, jump, dive, examJump, read, ask, follow, way, spot, pool, bench, openBench, inPack, dropIn, home, go, panic,
     shareGas, swap, lamp, grab, laid, stops, leave, up, examUp, need };
 })();

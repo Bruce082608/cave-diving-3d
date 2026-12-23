@@ -1,9 +1,10 @@
 // 训练中的突发情况。课程和考试按需触发，处理办法都是真实的游戏操作：
 //  panic 惊慌（稳呼吸才能压下去）、leak 高压管漏气、inflator 充气阀卡死、silt 泥沙、lamp 灯灭、
-//  alone 教练不见了、snag 被绳缠住、drift 被水流冲离主绳。
+//  alone 教练不见了、snag 被绳缠住、drift 被水流冲离主绳、mask 面镜进水。
 const SchoolEvents = (() => {
   let on = {}, timer = 0;
-  const v = new THREE.Vector3(), clear = () => { on = {}; SchoolCoach.hidden = false; };
+  const v = new THREE.Vector3(), clear = () => { on = {}; SchoolCoach.hidden = false; water(0); };
+  const water = k => { const m = $('schoolMask'); if (!m) return; m.hidden = k <= 0; m.style.setProperty('--water', k.toFixed(3)); };
   const jolt = (k = .8) => { game.dmg = Math.max(game.dmg || 0, k); audio.clank(.7); };
   function start(name, o = {}) {
     const d = game.diver, e = on[name] = { t: 0, ...o };
@@ -15,12 +16,13 @@ const SchoolEvents = (() => {
     else if (name === 'lamp') {
       const L = d.light;
       L.bat[L.mode === 'backup' ? L.backupIdx : 0] = 0; L.mode = 'off'; audio.gear('switch');
-    } else if (name === 'alone') SchoolCoach.hidden = true;
+    } else if (name === 'mask') { e.level = o.level || .8; audio.gear('gas', .5); }
+    else if (name === 'alone') SchoolCoach.hidden = true;
     else if (name === 'snag') { e.at = d.pos.clone(); e.cut = 0; jolt(.4); d.onLine = false; }
     else if (name === 'drift') { d.onLine = false; d.lineInfo = null; jolt(.6); e.dir = o.dir || new THREE.Vector3(1, 0, 0); }
     return e;
   }
-  const stop = name => { delete on[name]; if (name === 'alone') SchoolCoach.hidden = false; };
+  const stop = name => { delete on[name]; if (name === 'alone') SchoolCoach.hidden = false; if (name === 'mask') water(0); };
   function tick(dt) {
     const d = game.diver;
     timer -= dt;
@@ -37,6 +39,13 @@ const SchoolEvents = (() => {
       } else if (name === 'inflator') {
         d.bcd += e.rate * dt;
         if (timer <= 0) audio.exhale(.4, .35);
+      } else if (name === 'mask') {
+        // 抬头按住稳呼吸，用鼻子呼气把水从面镜下沿顶出去
+        const blow = d.calm && d.pitch > .2;
+        if (blow && timer <= 0) { bubbles.spawn(v.copy(d.pos).addScaledVector(d.forward(new THREE.Vector3()), .2), 7, .08); audio.exhale(.3, .4); }
+        e.level = Math.min(.85, e.level + (blow ? -.34 : .02) * dt);
+        water(e.level);
+        if (e.level < .05) stop(name);
       } else if (name === 'silt') {
         if (timer <= 0) for (let i = 0; i < 3; i++) {
           const f = d.forward(v), a = Math.random() * 6.283, r = .8 + Math.random() * 2.4;

@@ -3525,15 +3525,15 @@ body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-
 .station .card .schoolTray h3::before{display:none}
 .schoolBoard{flex:1;min-height:0;display:flex;flex-direction:column;gap:.8em}
 
-/* 深度剖面：六张证书挂在同一根下潜的引导绳上 */
+/* 深度剖面：九张证书挂在同一根下潜的引导绳上 */
 .schoolRoute{position:relative;flex:0 0 38%;min-height:10em;border-radius:.4em;overflow:hidden;
   background:radial-gradient(ellipse 60% 90% at 8% -30%,#9be7e055,transparent 70%),linear-gradient(#1b6a70,#0f3f49 26%,#08222b 58%,#03090d)}
 .schoolRoute svg{position:absolute;inset:0;width:100%;height:100%}
 .schoolRoute path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .schoolRoute .rope{stroke:#e8d9ad66;stroke-width:2;stroke-dasharray:7 6}
 .schoolRoute .done{stroke:#f4cf7a;stroke-width:3.5}
-#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;gap:.55em;margin:0;padding:.3em .8em .3em .35em;transform:translate(-1.35em,-50%);white-space:nowrap;
-  color:#d5e3e4;background:#051a20c4;border:1px solid #6f96985e;border-radius:99px;font-size:1em;text-align:left}
+#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;gap:.55em;margin:0;padding:.25em .65em .25em .3em;transform:translate(-1.35em,-50%);white-space:nowrap;
+  color:#d5e3e4;background:#051a20c4;border:1px solid #6f96985e;border-radius:99px;font-size:.86em;text-align:left}
 #panelCard .schoolRoute button:hover{border-color:#f4cf7a}
 .schoolRoute i{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;border:1.5px solid #9fbdbd;font:600 1em/1 var(--f-num);color:#e8f1f1}
 .schoolRoute span{font-weight:600;line-height:1.2}
@@ -3596,6 +3596,7 @@ body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-
   background:radial-gradient(ellipse at 82% -8%,var(--sun,#8fe0dc66),transparent 52%),repeating-radial-gradient(ellipse at 14% 116%,#ffffff0a 0 1px,transparent 1px 15px),linear-gradient(155deg,var(--a,#17525a),var(--b,#0a2a33) 58%,#071b22)}
 /* 证书越深，光越少 */
 .lv-cavern{--a:#14474f;--b:#092530}.lv-intro{--sun:#8fe0dc3d;--a:#123c47;--b:#081f29}.lv-cave{--sun:#8fe0dc24;--a:#15313f;--b:#081923}
+.lv-mix{--sun:#c5a5ff33;--a:#2a2c55;--b:#10142c}.lv-ccr{--sun:#82e1bc33;--a:#12433b;--b:#08211e}.lv-ccrdeep{--sun:#82e1bc1c;--a:#0f1c1c;--b:#050909}
 .lv-deco{--sun:#a9c8ff24;--a:#1b2c49;--b:#0a1526}.lv-deep{--sun:#f4cf7a1f;--a:#15171f;--b:#07090d}
 .diveCard.fresh{animation:cardIn 1.4s ease both}
 @keyframes cardIn{from{opacity:0}}
@@ -3642,12 +3643,12 @@ body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-
 #schoolCard.alarm #schoolTag{color:#ffb9a0}
 #schoolCard.alarm #schoolLive{color:#ffd9a6}
 @keyframes alarmPulse{50%{filter:drop-shadow(0 0 18px #ff4a26b0)}}
-body.school-open #desktopShortcuts,body.in-school :is(#info,#rollTip,#dockMap,#returnGuide,#btnPGauges,#btnPFeedback,#tMap,#tPack){display:none!important}
+body.school-open #desktopShortcuts,body.in-school :is(#info,#rollTip,#dockMap,#returnGuide,#btnPGauges,#btnPFeedback,#tMap),body.in-school:not(.school-pack) #tPack{display:none!important}
 body.in-school:not(.school-quick) :is(#quickHud,#tDock),body.in-school:not(.school-swap) #tTank{display:none!important}
 body.school-open:not(.touch) #signals{left:calc(50% + min(22vw,190px));width:44vw}
 body.in-school:not(.school-quick) #status :is([data-k=reel],[data-k=glow]){display:none}
 body.school-blind :is(#spg,#status [data-k=gas],#tWrist){visibility:hidden}
-body:has(:is(#pause,#panel):not(.hidden)) :is(#schoolCard,#schoolMark,#namePlates){visibility:hidden}
+body:has(#pause:not(.hidden)) #schoolCard,body:not(.school-bench):has(#panel:not(.hidden)) #schoolCard,body:has(:is(#pause,#panel):not(.hidden)) :is(#schoolMark,#namePlates){visibility:hidden}
 body.touch #schoolCard{font-size:13px;top:calc(32px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(44vw,390px);padding:calc(var(--kp) + 1px) calc(var(--kp) + 7px)}
 body.touch #schoolCard h2,body.touch #schoolCard.alarm h2{font-size:14px}
 body.touch #schoolText{margin-top:3px;font-size:12.5px;line-height:1.45}
@@ -3659,6 +3660,18 @@ body.touch #schoolAsk p{font-size:12px;line-height:1.4}
 body.touch #schoolNext{margin-top:5px;min-height:32px;padding:3px 12px}
 body.touch #schoolMarks{margin-top:5px;gap:3px}body.touch #schoolMarks i{font-size:10.5px;padding:0 6px}
 body.touch.reading-wrist #schoolCard{left:auto;right:calc(var(--gauge) + 24px + var(--sr));transform:none;width:27vw}
+
+/* 装备台和背包打开时，写字板收成顶上一条，盖在面板上面 */
+body.school-bench:has(:is(#panel,#packOverlay):not(.hidden)) #schoolCard{z-index:40;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(58em,94vw);padding:calc(var(--kp) + 1px) calc(var(--kp) + 14px)}
+body.school-bench:has(:is(#panel,#packOverlay):not(.hidden)) #schoolText{margin-top:.2em;line-height:1.5}
+.schoolHere{outline:3px solid #ffd166!important;outline-offset:2px;border-radius:5px;animation:schoolHere 1s ease-in-out infinite}
+@keyframes schoolHere{50%{outline-color:#ff8a3c}}
+
+/* 面镜进水 */
+#schoolMask{position:fixed;inset:0;z-index:8;pointer-events:none;overflow:hidden}
+#schoolMask[hidden]{display:none}
+#schoolMask i{position:absolute;left:-5%;right:-5%;bottom:0;height:calc(var(--water,0)*100%);border-top:2px solid #d8fff24d;border-radius:50% 50% 0 0/14px 14px 0 0;
+  background:linear-gradient(#7fc4bd59,#2c6f7599);-webkit-backdrop-filter:blur(11px);backdrop-filter:blur(11px)}
 
 /* 头顶名牌 */
 #namePlates{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden}
@@ -3677,7 +3690,7 @@ body.touch.reading-wrist #schoolCard{left:auto;right:calc(var(--gauge) + 24px + 
   .schoolBrief{gap:.6em}.schoolBrief p{line-height:1.45}#schoolWhy{min-height:2.4em}
   .diveCard{min-height:0;padding:.9em 1.2em}
 }
-@media(prefers-reduced-motion:reduce){.diveCard.fresh,#schoolCard.alarm{animation:none}}
+@media(prefers-reduced-motion:reduce){.diveCard.fresh,#schoolCard.alarm,.schoolHere{animation:none}}
 
 /* 第二水域预告与入口：实景铺满整屏，文字压在左侧的暗部上 */
 #menu .mbtns #btnRegion small{color:#9fdcf0}
@@ -3783,6 +3796,7 @@ html[lang="en"] .regionKick{letter-spacing:.14em}
   <div id="schoolMarks"></div>
   <button id="schoolNext" type="button" class="sm primary" hidden></button>
 </section>
+<div id="schoolMask" aria-hidden="true" hidden><i></i></div>
 <div id="schoolMark" class="guideMark hidden" aria-hidden="true"><i></i><span></span></div>
 <div id="navMark" class="hidden" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2.5 20.5 20 12 15.6 3.5 20z"/></svg><div class="navTxt"></div></div>
 <div id="achievementNotices" role="status" aria-live="polite"></div>
@@ -7368,7 +7382,7 @@ function buildGuidelines(world) {
   return lines;
 }
 // =====================================================================
-//  训练水域：潜水学校专用的固定小地图，与玩家存档的洞穴分开。六门课共用一张图：
+//  训练水域：潜水学校专用的固定小地图，与玩家存档的洞穴分开。九门课共用一张图：
 //  天坑（0）—— 主绳 —— 转角（1）—— 训练厅（2）—— 岔路口（3）—— 东厅（4）/ 北厅（5）
 //   ├ 洞口室（6）：没有主绳，学员自己布线
 //   ├ 训练厅旁的支洞（7）：没有主绳，练跳线
@@ -23646,13 +23660,17 @@ function showRouteReview() {
   draw();
 }
 // 潜水学校的学籍：上过的课、通过的考核、证书和联机时佩戴的头衔。跟着个人生涯保存，换存档、换地图都在。
+// 按难度排列。needs 是报考前要先拿到的证书。
 const SCHOOL_CERTS = [
   { id: 'ow', name: '开放水域潜水员', short: '开放水域', en: 'Open Water Diver', enShort: 'Open Water', depth: 18 },
-  { id: 'cavern', name: '洞口潜水员', short: '洞口', en: 'Cavern Diver', enShort: 'Cavern', depth: 30 },
-  { id: 'intro', name: '初级洞穴潜水员', short: '初级洞穴', en: 'Intro Cave Diver', enShort: 'Intro Cave', depth: 30 },
-  { id: 'cave', name: '完全洞穴潜水员', short: '完全洞穴', en: 'Full Cave Diver', enShort: 'Full Cave', depth: 40 },
-  { id: 'deco', name: '减压潜水员', short: '减压', en: 'Decompression Diver', enShort: 'Deco', depth: 45 },
-  { id: 'deep', name: '深洞三混潜水员', short: '深洞三混', en: 'Deep Cave Trimix Diver', enShort: 'Deep Trimix', depth: 100 },
+  { id: 'cavern', name: '洞口潜水员', short: '洞口', en: 'Cavern Diver', enShort: 'Cavern', depth: 30, needs: ['ow'] },
+  { id: 'intro', name: '初级洞穴潜水员', short: '初级洞穴', en: 'Intro Cave Diver', enShort: 'Intro Cave', depth: 30, needs: ['cavern'] },
+  { id: 'mix', name: '混合气潜水员', short: '混合气', en: 'Mixed Gas Diver', enShort: 'Mixed Gas', depth: 45, needs: ['ow'] },
+  { id: 'ccr', name: 'CCR 潜水员', short: 'CCR', en: 'CCR Diver', enShort: 'CCR', depth: 30, needs: ['mix'] },
+  { id: 'cave', name: '完全洞穴潜水员', short: '完全洞穴', en: 'Full Cave Diver', enShort: 'Full Cave', depth: 40, needs: ['intro'] },
+  { id: 'deco', name: '减压潜水员', short: '减压', en: 'Decompression Diver', enShort: 'Deco', depth: 45, needs: ['cave'] },
+  { id: 'deep', name: '深洞三混潜水员', short: '深洞三混', en: 'Deep Cave Trimix Diver', enShort: 'Deep Trimix', depth: 100, needs: ['deco'] },
+  { id: 'ccrdeep', name: 'CCR 深洞潜水员', short: 'CCR 深洞', en: 'Deep CCR Diver', enShort: 'Deep CCR', depth: 100, needs: ['ccr', 'deep'] },
 ];
 const SchoolRecord = (() => {
   const CERT = /^[a-z]{2,8}$/, MARK = /^[a-z]{2,8}(\.[a-z0-9]{1,12}){1,2}$/, NO = /^[A-Z0-9-]{4,24}$/;
@@ -25697,6 +25715,7 @@ const Dock = (() => {
   }
   function target() {
     if (!walking()) return '';
+    if (game.school?.canGear()) return 'gear';
     local.subVectors(game.diver.pos, sh.origin);
     const u = local.dot(sh.u), v = local.dot(sh.v);
     if (u <= sh.front + .99 && Math.abs(v - sh.jumpV) <= .62) return game.school && !game.school.canJump() ? '' : 'jump';
@@ -34001,7 +34020,8 @@ const SaveFile = (() => {
 // =====================================================================
 const School = (() => {
   const KEY = 'cave.school';
-  let trip = null, run = null, drawn = '';
+  const HINT = 10;   // 高级课程里，险情发生多少秒后才给操作提示
+  let trip = null, run = null, drawn = '', lit = '', shown = false;
   const el = {}, esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const course = () => SCHOOL_COURSES[trip.cert];
   const id = part => trip.cert + '.' + part;
@@ -34044,37 +34064,60 @@ const School = (() => {
   // ---------- 一次训练 ----------
   function start(cert, go, need) {
     choose(cert); clearSite();
-    const c = course(), l = c.lessons.find(l => l.id === go), kit = (l || c).kit || c.kit || {};
+    const c = course(), l = c.lessons.find(l => l.id === go), kit = l ? l.kit || c.kit || {} : c.examKit?.(need) || c.kit || {}, from = l?.from?.();
     game.loadout = { ...Object.fromEntries(Object.keys(DEFAULT_LOADOUT).map(k => [k, 0])), ...kit }; game.loadoutGrid = null;
     game.diver.T = Deco.tissues(); game.diver.cns = 0;
     run = { go, exam: !l, tag: l ? bi(`第 ${l.id} 课`, `Lesson ${l.id}`) : bi('考试', 'Exam'), marks: {}, i: -1, need, gap: 0, shut: false, limit: (l && l.limit) || c.limit, allow: new Set([...ALLOWED, ...((l || c).allow || c.allow || [])]) };
     document.body.classList.toggle('school-quick', run.allow.has('quick'));
     document.body.classList.toggle('school-swap', run.allow.has('swap'));
+    document.body.classList.toggle('school-pack', run.allow.has('pack'));
     run.steps = l ? l.steps() : c.exam(need);
     if (audio.musicSys) audio.musicSys.revive();
     $('menu').classList.add('hidden');
     Dock.enter(0, false);
     // 第一课从平台后方走过去，之后直接站到跳台上
-    if (cert !== 'ow' || go !== '1') {
+    if (cert !== 'ow' || go !== '1' || from) {
       const s = shores[0], d = game.diver;
       d.pos.copy(s.origin).addScaledVector(s.u, s.front + .5).addScaledVector(s.v, s.jumpV); d.pos.y = s.stand.y;
       d.yaw = d.vy = s.yaw;
     }
     const s = shores[0];
     SchoolCoach.place(s.drop.clone().addScaledVector(s.u, -3.6).addScaledVector(s.v, .9).setY(.02));
+    if (from) { plunge(from); run.placed = true; }
     next();
+  }
+  // 直接从水下的 at 开始，省掉重复的跳水和赶路。look 是面朝的方向，教练在前面等。
+  function plunge({ at, look }) {
+    const d = game.diver;
+    run.launch = true; startDive(0); run.launch = false;
+    if (!cine) return;
+    cine.t = 1; cineSkip();
+    const dir = look.clone().sub(at).normalize();
+    d.pos.copy(at); d.vel.set(0, 0, 0);
+    d.yaw = d.vy = Math.atan2(-dir.x, -dir.z); d.pitch = d.vp = Math.asin(clamp(dir.y, -.9, .9)) * .6;
+    resetDesktopLook(); Attitude.reset(d);
+    d.bcd = Math.max(0, 4.6 * ambP(d.depth) - 4.2);   // 浮力先配平
+    if (d.loop) { const l = CCR.create(d.loop.gas, d.loop.sp, d.depth); Object.assign(d.loop, { contents: l.contents, readings: l.readings, depth: d.depth, deep: l.deep }); }
+    d.lastDepth = d.maxDepth = d.depth; d.ascRate = 0; d.planTimer = 0;
+    game.curTrail.splice(0, game.curTrail.length, at.toArray());
+    SchoolCoach.place(at.clone().addScaledVector(dir, 2.2));
   }
   // 步骤里能用到的状态和动作
   function context() {
     return { d: game.diver, t: 0, held: 0, kept: 0,
-      get sharing() { return !!run.share; }, shut, reopen, event: SchoolEvents, memo: run.memo ||= {}, skip,
+      get sharing() { return !!run.share; }, shut, reopen, plunge, placed: run.i === 0 && run.placed, event: SchoolEvents, memo: run.memo ||= {}, skip,
       pass: (k, note) => grade(k, true, note), fail: (k, note) => grade(k, false, note) };
   }
   const step = () => run?.steps[run.i];
   function next() {
-    step()?.end?.(run.c);
+    const old = step();
+    old?.end?.(run.c);
+    if (run.rescued) { run.rescued = false; reopen(); }   // 教练救过一次，下一步还给学员剩下的气
     run.i++; run.wait = 0; run.answer = null;
     const s = step();
+    // 装备台和背包开着做完几步，用不到时自动合上
+    if (old?.gear && !s?.gear && Dock.busy) $('setClose')?.click();
+    if (old?.pack && !s?.pack && game.packOpen) togglePack(false);
     if (!s) return finish();
     run.c = context();
     if (s.alarm) { audio.beep(2700, 3, .06); game.diver.stress = Math.max(game.diver.stress, .45); }
@@ -34085,6 +34128,7 @@ const School = (() => {
       run.answer = { ...a, opts: order.map(i => a.opts[i]), ok: order.indexOf(a.ok), picked: -1, missed: new Set() };
     }
     document.body.classList.toggle('school-blind', !!s.blind);
+    document.body.classList.toggle('school-bench', !!(s.gear || s.pack));
     drawn = '';
   }
   function grade(k, ok, note) {
@@ -34101,9 +34145,14 @@ const School = (() => {
   // 把一段停留压缩掉：时钟、减压负荷和耗气都照实推进。
   function skip(min) {
     const d = game.diver, gas = d.gasDef;
+    d.diveTime += min * 60; game.clockMinutes += min;
+    if (d.ccrOn) {
+      CCR.consume(d.loop, d.depth, min, .9, (g, at, dt) => { Deco.step(d.T, at, dt, g); d.cns = cnsStep(d.cns, g.po2, dt); });
+      d.updatePrediction(0, true);
+      return;
+    }
     Deco.step(d.T, d.depth, min, gas);
     d.cns = cnsStep(d.cns, gas.fO2 * ambP(d.depth), min);
-    d.diveTime += min * 60; game.clockMinutes += min;
     d.supply.bar = Math.max(30, d.supply.bar - 13 * ambP(d.depth) * min / d.supply.L);
     d.planTimer = 0;
   }
@@ -34144,7 +34193,8 @@ const School = (() => {
     if (!run.shut) return;
     if (run.share) drop();
     game.diver.tanks.forEach((t, i) => { t.bar = run.saved[i]; }); run.shut = false;
-    game.diver.switchToTank(run.active || 0);
+    const d = game.diver, best = d.bestTankFor(d.depth);
+    if (!d.switchToTank(run.active || 0) && best >= 0) d.switchToTank(best);
   }
 
   // ---------- 每帧 ----------
@@ -34193,7 +34243,7 @@ const School = (() => {
       UI.toast(bi('离得太远，备用二级头从嘴里脱开了。回到教练身边再接一次', 'Too far apart, the regulator slipped out. Go back and take it again'), 'bad', 4500);
     }
     if (d.outOfGas && d.hold > 24 && !run.share) {
-      if (!run.shut) shut();
+      if (!run.shut) { shut(); run.rescued = true; }
       SchoolCoach.place(d.pos.clone().addScaledVector(d.forward(new THREE.Vector3()), 1.3)); take();
       if (run.exam) grade(step()?.grade || 'air', false, bi('没有及时接到备用二级头，由考官递给你', 'Did not reach the spare regulator in time'));
       else UI.toast(bi('教练把备用二级头塞到了你嘴里。下次早点游过来', 'Your instructor handed you the regulator. Move sooner next time'), 'warn', 4500);
@@ -34211,21 +34261,25 @@ const School = (() => {
 
   // ---------- 水下写字板 ----------
   function draw(s, c) {
-    const show = !game.paused && !cine && !game.stagePickerOpen && ['shore', 'diving'].includes(game.state) && !game.packOpen && !game.mapOpen;
+    const bench = !!(s.gear || s.pack);
+    const show = !game.paused && !cine && !game.stagePickerOpen && ['shore', 'diving'].includes(game.state) && (!game.packOpen || bench) && !game.mapOpen;
     if (el.card.classList.contains('hidden') === show) {
       el.card.classList.toggle('hidden', !show); document.body.classList.toggle('school-open', show);
     }
+    light(show && !run.wait ? s.mark : '');
     if (!show) { delete document.body.dataset.guideInstrument; return mark(null); }
     if (s.focus) document.body.dataset.guideInstrument = s.focus; else delete document.body.dataset.guideInstrument;
     const a = run.answer, good = run.wait > 0;
-    const look = [run.i, good, a?.picked, a?.missed.size, run.share ? 1 : 0].join();
+    const quiet = !!course().quiet && !run.exam && !!s.alarm && !s.teach && !a && !good && c.t < HINT;
+    const away = !!s.gear && !Dock.busy;   // 装备台还没打开
+    const look = [run.i, good, a?.picked, a?.missed.size, run.share ? 1 : 0, quiet, away].join();
     if (look !== drawn) {
       drawn = look;
       el.tag.textContent = run.tag;
       el.title.textContent = pair(s.t);
       el.card.classList.toggle('alarm', !!s.alarm && !good);
       el.count.textContent = (run.i + 1) + ' / ' + run.steps.length;
-      el.text.innerHTML = a ? esc(pair(a.q)) : pair(s.s);
+      el.text.innerHTML = a ? esc(pair(a.q)) : away && !good ? SchoolKit.openBench() : quiet ? bi('先自己处理。撑不住再等提示。', 'Handle it yourself first. A hint comes if you are stuck.') : pair(s.s);
       el.ask.replaceChildren(...(a ? a.opts.map((o, i) => {
         const text = pair(o);
         const b = document.createElement('button'), k = document.createElement('kbd');
@@ -34248,6 +34302,17 @@ const School = (() => {
     if (run.exam && s.limit && !good && !run.share) live += (live ? '　' : '') + bi('剩余 ', 'Left ') + Math.max(0, Math.ceil(s.limit - c.t)) + bi(' 秒', ' s');
     if (el.live.textContent !== live) el.live.textContent = live;
     mark(game.state === 'diving' && !SchoolCoach.hidden && (!run.exam || s.lead) && (s.coach || run.shut) ? SchoolCoach.pos : null);
+  }
+  // 装备台和背包里，把这一步要点的东西圈出来。面板会整块重画，所以每帧核对。
+  function light(sel = '') {
+    if (lit !== sel) { shown = false; for (const e of document.querySelectorAll('.schoolHere')) e.classList.remove('schoolHere'); }
+    lit = sel;
+    if (!sel) return;
+    for (const e of document.querySelectorAll(sel)) {
+      if (!e.classList.contains('schoolHere')) e.classList.add('schoolHere');
+      // 小屏幕上控件可能在列表下方，第一次圈出时滚到眼前
+      if (!shown) { shown = true; e.scrollIntoView({ block: 'center' }); }
+    }
   }
   const mark = target => {
     const m = $('schoolMark'), far = target && SchoolCoach.gap;
@@ -34303,7 +34368,8 @@ const School = (() => {
   const act = () => run?.shut && !run.share ? (SchoolCoach.gap < 2.5 ? bi('接气', 'Take') : '') : SchoolEvents.get('inflator') ? bi('拔管', 'Unplug') : step()?.exit && atSurfaceCenote() ? bi('出水', 'Exit') : '';
   const grips = () => !!run?.allow.has('line');
   // 岸上只有轮到跳水时才能跳
-  const canJump = () => !!step()?.jump;
+  const canJump = () => !!(run?.launch || step()?.jump);
+  const canGear = () => !!step()?.gear;
 
   // ---------- 收尾 ----------
   function stop() {
@@ -34316,7 +34382,8 @@ const School = (() => {
     for (const id of ['pause', 'surface', 'death']) $(id).classList.add('hidden');
     $('wet').style.transition = 'none'; $('wet').style.opacity = 0;
     el.card.classList.add('hidden'); $('schoolMark').classList.add('hidden');
-    document.body.classList.remove('school-open', 'school-blind', 'school-quick', 'school-swap');
+    light();
+    document.body.classList.remove('school-open', 'school-blind', 'school-quick', 'school-swap', 'school-pack', 'school-bench');
     delete document.body.dataset.guideInstrument;
     if (document.pointerLockElement) document.exitPointerLock();
     updateClickHint(); resetFrameTiming(); syncIdleMusic(); requestGameFrame();
@@ -34343,7 +34410,7 @@ const School = (() => {
     SchoolBoard.after(r, true);
   }
 
-  const api = { prepare, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, surfaced, abort, died, leave, pick, pair,
+  const api = { prepare, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, canGear, surfaced, abort, died, leave, pick, pair,
     render(dt) {
       const wet = run && (['shore', 'diving'].includes(game.state) || cine?.kind === 'in');
       const seen = wet && !SchoolCoach.hidden;
@@ -34354,7 +34421,7 @@ const School = (() => {
     get run() { return run; }, get trip() { return trip; } };
   return api;
 })();
-// 潜水学校的岸上面板：六张证书的深度剖面、课表、简报、成绩、笔试和证书。
+// 潜水学校的岸上面板：九张证书的深度剖面、课表、简报、成绩、笔试和证书。
 const SchoolBoard = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const pair = p => Array.isArray(p) ? bi(p[0], p[1]) : p;
@@ -34362,9 +34429,8 @@ const SchoolBoard = (() => {
   const info = id => SCHOOL_CERTS.find(c => c.id === id), course = () => SCHOOL_COURSES[cur];
   const has = part => SchoolRecord.has(cur + '.' + part);
   const itemsLeft = () => Object.keys(course().items).filter(k => !has('x.' + k));
-  // 上课随时可以，考试要先拿到上一张证书，和真实的资质体系一样。
-  const before = id => SCHOOL_CERTS[SCHOOL_CERTS.findIndex(c => c.id === id) - 1];
-  const barred = () => { const p = before(cur); return p && !SchoolRecord.cert(p.id) ? p : null; };
+  // 上课随时可以，考试要先拿到前置证书，和真实的资质体系一样。
+  const barred = () => info((info(cur).needs || []).find(id => !SchoolRecord.cert(id)));
   const lessonsDone = () => course().lessons.filter(l => has(l.id)).length;
   const examOpen = () => lessonsDone() === course().lessons.length && !barred();
   const nextLesson = () => course().lessons.find(l => !has(l.id));
@@ -34377,12 +34443,12 @@ const SchoolBoard = (() => {
   const toList = () => bi('返回课表', 'Course list');
 
   // ---------- 课表 ----------
-  // 六张证书排成一条潜水剖面，越往右越深。引导绳从水面一直连到百米。
-  const LEVEL = [14, 26, 38, 52, 66, 84];
+  // 九张证书排成一条潜水剖面，越往右越难。引导绳从水面一直连到百米。
+  const LEVEL = [20, 36, 52, 68, 34, 50, 64, 78, 81];
   function route() {
-    const x = i => 7 + i * 15.2, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
+    const x = i => 3.6 + i * 10.3, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
     const line = n => `M0 2 ${SCHOOL_CERTS.slice(0, n).map((_, i) => `L${x(i).toFixed(1)} ${LEVEL[i]}`).join(' ')}`;
-    return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(6)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
+    return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(SCHOOL_CERTS.length)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
       ${SCHOOL_CERTS.map((c, i) => { const got = SchoolRecord.cert(c.id);
         return `<button type="button" data-cert="${c.id}" class="${got ? 'got' : ''}" aria-pressed="${c.id === cur}" style="left:${x(i)}%;top:${LEVEL[i]}%"><i>${got ? '✓' : i + 1}</i><span>${bi(c.name.replace('潜水员', ''), c.enShort)}<small>${c.depth} m</small></span></button>`; }).join('')}</div>`;
   }
@@ -34528,8 +34594,8 @@ const SchoolBoard = (() => {
     const owned = SCHOOL_CERTS.filter(c => SchoolRecord.cert(c.id)), begun = SCHOOL_COURSES.ow.lessons.some(l => SchoolRecord.has('ow.' + l.id));
     $('schoolLabel').textContent = owned.length ? bi(`已取得 ${owned.length} / ${SCHOOL_CERTS.length} 张证书`, `${owned.length} / ${SCHOOL_CERTS.length} certified`) : begun ? bi('继续上课', 'Continue') : bi('新手从这里开始', 'New divers start here');
   }
-  // 第一次打开时停在还没拿到的那一张
-  $('btnSchool').onclick = () => { cur = (SCHOOL_CERTS.find(c => !SchoolRecord.cert(c.id)) || SCHOOL_CERTS.at(-1)).id; board(); };
+  // 打开时停在最后一张证书的下一张；后面都拿到了，再回头补前面缺的
+  $('btnSchool').onclick = () => { const no = c => !SchoolRecord.cert(c.id), last = SCHOOL_CERTS.findLastIndex(c => !no(c)); cur = (SCHOOL_CERTS.slice(last + 1).find(no) || SCHOOL_CERTS.find(no) || SCHOOL_CERTS.at(-1)).id; board(); };
   return { open, brief, after, label, showCert, quizStart, get cert() { return cur; } };
 })();
 // 教练：在训练水域里示范、领路、守在学员身边。沿用联机队友的潜水员模型，动作由这里推算。
@@ -34598,10 +34664,11 @@ const SchoolCoach = (() => {
 })();
 // 训练中的突发情况。课程和考试按需触发，处理办法都是真实的游戏操作：
 //  panic 惊慌（稳呼吸才能压下去）、leak 高压管漏气、inflator 充气阀卡死、silt 泥沙、lamp 灯灭、
-//  alone 教练不见了、snag 被绳缠住、drift 被水流冲离主绳。
+//  alone 教练不见了、snag 被绳缠住、drift 被水流冲离主绳、mask 面镜进水。
 const SchoolEvents = (() => {
   let on = {}, timer = 0;
-  const v = new THREE.Vector3(), clear = () => { on = {}; SchoolCoach.hidden = false; };
+  const v = new THREE.Vector3(), clear = () => { on = {}; SchoolCoach.hidden = false; water(0); };
+  const water = k => { const m = $('schoolMask'); if (!m) return; m.hidden = k <= 0; m.style.setProperty('--water', k.toFixed(3)); };
   const jolt = (k = .8) => { game.dmg = Math.max(game.dmg || 0, k); audio.clank(.7); };
   function start(name, o = {}) {
     const d = game.diver, e = on[name] = { t: 0, ...o };
@@ -34613,12 +34680,13 @@ const SchoolEvents = (() => {
     else if (name === 'lamp') {
       const L = d.light;
       L.bat[L.mode === 'backup' ? L.backupIdx : 0] = 0; L.mode = 'off'; audio.gear('switch');
-    } else if (name === 'alone') SchoolCoach.hidden = true;
+    } else if (name === 'mask') { e.level = o.level || .8; audio.gear('gas', .5); }
+    else if (name === 'alone') SchoolCoach.hidden = true;
     else if (name === 'snag') { e.at = d.pos.clone(); e.cut = 0; jolt(.4); d.onLine = false; }
     else if (name === 'drift') { d.onLine = false; d.lineInfo = null; jolt(.6); e.dir = o.dir || new THREE.Vector3(1, 0, 0); }
     return e;
   }
-  const stop = name => { delete on[name]; if (name === 'alone') SchoolCoach.hidden = false; };
+  const stop = name => { delete on[name]; if (name === 'alone') SchoolCoach.hidden = false; if (name === 'mask') water(0); };
   function tick(dt) {
     const d = game.diver;
     timer -= dt;
@@ -34635,6 +34703,13 @@ const SchoolEvents = (() => {
       } else if (name === 'inflator') {
         d.bcd += e.rate * dt;
         if (timer <= 0) audio.exhale(.4, .35);
+      } else if (name === 'mask') {
+        // 抬头按住稳呼吸，用鼻子呼气把水从面镜下沿顶出去
+        const blow = d.calm && d.pitch > .2;
+        if (blow && timer <= 0) { bubbles.spawn(v.copy(d.pos).addScaledVector(d.forward(new THREE.Vector3()), .2), 7, .08); audio.exhale(.3, .4); }
+        e.level = Math.min(.85, e.level + (blow ? -.34 : .02) * dt);
+        water(e.level);
+        if (e.level < .05) stop(name);
       } else if (name === 'silt') {
         if (timer <= 0) for (let i = 0; i < 3; i++) {
           const f = d.forward(v), a = Math.random() * 6.283, r = .8 + Math.random() * 2.4;
@@ -34753,9 +34828,10 @@ const SchoolHose = (() => {
   return { update, get length() { let s = 0; for (let i = 1; i < RINGS; i++) s += pts[i].distanceTo(pts[i - 1]); return s; }, get ends() { return [pts[0], pts[RINGS - 1]]; }, get visible() { return !!hose?.visible; } };
 })();
 // =====================================================================
-//  潜水学校的步骤工具箱：六门课共用的动作、突发场面和判定。
+//  潜水学校的步骤工具箱：九门课共用的动作、突发场面和判定。
 //  步骤字段：t 标题，s 说明，read 只需读完，ask 提问，check 达成条件（返回真假或 0–1 进度），hold 需要保持的秒数，
 //  live 实时读数，coach 教练的动作，focus 点亮的仪表，exit 需要出水，alarm 突发状况；
+//  gear 在岸上装备台做，pack 在背包里做，mark 是要圈出来的控件（选择器），teach 表示高级课程里也立刻给出做法；
 //  grade 是考核项目，limit 是限时秒数，always 表示补考时也要走一遍；act 标出这一步要做的动作，供自动测试使用。
 //  课程与考核参照公开的潜水培训标准，按游戏的操作和 6 倍生理时间改写，不能代替真实培训。
 // =====================================================================
@@ -34766,7 +34842,7 @@ const SchoolKit = (() => {
   // 触屏没有对应按键的动作，直接说按钮名
   const key = { line: () => kbd('interact', '抓绳', 'Grab'), exit: () => kbd('interact', '出水', 'Exit'), take: () => kbd('interact', '接气', 'Take'), jump: () => kbd('interact', '跳水', 'Jump'),
     calm: () => kbd('calm', '稳呼吸', 'Calm'), up: () => kbd('up', '上浮', 'Up'), down: () => kbd('down', '下潜', 'Down'), fwd: () => kbd('fwd', '摇杆 ↑', 'Stick ↑'),
-    inf: () => kbd('inflate', '充气', 'Inflate'), def: () => kbd('deflate', '放气', 'Deflate'), swap: () => kbd('swap', '换气', 'Switch'), reel: () => kbd('reel', '线轴', 'Reel'),
+    pack: () => kbd('pack', '背包', 'Pack'), battery: () => kbd('battery', '电池', 'Battery'), boost: () => kbd('boost', '推进', 'Drive'), gear: () => kbd('dpvGear', '挡位', 'Gear'), dpv: () => kbd('dpv', '推进器', 'Scooter'), inf: () => kbd('inflate', '充气', 'Inflate'), def: () => kbd('deflate', '放气', 'Deflate'), swap: () => kbd('swap', '换气', 'Switch'), reel: () => kbd('reel', '线轴', 'Reel'),
     clip: () => kbd('stage', '系瓶', 'Clip'), backup: () => kbd('backup', '备用灯', 'Backup'), glow: () => kbd('glow', '荧光棒', 'Glowstick'), deco: () => kbd('deco', '减压卡', 'Deco card'), cut: () => kbd('retrieve', '按住剪绳', 'Cut') };
   // 以天坑中心为原点的位置：r 离中心多远，a 与岸站方向的夹角，y 深度。
   const at = (r, a, y) => {
@@ -34802,11 +34878,11 @@ const SchoolKit = (() => {
         `Hovering ${Math.floor(c.kept || 0)} / ${sec} s　Drift ${off >= 0 ? '+' : '−'}${m1(Math.abs(off))}`);
     },
   });
-  // 5 米停留 3 个游戏分钟（现实 30 秒）
-  const STOP = 3;
+  // 5 米停留 3 分钟。停得住就行，时钟快走，现实里约 10 秒。
+  const STOP = 3, HASTE = 3;
   const safetyStop = { act: 'stop',
     start(c) { c.stop = 0; },
-    check(c, dt) { if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60; return c.stop / STOP; },
+    check(c, dt) { if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60 * HASTE; return c.stop / STOP; },
     live: c => bi(`停留 ${clock(Math.min(STOP, c.stop))} / 3:00　当前 ${m1(c.d.depth)}`, `Stop ${clock(Math.min(STOP, c.stop))} / 3:00　Depth ${m1(c.d.depth)}`),
   };
   // 问当前余压。选项相差 40 bar，真实读数总在正确选项的 20 bar 以内，并且都落在 10 到满瓶之间。
@@ -34828,9 +34904,20 @@ const SchoolKit = (() => {
     coach: c => ({ at: c.path[Math.min(c.leg, c.path.length - 1)], lead: true }),
     check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; return c.leg / c.path.length; },
     live: c => bi(`深度 ${m1(c.d.depth)}　余压 ${bar(c.d)} bar`, `Depth ${m1(c.d.depth)}　Gas ${bar(c.d)} bar`),
-    ...more, start(c) { c.path = path(); c.leg = 0; more?.start?.(c); } });
+    ...more, start(c) { c.path = path(); c.leg = c.placed ? nearest(c.path) : 0; more?.start?.(c); } });
+  // 直接从水下开始的课，跳过身后的路点
+  const nearest = path => path.reduce((b, p, i) => p.distanceTo(SchoolCoach.pos) < path[b].distanceTo(SchoolCoach.pos) ? i : b, 0);
   // 沿水道取一段路点。from、to 是 0–1 的比例。
   const way = (ids, from = 0, to = 1) => () => { const r = schoolRoute(...ids), n = r.length - 1; return r.slice(Math.round(n * from), Math.round(n * to) + 1).filter((_, i, a) => i % 2 === 0 || i === a.length - 1); };
+  // 课程的水下起点：水道上的一点，面朝前进方向；或天坑里的一点，面朝中心
+  const spot = (ids, k) => () => { const r = schoolRoute(...ids), i = Math.min(r.length - 2, Math.round((r.length - 1) * k)); return { at: r[i].clone(), look: r[i + 1].clone() }; };
+  const pool = (r, a, y) => () => ({ at: at(r, a, y), look: at(r * .4, a, y + .5) });
+  // 岸上装备台、水下背包里的一步
+  const bench = (t, s, mark, check, more) => ({ on: 'shore', gear: true, act: 'gear', mark, t, s, check, ...more });
+  const openBench = () => bi(`按 ${kbd('interact', '装备台', 'Gear')} 打开装备台。`, `Press ${kbd('interact', '装备台', 'Gear')} to open the gear station.`);
+  const inPack = (t, s, mark, check, more) => ({ pack: true, act: 'pack', mark, t, s: [`按 ${key.pack()} 打开背包。${s[0]}`, `Open the pack with ${key.pack()}. ${s[1]}`], check, coach: () => ({ near: 2.7 }), ...more });
+  // 岸上收拾好之后直接到水下某处
+  const dropIn = where => ({ on: 'shore', act: 'drop', t: ['出发', 'Off we go'], s: ['', ''], start(c) { c.plunge(where()); }, check: () => game.state === 'diving' });
   // 回到开阔水域。grip 要求一路握着绳。
   const home = (t, s, more) => ({ act: 'home', t, s, coach: () => ({ near: 2.3 }), live: away,
     ...more, start(c) { c.from = Math.max(1, out(c.d.pos)); c.on = 0; more?.start?.(c); },
@@ -34847,7 +34934,7 @@ const SchoolKit = (() => {
     live: c => bi(`心率 ${Math.round(c.d.heart)}　先别动，按住稳呼吸`, `Heart rate ${Math.round(c.d.heart)}　Stop and hold Calm`) });
   const shareGas = (t, s, more) => ({ act: 'share', alarm: true, t, s, coach: c => ({ near: c.sharing ? 1.5 : 4 }), check: c => c.sharing,
     live: () => SchoolCoach.hidden ? '' : bi('距离教练 ', 'Instructor ') + m1(SchoolCoach.gap), ...more, start(c) { c.shut(); more?.start?.(c); } });
-  const swap = (gas, t, s, more) => ({ act: 'swap', gas, t, s, check: c => c.d.gasDef.id === gas, live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix + '　' + m1(c.d.depth), ...more });
+  const swap = (gas, t, s, more) => ({ act: 'swap', gas, t, s, check: c => !c.d.ccrOn && c.d.gasDef.id === (typeof gas === 'function' ? gas() : gas), live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix + '　' + m1(c.d.depth), ...more });
   const lamp = (t, s, more) => ({ act: 'lamp', alarm: true, t, s, check: c => c.d.activeLightKind !== 'off', ...more, start(c) { c.event.start('lamp'); more?.start?.(c); } });
   const grab = (t, s, more) => ({ act: 'grab', t, s, check: c => c.d.onLine, ...more });
   const laid = d => { const l = d.reel.line; return l ? l.pts.reduce((s, p, i) => i ? s + p.distanceTo(l.pts[i - 1]) : 0, 0) : 0; };
@@ -34863,9 +34950,9 @@ const SchoolKit = (() => {
     s: deco ? [`完成全部减压停留再出水，到站可按 ${key.deco()} 快进。余压不得低于 ${min} bar。`, `Complete every deco stop before surfacing. ${key.deco()} fast-forwards a stop. Surface with at least ${min} bar.`]
       : [`控制升速，在 5 米做 3 分钟安全停留，再出水。余压不得低于 ${min} bar。`, `Control your speed, make a 3-minute stop at 5 m, then surface with at least ${min} bar.`],
     start(c) { c.fast = 0; c.stop = 0; c.broke = 0; },
-    check(c, dt) { if (c.d.ascRate > 12.5 && !decoFF.on) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60; if (c.d.violation > .5) c.broke += dt; return false; },
+    check(c, dt) { if (c.d.ascRate > 12.5 && !decoFF.on) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60 * HASTE; if (c.d.violation > .5) c.broke += dt; return false; },
     out(c) {
-      const left = Math.round(Math.max(...c.d.tanks.map(t => t.bar)));
+      const left = Math.round(Math.max(...c.d.tanks.filter(t => !t.loop || c.d.ccrOn).map(t => t.bar)));
       if (c.fast > 3) return c.fail('up', bi(`升速超标 ${c.fast.toFixed(0)} 秒`, `Too fast for ${c.fast.toFixed(0)} s`));
       if (deco && (c.d.ceil > .3 || c.broke > 3)) return c.fail('up', bi('没有做完减压停留', 'Missed decompression'));
       if (!deco && c.stop < STOP) return c.fail('up', bi(`安全停留只做了 ${clock(c.stop)}`, `Safety stop only ${clock(c.stop)}`));
@@ -34873,12 +34960,85 @@ const SchoolKit = (() => {
       c.pass('up', deco ? bi(`减压全部完成，余压 ${left} bar`, `Deco complete, ${left} bar left`) : bi(`停留 ${clock(c.stop)}，出水余压 ${left} bar`, `Stop ${clock(c.stop)}, surfaced with ${left} bar`));
     } });
   const need = (steps, list) => steps.filter(s => s.always || !(s.grade || s.only) || list.includes(s.grade || s.only));
-  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, safetyStop, gasQuestion, jump, dive, examJump, read, ask, follow, way, home, go, panic,
+  return { kbd, key, at, node, deep, m1, clock, bar, out, depth, rate, away, hover, STOP, HASTE, safetyStop, gasQuestion, jump, dive, examJump, read, ask, follow, way, spot, pool, bench, openBench, inPack, dropIn, home, go, panic,
     shareGas, swap, lamp, grab, laid, stops, leave, up, examUp, need };
+})();
+// 混合气潜水员：自己配高氧和三混，知道每瓶气能用到多深，也认得出拿错的那一瓶。
+(() => {
+  const { key, deep, m1, depth, ask, bench, dropIn, spot, way, follow, go, swap, stops, examUp, need } = SchoolKit;
+  const mixes = () => game.loadout.mixes || [], near = n => () => ({ near: n });
+  const o2 = id => Math.round(GASES[id].fO2 * 100);
+  // 能从水面一直吸到 45 米的三混；含氧比空气高、30 米还能用的高氧
+  const deepMix = id => GASES[id].fHe > 0 && GASES[id].min === 0 && GASES[id].max >= 45;
+  const richMix = id => GASES[id].fHe === 0 && o2(id) >= 28 && GASES[id].max >= 30;
+  const worn = test => game.diver.tanks.find(t => !t.loop && test(t.gas))?.gas;
+  const range = () => mixes().map(id => GASES[id].mix + bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m').join('　');
+  const shaft = spot([8, 9], 0);
+  const wrongTank = c => { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); audio.clank(.8); };
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const KIT = { stageMix: 2, mixes: ['m32-0', 'm21-35'], glow: 1 };
+
+  SCHOOL_COURSES.mix = { overhead: true, limit: 46, questions: 5, need: 4, kit: {}, allow: ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'],
+    about: ['气瓶里装什么，决定你能去多深、待多久。先在岸上配气，再下水验证自己配得对不对。', 'What you put in a tank decides how deep you go and how long you stay. Blend it ashore, then test it in the water.'],
+    lessons: [
+      { id: '1', name: ['配一瓶高氧', 'Blend a nitrox tank'], limit: 33, goals: [['给自配瓶设定氧含量', 'Set the oxygen in a custom tank'], ['算出它最深能到多少米', 'Work out how deep it can go'], ['浮力背心漏气，在限深前刹住', 'Stop above the limit when your BCD fails']],
+        steps: () => [
+          bench(['加一瓶自配气', 'Add a custom tank'], ['在补给列表里找到「自配气瓶」，点 <b>＋</b>。', 'Find the custom tank in the supply list and tap <b>＋</b>.'], '[data-k="stageMix"][data-d="1"]', () => mixes().length > 0),
+          bench(['把氧调到 36%', 'Set oxygen to 36%'], ['在上方「自配瓶」一栏把 O₂ 改成 <b>36</b>，He 保持 0。含氧越高，溶进身体的氮越少，可以待得更久。', 'In the custom tank row above, change O₂ to <b>36</b> and leave He at 0. More oxygen means less nitrogen in your body and more time below.'], '[data-mix-o2]', () => mixes().includes('m36-0'), { live: range }),
+          { on: 'shore', act: 'ask', t: ['算出限深', 'Work out the limit'], ask: () => ({ q: ['氧分压超过 1.6 就可能抽搐。36% 的氧，最深能吸到多少米？（1.6 ÷ 0.36 ≈ 4.4 个大气压，水面占 1 个）', 'Above 1.6 bar of oxygen you may convulse. How deep can you breathe 36%? (1.6 ÷ 0.36 ≈ 4.4 atm, and the surface is 1 of them)'],
+            opts: [['34 米', '34 m'], ['44 米', '44 m'], ['21 米', '21 m'], ['60 米', '60 m']], ok: 0, why: ['每 10 米加一个大气压。4.4 减去水面的 1，再乘 10，就是 34 米。配气越富氧，限深越浅。', 'Each 10 m adds one atmosphere. 4.4 minus 1, times 10, gives 34 m. The richer the mix, the shallower the limit.'] }) },
+          dropIn(spot([0, 8], .72)),
+          swap('m36-0', ['换上你配的气', 'Switch to your mix'], [`按 ${key.swap()} 换到 EAN36，看电脑上的免减压时间变长了多少。`, `Press ${key.swap()} for EAN36 and watch your no-deco time grow.`], { hold: 1.5, coach: near(2.6), focus: 'computer',
+            start: c => { c.was = Math.round(c.d.ndl); }, live: c => bi(`免减压时间 ${Math.round(c.d.ndl ?? 0)} 分　吸空气时 ${c.was} 分`, `No-deco ${Math.round(c.d.ndl ?? 0)} min　${c.was} min on air`) }),
+          follow(way([8, 9], 0, .25), { t: ['跟教练往下', 'Follow down'], s: ['脚下是通往 45 米的竖井，而你这瓶气只能到 34 米。', 'The shaft below drops to 45 m. Your tank is good only to 34 m.'] }),
+          { act: 'sinking', alarm: true, t: ['背心漏光了，你在往下沉！', 'Your BCD dumped and you are sinking!'], s: [`34 米以下，这瓶气会毒死你。按 ${key.inf()} 充气刹住，再升回 28 米以浅。`, `Below 34 m this gas will poison you. Press ${key.inf()} to stop the fall, then get back above 28 m.`],
+            start: c => { c.d.bcd = 0; c.d.vel.y = -1.2; audio.gear('gas'); }, hold: 1.5, coach: near(3), check: c => c.d.depth < 28 && Math.abs(c.d.lift) < 1.6, live: c => m1(c.d.depth) + ' / 34 m　' + bi('氧分压 ', 'PO₂ ') + c.d.po2.toFixed(2) },
+        ] },
+      { id: '2', name: ['去四十五米的气', 'Gas for 45 metres'], goals: [['加氦，配一瓶深处能用的三混', 'Add helium for a trimix that works deep'], ['深处发现吸错了气，立刻换掉', 'Catch the wrong gas at depth and switch'], ['上升时按深度换到高氧', 'Switch to rich gas on the way up']], kit: { stageMix: 1, mixes: ['m32-0'] },
+        steps: () => [
+          bench(['配一瓶能到 45 米的气', 'Blend for 45 metres'], ['减氧才能更深，加氦才不会醉。把 O₂ 调到 <b>21</b>，He 调到 <b>35</b>，看右边的适用深度。', 'Less oxygen goes deeper, and helium keeps your head clear. Set O₂ to <b>21</b> and He to <b>35</b>, then read the usable range.'], '[data-mix-o2],[data-mix-he]', () => mixes().some(deepMix), { act: 'blend', live: range }),
+          bench(['带上回程的气', 'Bring gas for the way up'], ['再加一瓶「高氧减压」（EAN50）。它在 21 米以浅把氮和氦更快地洗出去。', 'Add an EAN50 tank. Above 21 m it washes out nitrogen and helium faster.'], '[data-k="stageEAN"][data-d="1"]', () => game.loadout.stageEAN > 0),
+          dropIn(shaft),
+          { ...swap(() => worn(deepMix), ['先换上三混', 'Trimix first'], [`按 ${key.swap()} 换到你配的那一瓶。`, `Press ${key.swap()} for the tank you blended.`]), coach: near(2.6) },
+          follow(way([8, 9]), { t: ['下到 42 米', 'Descend to 42 m'], s: ['换成空气，这里已经开始醉了。', 'On air you would already be tipsy here.'] }),
+          wait(9, ['停留 9 分钟', 'Stay 9 minutes'], ['时间快进，减压站会出现在电脑上。', 'Time skips ahead and a deco stop appears on your computer.']),
+          { act: 'wrongGas', alarm: true, t: ['你吸错气瓶了！', 'You are on the wrong tank!'], s: [`嘴里是 EAN50！42 米处氧分压有 2.6，几十秒就会抽搐。按 ${key.swap()} 换回三混。`, `That is EAN50! At 42 m its oxygen is 2.6 bar, enough for convulsions within a minute. Press ${key.swap()} for trimix.`],
+            start: wrongTank, hold: 1.5, coach: near(2.6), check: c => !c.d.outOfGas && deepMix(c.d.gasDef.id), live: c => bi('正在吸 ', 'Breathing ') + c.d.gasDef.mix + '　' + bi('氧分压 ', 'PO₂ ') + c.d.po2.toFixed(2) },
+          go(18.5, 21.2, ['升到 21 米', 'Rise to 21 m'], ['看着天花板，慢慢来。', 'Watch the ceiling and take it slowly.'], { live: stops, act: 'decoTo', coach: near(2.6) }),
+          swap('ean', ['现在才能换高氧', 'Now it is safe'], [`同一瓶气，在 42 米是毒，在 21 米是药。先看深度再按 ${key.swap()}。`, `Poison at 42 m, medicine at 21 m. Check depth, then press ${key.swap()}.`], { coach: near(2.6) }),
+          { act: 'deco', t: ['做完减压', 'Finish your deco'], s: [`到站后按 ${key.deco()} 快进。`, `Press ${key.deco()} at a stop to fast-forward.`], coach: near(2.6), live: stops, check: c => c.d.plan.firstStop === 0 && !c.d.plan.pending && c.d.ceil <= 0 && c.d.depth < 6.6 },
+        ] },
+    ],
+    items: { calc: ['计算限深', 'Maximum depth'], blend: ['岸上配气', 'Blending'], down: ['用对的气下潜', 'Descent on the right gas'], wrong: ['吸错气体', 'Wrong gas'], swap: ['按深度换气', 'Switching by depth'], up: ['减压与余气', 'Decompression and reserve'] },
+    examKit: list => list.includes('blend') ? { stageMix: 2, mixes: ['m40-0', 'm40-0'], glow: 1 } : KIT,
+    exam: list => need([
+      { ...ask(['一瓶 EAN40，氧分压上限 1.6，最深能用到多少米？', 'EAN40 with a 1.6 bar limit. What is its maximum depth?'], [['30 米', '30 m'], ['40 米', '40 m'], ['21 米', '21 m'], ['50 米', '50 m']], 0, ['1.6 ÷ 0.40 = 4 个大气压，减去水面的 1 个，再乘 10，约 30 米。', '1.6 ÷ 0.40 = 4 atm. Minus the 1 at the surface, times 10, about 30 m.'], { on: 'shore', grade: 'calc', t: ['计算限深', 'Maximum depth'] }), act: 'ask' },
+      bench(['配两瓶气', 'Blend two tanks'], ['一瓶三混：水面到 45 米都能用。一瓶高氧：含氧至少 28%，能用到 30 米。', 'One trimix usable from the surface to 45 m. One nitrox with at least 28% oxygen usable to 30 m.'], '', () => mixes().some(deepMix) && mixes().some(richMix),
+        { act: 'blendTwo', grade: 'blend', limit: 150, live: range, fail: ['没有按时配好', 'Not blended in time'], note: () => mixes().map(id => GASES[id].mix).join(bi('、', ', ')) }),
+      { ...dropIn(shaft), always: true, start(c) { if (!mixes().some(deepMix) || !mixes().some(richMix)) { Object.assign(game.loadout, KIT, { mixes: [...KIT.mixes] }); game.loadoutGrid = null; } c.plunge(shaft()); } },
+      { ...follow(way([8, 9]), { t: ['下到四十米厅', 'Descend to the 40 m room'], s: ['在 30 米之前换上三混，全程不超过 46 米。', 'Be on trimix before 30 m. Never pass 46 m.'] }), act: 'sinkSwap', gas: () => worn(deepMix), grade: 'down', always: true, limit: 200,
+        check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; if (c.d.depth > 32 && !deepMix(c.d.gasDef.id)) c.fail('down', bi(`${m1(c.d.depth)} 还在吸 ${c.d.gasDef.mix}`, `Still on ${c.d.gasDef.mix} at ${m1(c.d.depth)}`)); return deepMix(c.d.gasDef.id) ? c.leg / c.path.length : Math.min(.9, c.leg / c.path.length); },
+        fail: ['没有用三混按时到达', 'Did not arrive on trimix in time'], note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
+      wait(8, ['停留 8 分钟', 'Stay 8 minutes'], ['保持深度。', 'Hold your depth.'], { always: true }),
+      { act: 'wrongGas', alarm: true, grade: 'wrong', limit: 12, t: ['处理它', 'Deal with it'], s: ['', ''], hold: 1, coach: near(2.6),
+        start(c) { const t = c.d.tanks.find(t => !t.loop && richMix(t.gas)); if (t) switchToTankIndex(c.d.tanks.indexOf(t)); audio.clank(.8); }, check: c => deepMix(c.d.gasDef.id), fail: ['没有及时换回三混', 'Too slow to get back on trimix'], note: c => bi(`${Math.round(c.t)} 秒换回`, `Back on trimix in ${Math.round(c.t)} s`) },
+      { act: 'ascendRich', grade: 'swap', limit: 200, t: ['上升并换气', 'Ascend and switch'], s: ['上升，在合适的深度换上你配的高氧。', 'Ascend and switch to your nitrox at a safe depth.'], coach: near(2.6), live: depth,
+        check(c) { if (!richMix(c.d.gasDef.id)) return false; if (c.d.depth > c.d.gasDef.max + .5) c.fail('swap', bi(`在 ${m1(c.d.depth)} 就换了 ${c.d.gasDef.mix}`, `Switched to ${c.d.gasDef.mix} at ${m1(c.d.depth)}`)); return true; }, fail: ['没有按时换上高氧', 'No switch in time'], note: c => bi(`在 ${m1(c.d.depth)} 换上 ${c.d.gasDef.mix}`, `${c.d.gasDef.mix} at ${m1(c.d.depth)}`) },
+      examUp(40, true),
+    ], list),
+    quiz: [
+      { q: ['同样去 25 米，EAN32 比空气好在哪？', 'At 25 m, what does EAN32 give you over air?'], ok: 1, a: [['能下得更深', 'You can go deeper'], ['氮少，免减压时间更长', 'Less nitrogen, so more no-deco time'], ['气瓶更耐用', 'The tank lasts longer'], ['完全不会减压病', 'No risk of decompression sickness']], why: ['含氧高只换来时间，深度上限反而更浅。', 'Extra oxygen buys time. The depth limit gets shallower.'] },
+      { q: ['想去更深的地方，氧含量应该？', 'To go deeper, the oxygen share should be…'], ok: 0, a: [['调低', 'Lower'], ['调高', 'Higher'], ['不用变', 'Unchanged'], ['越高越安全', 'As high as possible']], why: ['深度越大，同样比例的氧分压越高。超过 1.6 就有抽搐的危险。', 'The same share gives more oxygen pressure with depth. Past 1.6 bar convulsions become likely.'] },
+      { q: ['往气里加氦，主要是为了什么？', 'Why add helium?'], ok: 2, a: [['升得更快', 'To ascend faster'], ['省钱', 'To save money'], ['减轻氮醉，深处呼吸更顺畅', 'Less narcosis and easier breathing at depth'], ['提高含氧量', 'To raise the oxygen']], why: ['氦几乎不麻醉，气体也更稀薄。', 'Helium barely intoxicates and is much thinner.'] },
+      { q: ['一瓶气标着「适用 16–80 m」，在 5 米能吸吗？', 'A tank says usable 16–80 m. May you breathe it at 5 m?'], ok: 3, a: [['可以，浅水都安全', 'Yes, shallow is always safe'], ['可以，少吸几口', 'Yes, a few breaths'], ['只要慢慢吸', 'If you breathe slowly'], ['不行，氧太少会昏迷', 'No, too little oxygen: you would black out']], why: ['含氧低的气在浅水不够维持意识，要先用别的气下潜。', 'A lean mix cannot keep you conscious in the shallows. Descend on another gas first.'] },
+      { q: ['在 40 米发现自己吸的是 EAN50。', 'At 40 m you notice you are breathing EAN50.'], ok: 0, a: [['立刻换到适合这个深度的气', 'Switch at once to a gas for this depth'], ['吸完这瓶再说', 'Finish the tank first'], ['憋住气', 'Hold your breath'], ['冲向水面', 'Bolt to the surface']], why: ['氧分压约 2.5，随时可能抽搐。先换气，再想怎么会拿错。', 'Oxygen is about 2.5 bar and convulsions can hit any moment. Switch first, investigate later.'] },
+      { q: ['换气之前要核对什么？', 'What do you verify before switching gas?'], ok: 1, a: [['气瓶的颜色', 'The tank colour'], ['现在的深度，和这瓶气的适用深度', 'Your depth and the usable range of that tank'], ['潜伴的表情', 'Your buddy\'s face'], ['水温', 'The temperature']], why: ['同一瓶气，在一个深度是药，在另一个深度是毒。', 'The same gas heals at one depth and kills at another.'] },
+      { q: ['配好的气瓶为什么要在下水前再看一遍？', 'Why check a blended tank again before the dive?'], ok: 2, a: [['为了拍照', 'For a photo'], ['让气混匀', 'To stir the gas'], ['配错的气没有颜色也没有气味', 'A wrong mix has no colour and no smell'], ['减轻重量', 'To shed weight']], why: ['只有数字能告诉你里面是什么。', 'Only the numbers tell you what is inside.'] },
+    ] };
 })();
 // 洞口、初级洞穴、完全洞穴：头顶有岩石之后，出了事不能直接往上走。
 (() => {
-  const { key, at, node, deep, m1, bar, out, depth, away, dive, examJump, read, ask, follow, way, home, go, panic, shareGas, lamp, grab, laid, leave, up, examUp, need, gasQuestion } = SchoolKit;
+  const { key, at, node, deep, m1, bar, out, depth, away, dive, examJump, read, ask, follow, way, spot, home, go, panic, shareGas, lamp, grab, laid, leave, up, examUp, need } = SchoolKit;
   const line = ['line'], inside = d => out(d.pos) > 0;
   // 被水流冲离主绳：往洞壁一侧推，推向离绳更远的方向
   const shove = c => {
@@ -34886,9 +35046,6 @@ const SchoolKit = (() => {
     if (dir.lengthSq() < .05) dir.set(near.seg.b.z - near.seg.a.z, 0, near.seg.a.x - near.seg.b.x);
     c.event.start('drift', { dir: dir.normalize() });
   };
-  
-  
-  const exitUp = (t = ['上升出水', 'Ascend and exit']) => [up({ t }), leave()];
 
   // =============== 洞口潜水员 ===============
   const enterCavern = () => follow(() => [at(15, 2.6, 9), ...way([0, 6], .5, .62)()], { t: ['跟教练到洞口', 'Follow to the entrance'],
@@ -34921,23 +35078,20 @@ const SchoolKit = (() => {
             start: c => c.event.start('snag'), check: c => !c.event.get('snag') },
           tieEnd({ t: ['重新系好', 'Re-tie the line'] }),
           grab(['抓住你布的线', 'Hold your line'], [`靠近那条金色的线，按 ${key.line()} 握住。手不离绳，就不会迷路。`, `Move close to the golden line and press ${key.line()}. With a hand on the line you cannot get lost.`]),
-          home(['沿线出洞', 'Follow it out'], ['握着绳往光的方向游，回到阔水域。', 'Hold the line and swim toward the light until you reach open water.'], { grip: true }),
-          ...exitUp()] },
+          home(['沿线出洞', 'Follow it out'], ['握着绳往光的方向游，回到阔水域。', 'Hold the line and swim toward the light until you reach open water.'], { grip: true })] },
       { id: '2', name: ['三分之一', 'The rule of thirds'], goals: [['算出转身压力', 'Work out your turn pressure'], ['自己盯表，到点就掉头', 'Watch the gauge and turn on time'], ['气在漏，还得冷静地出来', 'Leave calmly while gas leaks away']],
-        steps: () => [dive(),
-          ask(['满瓶 230 bar，用掉三分之一就掉头。转身压力是多少？', 'You start with 230 bar and turn after one third. What is your turn pressure?'], [['约 153 bar', 'About 153 bar'], ['约 115 bar', 'About 115 bar'], ['约 77 bar', 'About 77 bar'], ['50 bar', '50 bar']], 0,
-            ['230 减去它的三分之一（77），剩 153。去程三分之一，回程三分之一，最后三分之一留给意外。', '230 minus one third (77) leaves 153. One third in, one third out, one third for trouble.'], { t: ['先算好再下去', 'Do the maths first'] }),
-          follow(() => [at(16, 2.9, 10), ...way([0, 1], .4, .5)()], { t: ['跟教练到主绳入口', 'Follow to the main line'], s: ['这条白色主绳通向更深的洞穴。今天只到转身压力为止。', 'The white main line leads deeper. Today you go only as far as your turn pressure.'] }),
-          turnAt(153, 1.7, { alarm: true, focus: 'pressure', t: ['自己盯住压力表', 'Watch your own gauge'], s: ['你的二级头在漏气，掉得比平时快。教练会一直往里游，他不会提醒你。到 153 bar，自己掉头往外走！', 'Your regulator is leaking and gas drops fast. Your instructor keeps going and will not remind you. At 153 bar, turn around yourself!'] }),
-          home(['还在漏，快出去', 'Still leaking. Get out'], ['剩下的气足够出去，前提是你不慌。沿主绳往外游。', 'You have enough to get out, as long as you do not panic. Follow the main line.'], { alarm: true }),
-          { ...up(), end: c => c.event.stop('leak') }, leave()] },
+        from: spot([0, 1], .45),
+        steps: () => [
+          turnAt(153, 2.6, { alarm: true, focus: 'pressure', t: ['自己盯住压力表', 'Watch your own gauge'], s: ['满瓶 230，去程用三分之一，回程三分之一，留三分之一给意外，所以 153 bar 必须掉头。你的二级头在漏气，教练会一直往里游，不会提醒你。', 'From 230: a third in, a third out, a third for trouble. So you turn at 153 bar. Your regulator is leaking, and your instructor will swim on without reminding you.'] }),
+          home(['还在漏，快出去', 'Still leaking. Get out'], ['剩下的气足够出去，前提是你不慌。沿主绳往外游。', 'You have enough to get out, as long as you do not panic. Follow the main line.'], { alarm: true })] },
+        
       { id: '3', name: ['闭着眼睛出洞', 'Out with your eyes shut'], goals: [['泥沙扬起时先抓绳', 'Grab the line before the silt closes in'], ['零能见度沿绳出洞', 'Exit by touch in zero visibility'], ['用绳上的箭头认方向', 'Read direction from line arrows']],
-        steps: () => [dive(),
+        from: spot([0, 1], .45),
+        steps: () => [
           follow(way([0, 1], .3, .92), { t: ['沿主绳进洞', 'Follow the main line in'], s: ['跟着教练，让主绳一直在手边。光越来越暗了。', 'Follow your instructor and keep the main line within reach. The light is fading.'] }),
           grab(['泥沙扬起来了！', 'Silt-out!'], [`有人踢到了洞底，几秒钟后就什么都看不见。现在就按 ${key.line()} 抓住主绳！`, `Someone kicked the bottom. In seconds you will see nothing. Press ${key.line()} and grab the main line now!`], { alarm: true, start: c => c.event.start('silt') }),
           panic(['看不见自己的手', 'You cannot see your hand'], [`灯光照出去只有一团黄雾。绳子还在你手里，这就够了。按住 ${key.calm()} 稳住。`, `Your light hits a wall of yellow fog. The line is still in your hand, and that is enough. Hold ${key.calm()}.`], { level: .8 }),
-          home(['摸着绳子出去', 'Feel your way out'], ['手别离开绳子。屏幕上的线箭头永远指向出口，沿它一点点挪出去。', 'Never let go. The line arrow always points to the exit. Move along it, a little at a time.'], { alarm: true, grip: true, coach: () => ({ near: 2 }), end: c => c.event.stop('silt') }),
-          ...exitUp()] },
+          home(['摸着绳子出去', 'Feel your way out'], ['手别离开绳子。屏幕上的线箭头永远指向出口，沿它一点点挪出去。', 'Never let go. The line arrow always points to the exit. Move along it, a little at a time.'], { alarm: true, grip: true, coach: () => ({ near: 2 }), end: c => c.event.stop('silt') })] },
     ],
     items: { check: ['气量计算', 'Gas planning'], down: ['下潜与限深', 'Descent and depth limit'], line: ['布线进洞', 'Running line'], turn: ['按时转身', 'Turning on time'], blind: ['零能见度出洞', 'Zero-visibility exit'], up: ['安全停留与余气', 'Safety stop and reserve'] },
     exam: list => need([
@@ -34989,37 +35143,37 @@ const SchoolKit = (() => {
     about: ['这里没有阳光，也没有直接上浮的路。灯灭、丢绳、断气、走散，每一样都会遇到。', 'No sunlight and no direct way up. Lights fail, lines vanish, gas stops, buddies disappear. You will face all of it.'],
     lessons: [
       { id: '1', name: ['三支灯', 'Three lights'], goals: [['主灯灭了，摸黑打开备用灯', 'Switch to a backup light in the dark'], ['任何一支灯坏了就结束潜水', 'End the dive after any light failure'], ['黑暗里压住惊慌', 'Control panic in total darkness']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           toHall(.15, .8, ['沿主绳进洞', 'Follow the main line'], ['从转角开始就没有阳光了。跟着教练，主绳始终在手边。', 'Past the bend there is no sunlight. Follow your instructor and keep the main line close.']),
           lamp(['主灯灭了！', 'Your light died!'], [`眼前一片漆黑。先别动，按 ${key.backup()} 打开备用灯。`, `Total darkness. Do not move. Press ${key.backup()} for your backup light.`]),
           panic(['黑暗贴着你的脸', 'The dark presses in'], [`只剩一道昏黄的光，你听得见自己的心跳。按住 ${key.calm()}，把呼吸放慢。`, `Only a dim beam is left and you can hear your own heart. Hold ${key.calm()} and slow down.`], { level: .9 }),
           grab(['抓住主绳，回家', 'Take the line, go home'], [`灯坏一支，这一潜就结束了。按 ${key.line()} 握住主绳。`, `One failed light ends the dive. Press ${key.line()} to hold the main line.`]),
           { ...home(['沿绳往外走', 'Follow the line out'], ['往出口方向移动。', 'Move toward the exit.'], { grip: true }), check(c) { return out(c.d.pos) < Math.max(18, c.from - 12); } },
           lamp(['备用灯也灭了！', 'The backup died too!'], [`这就是要带三支灯的原因。手别松绳，再按 ${key.backup()} 换最后一支。`, `This is why you carry three. Keep hold of the line and press ${key.backup()} for the last one.`]),
-          home(['最后一支灯', 'The last light'], ['它要撑到你出去。别停。', 'It has to last until you are out. Keep moving.'], { alarm: true, grip: true }),
-          ...exitUp()] },
+          home(['最后一支灯', 'The last light'], ['它要撑到你出去。别停。', 'It has to last until you are out. Keep moving.'], { alarm: true, grip: true })] },
       { id: '2', name: ['丢了主绳', 'Lost line'], goals: [['先停下，再找绳', 'Stop first, then search'], ['在泥沙里摸回主绳', 'Find the main line through silt'], ['找到以后立刻出洞', 'Leave as soon as you have it']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           toHall(.15, 1, ['跟教练到风铃厅', 'Follow to the first room'], ['一直走到第一个洞厅。留意主绳在你的哪一侧、哪个深度。', 'Swim to the first room. Note which side of you the line is on, and how deep.']),
-          read(['记住你的位置', 'Remember where you are'], ['丢绳的人，多半是因为没有随时留意绳子在哪。进洞后每隔几秒就看它一眼。', 'Most lost-line accidents start with not watching the line. Glance at it every few seconds.']),
           findLine(),
           panic(['抓到了，先别松手', 'You have it. Hold on'], [`手在抖，气在飞快地减少。握紧绳子，按住 ${key.calm()}。`, `Your hands shake and gas is racing away. Grip the line and hold ${key.calm()}.`], { level: .75 }),
-          home(['直接出洞', 'Exit now'], ['找回主绳后不再继续潜水。沿绳出去。', 'After a lost line the dive is over. Follow the line out.'], { grip: true }),
-          ...exitUp()] },
+          home(['直接出洞', 'Exit now'], ['找回主绳后不再继续潜水。沿绳出去。', 'After a lost line the dive is over. Follow the line out.'], { grip: true })] },
       { id: '3', name: ['在黑暗里共用一口气', 'Sharing gas in the dark'], goals: [['洞里断气，去找潜伴', 'Reach your buddy when gas fails'], ['共用气源沿绳出洞', 'Exit on shared gas along the line'], ['泥沙里保持触碰', 'Stay in contact in zero visibility']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           toHall(.15, .85, ['沿主绳进洞', 'Follow the main line'], ['跟紧教练。', 'Stay close to your instructor.']),
           shareGas(['吸不到气了！', 'No gas!'], [`头顶是岩石，往上没有出路。游向教练，按 ${key.take()} 接过他的长管。`, `There is rock above you and no way up. Swim to your instructor and press ${key.take()} for the long hose.`]),
           { t: ['稳住，贴紧他', 'Settle and stay close'], s: ['两个人现在用同一瓶气。先喘几口，再动。', 'Two people now breathe from one tank. Take a few breaths before moving.'], act: 'wait', hold: 3, coach: () => ({ near: 1.5 }), check: c => c.sharing },
           home(['一起沿绳出洞', 'Exit together'], [`泥沙涌上来了。按 ${key.line()} 握住主绳，和教练保持在一臂之内，慢慢往外挪。`, `Silt is rolling in. Press ${key.line()} to hold the line, stay within arm's reach and work your way out.`], { alarm: true, coach: () => ({ near: 1.5 }), start: c => { c.hose = 5; c.event.start('silt', { sec: 24 }); }, live: c => away(c) + bi('　间距 ', '　Gap ') + m1(SchoolCoach.gap) }),
-          { ...up({ coach: () => ({ near: 1.4 }) }), start: c => { c.hose = 5; } }, { ...leave(), start: c => c.reopen() }] },
+        ] },
       { id: '4', name: ['队友走失', 'Lost buddy'], goals: [['发现身后没人了', 'Notice when nobody follows'], ['系一条搜索线去找', 'Search on a tied-off line'], ['限时搜索，保住自己的气', 'Limit the search and keep your reserve']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           toHall(.15, 1, ['跟教练到风铃厅', 'Follow to the first room'], ['两人保持能看见对方灯光的距离。', 'Stay close enough to see each other\'s lights.']),
           findBuddy(),
           read(['找到他了', 'You found him'], ['他的灯坏了，停在原地等你。走失的人停住不动，找的人才有机会。', 'His light failed and he waited in place. A lost diver who stays put can be found.']),
-          home(['带他出去', 'Lead the way out'], ['沿主绳出洞，每隔一会儿回头看看他还在不在。', 'Follow the main line out and keep checking that he is behind you.']),
-          ...exitUp()] },
+          home(['带他出去', 'Lead the way out'], ['沿主绳出洞，每隔一会儿回头看看他还在不在。', 'Follow the main line out and keep checking that he is behind you.'])] },
     ],
     items: { check: ['六分之一规则', 'Rule of sixths'], down: ['限深与进洞', 'Depth limit and entry'], light: ['灯具失效', 'Light failure'], lost: ['丢绳找绳', 'Lost line'], air: ['洞内共用气源', 'Gas sharing in the cave'], up: ['安全停留与余气', 'Safety stop and reserve'] },
     exam: list => need([
@@ -35027,7 +35181,7 @@ const SchoolKit = (() => {
         ['230 的六分之一约 38，剩 192 就要掉头。刚进洞的潜水员要留更多余量。', 'One sixth of 230 is about 38, so you turn at 192. New cave divers keep a bigger reserve.'], { on: 'shore', grade: 'check', t: ['六分之一规则', 'Rule of sixths'] }),
       examJump(30),
       { ...toHall(.15, .8, ['沿主绳进洞', 'Enter along the main line'], ['跟考官进洞，全程不超过 30 米。', 'Follow the examiner in. Never pass 30 m.']), grade: 'down', always: true, limit: 260, fail: ['没有按时到位', 'Too slow'], note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
-      lamp(['处理它', 'Deal with it'], ['', ''], { grade: 'light', limit: 15, fail: ['15 秒内没有打开备用灯', 'No backup light within 15 s'], note: c => bi(`${c.t.toFixed(0)} 秒恢复照明`, `Light restored in ${c.t.toFixed(0)} s`) }),
+      lamp(['处理它', 'Deal with it'], ['', ''], { grade: 'light', limit: 12, fail: ['12 秒内没有打开备用灯', 'No backup light within 12 s'], note: c => bi(`${c.t.toFixed(0)} 秒恢复照明`, `Light restored in ${c.t.toFixed(0)} s`) }),
       follow(way([1, 2], .3, 1), { only: 'lost', t: ['继续到洞厅', 'Continue to the room'], s: ['跟着考官。', 'Follow the examiner.'] }),
       findLine({ grade: 'lost', limit: 110, s: ['找回主绳。', 'Find the main line.'], fail: ['没能在规定时间内找回主绳', 'Main line not found in time'], note: c => bi(`${Math.round(c.t)} 秒找回主绳`, `Line found in ${Math.round(c.t)} s`) }),
       shareGas(['处理它', 'Deal with it'], ['', ''], { grade: 'air', limit: 26, start: c => { c.memo.shared = c.t; }, late: c => !c.sharing, fail: ['没有及时接到气源', 'Did not reach shared gas in time'], note: c => bi(`${Math.round(c.t)} 秒接上气`, `On gas in ${Math.round(c.t)} s`) }),
@@ -35056,11 +35210,12 @@ const SchoolKit = (() => {
   const chooseWay = (more) => ask(['你站在岔路口，泥沙散去后分不清来路。该信什么？', 'You are at a T and no longer know which way you came. What do you trust?'], [['绳上的线箭头和自己放的标记', 'Line arrows and the marker you placed'], ['感觉哪边眼熟', 'Whichever side looks familiar'], ['水流方向', 'The current'], ['跟着鱼走', 'Follow the fish']], 0,
     ['洞穴反过来看完全是另一副样子。只相信绳子、箭头和标记。', 'A cave looks completely different on the way back. Trust only line, arrows and markers.'], more);
 
-  SCHOOL_COURSES.cave = { overhead: true, limit: 40, questions: 5, need: 4, kit: { stage: 1, reel: 3, glow: 1, bat: 1 }, allow: [...line, 'reel', 'glow', 'battery', 'quick', 'retrieve', 'stage', 'swap'],
+  SCHOOL_COURSES.cave = { overhead: true, quiet: true, limit: 40, questions: 5, need: 4, kit: { stage: 1, reel: 3, glow: 1, bat: 1 }, allow: [...line, 'reel', 'glow', 'battery', 'quick', 'retrieve', 'stage', 'swap', 'dpv', 'dpvGear'],
     about: ['离开主绳，走进岔路和支洞。你要自己决定走哪条，也要自己保证回得来。', 'Leave the main line for junctions and side passages. You choose the way, and you make sure you can return.'],
     lessons: [
       { id: '1', name: ['岔路口', 'The junction'], goals: [['在岔路口放标记', 'Mark a junction'], ['记住回程该走哪边', 'Know which way leads home'], ['在窄处控制住自己', 'Stay in control in tight passages']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           follow(way([0, 1, 2], .15, 1), { t: ['沿主绳到风铃厅', 'Follow to the first room'], s: ['路程比以前长。留意压力表，153 bar 是你的转身压力。', 'This is a longer swim. Watch your gauge: you turn at 153 bar.'] }),
           follow(way([2, 3]), { t: ['穿过窄道', 'Through the narrows'], s: ['中间有一段只容一人通过。一个一个来，别急着往前挤。', 'One stretch fits only one diver. Go one at a time and do not force it.'] }),
           { act: 'glow', t: ['给回家的路做标记', 'Mark the way home'], s: [`这里主绳分成两条。在来路这一侧按 ${key.glow()} 放一支荧光棒。`, `The main line splits here. Press ${key.glow()} to drop a glowstick on the way you came.`], check: () => game.glowsticks.length > 0 },
@@ -35068,29 +35223,40 @@ const SchoolKit = (() => {
           panic(['岩石卡住了你的气瓶', 'Rock grabs your tank'], [`你动不了，越挣扎泥沙越浓。停下，按住 ${key.calm()}。只要还有气，就还有时间。`, `You cannot move, and struggling only raises silt. Stop and hold ${key.calm()}. While you have gas, you have time.`], { level: .92, start: c => c.event.start('silt', { sec: 9 }) }),
           follow(() => way([3, 5], 0, .8)().reverse(), { t: ['退回岔路口', 'Back to the junction'], s: ['跟着主绳原路退回。', 'Retrace the main line.'] }),
           chooseWay(),
-          home(['沿正确的方向出洞', 'Take the right way out'], ['荧光棒那一侧就是回家的路。', 'The glowstick marks the way home.']),
-          ...exitUp()] },
+          home(['沿正确的方向出洞', 'Take the right way out'], ['荧光棒那一侧就是回家的路。', 'The glowstick marks the way home.'])] },
       { id: '2', name: ['跳线', 'The jump'], goals: [['从主绳上接一条线进支洞', 'Tie a jump line off the main line'], ['在支洞里断光', 'Lose your light in a side passage'], ['沿自己的线退回主绳', 'Return along your own line']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           follow(way([0, 1, 2], .15, 1), { t: ['沿主绳到风铃厅', 'Follow to the first room'], s: ['支洞的入口在洞厅侧面。', 'The side passage opens off this room.'] }),
           jumpReel(),
           reelTo(7, 22, ['放线进支洞', 'Lay line into the side passage'], ['没有这条线，你就回不到主绳。线放到尽头的小室。', 'Without this line you will not find the main line again. Lay it to the small room at the end.']),
           { act: 'tie', t: ['系住线尾', 'Tie the end'], s: [`按 ${key.reel()} 固定线尾。`, `Press ${key.reel()} to fix the end.`], check: c => !c.d.reel.laying },
           lamp(['主灯灭了！', 'Your light died!'], [`你在支洞尽头，离出口一百多米。按 ${key.backup()}。`, `You are at the end of a side passage, over a hundred metres from the exit. Press ${key.backup()}.`], { start: c => c.event.start('silt', { sec: 14 }) }),
+          { act: 'battery', t: ['换上备用电池', 'Fit the spare battery'], s: [`备用灯只够应急。按 ${key.battery()} 给主灯换电池，亮起来再走。`, `The backup is only a stopgap. Press ${key.battery()} to fit a fresh battery in your main light.`], check: c => c.d.light.mode === 'primary' && c.d.light.bat[0] > 50 },
           grab(['抓住你自己的线', 'Take your own line'], [`现在唯一的路就是你刚才放的那条线。按 ${key.line()} 握住它。`, `The only way out is the line you just laid. Press ${key.line()} to hold it.`], { alarm: true }),
-          home(['先回主绳，再出洞', 'Main line first, then out'], ['沿跳线回到主绳，换手，再沿主绳出洞。', 'Follow the jump back to the main line, change lines, then follow it out.'], { alarm: true }),
-          ...exitUp()] },
+          home(['先回主绳，再出洞', 'Main line first, then out'], ['沿跳线回到主绳，换手，再沿主绳出洞。', 'Follow the jump back to the main line, change lines, then follow it out.'], { alarm: true })] },
       { id: '3', name: ['存一瓶气', 'Stage a tank'], goals: [['把侧挂瓶存在半路', 'Leave a stage on the line'], ['主瓶出事，靠存瓶回家', 'Get home on the stage when the main tank fails'], ['在压力下切换气瓶', 'Switch tanks under pressure']],
-        steps: () => [dive(),
+        from: spot([0, 1], .5),
+        steps: () => [
           follow(way([0, 1], .15, 1), { t: ['沿主绳到转角', 'Follow to the bend'], s: ['今天多带了一瓶气。', 'You carry an extra tank today.'] }),
           clip(),
           follow(way([1, 2]), { t: ['轻装继续往里', 'Continue without it'], s: ['记住存瓶的位置。', 'Remember where you left it.'] }),
           home(['主瓶在狂泄！', 'Your main tank is venting!'], ['O 形圈爆了，身后全是气泡。这瓶气撑不到出口，能救你的是半路那一瓶。沿主绳往回赶！', 'An O-ring blew and bubbles roar behind you. This tank will not reach the exit. The one on the line will. Get back to it!'], { alarm: true, focus: 'pressure',
-            start(c) { c.event.start('leak', { rate: Math.max(2.2, (c.d.tanks[0].bar - 40) / 45), floor: 22 }); }, check: c => game.staged[0] && c.d.pos.distanceTo(game.staged[0].np) < 2.2, live: c => bi(`余压 ${bar(c.d)} bar　存瓶 `, `Gas ${bar(c.d)} bar　Stage `) + (game.staged[0] ? m1(c.d.pos.distanceTo(game.staged[0].np)) : '') }),
+            start(c) { c.event.start('leak', { rate: Math.max(2.4, (c.d.tanks[0].bar - 40) / 40), floor: 22 }); c.event.start('silt', { sec: 9 }); }, check: c => game.staged[0] && c.d.pos.distanceTo(game.staged[0].np) < 2.2, live: c => bi(`余压 ${bar(c.d)} bar　存瓶 `, `Gas ${bar(c.d)} bar　Stage `) + (game.staged[0] ? m1(c.d.pos.distanceTo(game.staged[0].np)) : '') }),
           pickUp({ alarm: true }),
           { act: 'swapTo', t: ['换到这瓶气', 'Switch to it'], s: [`按 ${key.swap()} 换到侧挂瓶。`, `Press ${key.swap()} to breathe from the stage.`], alarm: true, check: c => c.d.active > 0 && c.d.bar > 60, end: c => c.event.stop('leak') },
-          home(['用存瓶出洞', 'Exit on the stage'], ['喘匀了再走。半路那一瓶气救了你。', 'Catch your breath, then go. That tank just saved you.']),
-          ...exitUp()] },
+          home(['用存瓶出洞', 'Exit on the stage'], ['喘匀了再走。半路那一瓶气救了你。', 'Catch your breath, then go. That tank just saved you.'])] },
+      { id: '4', name: ['推进器', 'The scooter'], goals: [['推进、换挡、收放', 'Drive, change gear, stow'], ['进窄处前先降速', 'Slow down before tight passages'], ['动力在洞底耗尽，靠脚蹼回家', 'Kick home when the motor dies far inside']],
+        kit: { dpv: 1, bat: 1, glow: 1 }, from: spot([0, 1], .5),
+        steps: () => [
+          follow(way([0, 1], .15, 1), { act: 'ride', t: ['按住，让它拉你走', 'Hold on and let it pull'], s: [`按住 ${key.boost()} 推进，视线朝哪就往哪去。跟上教练，别擦到岩壁。`, `Hold ${key.boost()} to drive. It takes you where you look. Keep up and stay off the walls.`],
+            live: c => bi('动力 ', 'Motor ') + c.d.driveStatus + '　' + m1(c.d.depth) }),
+          { act: 'gearDown', t: ['进窄处前降到低速', 'Low gear before it narrows'], s: [`按 ${key.gear()} 换挡，换到低速。高速擦碰会撞坏它，贴着绳跑还会缠线。`, `Press ${key.gear()} until you are in low gear. Hitting rock at speed breaks it, and running close to the line can foul the propeller.`],
+            check: c => c.d.dpvGear === 0, live: c => bi('现在是 ', 'Now ') + c.d.driveGear.name },
+          follow(way([1, 2]), { act: 'ride', t: ['继续到风铃厅', 'On to the first room'], s: ['进去有多快，出来就有多远。别忘了，回程也要用动力和气。', 'The faster you go in, the further you have to come back. Save power and gas for the exit.'], live: c => bi('动力 ', 'Motor ') + c.d.driveStatus + bi('　余压 ', '　Gas ') + bar(c.d) + ' bar' }),
+          { act: 'stow', alarm: true, teach: true, t: ['推进器没电了！', 'The motor died!'], s: [`它现在只是个累赘。按 ${key.dpv()} 收起来，腾出手。`, `It is dead weight now. Press ${key.dpv()} to stow it.`],
+            start(c) { c.d.dpvBat = 0; c.d.tanks[0].bar = Math.min(c.d.tanks[0].bar, 88); audio.clank(.8); }, check: c => !c.d.dpvOn },
+          home(['踢着脚蹼回家', 'Kick home'], ['只剩 88 bar，出口在七十多米外，泥沙也起来了。游得越急，气掉得越快。', 'You have 88 bar, the exit is over seventy metres away and silt is rising. The harder you kick, the faster gas goes.'], { alarm: true, teach: true, start: c => c.event.start('silt', { sec: 14 }) })] },
     ],
     items: { down: ['限深与进洞', 'Depth limit and entry'], stage: ['存瓶与取瓶', 'Staging a tank'], jump: ['跳线', 'Jump line'], nav: ['岔路判断', 'Junction navigation'], leak: ['主瓶失效', 'Main tank failure'], up: ['安全停留与余气', 'Safety stop and reserve'] },
     exam: list => need([
@@ -35119,122 +35285,67 @@ const SchoolKit = (() => {
       { q: ['队伍要做跳线，谁都没带线轴。', 'The team wants to do a jump but nobody has a spool.'], ok: 3, a: [['看得见就直接游过去', 'Swim across if you can see it'], ['留一个人在主绳等', 'Leave one diver at the main line'], ['用荧光棒代替', 'Use glowsticks instead'], ['不去', 'Do not go']], why: ['「看得见就过去」叫目视跳线，泥沙一起就断了回家的路。', 'A visual jump leaves you with no way home once silt rises.'] },
     ] };
 })();
-// 开放水域潜水员：五节课、一场实操考试、一份笔试。每节课里都藏着一次突发状况。
+// 开放水域潜水员：四节课、一场实操考试、一份笔试。每节课里都藏着一次突发状况。
 SCHOOL_COURSES.ow = (() => {
-  const { kbd, key, at, deep, m1, hover, STOP, safetyStop, gasQuestion, jump, read, rate, depth, panic, shareGas, leave, up, clock } = SchoolKit;
-  const heading = d => ((-d.vy * 180 / Math.PI) % 360 + 360) % 360;
-  const offNorth = d => { const h = heading(d); return Math.min(h, 360 - h); };
+  const { kbd, key, at, deep, m1, bar, hover, STOP, HASTE, jump, rate, depth, shareGas, pool, inPack, leave, up, clock, safetyStop, gasQuestion } = SchoolKit;
 
+  const lift = c => bi('浮力 ', 'Buoyancy ') + (c.d.lift >= 0 ? '+' : '−') + Math.abs(c.d.lift).toFixed(1) + ' L　' + m1(c.d.depth);
+  const together = (lo, hi, t, s, more) => ({ t, act: 'shareUp', to: (lo + hi) / 2, s, hold: 1.2, coach: () => ({ near: 1.5 }), check: c => c.sharing && deep(c.d, lo, hi),
+    live: c => rate(c) + bi('　间距 ', '　Gap ') + m1(SchoolCoach.gap), ...more });
   const lessons = [
-    { id: '1', name: ['下水与游动', 'Entering and swimming'],
-      goals: [['自己跳进水里，控制方向和深度', 'Jump in and control direction and depth'], ['水下第一条规矩：永远不要憋气', 'Rule one: never hold your breath'], ['和潜伴走散了，怎么稳住自己', 'Stay calm when you lose your buddy']],
+    { id: '1', name: ['下水和面镜', 'First dive and mask'],
+      goals: [['跳水、游动、下潜', 'Jump in, swim and descend'], ['面镜进水，自己排干净', 'Clear a flooded mask'], ['和潜伴走散了，怎么会合', 'Meet up again after losing your buddy']],
       steps: () => [
-        { on: 'shore', read: true, t: bi('潜前检查', 'Pre-dive check'), s: bi('下水前和潜伴互相检查：浮力背心、配重、卸扣、气瓶、面镜和脚蹼。今天教练已经替你查过了。', 'Before every dive, buddies check each other: BCD, weights, releases, air, mask and fins. Today your instructor has done it for you.') },
-        { ...jump, t: bi('走到起跳区', 'Walk to the jump box'), s: IS_TOUCH ? bi('左侧摇杆走动，右侧滑动转头。走进平台尽头的黄框，点「跳水」。', 'Left stick walks, swipe right to look. Step into the yellow box and tap Jump.')
+        { ...jump, t: bi('跳进水里', 'Jump in'), s: IS_TOUCH ? bi('左侧摇杆走动，右侧滑动转头。走进平台尽头的黄框，点「跳水」。', 'Left stick walks, swipe right to look. Step into the yellow box and tap Jump.')
           : bi(`${kbd('fwd')} 前进，移动鼠标转头。走进平台尽头的黄框，按 ${kbd('interact')} 跳水。`, `${kbd('fwd')} walks, the mouse looks around. Step into the yellow box and press ${kbd('interact')} to jump.`) },
-        { t: bi('找到教练', 'Find your instructor'), s: bi('转动视线，看着教练。水下说不了话，要一直知道潜伴在哪里。', 'Turn and look at your instructor. You cannot talk underwater, so always know where your buddy is.'),
-          coach: () => ({ at: at(8.5, -.35, 2.2) }), hold: .8,
-          check: c => c.d.forward(new THREE.Vector3()).angleTo(SchoolCoach.pos.clone().sub(c.d.pos)) < .3 },
-        { t: bi('游过去', 'Swim over'), s: bi(`看着教练，${IS_TOUCH ? '向前推摇杆' : '按住 ' + kbd('fwd')}。视线朝哪，人就往哪游。`, `Look at your instructor and ${IS_TOUCH ? 'push the stick forward' : 'hold ' + kbd('fwd')}. You swim where you look.`),
-          coach: () => ({ at: at(8.5, -.35, 2.2) }), check: () => SchoolCoach.gap < 3.2, live: () => bi('距离 ', 'Distance ') + m1(SchoolCoach.gap) },
-        { t: bi('下潜到 6 米', 'Descend to 6 m'), s: bi(`按住 ${kbd('down', '下潜', 'Down')} 下潜。真实潜水每降一两米就要捏鼻鼓气平衡耳压，耳朵疼就停下。`, `Hold ${kbd('down', '下潜', 'Down')}. Real divers equalize their ears every metre or two, and stop if it hurts.`),
-          focus: 'computer', coach: () => ({ at: at(13, -.4, 6) }), check: c => Math.min(1, c.d.depth / 5.8), live: c => bi('当前深度 ', 'Depth ') + m1(c.d.depth) },
-        { t: bi('慢慢呼吸', 'Breathe slowly'), s: bi(`停下来，按住 ${kbd('calm', '稳呼吸', 'Calm')} 稳住呼吸。水下第一条规矩：保持呼吸，永远不要憋气。`, `Stop and hold ${kbd('calm', '稳呼吸', 'Calm')} to steady your breathing. Rule one: keep breathing. Never hold your breath.`),
-          hold: 4, check: c => c.d.calm },
-        { t: bi('跟教练游一圈', 'Follow your instructor'), s: bi('跟在教练身后，别离底太近。脚蹼踢到水底会扬起泥沙。', 'Stay behind your instructor and off the bottom. Fins stir up silt.'),
-          start(c) { c.path = [at(15.5, .5, 7), at(16, 1.25, 8), at(15.5, 2, 7.5), at(15, 1.1, 5)]; c.leg = 0; },
-          coach: c => ({ at: c.path[Math.min(c.leg, 3)], lead: true }),
-          check(c) { if (c.leg < 4 && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.1 && SchoolCoach.gap < 6) c.leg++; return c.leg / 4; } },
-        { alarm: true, act: 'wait', t: bi('教练不见了！', 'Your instructor is gone!'), s: bi('泥沙一扬起来，人就看不见了。别乱游：停在原地，转一圈找找他的气泡。', 'The silt rose and your instructor vanished. Do not swim off. Stay put and turn around, looking for bubbles.'),
-          start(c) { c.event.start('silt', { sec: 7 }); c.event.start('alone'); c.turned = 0; c.last = c.d.yaw; },
-          check(c, dt) { c.turned += Math.min(.2, Math.abs(Math.atan2(Math.sin(c.d.yaw - c.last), Math.cos(c.d.yaw - c.last)))); c.last = c.d.yaw; return Math.min(c.t / 9, .4 + c.turned / 5); },
-          live: c => bi(`已经找了 ${Math.floor(c.t * TS)} 秒（游戏时间）`, `Searching for ${Math.floor(c.t * TS)} s (game time)`) },
-        panic(bi('心跳得厉害', 'Your heart is racing'), bi(`一个人在水里，慌是正常的。停下来，按住 ${key.calm()}，把呼吸拉长。慌乱会让你的气用得更快。`, `Being alone down here is frightening. Stop, hold ${key.calm()} and slow your breathing. Panic burns your gas faster.`), { level: .85 }),
-        { ...up({ coach: null }), t: bi('走散就去水面会合', 'Meet at the surface'), s: bi(`找了 1 分钟还没见到人，就慢慢上升，到水面会合。按住 ${key.up()}，边升边呼气，不要冲刺。`, `After a minute with no sign, rise slowly and meet at the surface. Hold ${key.up()}, breathe out, do not sprint.`), end: c => { c.event.stop('alone'); SchoolCoach.place(at(14, .3, .1)); } },
-        read(bi('教练在水面等你', 'Your instructor is waiting'), bi('做得对。两个人都守同一条规矩，就一定能在水面碰头。', 'Well done. When both divers follow the same rule, they always meet at the surface.')),
+        { t: bi('跟教练下到 6 米', 'Follow down to 6 m'), s: bi(`看着教练${IS_TOUCH ? '推摇杆' : '按住 ' + kbd('fwd')}，视线朝哪就往哪游。按住 ${key.down()} 下潜。一直保持呼吸，永远不要憋气。`, `Look at your instructor and ${IS_TOUCH ? 'push the stick' : 'hold ' + kbd('fwd')}. You swim where you look. Hold ${key.down()} to descend. Keep breathing and never hold your breath.`),
+          focus: 'computer', coach: () => ({ at: at(13, -.4, 6) }), check: c => Math.min(1, c.d.depth / 5.5) * (SchoolCoach.gap < 5 ? 1 : .8), live: depth },
+        { alarm: true, act: 'mask', t: bi('面镜进水了！', 'Your mask is flooding!'), s: bi(`别去扯它。抬头看向水面，按住 ${key.calm()}，用鼻子慢慢呼气，水会从下沿排出去。`, `Leave it on. Look up toward the surface, hold ${key.calm()} and breathe out through your nose. The water drains from the bottom edge.`),
+          start: c => c.event.start('mask'), coach: () => ({ near: 2.6 }), check: c => !c.event.get('mask'), live: c => c.d.pitch > .2 ? c.d.calm ? bi('正在排水', 'Draining') : bi('现在稳住呼吸', 'Now hold Calm') : bi('头再抬高一点', 'Look up more') },
+        { t: bi('跟教练游一段', 'Follow your instructor'), s: bi('跟在教练身后，别离底太近。脚蹼踢到水底会扬起泥沙。', 'Stay behind your instructor and off the bottom. Fins stir up silt.'), act: 'follow', lead: true,
+          start(c) { c.path = [at(15.5, .5, 7), at(16, 1.25, 8)]; c.leg = 0; },
+          coach: c => ({ at: c.path[Math.min(c.leg, 1)], lead: true }),
+          check(c) { if (c.leg < 2 && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.4 && SchoolCoach.gap < 6) c.leg++; return c.leg / 2; } },
+        { alarm: true, act: 'wait', t: bi('教练不见了！', 'Your instructor is gone!'), s: bi('泥沙一扬起来，人就看不见了。别乱游，停在原地转一圈，找找他的气泡。', 'The silt rose and your instructor vanished. Do not swim off. Stay put and turn around, looking for bubbles.'),
+          start(c) { c.event.start('silt', { sec: 6 }); c.event.start('alone'); c.turned = 0; c.last = c.d.yaw; },
+          check(c, dt) { c.turned += Math.min(.2, Math.abs(Math.atan2(Math.sin(c.d.yaw - c.last), Math.cos(c.d.yaw - c.last)))); c.last = c.d.yaw; return Math.min(c.t / 5, .3 + c.turned / 4); } },
+        { ...up({ coach: null }), t: bi('走散就去水面会合', 'Meet at the surface'), s: bi(`找不到人，就慢慢上升，到水面会合。按住 ${key.up()}，边升边呼气，不要冲刺。`, `If you cannot find each other, rise slowly and meet at the surface. Hold ${key.up()}, breathe out, do not sprint.`), end: c => { c.event.stop('alone'); SchoolCoach.place(at(14, .3, .1)); } },
         leave(),
       ] },
-    { id: '2', name: ['看懂仪表', 'Reading your gauges'],
-      goals: [['深度、免减压时间和罗盘', 'Depth, no-deco time and compass'], ['压力表：还剩多少气', 'Pressure gauge: gas remaining'], ['气瓶突然漏气，怎么赶在用完前回去', 'Get home before a leaking tank runs dry']],
+    { id: '2', name: ['气瓶和仪表', 'Tanks and gauges'], kit: { stage: 1 }, from: pool(16, -.4, 9), allow: ['pack', 'swap', 'quick'],
+      goals: [['看懂潜水电脑和压力表', 'Read your computer and gauge'], ['在背包里换气瓶，再用快捷键换回来', 'Switch tanks in the pack, then by key'], ['主气瓶爆管，靠另一瓶活下来', 'Survive a burst main tank on the spare']],
       steps: () => [
-        { ...jump, t: bi('下水', 'Enter the water'), s: bi(`按 ${kbd('interact', '跳水', 'Jump')} 跳水。`, `Press ${kbd('interact', '跳水', 'Jump')} to jump in.`) },
-        { read: true, focus: 'computer', t: bi('潜水电脑', 'Dive computer'), s: bi(`${IS_TOUCH ? '左上角' : '左下角'}是潜水电脑。最大的数字是当前深度，单位是米。左侧的竖条是上升速度，亮得越高，升得越快。`, `Your dive computer is at the ${IS_TOUCH ? 'top' : 'bottom'} left. The big number is depth in metres. The bar on its left is ascent speed.`) },
-        { t: bi('停在 8 米', 'Stop at 8 m'), focus: 'computer', s: bi('看着深度读数，停在 7.5 到 8.5 米之间。', 'Watch the depth and stay between 7.5 and 8.5 m.'), hold: 2.5,
-          coach: () => ({ at: at(13.5, -.4, 8) }), check: c => deep(c.d, 7.5, 8.5) },
-        { focus: 'computer', t: bi('考考你', 'Quick check'), ask: () => ({ q: bi('电脑上「最大」后面的数字是什么意思？', 'What does the MAX number on the computer mean?'),
-          opts: [bi('这一潜到过的最深处', 'The deepest point of this dive'), bi('脚下水底的深度', 'The depth of the bottom below you'), bi('你最多能潜多深', 'The deepest you may go')], ok: 0,
-          why: bi('「最大」记录这一潜到过的最深处，上升后也不会变小。', 'MAX records the deepest point of this dive. It does not shrink when you ascend.') }) },
-        { read: true, focus: 'computer', t: bi('免减压时间', 'No-deco time'), s: bi('电脑下半部的「免减压时间」是还能在这个深度停留的分钟数，99+ 表示很充裕。越深减得越快，归零后就不能直接出水。', 'The no-deco time is how many minutes you can still stay at this depth. 99+ means plenty. It drops faster when deeper. At zero you can no longer go straight up.') },
-        { t: bi('下到 14 米', 'Go to 14 m'), focus: 'computer', s: bi('下到 14 米，看看免减压时间怎么变。', 'Descend to 14 m and watch the no-deco time.'), hold: 3,
-          coach: () => ({ at: at(20.5, -.4, 13.6) }), check: c => deep(c.d, 13, 15.5), live: c => bi('当前深度 ', 'Depth ') + m1(c.d.depth) },
-        { focus: 'computer', t: bi('考考你', 'Quick check'), ask: () => ({ q: bi('免减压时间快用完了，该怎么办？', 'Your no-deco time is nearly gone. What now?'),
-          opts: [bi('在原地多休息一会儿', 'Rest here for a while'), bi('上升到浅一些的深度', 'Move up to a shallower depth'), bi('往下潜，让身体适应', 'Go deeper to adapt')], ok: 1,
-          why: bi('越浅，氮气溶进身体越慢，免减压时间会变长。', 'Shallower means slower nitrogen uptake, so your no-deco time grows.') }) },
-        { read: true, focus: 'pressure', t: bi('压力表', 'Pressure gauge'), s: bi(`${IS_TOUCH ? '右上角' : '右下角'}是压力表，满瓶 230 bar。指针进入红区（50 bar）之前，必须已经回到水面。`, `The pressure gauge is at the ${IS_TOUCH ? 'top' : 'bottom'} right. A full tank is 230 bar. Be back at the surface before the needle reaches red at 50 bar.`) },
-        { focus: 'pressure', t: bi('读一次余压', 'Read the gauge'), ask: c => ({ ...gasQuestion(c), q: bi('看着压力表，现在大约还剩多少气？', 'Look at the gauge. About how much gas is left?'),
-          why: bi('大号数字就是余压。养成习惯，每隔几分钟看一次。', 'The big number is your remaining pressure. Check it every few minutes.') }) },
-        { t: bi('用罗盘找正北', 'Find north'), s: bi('屏幕顶端是罗盘。转动视线，让红色的 N 对准中间的指针。', 'The compass is at the top. Turn until the red N lines up with the pointer.'), hold: 1.2,
-          check: c => offNorth(c.d) < 9, live: c => bi(`当前航向 ${Math.round(heading(c.d)) % 360}°`, `Heading ${Math.round(heading(c.d)) % 360}°`) },
-        { t: bi('抬腕看表', 'Check your wrist'), s: bi(`按住 ${kbd('mouse', '看表', 'Watch')} 抬起左腕。完全拟真难度下屏幕没有仪表，只能这样看。`, `Hold ${kbd('mouse', '看表', 'Watch')} to raise your wrist. On Realistic difficulty this is your only display.`), hold: 1.5, check: () => Wrist.raised },
-        { alarm: true, focus: 'pressure', act: 'surface', t: bi('压力表在往下掉！', 'Your gauge is dropping!'), s: bi('高压管爆了，气正从你背后漏掉。没时间逛了：跟教练马上上升，但升速仍然不能超过 12 米/分。', 'A high-pressure hose burst and your gas is pouring out. Leave now with your instructor, but still keep below 12 m/min.'),
-          start(c) { c.d.tanks[0].bar = Math.min(c.d.tanks[0].bar, 118); c.event.start('leak', { rate: 4.2, floor: 14 }); }, coach: () => ({ near: 2.2 }), check: c => c.d.depth < .9,
-          live: c => bi(`余压 ${Math.round(c.d.tanks[0].bar)} bar　`, `Gas ${Math.round(c.d.tanks[0].bar)} bar　`) + rate(c), end: c => c.event.stop('leak') },
-        leave(),
+        { t: bi('下到 14 米，看电脑', 'Go to 14 m and read the computer'), focus: 'computer', s: bi('大数字是深度。「免减压时间」是还能停留的分钟数，越深减得越快，归零就不能直接出水。', 'The big number is depth. No-deco time is how many minutes you can stay. It drops faster with depth, and at zero you can no longer go straight up.'), hold: 1.5,
+          coach: () => ({ at: at(20.5, -.4, 13.8) }), check: c => deep(c.d, 13, 15.8), live: depth },
+        { focus: 'pressure', t: bi('读压力表', 'Read the gauge'), ask: c => ({ ...gasQuestion(c), q: bi('看压力表。满瓶是 230 bar，现在大约还剩多少？', 'Look at the gauge. Full is 230 bar. About how much is left?'),
+          why: bi('大号数字就是余压。掉到 50 bar 之前，必须已经回到水面。', 'The big number is your remaining pressure. Be at the surface before it reaches 50 bar.') }) },
+        inPack(bi('从侧挂瓶吸气', 'Breathe from the side tank'), ['点一下挂在身侧的空气瓶，就换成吸它的气。', 'Click the air tank clipped to your side to breathe from it.'], '#packOverlay .bay[data-side]', c => c.d.active > 0),
+        { act: 'swapBack', t: bi('用按键换回来', 'Switch back by key'), s: bi(`背包不用每次都开。按 ${key.swap()} 就能在气瓶之间轮换，换回主背瓶。`, `You need not open the pack every time. Press ${key.swap()} to cycle tanks and go back to your main one.`), check: c => c.d.active === 0, live: c => bi('正在吸 ', 'Breathing ') + Math.round(c.d.bar) + ' bar' },
+        { t: bi('抬腕看表', 'Check your wrist'), s: bi(`按住 ${kbd('mouse', '看表', 'Watch')} 抬起左腕。完全拟真难度没有屏幕仪表，只能这样看。`, `Hold ${kbd('mouse', '看表', 'Watch')} to raise your wrist. On Realistic difficulty this is your only display.`), hold: .7, check: () => Wrist.raised },
+        { alarm: true, focus: 'pressure', act: 'swapTo', t: bi('主气瓶爆管了！', 'Your main tank burst!'), s: bi(`气正从背后狂泄，几秒就会见底。按 ${key.swap()} 换到侧挂瓶。`, `Gas is pouring out behind you and will be gone in seconds. Press ${key.swap()} for the side tank.`),
+          start(c) { c.d.tanks[0].bar = Math.min(c.d.tanks[0].bar, 75); c.event.start('leak', { rate: 8, floor: 0, tank: c.d.tanks[0] }); }, check: c => c.d.active > 0 && c.d.bar > 50, live: c => bi(`主瓶 ${bar(c.d)} bar`, `Main ${bar(c.d)} bar`) },
+        { ...up(), t: bi('带着剩下的气回去', 'Take what is left and go'), s: bi(`丢了一瓶气，这一潜就结束了。按住 ${key.up()} 上升到 5 米，升速别超过 12 米/分。`, `One tank gone ends the dive. Hold ${key.up()} and rise to 5 m, slower than 12 m/min.`), act: 'shareUp', check: c => c.d.depth < 6 },
       ] },
-    { id: '3', name: ['中性浮力', 'Neutral buoyancy'],
-      goals: [['充气、放气，找到不沉不浮的状态', 'Inflate and vent until neutral'], ['不踢水悬停 30 秒', 'Hover for 30 seconds without kicking'], ['充气阀卡死，阻止失控上升', 'Stop a runaway ascent from a stuck inflator']],
+    { id: '3', name: ['中性浮力', 'Neutral buoyancy'], from: pool(14.5, -.4, 10),
+      goals: [['充气、放气，找到不沉不浮的状态', 'Inflate and vent until neutral'], ['不踢水悬停', 'Hover without kicking'], ['充气阀卡死，阻止失控上升', 'Stop a runaway ascent from a stuck inflator']],
       steps: () => [
-        { ...jump, t: bi('下水', 'Enter the water'), s: bi(`按 ${kbd('interact', '跳水', 'Jump')} 跳水。`, `Press ${kbd('interact', '跳水', 'Jump')} to jump in.`) },
-        { t: bi('下到 10 米', 'Go to 10 m'), focus: 'computer', s: bi('下到 10 米左右，然后松开所有按键，看看会怎样。', 'Descend to about 10 m, then let go of everything and see what happens.'), hold: 2,
-          coach: () => ({ at: at(14.5, -.4, 9.6) }), check: c => deep(c.d, 9, 12) && !c.d.kicking, live: c => bi('当前深度 ', 'Depth ') + m1(c.d.depth) },
-        { read: true, t: bi('为什么会下沉', 'Why you sink'), s: bi('越深水压越大，浮力背心里的空气被压缩，托不住你了。状态栏的「浮力」是负数就下沉，是正数就上浮。', 'Deeper water squeezes the air in your BCD, so it lifts less. A negative buoyancy reading means sinking, a positive one means rising.') },
-        { t: bi('充气到中性', 'Inflate to neutral'), s: bi(`按住 ${kbd('inflate', '充气', 'Inflate')} 短促充气，按 ${kbd('deflate', '放气', 'Deflate')} 放气。让浮力接近 0，不要踢水。`, `Tap ${kbd('inflate', '充气', 'Inflate')} to add air and ${kbd('deflate', '放气', 'Deflate')} to release it. Bring buoyancy near 0 without kicking.`), hold: 1.6,
-          check: c => Math.abs(c.d.lift) < .45 && !c.d.kicking && c.d.depth > 4, live: c => bi('当前浮力 ', 'Buoyancy ') + (c.d.lift >= 0 ? '+' : '−') + Math.abs(c.d.lift).toFixed(1) + ' L' },
-        { ...hover(15), t: bi('悬停 15 秒', 'Hover for 15 s'), s: bi('双手双脚都别动，深度变化不超过 1 米。漂走了就点一下充气或放气。', 'Keep still. Stay within 1 m. Tap inflate or deflate if you drift.') },
-        { t: bi('上到 6 米重新配平', 'Re-trim at 6 m'), s: bi(`上升时背心里的空气会膨胀，越升越快。边上升边按 ${kbd('deflate', '放气', 'Deflate')}，到 6 米再次配平。`, `Air in the BCD expands as you rise and speeds you up. Release air with ${kbd('deflate', '放气', 'Deflate')} on the way and trim again at 6 m.`), hold: 1.6,
-          coach: () => ({ at: at(14, -.4, 5.8) }), check: c => deep(c.d, 5, 7) && Math.abs(c.d.lift) < .45 && !c.d.kicking,
-          live: c => bi('深度 ', 'Depth ') + m1(c.d.depth) + bi('　浮力 ', '　Buoyancy ') + (c.d.lift >= 0 ? '+' : '−') + Math.abs(c.d.lift).toFixed(1) + ' L' },
-        { ...hover(30), t: bi('悬停 30 秒', 'Hover for 30 s'), s: bi('这是考试项目。不踢水，深度变化不超过 1 米，坚持 30 秒。', 'This is on the exam. No kicking, within 1 m, for 30 seconds.') },
-        { alarm: true, act: 'inflator', t: bi('充气阀卡住了！', 'Your inflator is stuck!'), s: bi(`气一直往背心里灌，你正在被拽向水面。按 ${kbd('interact', '拔管', 'Unplug')} 拔掉充气管，再按住 ${key.def()} 把气放掉。`, `Gas keeps pouring into your BCD and drags you up. Press ${kbd('interact', '拔管', 'Unplug')} to disconnect the hose, then hold ${key.def()} to vent.`),
-          start: c => c.event.start('inflator', { rate: 3.2 }), hold: 1.2, check: c => !c.event.get('inflator') && c.d.lift < .6 && Math.abs(c.d.ascRate) < 5, live: rate },
-        read(bi('你把自己救了回来', 'You saved yourself'), bi('失控上升几秒钟就能让人受重伤。记住顺序：断开充气管，放气，稳住深度。', 'A runaway ascent can injure you within seconds. Remember the order: disconnect, vent, hold your depth.')),
+        { t: bi('充气到不沉不浮', 'Inflate until you float level'), s: bi(`水压压扁了浮力背心，你在往下沉。短促地按 ${key.inf()} 充气，过头了按 ${key.def()} 放气，让浮力接近 0。`, `Pressure has squeezed your BCD and you are sinking. Tap ${key.inf()} to add air, ${key.def()} to release it, until buoyancy is near 0.`), hold: 1,
+          start: c => { c.d.bcd = Math.max(0, c.d.bcd - 6); }, check: c => Math.abs(c.d.lift) < .45 && !c.d.kicking && c.d.depth > 4, live: lift },
+        { ...hover(10), t: bi('悬停 10 秒', 'Hover for 10 s'), s: bi('手脚都别动，深度变化不超过 1 米。漂走了就点一下充气或放气。考试要做 20 秒。', 'Keep still, within 1 m. Tap inflate or deflate if you drift. The exam asks for 20 seconds.') },
+        { t: bi('升到 6 米，再配平一次', 'Rise to 6 m and trim again'), s: bi(`越往上，背心里的气越膨胀，人会越升越快。边升边按 ${key.def()} 放气。`, `The BCD expands as you rise and speeds you up. Vent with ${key.def()} on the way.`), hold: 1,
+          coach: () => ({ at: at(14, -.4, 5.8) }), check: c => deep(c.d, 5, 7) && Math.abs(c.d.lift) < .45 && !c.d.kicking, live: lift },
+        { alarm: true, act: 'inflator', t: bi('充气阀卡住了！', 'Your inflator is stuck!'), s: bi(`气一直往背心里灌，你正被拽向水面。按 ${kbd('interact', '拔管', 'Unplug')} 拔掉充气管，再按住 ${key.def()} 放气。`, `Gas keeps pouring into your BCD and drags you up. Press ${kbd('interact', '拔管', 'Unplug')} to disconnect the hose, then hold ${key.def()} to vent.`),
+          start: c => c.event.start('inflator', { rate: 3.6 }), hold: 1.2, check: c => !c.event.get('inflator') && c.d.lift < .6 && Math.abs(c.d.ascRate) < 5, live: rate },
       ] },
-    { id: '4', name: ['上升与安全停留', 'Ascents and safety stops'],
-      goals: [['水下惊慌时，先把呼吸稳住', 'Steady your breathing when panic hits'], ['控制上升速度', 'Control your ascent speed'], ['在 5 米做 3 分钟安全停留', 'Make a 3-minute safety stop at 5 m']],
+    { id: '4', name: ['没气了怎么办', 'Out of gas'], from: pool(20, -.4, 14),
+      goals: [['从潜伴那里接过备用二级头', 'Take your buddy\'s spare regulator'], ['共用一瓶气，控制住上升速度', 'Share gas and control your ascent'], ['在 5 米做安全停留', 'Make a safety stop at 5 m']],
       steps: () => [
-        { ...jump, t: bi('下水', 'Enter the water'), s: bi(`按 ${kbd('interact', '跳水', 'Jump')} 跳水。`, `Press ${kbd('interact', '跳水', 'Jump')} to jump in.`) },
-        { t: bi('下到 15 米', 'Go to 15 m'), focus: 'computer', s: bi('跟教练下到 15 米。你的训练上限是 18 米，别超过它。', 'Follow your instructor to 15 m. Your training limit is 18 m.'), hold: 1,
-          coach: () => ({ at: at(20.5, -.4, 14.6), lead: true }), check: c => deep(c.d, 14, 18), live: c => bi('当前深度 ', 'Depth ') + m1(c.d.depth) },
-        panic(bi('面镜被踢歪了！', 'Your mask was kicked!'), bi(`教练的脚蹼扫到你脸上，眼前一片模糊，你开始大口喘气。别往水面冲：停住，按住 ${key.calm()}，直到心跳慢下来。`, `A fin caught your face. Everything blurs and you start gasping. Do not bolt up. Stop and hold ${key.calm()} until your heart slows.`), { start: c => { c.d.tanks[0].bar = Math.min(c.d.tanks[0].bar, 105); } }),
-        { read: true, focus: 'computer', t: bi('上升要慢', 'Rise slowly'), s: bi('刚才那阵慌乱烧掉了不少气，该回去了。上升时水压变小，溶在身体里的氮气要慢慢排出。升速超过 12 米/分电脑就会报警，这时松手，等它安静下来。', 'That scare cost you gas, so it is time to go. Pressure drops as you rise and dissolved nitrogen needs time to leave. Above 12 m/min the computer beeps. Let go and wait until it stops.') },
-        { t: bi('上升到 5 米', 'Ascend to 5 m'), focus: 'computer', s: bi(`按 ${kbd('up', '上浮', 'Up')} 上升，盯住升速条，不要按冲刺。背心膨胀时按 ${kbd('deflate', '放气', 'Deflate')}。`, `Hold ${kbd('up', '上浮', 'Up')} and watch the ascent bar. Do not sprint. Release air with ${kbd('deflate', '放气', 'Deflate')} as it expands.`),
-          start(c) { c.fast = 0; }, coach: () => ({ at: at(15.5, -.3, 5.2) }),
-          check(c, dt) { if (c.d.ascRate > 12) { c.fast += dt; if (c.fast > .7 && !c.told) { c.told = true; UI.toast(bi('升太快了，松手停一下', 'Too fast. Let go and pause'), 'warn', 3000); } } return deep(c.d, 3.8, 6.2) && c.d.ascRate < 4; }, live: rate },
-        { ...safetyStop, t: bi('安全停留 3 分钟', '3-minute safety stop'), s: bi('在 5 米停 3 分钟，让氮气多排掉一些。每次潜水都要做。游戏时间走得快，现实里约 30 秒。', 'Hold at 5 m for 3 minutes to off-gas. Do this on every dive. It takes about 30 real seconds.') },
-        { t: bi('升到水面', 'Go to the surface'), s: bi('最后 5 米压力变化最大，要升得最慢。', 'Pressure changes most in the last 5 m, so go slowest here.'), check: c => c.d.depth < .9, live: rate, coach: () => ({ at: at(14.5, .3, .5) }) },
-        leave(),
-      ] },
-    { id: '5', name: ['没气了怎么办', 'Out of gas'],
-      goals: [['认出供气中断', 'Recognise a gas failure'], ['从潜伴那里接过备用二级头', 'Take your buddy\'s spare regulator'], ['两人共用一瓶气，一起上升', 'Share gas and ascend together']],
-      steps: () => [
-        { ...jump, t: bi('下水', 'Enter the water'), s: bi(`按 ${kbd('interact', '跳水', 'Jump')} 跳水。`, `Press ${kbd('interact', '跳水', 'Jump')} to jump in.`) },
-        { t: bi('下到 9 米', 'Go to 9 m'), s: bi('下到 9 米，留意教练离你多远。潜伴要保持在两三次踢水就能到的距离。', 'Descend to 9 m and note how far your instructor is. A buddy should be only a few kicks away.'), hold: 1,
-          coach: () => ({ at: at(14.5, -.4, 9) }), check: c => deep(c.d, 8, 12), live: c => bi('当前深度 ', 'Depth ') + m1(c.d.depth) },
-        { read: true, t: bi('先记住动作', 'Remember the drill'), s: bi(`教练会关掉你的气瓶阀。吸不到气时别往水面冲：游向教练，按 ${kbd('interact', '接气', 'Take')} 接过备用二级头。你有 30 秒，足够了。`, `Your instructor will shut your valve. Do not bolt for the surface. Swim over and press ${kbd('interact', '接气', 'Take')} to take the spare regulator. You have 30 seconds, which is plenty.`) },
-        { t: bi('没气了！', 'Out of gas!'), get s() { return bi(`游向教练，靠近后按 ${kbd('interact', '接气', 'Take')}。`, `Swim to your instructor and press ${kbd('interact', '接气', 'Take')} when close.`); },
-          act: 'share', alarm: true, start: c => c.shut(), coach: () => ({ near: 4 }), check: c => c.sharing, live: () => bi('距离教练 ', 'Instructor ') + m1(SchoolCoach.gap) },
-        { t: bi('稳住呼吸', 'Settle your breathing'), s: bi('接上气了。先慢慢喘几口，别急着动。', 'You have gas. Take a few slow breaths before moving.'), hold: 5, coach: () => ({ near: 1.5 }), check: c => c.sharing },
-        { act: 'shareUp', t: bi('一起上升到 5 米', 'Ascend together to 5 m'), s: bi('软管只有两米长。跟教练保持在一臂之内，慢慢升到 5 米。', 'The hose is only two metres long. Stay within arm\'s reach and rise slowly to 5 m.'), hold: 1.5,
-          coach: () => ({ near: 1.5 }), check: c => c.sharing && deep(c.d, 4, 6), live: c => rate(c) + bi('　间距 ', '　Gap ') + m1(SchoolCoach.gap) },
-        { read: true, start: c => c.reopen(), t: bi('阀门已打开', 'Your valve is open'), s: bi('做得好，换回你自己的气瓶了。跟教练再下去一趟，然后结束这节课。', 'Well done, you are back on your own tank. One more short descent with your instructor, then we finish.') },
-        { t: bi('跟教练下到 12 米', 'Follow to 12 m'), s: bi('跟在教练身后，别离底太近。', 'Stay behind your instructor and off the bottom.'), act: 'follow', lead: true,
-          start(c) { c.path = [at(15.5, .2, 9), at(17, .8, 12), at(18, 1.5, 12)]; c.leg = 0; }, coach: c => ({ at: c.path[Math.min(c.leg, 2)], lead: true }),
-          check(c) { if (c.leg < 3 && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.4 && SchoolCoach.gap < 7) c.leg++; return c.leg / 3; } },
-        shareGas(bi('又吸不到气了！', 'No gas again!'), bi('这次不是演练，泥沙里几乎看不见人。你只有 30 秒，去找教练！', 'This one was not announced, and you can barely see. You have 30 seconds. Find your instructor!'), { start: c => { c.event.start('silt', { sec: 5 }); }, coach: c => ({ near: c.sharing ? 1.5 : 5 }) }),
-        { t: bi('一起上升到 5 米', 'Ascend together to 5 m'), act: 'shareUp', s: bi('抓紧教练，慢慢升。慌的时候更要慢。', 'Stay close and rise slowly. The more frightened you are, the slower you go.'), hold: 1.5,
-          coach: () => ({ near: 1.5 }), check: c => c.sharing && deep(c.d, 4, 6), live: c => rate(c) + bi('　间距 ', '　Gap ') + m1(SchoolCoach.gap) },
-        up({ coach: () => ({ near: 1.4 }), t: bi('共用气源出水', 'Surface sharing gas') }),
-        { ...leave(), start: c => c.reopen() },
+        shareGas(bi('吸不到气了！', 'No gas!'), bi(`别往水面冲。你能憋 30 秒：游向教练，靠近后按 ${key.take()} 接过他的备用二级头。`, `Do not bolt for the surface. You have 30 seconds. Swim to your instructor and press ${key.take()} to take the spare regulator.`), { start: () => SchoolCoach.place(at(14, -.4, 13)) }),
+        together(8, 11, bi('一起升到 10 米', 'Ascend together to 10 m'), bi('软管只有两米长，保持在一臂之内。升速超过 12 米/分电脑会报警，听到就松手。', 'The hose is only two metres long, so stay within arm\'s reach. Above 12 m/min the computer beeps. Let go when it does.')),
+        shareGas(bi('又断了，这次看不见人', 'Gone again, and you cannot see'), bi('刚换回自己的气瓶，气又断了，泥沙也起来了。先找到教练的灯！', 'You were just back on your own tank when it failed again, and silt is rising. Find your instructor\'s light!'), { start: c => { c.event.start('silt', { sec: 6 }); }, coach: c => ({ near: c.sharing ? 1.5 : 5 }) }),
+        together(4, 6, bi('升到 5 米', 'Up to 5 m'), bi('越慌越要慢。贴紧教练，一起停在 5 米。', 'The more frightened you are, the slower you go. Stay close and stop together at 5 m.')),
+        { ...safetyStop, coach: () => ({ near: 1.4 }), t: bi('安全停留 3 分钟', '3-minute safety stop'), s: bi('让氮气多排掉一些，每次潜水都要做。这里时钟走得快，十来秒就好。', 'Let more nitrogen out. Do this on every dive. The clock runs fast here, so it takes about ten seconds.') },
+        up({ coach: () => ({ near: 1.4 }), t: bi('回到水面', 'To the surface'), s: bi('最后 5 米压力变化最大，要升得最慢。', 'Pressure changes most in the last 5 m, so go slowest here.'), end: c => c.reopen() }),
       ] },
   ];
 
@@ -35242,7 +35353,7 @@ SCHOOL_COURSES.ow = (() => {
   const items = {
     check: ['潜前检查', 'Pre-dive check'],
     down: ['下潜与限深', 'Descent and depth limit'],
-    trim: ['悬停 30 秒', '30-second hover'],
+    trim: ['悬停 20 秒', '20-second hover'],
     gas: ['余气意识', 'Gas awareness'],
     air: ['供气中断', 'Out-of-gas response'],
     up: ['上升与安全停留', 'Ascent and safety stop'],
@@ -35255,11 +35366,11 @@ SCHOOL_COURSES.ow = (() => {
     { ...jump, t: bi('考试开始', 'Exam begins'), s: bi(`考试中不再提示操作。上限 18 米，不得进入洞口。准备好后按 ${kbd('interact', '跳水', 'Jump')} 跳水。`, `No hints from here on. Limit 18 m. Stay out of the cave. Press ${kbd('interact', '跳水', 'Jump')} when ready.`) },
     { grade: 'down', always: true, t: bi('下潜', 'Descend'), s: bi('下到 14 米以下，全程不超过 18 米。', 'Go below 14 m and never past 18 m.'), hold: 2, limit: 150,
       coach: () => ({ near: 3.4 }), check: c => deep(c.d, 14, 18), fail: bi('没有在规定时间内到达 14 米', 'Did not reach 14 m in time'), note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
-    { ...hover(30), grade: 'trim', t: bi('中性浮力悬停', 'Neutral hover'), s: bi('停在当前深度附近，不踢水悬停 30 秒，深度变化不超过 1 米。限时 3 分钟。', 'Hover near this depth for 30 seconds without kicking, within 1 m. You have 3 minutes.'), limit: 180,
-      coach: () => ({ near: 3.4 }), fail: bi('没有完成连续 30 秒的悬停', 'No continuous 30-second hover'), note: c => c.tries ? bi(`第 ${c.tries + 1} 次完成`, `Done on try ${c.tries + 1}`) : bi('一次完成', 'First try') },
+    { ...hover(20), grade: 'trim', t: bi('中性浮力悬停', 'Neutral hover'), s: bi('停在当前深度附近，不踢水悬停 20 秒，深度变化不超过 1 米。限时 2 分钟。', 'Hover near this depth for 20 seconds without kicking, within 1 m. You have 2 minutes.'), limit: 120,
+      coach: () => ({ near: 3.4 }), fail: bi('没有完成连续 20 秒的悬停', 'No continuous 20-second hover'), note: c => c.tries ? bi(`第 ${c.tries + 1} 次完成`, `Done on try ${c.tries + 1}`) : bi('一次完成', 'First try') },
     { grade: 'gas', blind: true, t: bi('余气抽查', 'Gas check'), coach: () => ({ near: 3.4 }), ask: c => ({ ...gasQuestion(c), once: true, why: bi('误差要在 20 bar 以内。平时就要定时看表，心里有数。', 'You must be within 20 bar. Check your gauge regularly so you always know.') }) },
     { t: bi('跟着考官游', 'Follow the examiner'), s: bi('跟在考官身后，保持正常的潜伴距离。', 'Follow the examiner at a normal buddy distance.'), only: 'air',
-      start(c) { c.path = [at(17, .5, 12), at(17, 1.2, 12), at(17, .3, 12)]; c.leg = 0; c.wait = 9 + Math.random() * 9; },
+      start(c) { c.path = [at(17, .5, 12), at(17, 1.2, 12), at(17, .3, 12)]; c.leg = 0; c.wait = 5 + Math.random() * 6; },
       coach: c => ({ at: c.path[c.leg % 3], lead: true }),
       check(c) { if (SchoolCoach.pos.distanceTo(c.path[c.leg % 3]) < 1.2) c.leg++; return c.t > c.wait; } },
     { grade: 'air', t: bi('供气中断', 'Gas failure'), s: bi('处理它。', 'Deal with it.'), start: c => c.shut(), limit: 26, coach: c => ({ near: c.sharing ? 1.5 : 3.6 }),
@@ -35268,7 +35379,7 @@ SCHOOL_COURSES.ow = (() => {
       fail: bi('没有及时接到备用二级头，由考官递给你', 'Did not reach the spare regulator in time'), note: c => bi(`${Math.round(c.took)} 秒接上气`, `On gas in ${Math.round(c.took)} s`) },
     { t: bi('上升出水', 'Ascend and exit'), s: bi('控制升速，在 5 米做 3 分钟安全停留，再回到水面出水。余压不得低于 50 bar。', 'Control your speed, make a 3-minute stop at 5 m, then surface and exit with at least 50 bar.'), grade: 'up', act: 'examUp', always: true, exit: true,
       start(c) { c.fast = 0; c.stop = 0; }, coach: () => ({ near: 3 }),
-      check(c, dt) { if (c.d.ascRate > 12.5) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60; return false; },
+      check(c, dt) { if (c.d.ascRate > 12.5) c.fast += dt; if (deep(c.d, 3.8, 6.2)) c.stop += dt * TS / 60 * HASTE; return false; },
       out(c) {
         const bar = Math.round(c.d.tanks[0].bar);
         if (c.fast > 2.5) return c.fail('up', bi(`升速超标 ${c.fast.toFixed(0)} 秒`, `Too fast for ${c.fast.toFixed(0)} s`));
@@ -35318,11 +35429,156 @@ SCHOOL_COURSES.ow = (() => {
       why: ['它是在当前深度还能停留的时间。上升到浅处，数字会变大。', 'It is how long you can stay at this depth. It grows when you move shallower.'] },
   ];
   return { lessons, items, exam, quiz, questions: 5, need: 4, limit: 18,
-    about: ['从第一次下水学起：呼吸、仪表、浮力、上升，还有吸不到气的那一刻该怎么办。', 'Start from your very first dive: breathing, gauges, buoyancy, ascents, and what to do when the gas stops.'] };
+    about: ['从第一次下水学起：面镜、气瓶、仪表、浮力，还有吸不到气的那一刻该怎么办。', 'Start from your very first dive: mask, tanks, gauges, buoyancy, and what to do when the gas stops.'] };
+})();
+// 循环呼吸器：从装机、面罩切换、设定点，到冲洗、外接供气和故障撤离；最后带着它去一百米。
+(() => {
+  const { key, deep, m1, depth, ask, bench, dropIn, inPack, spot, pool, way, follow, home, go, panic, lamp, stops, rate, examUp, need } = SchoolKit;
+  const near = n => () => ({ near: n }), loop = () => game.diver.loop;
+  const po2 = c => c.d.ccrOn ? bi('回路氧分压 ', 'Loop PO₂ ') + c.d.po2.toFixed(2) : bi('开放式　', 'Open circuit　') + c.d.gasDef.mix + ' ' + Math.round(c.d.bar) + ' bar';
+  // 撤离：离开回路，改吸应急瓶。开放式的气还得适合这个深度。
+  const off = c => !c.d.ccrOn && !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.min <= c.d.depth + 1 && c.d.gasDef.max >= c.d.depth - 3;
+  const bail = (t, s, start, more) => ({ act: 'bail', alarm: true, t, s, hold: 1.5, coach: near(2.6), check: off, live: po2, ...more, start });
+  const X = () => key.swap();
+  const rise = (y, t, s, more) => ({ act: 'surface', t, s, coach: near(2.4), check: c => c.d.depth < y, live: rate, ...more });
+  const setSP = v => { const n = v.toFixed(2); return inPack([`把目标氧分压调到 ${n}`, `Set the target to ${n}`], ['在「目标 SP」里点 <b>' + n + '</b>。浅水用 0.70，到了深处调到 1.20，吸进的氮更少，免减压时间更长。', 'Under the target SP, tap <b>' + n + '</b>. Use 0.70 in the shallows and 1.20 at depth: you take in less nitrogen and get more time.'], `[data-sp="${v}"]`, () => loop().sp === v, { act: 'setSP', sp: v, live: po2 }); };
+  // 机内某一路快见底，改接侧挂瓶
+  const plug = (port, t, s, more) => inPack(t, s, `[data-feed="${port}"]:not([value="0"])`, () => !!loop()[port], { act: 'plug', port, live: () => bi('机内余压 ', 'Onboard ') + Math.round(port === 'offO2' ? loop().bar : loop().dilBar) + ' bar', ...more });
+  const KEYS = ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'];
+  const cells = l => l.readings.slice(0, 2).map(v => v.toFixed(2)).concat((l.readings[0] + .32).toFixed(2));
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const decoUp = (t, s, more) => ({ act: 'deco', t, s, coach: near(2.6), live: stops, check: c => c.d.plan.firstStop === 0 && !c.d.plan.pending && !c.d.plan.invalid && c.d.ceil <= 0 && c.d.depth < 6.6, ...more });
+
+  // =============== CCR 潜水员 ===============
+  const FULL = { ccr: 1, setpoint: .7, stage: 2, stageO2: 1, glow: 1 }, basin = pool(20, -.4, 14);
+  const ready = () => { const l = game.loadout; return l.ccr > 0 && l.setpoint === .7 && l.stage > 0 && l.stageO2 > 0; };
+  SCHOOL_COURSES.ccr = { overhead: true, limit: 32, questions: 5, need: 4, kit: FULL, allow: KEYS,
+    about: ['循环呼吸器把你呼出的气洗干净，补上氧，再还给你。没有气泡，能待几个小时，也会悄无声息地出错。', 'A rebreather scrubs what you exhale, tops up the oxygen and hands it back. No bubbles, hours of gas, and failures that make no sound.'],
+    lessons: [
+      { id: '1', name: ['没有气泡', 'No bubbles'], kit: {}, goals: [['装上 CCR、设好氧分压、配齐应急瓶', 'Fit the CCR, set the oxygen and add bailout'], ['用面罩在循环和开放式之间切换', 'Switch between loop and open circuit at the mask'], ['吸收剂耗尽，立刻离开回路', 'Leave the loop when the scrubber dies']],
+        steps: () => [
+          bench(['背上 CCR 主机', 'Put on the CCR'], ['在补给列表里给「CCR 主机」点 <b>＋</b>。它会取代背上的双瓶。', 'Tap <b>＋</b> on the CCR in the supply list. It replaces the twin tanks on your back.'], '[data-k="ccr"][data-d="1"]', () => game.loadout.ccr > 0),
+          bench(['设好目标氧分压', 'Set the target oxygen'], ['机器会自动补氧，把回路里的氧分压保持在这个数。把 SP 选成 <b>0.70</b>，适合从浅水出发。', 'The machine adds oxygen to hold this value in the loop. Set SP to <b>0.70</b>, right for starting shallow.'], '[data-loop="setpoint"]', () => game.loadout.setpoint === .7, { act: 'setpoint' }),
+          bench(['配应急瓶', 'Add bailout gas'], ['CCR 坏了，你就只剩应急瓶。点「配齐应急气」，永远不要不带它下水。', 'If the CCR fails, bailout gas is all you have. Tap the bailout button, and never dive without it.'], '[data-bail]', () => game.loadout.stage > 0),
+          dropIn(pool(18, -.4, 11)),
+          { t: ['听，没有气泡', 'Listen: no bubbles'], s: ['呼出的气留在回路里。体积不变，所以吸气和呼气不再让你上下浮动。跟教练到 14 米。', 'Your breath stays in the loop, so breathing no longer moves you up and down. Follow your instructor to 14 m.'], hold: 1, coach: () => ({ at: SchoolKit.at(20.5, -.4, 13.8) }), check: c => deep(c.d, 13, 16), live: po2 },
+          inPack(['用面罩切到开放式', 'Switch the mask to open circuit'], ['点身上的「呼吸系统」，也就是你的面罩。它是总开关：一边是循环回路，一边是应急瓶。', 'Click the mask on your body. It is the main switch: loop on one side, bailout tank on the other.'], '#btnToggleCCR', c => !c.d.ccrOn, { act: 'mask2', live: po2 }),
+          inPack(['再切回循环', 'Back to the loop'], ['再点一次面罩，回到循环呼吸。每次切换都要看一眼读数。', 'Click the mask again to return to the loop. Glance at the readout every time you switch.'], '#btnToggleCCR', c => c.d.ccrOn, { act: 'mask2', live: po2 }),
+          setSP(1.2),
+          bail(['吸收剂耗尽了！', 'The scrubber is spent!'], [`二氧化碳正在回路里堆积，头痛、气喘会来得很快。按 ${X()} 离开回路，改吸应急瓶。`, `CO₂ is building up in the loop. Headache and panting come fast. Press ${X()} to leave the loop for your bailout tank.`], () => { loop().scrub = 0; }),
+          rise(6.5, ['带着应急气上升', 'Ascend on bailout'], ['气泡又回来了，气也重新掉得很快。离开回路，潜水就结束了。', 'The bubbles are back and gas drops fast again. Once you leave the loop, the dive is over.'], { act: 'shareUp' }),
+        ] },
+      { id: '2', name: ['相信哪个数字', 'Which number to trust'], kit: { ccr: 1, setpoint: .7, stage: 1 }, from: basin, goals: [['看出哪个氧探头坏了', 'Spot the faulty oxygen cell'], ['用稀释气冲洗回路', 'Flush the loop with diluent'], ['供氧阀卡开，几秒内撤离', 'Bail out within seconds when oxygen runs away']],
+        steps: () => [
+          { t: ['三个探头打架了', 'The cells disagree'], act: 'ask', start: () => { loop().sensor = true; loop().sensorFaults[2] = 'bias'; },
+            ask: () => { const v = cells(loop()); return { q: [`探头读数：${v.join(' / ')}。真实的氧分压最可能是多少？`, `Cell readings: ${v.join(' / ')}. What is the real oxygen pressure most likely to be?`], opts: [[`约 ${v[0]}`, `About ${v[0]}`], [`约 ${v[2]}`, `About ${v[2]}`], ['三个数的总和', 'The sum of all three'], ['都不可信，直接浮上去', 'None. Shoot to the surface']], ok: 0,
+              why: ['两个探头一致，另一个偏高。机器和你都该听多数的，然后冲洗一次来验证。', 'Two agree and one reads high. You and the machine both go with the majority, then verify with a flush.'] }; } },
+          { ...inPack(['冲洗一次来验证', 'Flush to verify'], ['点「冲洗」。空气稀释气的含氧是已知的，灌满回路后，哪个探头跟着变，哪个就是好的。', 'Tap the flush button. The oxygen in air diluent is known, so a healthy cell follows it when the loop fills.'], '#loopFlush', c => loop().flushes > c.n, { act: 'flush', live: po2 }), start: c => { c.n = loop().flushes; } },
+          setSP(1.2),
+          bail(['氧分压在狂飙！', 'Oxygen is running away!'], [`供氧阀卡开了，纯氧正不停灌进来。冲洗追不上它。立刻按 ${X()}，离开回路！`, `The oxygen valve is stuck open and pure oxygen pours in. Flushing cannot keep up. Press ${X()} and get off the loop now!`], () => { loop().solenoidFault = 'open'; }, { teach: true }),
+          rise(6.5, ['控制住上升', 'Control your ascent'], [`回路还在自己膨胀，会把你往上拽。边升边按 ${key.def()} 放气。`, `The loop keeps swelling and drags you up. Vent with ${key.def()} as you rise.`], { act: 'shareUp' }),
+        ] },
+      { id: '3', name: ['外接供气', 'Plugging in'], kit: { ccr: 1, setpoint: 1.2, stage: 1, stageO2: 1 }, from: basin, goals: [['机内氧气见底，外接纯氧瓶', 'Plug in an oxygen tank'], ['稀释气见底，外接空气瓶', 'Plug in an air tank as diluent'], ['回路进水，丢下机器撤离', 'Abandon a flooded loop']],
+        steps: () => [
+          plug('offO2', ['机内氧气快没了', 'Onboard oxygen is low'], ['在「供氧」一栏点外接的纯氧瓶。纯氧自己吸最深只能到 6 米，接进回路就能在深处用，因为机器会掺着给你。', 'In the oxygen row, tap the external oxygen tank. Breathed directly it is safe only to 6 m, but the loop dilutes it, so you can use it deep.'], { alarm: true, start: () => { loop().bar = 13; } }),
+          plug('offDil', ['稀释气也快没了', 'Diluent is low too'], ['在「稀释」一栏点外接的空气瓶。下潜时回路会被压扁，全靠稀释气撑起来。', 'In the diluent row, tap the external air tank. Descending squeezes the loop, and diluent fills it back out.'], { alarm: true, start: () => { loop().dilBar = 12; } }),
+          bail(['回路进水了！', 'The loop is flooding!'], [`水碰到吸收剂会变成灼人的碱液，这一口绝不能吸进去。按 ${X()} 撤离！`, `Water turns the scrubber into a caustic slurry. Do not take that breath. Press ${X()} to bail out!`], c => { loop().flood = true; c.event.start('silt', { sec: 6 }); }),
+          panic(['机器死了，你还活着', 'The machine died. You did not'], [`应急瓶里还有气。按住 ${key.calm()}，先把呼吸压下来，不然它撑不了多久。`, `There is gas in your bailout. Hold ${key.calm()} and slow your breathing, or it will not last.`], { level: .85, teach: true }),
+          rise(6.5, ['升到 6 米', 'Rise to 6 m'], ['升速别超过 12 米/分。', 'Slower than 12 m/min.'], { act: 'shareUp' }),
+        ] },
+      { id: '4', name: ['洞里的撤离', 'Bailout in the cave'], from: spot([0, 1], .5), goals: [['洞深处回路失效', 'Lose the loop deep inside'], ['应急瓶也断气，换下一瓶', 'Lose the bailout tank too'], ['零能见度摸绳出洞', 'Follow the line out blind']], kit: { ccr: 1, setpoint: 1.2, stage: 2, glow: 1 },
+        steps: () => [
+          follow(way([0, 1, 2], .15, 1), { t: ['沿主绳到风铃厅', 'Follow to the first room'], s: ['用循环几乎不耗气，所以人们会不知不觉走得太远。能走多远，要按应急瓶算。', 'The loop uses almost no gas, so divers drift too far in. Plan distance by your bailout tanks instead.'], live: po2 }),
+          bail(['处理它', 'Deal with it'], [`回路里的二氧化碳在升高。按 ${X()} 离开回路。`, `CO₂ is climbing in the loop. Press ${X()} to get off it.`], c => { loop().scrub = 0; c.event.start('silt'); }),
+          { act: 'lostGas', alarm: true, teach: true, t: ['应急瓶也断了！', 'The bailout tank died too!'], s: [`这就是要带两瓶的原因。再按 ${X()} 换下一瓶，手别离开主绳。`, `This is why you carry two. Press ${X()} again, and stay on the line.`],
+            start: c => { const t = c.d.tanks[c.d.active]; if (!t.loop) { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } }, hold: 1.5, coach: near(2.3), check: off, live: po2 },
+          home(['摸着绳回家', 'Home by touch'], [`什么都看不见。按 ${key.line()} 抓住主绳，只剩这一瓶，别喘。`, `You can see nothing. Press ${key.line()} to take the line. This is your last tank, so breathe slowly.`], { alarm: true, teach: true, grip: true, end: c => c.event.stop('silt') }),
+        ] },
+    ],
+    items: { setup: ['装机与应急气', 'Setup and bailout'], sp: ['调整设定点', 'Setpoint'], feed: ['外接供气', 'External supply'], bail: ['故障撤离', 'Bailout'], up: ['上升与余气', 'Ascent and reserve'] },
+    examKit: list => list.includes('setup') ? {} : FULL,
+    exam: list => need([
+      bench(['装好你的 CCR', 'Set up your CCR'], ['CCR 主机，SP 0.70，至少一瓶空气应急瓶、一瓶纯氧。', 'A CCR at SP 0.70, at least one air bailout tank and one oxygen tank.'], '', ready, { act: 'setup', grade: 'setup', limit: 120, fail: ['没有按时装好', 'Not set up in time'], note: () => bi('主机、设定点、应急瓶齐全', 'Unit, setpoint and bailout complete') }),
+      { ...dropIn(basin), always: true, start(c) { if (!ready()) { Object.assign(game.loadout, FULL); game.loadoutGrid = null; } c.plunge(basin()); } },
+      { ...inPack(['把 SP 调到 1.20', 'Set SP to 1.20'], ['', ''], '', () => loop().sp === 1.2, { act: 'setSP', sp: 1.2, live: po2 }), s: ['', ''], grade: 'sp', limit: 40, fail: ['没有按时调好设定点', 'Setpoint not changed in time'], note: () => 'SP 1.20' },
+      { ...plug('offO2', ['氧气告急', 'Oxygen is low'], ['', '']), s: ['', ''], alarm: true, grade: 'feed', limit: 40, start: () => { loop().bar = 13; }, fail: ['没有及时接上纯氧瓶', 'Oxygen not plugged in time'], note: () => bi('已外接纯氧', 'Oxygen plugged in') },
+      bail(['处理它', 'Deal with it'], ['', ''], c => { loop().flood = true; c.event.start('silt', { sec: 6 }); }, { grade: 'bail', limit: 12, hold: 1, fail: ['没有及时离开回路', 'Too slow to leave the loop'], note: c => bi(`${Math.round(c.t)} 秒撤离`, `Off the loop in ${Math.round(c.t)} s`) }),
+      examUp(50),
+    ], list),
+    quiz: [
+      { q: ['CCR 为什么能待那么久？', 'Why does a CCR last so long?'], ok: 1, a: [['气瓶特别大', 'The tanks are huge'], ['呼出的气洗掉二氧化碳后重新使用', 'Exhaled gas is scrubbed and reused'], ['潜水员少呼吸', 'The diver breathes less'], ['从水里提取氧', 'It extracts oxygen from water']], why: ['每口气只消耗一点点氧。开放式把剩下的都吐成了气泡。', 'Each breath uses only a little oxygen. Open circuit blows the rest away as bubbles.'] },
+      { q: ['吸收剂耗尽后，继续留在回路里会怎样？', 'The scrubber is spent and you stay on the loop.'], ok: 2, a: [['只是有点热', 'You just feel warm'], ['氧气用得更省', 'You save oxygen'], ['二氧化碳中毒，气喘、昏迷', 'CO₂ poisoning: panting, then blackout'], ['没有影响', 'Nothing']], why: ['二氧化碳会让你越喘越急，最后连换气的力气都没有。', 'CO₂ makes you pant harder and harder until you cannot even switch.'] },
+      { q: ['供氧阀卡在打开的位置，第一步是？', 'The oxygen valve sticks open. First step?'], ok: 0, a: [['离开回路，改吸应急瓶', 'Leave the loop for bailout gas'], ['再观察一分钟', 'Watch it for a minute'], ['把 SP 调低', 'Lower the setpoint'], ['往下潜', 'Go deeper']], why: ['氧分压几秒就会冲过 1.6，调 SP 对卡死的阀没有用。', 'PO₂ passes 1.6 within seconds. The setpoint cannot close a jammed valve.'] },
+      { q: ['三个探头读 1.19、1.21、0.74。', 'The cells read 1.19, 1.21 and 0.74.'], ok: 3, a: [['取平均值', 'Take the average'], ['相信最低的', 'Trust the lowest'], ['相信最高的', 'Trust the highest'], ['相信一致的两个，冲洗验证', 'Trust the two that agree, then flush to verify']], why: ['冲洗后含氧已知，能看出谁在说谎。', 'After a flush the oxygen is known, so the liar shows.'] },
+      { q: ['稀释气是做什么用的？', 'What is diluent for?'], ok: 1, a: [['给电池降温', 'To cool the battery'], ['下潜时填满被压扁的回路，并稀释氧气', 'To refill the squeezed loop on descent and thin the oxygen'], ['给浮力背心加香味', 'To scent the BCD'], ['上升时加速', 'To speed up the ascent']], why: ['它也是冲洗用的气，所以必须能在当前深度安全呼吸。', 'It is also your flush gas, so it must be breathable at your depth.'] },
+      { q: ['用 CCR 进洞，最远能走多远取决于？', 'On a CCR, what limits how far you go into a cave?'], ok: 0, a: [['应急瓶够不够从最远处游出来', 'Whether bailout gas gets you out from the farthest point'], ['吸收剂能撑几小时', 'Hours of scrubber'], ['机内氧气的余量', 'Onboard oxygen'], ['灯的亮度', 'How bright your light is']], why: ['回路随时可能失效。那一刻，你就是一个带着几瓶气的开放式潜水员。', 'The loop can fail at any time. From then on you are an open-circuit diver with a few tanks.'] },
+      { q: ['为什么说回路缺氧特别危险？', 'Why is low oxygen in the loop so dangerous?'], ok: 2, a: [['水会变冷', 'The water gets cold'], ['气泡太大', 'The bubbles are too big'], ['没有憋气感，直接昏迷', 'You feel nothing before you black out'], ['会让人大笑', 'It makes you laugh']], why: ['憋气感来自二氧化碳，而二氧化碳已被洗掉了。只有盯着读数才能发现。', 'Air hunger comes from CO₂, which the scrubber removes. Only the readout can warn you.'] },
+    ] };
+
+  // =============== CCR 深潜员 ===============
+  const DEEP = { ccr: 1, diluent: 'tx', setpoint: 1.2, stage: 1, stageTx: 2, stageEAN: 1, stageO2: 1, glow: 1 }, shaft = spot([8, 9], 0);
+  const down = (ids, t, s, more) => follow(way(ids), { t, s, live: c => m1(c.d.depth) + '　' + po2(c), ...more });
+  const toTwentyOne = (t, s, more) => go(18.5, 21.8, t, s, { live: stops, act: 'decoTo', coach: near(2.6), ...more });
+  const flooded = c => { loop().flood = true; c.event.start('lamp'); };
+  const lit = c => off(c) && c.d.activeLightKind !== 'off';
+  const kill = c => { const t = c.d.tanks[c.d.active]; if (!t.loop) { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } };
+  SCHOOL_COURSES.ccrdeep = { overhead: true, quiet: true, limit: 104, questions: 5, need: 4, kit: DEEP, allow: KEYS,
+    about: ['最后一张证书。一台机器带你到一百米，几瓶应急气负责在它失效时把你带回来。', 'The last card. One machine takes you to a hundred metres, and a few bailout tanks bring you back when it fails.'],
+    lessons: [
+      { id: '1', name: ['三混稀释气', 'Trimix diluent'], limit: 60, kit: { ccr: 1, setpoint: 1.2, stageEAN: 1, stageO2: 1, glow: 1 }, goals: [['给回路换上三混稀释气', 'Fit trimix diluent'], ['有减压义务时灭灯', 'Lose your light with a ceiling above'], ['留在回路上做完减压', 'Decompress on the loop']],
+        steps: () => [
+          bench(['换三混稀释气', 'Choose trimix diluent'], ['空气稀释气只到 30 米。把「稀释气」选成 <b>TX 10/60</b>，能用到 100 米。', 'Air diluent is good to 30 m. Set the diluent to <b>TX 10/60</b>, good to 100 m.'], '[data-loop="diluent"]', () => game.loadout.diluent === 'tx', { act: 'diluent' }),
+          bench(['配齐各深度的应急瓶', 'Bailout for every depth'], ['点「配齐应急气」。三混管深处，空气管中间，EAN50 和纯氧管减压。', 'Tap the bailout button. Trimix covers the deep part, air the middle, EAN50 and oxygen the stops.'], '[data-bail]', () => game.loadout.stage > 0 && game.loadout.stageTx > 0),
+          dropIn(shaft),
+          down([8, 9], ['下到 44 米', 'Descend to 44 m'], ['不用换气，回路会按深度自己调。你只管看读数。', 'No gas switches. The loop adapts to depth while you watch the readout.']),
+          wait(25, ['停留 25 分钟', 'Stay 25 minutes'], ['开放式早就没气了，你的氧气只少了一点点。', 'Open circuit would be empty by now. You have used a sip of oxygen.']),
+          lamp(['处理它', 'Deal with it'], [`按 ${key.backup()} 开备用灯。`, `Press ${key.backup()} for your backup light.`], { coach: near(2.6) }),
+          toTwentyOne(['升到 21 米', 'Rise to 21 m'], ['留在回路上，不用换高氧。SP 1.20 就是在每个深度都给你合适的高氧。', 'Stay on the loop. SP 1.20 already gives you the right rich mix at every depth.']),
+          decoUp(['在回路上做完减压', 'Finish deco on the loop'], [`到站按 ${key.deco()} 快进。`, `Press ${key.deco()} at a stop to fast-forward.`]),
+        ] },
+      { id: '2', name: ['百米，无声', 'A hundred metres of silence'], from: shaft, goals: [['用回路下到一百米', 'Reach 100 m on the loop'], ['探头和灯同时出错', 'Handle a cell and a light failure together'], ['减压途中氧气告急', 'Run low on oxygen during deco']],
+        steps: () => [
+          down([8, 9], ['穿过四十米厅', 'Pass the 40 m room'], ['继续向下。', 'Keep going down.']), down([9, 10], ['下到百米厅', 'Descend to 100 m'], ['快到底时放慢，深处降得太快手会发抖。', 'Slow down near the bottom. Falling too fast this deep makes your hands shake.']),
+          { ...lamp(['处理它', 'Deal with it'], [`先按 ${key.backup()} 恢复照明，再看探头：两个一致就继续相信回路。`, `Press ${key.backup()} for light first, then check the cells. If two agree, keep trusting the loop.`], { coach: near(2.6), start: () => { loop().sensor = true; loop().sensorFaults[2] = 'bias'; } }) },
+          panic(['稳住', 'Steady'], [`一百米深处，只有你和机器的嘀嗒声。按住 ${key.calm()}。`, `A hundred metres down, just you and the ticking of the machine. Hold ${key.calm()}.`], { level: .9 }),
+          toTwentyOne(['升到 21 米', 'Rise to 21 m'], [`深处就有减压站，到站按 ${key.deco()} 快进。`, `Stops begin deep. ${key.deco()} fast-forwards them.`]),
+          plug('offO2', ['处理它', 'Deal with it'], ['机内氧气见底，在「供氧」一栏接上纯氧瓶。', 'Onboard oxygen is nearly gone. Plug in the oxygen tank in the oxygen row.'], { alarm: true, start: () => { loop().bar = 13; } }),
+          decoUp(['做完减压', 'Finish your deco'], ['一分钟都不能省。', 'Not a minute can be skipped.']),
+        ] },
+      { id: '3', name: ['最长的回家路', 'The longest way home'], from: shaft, goals: [['百米处回路进水，灯也灭了', 'Flooded loop and no light at 100 m'], ['上升途中应急瓶断气', 'Lose a bailout tank on the way up'], ['靠开放式换四次气回到水面', 'Get home on open circuit, tank by tank']],
+        steps: () => [
+          down([8, 9], ['穿过四十米厅', 'Pass the 40 m room'], ['记住每瓶应急气在哪一侧。', 'Remember which side each bailout tank hangs on.']), down([9, 10], ['下到百米厅', 'Descend to 100 m'], ['继续向下。', 'Keep going down.']),
+          bail(['处理它', 'Deal with it'], [`先呼吸，再照明：按 ${X()} 换到三混应急瓶，再按 ${key.backup()} 开灯。`, `Breathe first, see second: press ${X()} for trimix bailout, then ${key.backup()} for light.`], flooded, { check: lit }),
+          { ...go(55, 72, ['离开井底', 'Leave the bottom'], ['开放式在一百米每分钟要吸掉两百多升。别停，往上走。', 'Open circuit burns over two hundred litres a minute at 100 m. Do not linger. Go up.'], { act: 'climb', to: 64, coach: near(2.6), live: c => m1(c.d.depth) + '　' + po2(c) }) },
+          { act: 'lostGas', alarm: true, t: ['处理它', 'Deal with it'], s: [`这瓶三混断了。按 ${X()} 换到另一瓶三混。`, `That trimix just died. Press ${X()} for the other one.`], start: kill, hold: 1.5, coach: near(2.6), check: c => off(c), live: po2 },
+          toTwentyOne(['升到 21 米', 'Rise to 21 m'], ['只剩一瓶三混。到了 30 米以浅可以换空气，把三混省下来。', 'One trimix left. Above 30 m you may switch to air and save it.']),
+          { ...SchoolKit.swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度，按 ${X()} 换到 EAN50。`, `Verify depth and press ${X()} for EAN50.`]), coach: near(2.6) },
+          decoUp(['最后的停留', 'The last stops'], ['到 6 米换纯氧。机器已经死了，是你自己把自己带回来的。', 'Oxygen at 6 m. The machine is dead. You brought yourself home.']),
+        ] },
+    ],
+    items: { check: ['稀释气限深', 'Diluent limit'], down: ['回路下潜与限深', 'Loop descent and limit'], bail: ['百米撤离', 'Bailout at 100 m'], lost: ['应急瓶失效', 'Lost bailout tank'], up: ['减压与余气', 'Decompression and reserve'] },
+    exam: list => need([
+      { ...ask(['要去 100 米，稀释气应该选？', 'Which diluent for 100 m?'], [['TX 10/60', 'TX 10/60'], ['空气', 'Air'], ['EAN50', 'EAN50'], ['纯氧', 'Pure oxygen']], 0, ['空气稀释气只到 30 米：再深氧和氮都太多。', 'Air diluent stops at 30 m. Deeper, it holds too much oxygen and nitrogen.'], { on: 'shore', grade: 'check', t: ['稀释气', 'Diluent'] }), act: 'ask' },
+      { ...dropIn(shaft), always: true },
+      { ...follow(() => [...way([8, 9])(), ...way([9, 10])()], { t: ['下到一百米', 'Descend to 100 m'], s: ['留在回路上，全程不超过 104 米。', 'Stay on the loop. Never pass 104 m.'] }), grade: 'down', always: true, limit: 420, live: c => m1(c.d.depth) + '　' + po2(c), fail: ['没有按时到达', 'Did not arrive in time'], note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
+      bail(['处理它', 'Deal with it'], ['', ''], flooded, { always: true, check: lit, hold: 1, grade: 'bail', limit: 15, fail: ['没有及时撤离并恢复照明', 'Too slow to bail out and restore light'], note: c => bi(`${Math.round(c.t)} 秒撤离`, `Bailed out in ${Math.round(c.t)} s`) }),
+      { ...go(55, 72, ['离开井底', 'Leave the bottom'], ['升到 70 米以浅。', 'Rise above 70 m.'], { act: 'climb', to: 64, always: true, coach: near(2.6) }) },
+      { act: 'lostGas', alarm: true, grade: 'lost', limit: 15, t: ['处理它', 'Deal with it'], s: ['', ''], start: kill, hold: 1, coach: near(2.6), check: off, fail: ['没有及时换到另一瓶三混', 'No second trimix in time'], note: c => bi(`${Math.round(c.t)} 秒换瓶`, `Switched in ${Math.round(c.t)} s`) },
+      examUp(30, true),
+    ], list),
+    quiz: [
+      { q: ['百米处回路进水，应该先做什么？', 'Your loop floods at 100 m. What first?'], ok: 1, a: [['拍掉水继续用', 'Shake it out and carry on'], ['换到能在 100 米呼吸的应急瓶', 'Switch to bailout gas breathable at 100 m'], ['先开灯找原因', 'Turn on a light to investigate'], ['直接上浮', 'Head straight up']], why: ['先保证下一口气，再管灯，再管上升。', 'Secure the next breath, then light, then the ascent.'] },
+      { q: ['在 100 米能直接吸 EAN50 应急吗？', 'Can you bail out to EAN50 at 100 m?'], ok: 3, a: [['可以，含氧高', 'Yes, plenty of oxygen'], ['可以，但要快', 'Yes, but be quick'], ['只要深呼吸', 'With deep breaths'], ['不行，氧分压超过 5，马上抽搐', 'No. Oxygen exceeds 5 bar and you convulse']], why: ['每一段深度都要有对应的应急瓶。', 'Every depth band needs its own bailout tank.'] },
+      { q: ['用回路减压，为什么不用换 EAN50？', 'Why no switch to EAN50 when decompressing on the loop?'], ok: 0, a: [['机器在每个深度都保持高氧分压', 'The machine keeps oxygen high at every depth'], ['不需要减压', 'No deco is needed'], ['EAN50 太重', 'EAN50 is too heavy'], ['为了省电', 'To save battery']], why: ['固定的氧分压，等于每一米都在吸最合适的混合气。', 'Constant oxygen pressure means the best mix at every metre.'] },
+      { q: ['应急瓶的气量应该按什么算？', 'How do you size bailout gas?'], ok: 2, a: [['按平静时的呼吸', 'By relaxed breathing'], ['按机内氧气', 'By onboard oxygen'], ['按最坏的地点出事、又慌又喘时算', 'For a failure at the worst place while stressed'], ['带一瓶就够', 'One tank is always enough']], why: ['出事时耗气会翻倍，还要做完全部减压。', 'Gas use doubles in trouble, and you still owe every stop.'] },
+      { q: ['两个探头坏了，三个读数各不相同。', 'Two cells failed and all three readings differ.'], ok: 0, a: [['不再相信回路，撤离', 'Stop trusting the loop and bail out'], ['选中间那个', 'Pick the middle one'], ['取平均', 'Average them'], ['关掉报警', 'Silence the alarm']], why: ['不知道自己吸的是什么，就不能继续吸。', 'If you do not know what you breathe, do not breathe it.'] },
+      { q: ['快到百米时为什么要放慢？', 'Why slow down as you near 100 m?'], ok: 1, a: [['省氧气', 'To save oxygen'], ['降太快会手抖、恶心，回路也来不及补气', 'Fast descents bring tremors, and the loop cannot refill in time'], ['怕吵醒鱼', 'Not to wake the fish'], ['让电脑降温', 'To cool the computer']], why: ['稀释气要不断填进被压缩的回路，身体也需要适应高压。', 'Diluent must refill the shrinking loop, and your body needs time to adapt.'] },
+      { q: ['三张最难的课都学过了，什么时候该取消潜水？', 'With every course behind you, when should you cancel a dive?'], ok: 2, a: [['永远不用', 'Never'], ['队友同意时', 'When the team votes for it'], ['任何时候，只要感觉不对', 'Any time something feels wrong'], ['只有设备坏了', 'Only when gear breaks']], why: ['证书只证明你学过，不保证你这一次能回来。', 'A card proves you trained. It does not promise you return.'] },
+    ] };
 })();
 // 减压与深洞三混：时间和气体本身就是敌人。
 (() => {
-  const { key, at, node, deep, m1, bar, depth, dive, examJump, read, ask, follow, way, go, panic, swap, lamp, stops, leave, examUp, need, kbd } = SchoolKit;
+  const { key, at, deep, m1, bar, depth, dive, examJump, read, ask, follow, way, spot, go, panic, swap, lamp, stops, leave, examUp, need, kbd } = SchoolKit;
   const HELITROX = 'm21-35', near = n => () => ({ near: n });
   const picks = () => bi(IS_TOUCH ? '点「换气」轮换，也可以在背包里点气瓶。' : `按 ${key.swap()} 轮换，或按 <kbd>Alt</kbd> + 数字直接选。`, IS_TOUCH ? 'Tap Switch to cycle tanks.' : `Press ${key.swap()} to cycle, or <kbd>Alt</kbd> + a number.`);
   const toShaft = more => follow(() => [at(16, 1.9, 11), ...way([0, 8], .35, 1)()], { t: ['跟教练到竖井口', 'Follow to the shaft'], s: ['天坑底下还有一口井，直通百米深处。', 'Below the cenote floor a shaft drops a hundred metres.'], ...more });
@@ -35334,7 +35590,7 @@ SCHOOL_COURSES.ow = (() => {
 
   // =============== 减压潜水员 ===============
   const TANKS = { stageMix: 1, mixes: [HELITROX], stageEAN: 1, stageO2: 1, glow: 1 }, KEYS = ['line', 'swap', 'quick', 'deco', 'battery', 'glow'];
-  SCHOOL_COURSES.deco = { overhead: true, limit: 48, questions: 5, need: 4, kit: TANKS, allow: KEYS,
+  SCHOOL_COURSES.deco = { overhead: true, quiet: true, limit: 48, questions: 5, need: 4, kit: TANKS, allow: KEYS,
     about: ['待得够久，水面就不再是出口。学会带着四种气体，一站一站把自己还给空气。', 'Stay long enough and the surface stops being an exit. Carry four gases and earn your way back, stop by stop.'],
     lessons: [
       { id: '1', name: ['看不见的天花板', 'The invisible ceiling'], goals: [['看懂减压站和天花板', 'Read deco stops and the ceiling'], ['在 21 米换高氧，在 6 米换纯氧', 'Switch to EAN50 at 21 m and oxygen at 6 m'], ['有减压义务时灭灯，忍住不往上冲', 'Lose your light with a ceiling above and resist bolting']],
@@ -35350,25 +35606,25 @@ SCHOOL_COURSES.ow = (() => {
           decoUp(['一站一站往上', 'Stop by stop'], [`到站后按 ${key.deco()} 可以快进。到 6 米换成纯氧，减压会快得多。`, `Press ${key.deco()} at a stop to fast-forward. Switch to oxygen at 6 m to speed things up.`]),
           leave()] },
       { id: '2', name: ['丢了减压气', 'Lost deco gas'], goals: [['换气前核对深度和气体', 'Verify depth and gas before switching'], ['减压气失效时重新安排停留', 'Replan when deco gas fails'], ['气越来越少，还得等', 'Wait it out while gas runs low']],
-        steps: () => [dive(),
-          ask(['EAN50 最深能在多少米吸？', 'How deep can you breathe EAN50?'], [['21 米', '21 m'], ['30 米', '30 m'], ['45 米', '45 m'], ['6 米', '6 m']], 0, ['50% 的氧在 21 米时氧分压约 1.6，再深就会抽搐。', 'At 21 m, 50% oxygen reaches about 1.6 bar. Deeper risks convulsions.'], { t: ['先确认气体', 'Know your gas'] }),
-          toShaft(), swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`下竖井之前换到 TX 21/35。${picks()}`, `Switch to TX 21/35 before the shaft. ${picks()}`]),
+        from: spot([8, 9], 0),
+        steps: () => [swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`下竖井之前换到 TX 21/35。${picks()}`, `Switch to TX 21/35 before the shaft. ${picks()}`]),
           sink([8, 9], ['下到 42 米', 'Descend to 42 m'], ['跟紧教练。', 'Stay close.']),
           wait(13, ['停留 13 分钟', 'Stay 13 minutes'], ['负荷正在累积。', 'The load builds up.']),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], ['准备换 EAN50。', 'Get ready for EAN50.'], { live: stops, coach: near(2.6) }),
-          { act: 'lostGas', alarm: true, t: ['EAN50 的二级头坏了！', 'The EAN50 regulator failed!'], s: ['刚吸第一口，气瓶就空了。没有它，减压时间会变长。先换到一瓶你能在这个深度吸的气！', 'One breath and the tank is dead. Without it your deco gets longer. Switch now to a gas you can breathe at this depth!'],
-            start(c) { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); lost('ean', c); }, hold: 1.5, check: c => !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.id !== 'ean', live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix },
+          { act: 'lostGas', alarm: true, t: ['EAN50 的二级头坏了！', 'The EAN50 regulator failed!'], s: ['刚吸第一口，气瓶就空了。没有它，减压时间会变长。先换到一瓶你能在这个深度吸的气，再开备用灯！', 'One breath and the tank is dead. Without it your deco gets longer. Switch now to a gas you can breathe at this depth, then get a light on!'],
+            start(c) { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); lost('ean', c); c.event.start('lamp'); }, hold: 1.5, check: c => c.d.activeLightKind !== 'off' && !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.id !== 'ean', live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix },
           panic(['减压时间变长了', 'Your deco just grew'], [`电脑上的数字往上跳，手里的气却在变少。水面就在头顶，但你不能去。按住 ${key.calm()}，重新算。`, `The numbers climb while your gas shrinks. The surface is right there and you cannot have it. Hold ${key.calm()} and think again.`], { level: .85 }),
           decoUp(['靠剩下的气做完减压', 'Finish on what you have'], ['用空气继续停留，到 6 米换纯氧。一分钟都不能省。', 'Stay on air and switch to oxygen at 6 m. You cannot skip a single minute.']),
           leave()] },
       { id: '3', name: ['被拽向水面', 'Dragged to the surface'], goals: [['停留时充气阀卡死', 'Handle a stuck inflator at a stop'], ['越过天花板后立刻下潜', 'Drop back below the ceiling at once'], ['认出氧中毒的前兆', 'Recognise signs of oxygen toxicity']],
-        steps: () => [dive(), toShaft(), swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`换到 TX 21/35。${picks()}`, `Switch to TX 21/35. ${picks()}`]),
+        from: spot([8, 9], 0),
+        steps: () => [swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`换到 TX 21/35。${picks()}`, `Switch to TX 21/35. ${picks()}`]),
           sink([8, 9], ['下到 42 米', 'Descend to 42 m'], ['跟紧教练。', 'Stay close.']),
           wait(17, ['停留 17 分钟', 'Stay 17 minutes'], ['这一潜的减压会很长。', 'This will be a long deco.']),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], ['慢慢来。', 'Take it slow.'], { live: stops, coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`确认深度后换气。${picks()}`, `Check your depth, then switch. ${picks()}`]),
           { act: 'inflator', alarm: true, t: ['充气阀卡死！', 'Stuck inflator!'], s: [`你正被拽过天花板！按 ${kbd('interact', '拔管', 'Unplug')} 拔掉充气管，按住 ${key.def()} 放气，再潜回停留深度。`, `You are being dragged through the ceiling! Press ${kbd('interact', '拔管', 'Unplug')}, hold ${key.def()} and get back down to your stop.`],
-            start: c => c.event.start('inflator', { rate: 4 }), hold: 1.5, live: stops, check: c => !c.event.get('inflator') && c.d.violation <= 0 && c.d.lift < .8 && c.d.depth > 10 },
+            start: c => { c.event.start('inflator', { rate: 4 }); c.event.start('silt', { sec: 8 }); }, hold: 1.5, live: stops, check: c => !c.event.get('inflator') && c.d.violation <= 0 && c.d.lift < .8 && c.d.depth > 10 },
           ask(['吸着高氧时，嘴唇开始抽动，视野变窄。这是什么？', 'On rich gas, your lips twitch and vision narrows. What is it?'], [['氧中毒前兆，马上换成含氧低的气', 'Oxygen toxicity. Switch to a leaner gas now'], ['太冷了', 'You are cold'], ['减压快做完了', 'Deco is nearly done'], ['氮醉', 'Narcosis']], 0, ['抽搐会让你吐掉二级头。一有前兆就换气，并上升到更浅处。', 'A convulsion makes you lose your regulator. Switch at the first sign and move shallower.']),
           decoUp(['做完减压', 'Finish your deco'], ['稳住深度，把剩下的停留做完。', 'Hold your depth and finish the stops.']),
           leave()] },
@@ -35383,7 +35639,7 @@ SCHOOL_COURSES.ow = (() => {
       wait(14, ['停留 14 分钟', 'Stay 14 minutes'], ['保持深度。', 'Hold your depth.'], { always: true }),
       { ...swap('ean', ['上升并换减压气', 'Ascend and switch'], ['在正确的深度换上 EAN50。', 'Switch to EAN50 at the right depth.']), act: 'ascendSwap', grade: 'swap', limit: 200, start(c) { c.bad = false; },
         check(c) { if (c.d.gasDef.id !== 'ean') return false; if (c.d.depth > 23) { c.fail('swap', bi(`在 ${m1(c.d.depth)} 就换了 EAN50`, `Switched at ${m1(c.d.depth)}`)); } return true; }, fail: ['没有按时换上 EAN50', 'No switch in time'], note: c => bi(`在 ${m1(c.d.depth)} 换气`, `Switched at ${m1(c.d.depth)}`) },
-      { act: 'lostGas', alarm: true, grade: 'lost', limit: 22, t: ['处理它', 'Deal with it'], s: ['', ''], start(c) { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); lost('ean', c); }, hold: 1.5,
+      { act: 'lostGas', alarm: true, grade: 'lost', limit: 18, t: ['处理它', 'Deal with it'], s: ['', ''], start(c) { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); lost('ean', c); }, hold: 1.5,
         check: c => !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.id !== 'ean', fail: ['没有及时换到可用的气', 'No usable gas in time'], note: c => bi(`换到 ${c.d.gasDef.mix}`, `Switched to ${c.d.gasDef.mix}`) },
       examUp(40, true),
     ], list),
@@ -35402,12 +35658,12 @@ SCHOOL_COURSES.ow = (() => {
   const DEEP = { stageTx: 3, stageEAN: 1, stageO2: 1, glow: 1 };
   const hundred = more => sink([9, 10], ['下到百米厅', 'Descend to 100 m'], ['每下降二三十米停一下，让身体适应。', 'Pause every twenty or thirty metres and let your body adapt.'], more);
   const toTx = more => swap('tx', ['换上三混气', 'Switch to trimix'], [`在 30 米前后换到 TX 12/60。${picks()}`, `Switch to TX 12/60 around 30 m. ${picks()}`], more);
-  SCHOOL_COURSES.deep = { overhead: true, limit: 104, questions: 5, need: 4, kit: DEEP, allow: KEYS,
-    about: ['百米以下，连呼吸的气体都会让你昏迷。这是最后一张证书，也是最安静的一张。', 'At a hundred metres even the gas you breathe can knock you out. This is the last card, and the quietest.'],
+  SCHOOL_COURSES.deep = { overhead: true, quiet: true, limit: 104, questions: 5, need: 4, kit: DEEP, allow: KEYS,
+    about: ['百米以下，连呼吸的气体都会让你昏迷。到了这里，每一步都要提前想好。', 'At a hundred metres even the gas you breathe can knock you out. From here on, every step is planned in advance.'],
     lessons: [
       { id: '1', name: ['会让人睡着的气', 'The gas that puts you to sleep'], goals: [['体验浅水低氧，学会及时换气', 'Feel shallow hypoxia and switch in time'], ['在正确的深度换三混气', 'Switch to trimix at the right depth'], ['四十米往返与减压', 'Dive to 45 m and decompress']], limit: 60,
         steps: () => [dive(),
-          { act: 'hypoxia', to: 1.3, alarm: true, t: ['故意吸错一次', 'Breathe the wrong gas on purpose'], s: [`留在 2 米以浅，换到 TX 12/60。它只有 12% 的氧，在这里不够用。你不会觉得憋气，只会慢慢变暗。${picks()}`, `Stay above 2 m and switch to TX 12/60. With only 12% oxygen it cannot keep you awake here. You will not feel short of breath. Things just fade. ${picks()}`],
+          { act: 'hypoxia', to: 1.3, alarm: true, teach: true, t: ['故意吸错一次', 'Breathe the wrong gas on purpose'], s: [`留在 2 米以浅，换到 TX 12/60。它只有 12% 的氧，在这里不够用。你不会觉得憋气，只会慢慢变暗。${picks()}`, `Stay above 2 m and switch to TX 12/60. With only 12% oxygen it cannot keep you awake here. You will not feel short of breath. Things just fade. ${picks()}`],
             coach: near(1.8), check: c => c.d.lean > .22 && c.d.gasDef.id === 'tx', live: depth },
           swap('air', ['快换回空气！', 'Back to air, now!'], [`这就是低氧：没有警告，没有痛苦，然后就睡着了。马上换回空气！${picks()}`, `This is hypoxia: no warning, no pain, then sleep. Switch back to air now! ${picks()}`], { alarm: true, hold: 1.5 }),
           read(['记住这种感觉', 'Remember that feeling'], ['百米用的底部气体，在水面附近会要命。所以先吸空气下潜，到 30 米再换。这段路上吸的气叫旅行气。', 'Bottom gas for 100 m is deadly near the surface. You descend on air and switch at 30 m. That first gas is called travel gas.']),
@@ -35419,7 +35675,8 @@ SCHOOL_COURSES.ow = (() => {
           decoUp(['做完减压', 'Finish your deco'], [`到 6 米换纯氧。到站可按 ${key.deco()} 快进。`, `Oxygen at 6 m. ${key.deco()} fast-forwards a stop.`]),
           leave()] },
       { id: '2', name: ['氮醉', 'Narcosis'], goals: [['感受空气在深处的麻醉', 'Feel how air dulls you at depth'], ['在迷糊中做对判断', 'Decide correctly while impaired'], ['碳醉：停下来才能喘过气', 'Beat CO₂ by stopping']], limit: 80,
-        steps: () => [dive(), toShaft(),
+        from: spot([8, 9], 0),
+        steps: () => [
           sink([8, 9], ['吸着空气下到 45 米', 'Go to 45 m on air'], ['这次先不换气。留意你的视线和反应。', 'Do not switch this time. Notice your vision and reactions.']),
           { ...ask(['你有点想笑，字都在晃。17 + 26 等于多少？', 'You feel like giggling and the text sways. What is 17 + 26?'], [['43', '43'], ['33', '33'], ['44', '44'], ['53', '53']], 0, ['在水面三秒的题，在这里要想很久。氮醉的人往往觉得自己很清醒。', 'Three seconds at the surface, forever down here. Narcosed divers usually feel perfectly fine.']), t: ['算一道题', 'Solve this'] },
           toTx({ t: ['换气，让脑子醒过来', 'Switch and wake up'], alarm: true }),
@@ -35429,14 +35686,14 @@ SCHOOL_COURSES.ow = (() => {
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度后换气。${picks()}`, `Verify depth, then switch. ${picks()}`]),
           decoUp(['做完减压', 'Finish your deco'], ['到 6 米换纯氧。', 'Oxygen at 6 m.']), leave()] },
       { id: '3', name: ['一百米', 'One hundred metres'], goals: [['完整执行一次百米洞潜', 'Run a complete 100 m cave dive'], ['井底灭灯、气瓶漏气，连着来', 'Handle a light and a gas failure back to back'], ['把自己一站一站带回水面', 'Bring yourself home stop by stop']],
-        steps: () => [dive(),
+        from: spot([8, 9], 0),
+        steps: () => [
           read(['出发前最后看一眼', 'One last look'], ['三瓶三混、一瓶高氧、一瓶纯氧，再加背上的空气。任何人、任何时候，都可以取消这一潜。', 'Three trimix, one EAN50, one oxygen, and air on your back. Anyone can call off this dive at any time.']),
-          toShaft(), toTx(),
+          toTx(),
           sink([8, 9], ['穿过四十米厅', 'Pass the 40 m room'], ['继续向下。', 'Keep going down.']), hundred(),
           read(['一百米', '100 metres'], ['这里的压力是水面的 11 倍。每一口气，都是水面的 11 倍。你只有几分钟。', 'Eleven times surface pressure. Every breath costs eleven. You have only minutes.'], { focus: 'computer' }),
-          lamp(['灯灭了', 'Your light is gone'], [`一百米深，伸手不见五指。按 ${key.backup()}。`, `A hundred metres down, in absolute black. Press ${key.backup()}.`]),
-          { act: 'lostGas', alarm: true, t: ['这瓶气也没了！', 'Now the tank fails!'], s: [`正在吸的三混瓶突然断气。换到下一瓶三混，别拿错！${picks()}`, `The trimix you are breathing just died. Switch to the next trimix, and do not grab the wrong tank! ${picks()}`],
-            start(c) { const t = c.d.tanks[c.d.active]; if (t.gas === 'tx') { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } }, hold: 1.5, check: c => !c.d.outOfGas && c.d.gasDef.id === 'tx' && c.d.bar > 5, live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix },
+          { act: 'lostGas', alarm: true, t: ['灯灭了，气也断了！', 'No light and no gas!'], s: [`两样一起来，先救命的那样：换到下一瓶三混，再按 ${key.backup()} 开备用灯。${picks()}`, `Both at once, so take the one that kills first: switch to the next trimix, then press ${key.backup()} for light. ${picks()}`],
+            start(c) { const t = c.d.tanks[c.d.active]; if (t.gas === 'tx') { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } c.event.start('lamp'); }, hold: 1.5, check: c => !c.d.outOfGas && c.d.gasDef.id === 'tx' && c.d.bar > 5 && c.d.activeLightKind !== 'off', live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix },
           panic(['在黑暗的最深处', 'At the bottom of the dark'], [`只有昏黄的一点光，和头顶一百米的水。你还活着。按住 ${key.calm()}，然后开始回家。`, `One weak beam and a hundred metres of water above you. You are still alive. Hold ${key.calm()}, then start for home.`], { level: .95 }),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], [`沿竖井上升。深处就有减压站，到站可按 ${key.deco()} 快进。`, `Climb the shaft. Stops begin deep. ${key.deco()} fast-forwards them.`], { live: stops, act: 'decoTo', coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度后换气。${picks()}`, `Verify depth, then switch. ${picks()}`]),
@@ -35450,9 +35707,9 @@ SCHOOL_COURSES.ow = (() => {
       { ...follow(() => [...way([8, 9])(), ...way([9, 10])()], { t: ['下到一百米', 'Descend to 100 m'], s: ['在正确的深度换气，全程不超过 104 米。', 'Switch at the right depth. Never pass 104 m.'] }), act: 'sinkSwap', gas: 'tx', grade: 'down', always: true, limit: 420,
         check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; return c.d.gasDef.id === 'tx' ? c.leg / c.path.length : Math.min(.9, c.leg / c.path.length); },
         fail: ['没有用三混气按时到达', 'Did not arrive on trimix in time'], note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
-      { act: 'lostGas', alarm: true, grade: 'air', limit: 22, t: ['处理它', 'Deal with it'], s: ['', ''], start(c) { const t = c.d.tanks[c.d.active]; if (t.gas === 'tx') { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } }, hold: 1.5,
+      { act: 'lostGas', alarm: true, grade: 'air', limit: 18, t: ['处理它', 'Deal with it'], s: ['', ''], start(c) { const t = c.d.tanks[c.d.active]; if (t.gas === 'tx') { t.bar = 0; c.d.outOfGas = true; audio.clank(1); } }, hold: 1.5,
         check: c => !c.d.outOfGas && c.d.gasDef.id === 'tx' && c.d.bar > 5, fail: ['没有及时换到另一瓶三混', 'No second trimix in time'], note: c => bi(`${Math.round(c.t)} 秒换到另一瓶三混`, `On the next trimix in ${Math.round(c.t)} s`) },
-      lamp(['处理它', 'Deal with it'], ['', ''], { grade: 'light', limit: 15, fail: ['15 秒内没有恢复照明', 'No light within 15 s'], note: c => bi(`${c.t.toFixed(0)} 秒恢复照明`, `Light restored in ${c.t.toFixed(0)} s`) }),
+      lamp(['处理它', 'Deal with it'], ['', ''], { grade: 'light', limit: 12, fail: ['12 秒内没有恢复照明', 'No light within 12 s'], note: c => bi(`${c.t.toFixed(0)} 秒恢复照明`, `Light restored in ${c.t.toFixed(0)} s`) }),
       examUp(30, true),
     ], list),
     quiz: [
@@ -35815,7 +36072,7 @@ const TouchLayout = (() => {
   }
   return {apply,flip,edit,done,stick,scale,get editing(){return editing;}};
 })();
-const UPDATE_ARCHIVE = [{"id":"58","at":"2026-12-23T02:46:34+08:00","title":"主菜单能望见另一片海了","items":[["第二水域「归墟之海」预告","主菜单新增“归墟之海”。洞穴之外是一整片海：月牙湾、千色礁、坠蓝崖、方壶大蓝洞、潮音洞，还有最深处的归墟。点进去可以先看六处实景画面。这片水域即将在 Steam 上线，目前还不能下水。"],["八枚成就的新用处","预告页会显示你在第一水域集齐了几枚成就。归墟之海上线后，集齐八枚即可进入，现在就可以开始攒。"],["手机横屏的主菜单","手机横屏时收紧了主菜单行距，多出一项后底部入口仍在原来的屏幕里。"]]},{"id":"57","at":"2026-12-22T22:09:38+08:00","title":"教练游快了，贴着洞底走也不再心慌","items":[["教练跟得上了","课上教练赶路时和你冲刺一样快，你落后时他会放慢等你，近处也不会再挡在前面。上升时他仍按安全升速走。"],["看得见的备用二级头","教练胸前多了一只黄色的备用二级头。断气时接过来，就能看见黄色长管一头连着他背上的气瓶，一头咬在你嘴里：靠近时软管会垂下来，离得太远就绷直，再远就会脱口。"],["贴底不再发慌","蹭到洞底、贴着底游、自己扬起泥沙，都不再让人惊慌，也不会突然响起紧张的音乐。握着引导绳时，狭窄的洞道也不会让你越来越慌。真正卡人的窄缝、灯灭、丢绳和断气照旧。"],["地图上的告示牌单独开关","地图上原来的“标签”按钮改名“告示牌”，只收起或显示牌子上的字。玩家的名字和位置由旁边的“玩家”按钮单独控制，好友房间里也能用。"]]},{"id":"56","at":"2026-12-22T19:44:17+08:00","title":"潜水学校开课：六张证书，从第一口气到一百米","items":[["潜水学校","主菜单新增“潜水学校”。完全没玩过也不要紧，教练会在专用的训练洞穴里手把手带你学。训练不影响探索存档，也不计入成就和图鉴。"],["六张证书","开放水域、洞口、初级洞穴、完全洞穴、减压、深洞三混，训练深度从 18 米一直到 100 米，共 21 节课。课程随时能上，考试要先取得上一张证书。"],["课上就会出事","走散、漏气、充气阀卡死、面镜被踢歪、灯一支接一支熄灭、丢了主绳、被绳缠住、断气、减压气失效……突发状况不会提前通知。慌了就停下来，按住稳呼吸。"],["实操考试","考官随行，全程不提示操作。没通过的项目可以单独补考，已通过的保留。"],["笔试","实操通过后还有一份笔试，抽 5 道情景题，答对 4 题过关。答对答错都会讲解原因，重考会换题。"],["证书和联机头衔","两场考试都通过就颁发证书。联机时它显示在你的名字后面和头顶，也可以在证书页关掉。"],["头顶名牌","联机时走近队友，能看到对方头顶的名字和证书。隔着岩壁、泥沙太浓或太暗看不见人时不显示，完全拟真难度的水下也不显示。"]]},{"id":"55","at":"2026-12-22T17:56:43+08:00","title":"岸上的鼓声，水下的险情","items":[["主菜单的低鼓","《岸灯》的第一声鼓和后续重拍换成了管弦大鼓和定音鼓，减轻了刺耳的沙响，保留低沉的余音。默认音乐音量从 35% 调到 45%，已保存的音量不变。"],["险情发生时","正在用的气瓶低于 80 bar，即使备用瓶是满的，也能听到《零能见度》。遇到回路报警、岩缝受阻或泥沙遮挡视线，鼓点也会更快响起。脱险后多留几秒，再慢慢回到《沿绳而下》。"]]},{"id":"54","at":"2026-12-22T17:43:07+08:00","title":"低氧气体在浅水会真正缺氧，CCR 余量不足也能快进减压","items":[["浅水吸深混","深潜三混在 13 米以浅含氧不足。以前在 5 到 12 米一带吸它只有轻微反应，也不会昏迷。现在视野会逐渐变暗，正常和完全拟真难度下，大约 8 米以浅不换气最终会昏迷，越浅越快。标准三混在 2 米以浅同样如此。及时换回合适的气体，几秒就能缓过来。休闲难度只有症状，不会昏迷。"],["换气提示","13 到 100 米之间，深潜三混的含氧足够呼吸，但会拖长减压。没有更合适的气瓶时，换气提示会直接说明这一点。"],["CCR 快进减压","氧气或吸收剂撑不完全部减压时，以前整段都不让快进，也不说原因。现在能照常快进眼前这一站，并提醒缺的是哪一样，仪表上也会写出来。真的快用完时才停下。感谢信箱 34 号留言。"],["稀释气写明配比","在背包里给 CCR 外接稀释气时，按钮上直接写出瓶里的配比，例如“自配瓶1 · TX 18/45”，不用再猜是哪一瓶。"],["可以不用手划水","设置的“操作”里新增“游泳时用手划水”。关掉后只踢蹼，双手不再划水，队友看到的你也一样。游泳速度不变。"],["旧网址开不了麦","浏览器不允许在旧网址使用麦克风。现在旧网址的语音栏会直接说明，换到 cavediving3d.com 进入同一房间就能开麦。"]]},{"id":"53","at":"2026-12-22T12:45:52+08:00","title":"洞壁长满彩色海绵，浮出水面看风景，岸上挂满侧挂瓶","items":[["铺满岩壁的海绵","洞厅里的海绵不再是孤零零的一团。蓝紫、天蓝和青绿色的肉瓣沿着岩壁连成几米宽的一整片，中间夹着红褐藻壳、橙色海绵、黄色丝藻和成堆的贝壳。"],["成丛的水螅","羽状水螅改成一丛一丛生长，每丛二十来枝，有冰蓝、珊瑚粉、琥珀和丁香紫四种颜色，三五丛聚在一起随水流摇动。"],["探出水面","靠近天坑水面后继续上浮，头会露出水面，能看到水上的风景，按下潜键重新入水。露出水面时直接呼吸空气，不消耗气瓶。联机时能看到岸上的队友，岸上的人也能看到你浮在水面。"],["遗体模型重做","遗体换成和玩家一样的高精度潜水员模型，俯卧在洞底，身上落着一层淤泥。余留的侧挂瓶、推进器、线轴、电池和荧光棒逐件显示，取走一件少一件。"],["洞里的石头","清掉了浮在水里、和洞壁不相连的石块。石笋、钟乳石、石柱和落石会按坡度埋进岩面，立不稳的位置不再生长。水洼和化石只出现在平整的地方。"],["石笋和石柱重做","以前像棋子、像叠盘子的石笋和石柱换成了自然的滴水石形状，石柱上下都接到岩面，落石也有了棱面。石头上的岩纹不再被拉成竖条。"],["岸上挂满侧挂瓶","侧挂瓶挂在身上，不再占背包格。背包塞满时，也能在装备台把五个侧挂位全部挂满，不用再到水下布线存瓶。气瓶可以拖到指定的侧挂位，也能拖到别的位置调整左右配平。"],["岸上随时看地图","站在平台上按 M 或点上方的“地图”就能打开，不用走到电脑前。完全拟真在岸上也能看。"],["地图标签开关","地图上方新增“标签”按钮，快捷键 L。关掉后隐藏玩家名字和告示牌文字，位置标记还在。岸站电脑的地图也有这个按钮，选择会记住。"],["地图按钮重新排列","上方只放 2D、3D 和标签、玩家开关。关闭、缩放、回到我和视角按钮集中在地图右侧，切换 2D 和 3D 时位置不变。"],["发现洞厅的提示","发现新洞厅、新地点时的提示去掉了外框，恢复成原来的无框大字。"],["正式域名","游戏已有正式域名 cavediving3d.com。旧地址和下载版的主菜单会提示新玩家前往新域名。存档不互通，可以手动导入旧存档，联机互通。"]]},{"id":"52","at":"2026-12-22T09:53:09+08:00","title":"背包和界面换成潜水装备质感，图鉴和成就不再丢失","items":[["背包与侧挂位","背包换成黑色防水装备箱，人物改用真实模型。左肋、右肋、左髋、右髋和尾挂五个侧挂位单独显示，挂上几瓶，人物身上就能看到几瓶。侧挂瓶仍占两格，容量规则不变。"],["提示框和按键","提示框、说明框、状态条、确认框、地图、暂停、联机大厅和岸站电脑统一成细边深色面板，当前选中的装备用橙色标出。"],["图鉴与成就点亮","24 项图鉴和 16 枚成就换成浮雕章，点亮时渐显渐隐。一次点亮多项，音效只播放一次。"],["装备音效","挂瓶、取瓶、放置、丢弃、换气、开关灯和开合背包都有了各自的低沉音效，图鉴和成就的点亮声也一起重做。"],["图鉴与成就统一保存","单人、联机和所有存档位共用同一份图鉴与成就，并多存一份备份。浏览器存储写满，或同时开着旧版页面时，已点亮的条目也会在下次进入时补齐。"],["带着进度去联机","下载版主菜单新增“去网页版联机”，会把图鉴和成就一起带到网页版，确认后合并，原有进度不变。"]]},{"id":"51","at":"2026-12-22T08:41:27+08:00","title":"CCR 回路真实循环，气瓶可以自配混合气","items":[["CCR 动态回路","回路里的氧、氮、氦和二氧化碳分别变化，补气、排气、冲洗和漏气都会影响读数。换接稀释瓶后，要等新气进入回路才会改变配比。感谢 DslsDZC 贡献。"],["自配混合气","装备里新增自配气瓶，每瓶可选 EAN32、TX 21/35、Heliox 21/79 等常用配比，也能自己填氧和氦的比例。适用深度、减压和氧暴露都按这瓶气计算。导出和导入存档时，配比会一起保留。"],["规划不再卡顿","岸站规划改在后台计算，水下返程估算分多帧完成。遇到回路异常时，仪表会直接显示预测不可用。"]]},{"id":"50","at":"2026-12-22T08:27:32+08:00","title":"把失联的人带回岸上 · 告示牌 · 存档可以带走了","items":[["全服共探：遗体回收","在全服共探里遇难，遗体会留在水下，等人来找。岸站也会定期发布新的搜寻委托，被带回后会补上新的。打开岸站电脑的「遗体回收」看名单，地图上的橙色圆圈是搜寻范围，人在圈里的某处。找到后按 F 系上拖带绳，带到任意一座天坑的水面。拖着人游得慢，也更费气。谁把谁带了回来，会记在名录里。"],["新装备：告示牌","占背包 1×1 格，从补给里拿。按 P 写几句话，面前是岩壁就钉在壁上，否则立在洞底。牌子会一直留在存档里，也会标在地图上。联机时所有人都能看到，全服共探里会留给后来的人。不想要了，松开绳子按住 Z 就能收回。手机可以把告示牌拖进快捷格使用。"],["存档导入与导出","主菜单的「存档管理」可以把一个存档位存成文件，里面有地图、布线、装备、日志和个人生涯。换电脑、换浏览器，或者想留个备份时，再选一个存档位导入。导入前会显示这份存档的内容，确认后才会替换。生涯只合并，已有的勋章和图鉴不会丢。"]]},{"id":"49","at":"2026-12-22T00:50:55+08:00","title":"抬手时，光也跟着走 · 表镜上的细痕","items":[["光束跟着手走","主灯握在左手。抬腕看表时，光束会从灯头射出并转向右前方，照亮侧面的洞壁，正前方会暗下来。放下手，光又回到前方。拿着推进器时也一样。"],["队友的灯也会转","联机时，队友抬手看表，你能看到光束扫向一侧，和对方自己看到的方向一致。"],["表镜有了使用痕迹","潜水电脑的玻璃上多了细微划痕。转动手腕时，划痕会顺着反光一闪而过。读数仍然清晰，关灯后划痕几乎看不见。"]]},{"id":"48","at":"2026-12-21T20:57:58+08:00","title":"岸上直接换跳水点 · 一起收拾洞里的绳和荧光棒","items":[["跳水点随时换","岸站笔记本左上角新增「跳水点」，单人和联机都能选任意一座已发现的天坑，合上电脑就站到那边的平台。潜水规划会跟着换起点，联机时每人各选各的。"],["谁布的都能收","联机时，握住任何人布的引导绳，按住 Z 就能收回线轴，包括房主存档里的旧绳和全服共探里的旧绳。收走后不会再出现。队友刚布的绳要等约 8 秒。"],["荧光棒也能收回","松开绳子靠近荧光棒，按住 Z 逐根收回背包，单人和联机都可以。手机靠近时会出现「收荧光棒」按钮。背包放不下时，荧光棒也会从洞里清掉。"],["岸上有音乐了","修复上岸整备时没有背景音乐的问题。出水、遇难重来和联机出发后，《岸灯》都会在平台上响起，跳水后换成水下的曲子。"]]},{"id":"47","at":"2026-12-21T16:59:32+08:00","title":"潜水员生涯 · 带着勋章与图鉴去下一座洞穴","items":[["一份永久个人档案","五个存档、单人潜水和联机远征共用成就、图鉴与生涯统计。旧图鉴会自动合并，换图或删档也能保留首见记录。"],["八枚主章，八个秘密","从首次归航到探索三座大厅，集齐主章即可开启自由观察。老玩家已经解锁的观察权限继续有效。翻到第二页寻找隐藏勋章，悬停或点按查看线索。"],["听见回响","新勋章伴随鼓声和金光，图鉴收录时响起短促的铃音。集齐全部勋章与 24 项图鉴，可获得「无光带的见证者」称号。"]]},{"id":"46","at":"2026-12-21T14:16:11+08:00","title":"支持英文界面，桌面版接入 Steam 联机、云存档与成就","items":[["中英文切换","新增完整英文本地化（I'll Handle the Panicking），默认自动跟随系统或 Steam 客户端语言，也可在主菜单右下角或设置页随时实时切换中英文。"],["Steam 桌面版准备","桌面版重新接入 Steamworks：支持 Steam 好友与公开大厅联机、Steam 好友邀请、Steam 成就自动同步和独立 JSON 云存档目录；主菜单与暂停腕表新增退出游戏按钮，设置页补充重启入口并配备全新游戏图标。"]]},{"id":"45","at":"2026-12-21T14:15:40+08:00","title":"收得回的绳，听你手的按键","items":[["CNS 不再一到 100% 就遇难","正常和完全拟真模式里，CNS 超过 100% 后，肌肉会先抽动，视野变窄。吸的氧分压越高，抽搐来得越快。换吸空气歇一段，风险和 CNS 都会往回落。CNS 高时，警告会直接告诉你换什么气、调到多少。"],["CCR 自动调氧","目标 SP 新增「自动」档，浅水 0.7，下潜后 1.28，CNS 偏高时自己往下降。正常模式在水下也能调 SP。"],["减压气体和快进","只要当前气体在这里含氧合适，就能减压和快进，不再要求刚好在推荐深度。有氧中毒风险时会先提醒，再按一次 T 才开始。"],["规划更会照顾你","长潜的 CNS 太高时，潜水规划会告诉你从多少米开始改吸空气，CNS 能降到多少，要多带几瓶。"],["布错的绳能收回了","握住自己布的绳，按住 Z，绳子就回到线轴里。绳上系着气瓶时要先取瓶。联机时只能收自己这次布的绳，队友那边会一起消失。手机上握绳时会出现「按住收绳」。"],["地图找得到自己","「居中」改名「回到我」，按钮移到地图边上，也可以按 R。自己在画面外时，边缘的红色「我」会指方向，点它就回来。岸上规划好的路线，在 2D 和 3D 草图里都用虚线画出来。"],["关灯没那么可怕","握着引导绳，或者身边有荧光棒，关灯后紧张会慢很多。两样都有，就能安心待在黑暗里。"],["手机按键随你摆","设置里可以调按键大小和不透明度，左右手互换，还能把每个按键拖到顺手的位置。"],["联机难度单独选","建房时可以给这次远征选别的难度，存档原来的难度不变。比存档简单时，测绘和布线不写回存档。"],["全服下水人数","主菜单会显示今天有多少次下水，多少人没回来。全服共探单独统计。只记次数，不记名字、位置和原因。"],["反馈信箱","可以给别人的留言点支持，按支持数排序。留言会标出「已采纳」「已上线」，作者公告固定在最上面。写信时要先选是游戏问题还是意见建议。"]]},{"id":"44","at":"2026-12-20T19:51:32+08:00","title":"信封回来了，抬腕操作更清楚","items":[["主菜单","点开带火漆印的信封，就能直接向作者留言。原来的「好友远征」入口改名为「联机模式」，全服共探和组队房间都从这里进入。"],["暂停菜单","腕表上的按键加上了边框和图标。金色按钮用来继续，放弃潜水的按钮单独放在下方，点开后仍需确认。"]]},{"id":"43","at":"2026-12-20T19:39:02+08:00","title":"全图会合，出水复盘","items":[["全服共探","常驻地图默认标出全图玩家，远处的位置也会更新。在水下地图或岸上电脑点「玩家」即可关闭，本机会记住选择。"],["个人轨迹","出水报告和岸站电脑的潜水日志可以回看最近一次带回的路线。拖动滑块，对照俯视图和深度剖面查看沿途位置。"],["完全拟真","安全出水或到达另一座天坑时，才会保存此前的测绘。遇难、放弃或中断时，尚未确认的部分作废。已布的绳和存放的装备仍留在洞里。"],["换气和减压","手机换气键固定在右手操作区。开放式气瓶余量不够整站也能快进，吸空时快进自动停止，需要手动换气。"],["深井窄口","修整了深处极限窄洞中央的尖锐凸起，顺着窄缝前进或倒退时更容易摆脱岩棱，仍要调整姿态通过。"],["好友远征","网络切换后大厅会主动检查连接。加入码支持全角字符和带分隔符的粘贴，发送邀请后可以看到回执或重试提示。"]]},{"id":"42","at":"2026-12-20T18:29:31+08:00","title":"岸站整备，开箱出发","items":[["出发前","三块金属挂牌并排对照难度。打开防水箱可查看配装，线轴、侧挂瓶和推进器换了新模型。选择天坑时，测绘夹板旁保留真实的入水点预览。"],["潜水档案","五个存档位收进岸站档案箱，点抽屉查看对应记录。图鉴换上调查手册，勋章陈列在收藏盒里。"],["设备与通讯","远征大厅和设置台换上新外壳，更新手记和反馈信箱的光线更柔和。删除或重置存档、首次丢弃装备时，会在游戏里再次确认。"]]},{"id":"41","at":"2026-12-20T16:32:59+08:00","title":"循着绳，望向天光","items":[["从洞口出发","主菜单换成水下动态镜头。存档、成就、图鉴和自由观察收进「潜水档案」，右侧全息地图可直接旋转、缩放，点展开按钮或底部测绘进度可以查看大图。更新手记有新内容时会亮起圆点。"],["整装与集合","载入时，绳标显示地图准备进度。读档时能看到测绘手记，好友远征时能看到队伍气瓶和每位队员的准备状态。手机仅支持横屏游玩。"],["抬腕看表","水下按 Esc 或点暂停，在潜水电脑上查看深度、余压和已潜时长。单人放弃潜水前会再确认一次。联机打开个人菜单时，队友仍可行动。"]]},{"id":"40","at":"2026-12-20T16:03:53+08:00","title":"《无光带》五首原创配乐","items":[["从岸边到深处","在《岸灯》中整装，入水后跟着《沿绳而下》探路。扬泥、卡洞或余气告急时，《零能见度》渐渐响起。低鼓停顿的间隙，还能听见自己的呼吸。"],["水下的回声","遇难后，《留在水下的名字》只响一次。自由观察时，可以伴着《天坑来光》慢慢游过洞厅。五首曲目都能在主菜单的「音乐与署名」里找到。"]]},{"id":"39","at":"2026-12-20T14:29:32+08:00","title":"全服共探，一张一直在的地图","items":[["一个人也能出发","网页版联机大厅置顶了「全服共探」。点一下就能从岸站出发，难度为正常，不用等房主或队友准备。这里没有四人组队限制。"],["把路留给后来的人","大家一起点亮同一张草图。服务器会保存探索进度、引导绳、荧光棒和挂在绳上的气瓶。即使所有人都离开，回来也能接着探索。其他潜水员可以取走气瓶，荧光棒在这里会一直亮着。"],["在洞里相遇","文字聊天面向整张地图，语音和潜水员动作只在附近同步。常驻图里大家可以互相穿过，岸站和窄洞不会被人群堵住。个人存档和自建房间规则不变。"]]},{"id":"38","at":"2026-12-20T13:53:41+08:00","title":"聊天时仪表不再误关","items":[["水下聊天","点开麦或静音后可以接着打字。聊天框开着时，即使光标移到了按钮上，按键也不会再误关仪表、打开地图或让潜水员游动。"],["返回潜水","按 Esc 收起聊天，不会同时暂停游戏。聊天收起后，仍可用 H 键隐藏或恢复界面。"]]},{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"59","at":"2026-12-23T18:04:30+08:00","title":"潜水学校重排，补上配气和 CCR","items":[["CCR 从装机教起","新增 CCR 证书，四节课：背上主机、设好目标氧分压、配齐应急瓶，用面罩在循环和开放式之间切换，再学冲洗回路和外接供气。吸收剂耗尽、供氧阀卡开、回路进水都会遇到。"],["自己动手配气","新增混合气证书。在装备台亲手配一瓶高氧、一瓶三混，算出限深，再下水验证。深处吸错气瓶时，几秒内要换回来。"],["一百米的最后一张","新增 CCR 深洞证书。带着三混稀释气去一百米，回路在井底进水，灯也灭了，靠应急瓶一路换气回到水面。"],["前期更紧凑","开放水域从五节课合成四节，直接教面镜排水、换气瓶、浮力和断气。后面的课大多直接从水下开始，不再反复跳水、赶路。"],["越往后越难","完全洞穴以后的险情会叠在一起来，提示要等十秒才出现，考试限时也收紧了。完全洞穴新增推进器课，动力会在洞里耗尽。"],["装备台上有指引","上课时，装备台和背包里会圈出要点的按钮，教练的说明显示在顶上。"]]},{"id":"58","at":"2026-12-23T02:46:34+08:00","title":"主菜单能望见另一片海了","items":[["第二水域「归墟之海」预告","主菜单新增“归墟之海”。洞穴之外是一整片海：月牙湾、千色礁、坠蓝崖、方壶大蓝洞、潮音洞，还有最深处的归墟。点进去可以先看六处实景画面。这片水域即将在 Steam 上线，目前还不能下水。"],["八枚成就的新用处","预告页会显示你在第一水域集齐了几枚成就。归墟之海上线后，集齐八枚即可进入，现在就可以开始攒。"],["手机横屏的主菜单","手机横屏时收紧了主菜单行距，多出一项后底部入口仍在原来的屏幕里。"]]},{"id":"57","at":"2026-12-22T22:09:38+08:00","title":"教练游快了，贴着洞底走也不再心慌","items":[["教练跟得上了","课上教练赶路时和你冲刺一样快，你落后时他会放慢等你，近处也不会再挡在前面。上升时他仍按安全升速走。"],["看得见的备用二级头","教练胸前多了一只黄色的备用二级头。断气时接过来，就能看见黄色长管一头连着他背上的气瓶，一头咬在你嘴里：靠近时软管会垂下来，离得太远就绷直，再远就会脱口。"],["贴底不再发慌","蹭到洞底、贴着底游、自己扬起泥沙，都不再让人惊慌，也不会突然响起紧张的音乐。握着引导绳时，狭窄的洞道也不会让你越来越慌。真正卡人的窄缝、灯灭、丢绳和断气照旧。"],["地图上的告示牌单独开关","地图上原来的“标签”按钮改名“告示牌”，只收起或显示牌子上的字。玩家的名字和位置由旁边的“玩家”按钮单独控制，好友房间里也能用。"]]},{"id":"56","at":"2026-12-22T19:44:17+08:00","title":"潜水学校开课：六张证书，从第一口气到一百米","items":[["潜水学校","主菜单新增“潜水学校”。完全没玩过也不要紧，教练会在专用的训练洞穴里手把手带你学。训练不影响探索存档，也不计入成就和图鉴。"],["六张证书","开放水域、洞口、初级洞穴、完全洞穴、减压、深洞三混，训练深度从 18 米一直到 100 米，共 21 节课。课程随时能上，考试要先取得上一张证书。"],["课上就会出事","走散、漏气、充气阀卡死、面镜被踢歪、灯一支接一支熄灭、丢了主绳、被绳缠住、断气、减压气失效……突发状况不会提前通知。慌了就停下来，按住稳呼吸。"],["实操考试","考官随行，全程不提示操作。没通过的项目可以单独补考，已通过的保留。"],["笔试","实操通过后还有一份笔试，抽 5 道情景题，答对 4 题过关。答对答错都会讲解原因，重考会换题。"],["证书和联机头衔","两场考试都通过就颁发证书。联机时它显示在你的名字后面和头顶，也可以在证书页关掉。"],["头顶名牌","联机时走近队友，能看到对方头顶的名字和证书。隔着岩壁、泥沙太浓或太暗看不见人时不显示，完全拟真难度的水下也不显示。"]]},{"id":"55","at":"2026-12-22T17:56:43+08:00","title":"岸上的鼓声，水下的险情","items":[["主菜单的低鼓","《岸灯》的第一声鼓和后续重拍换成了管弦大鼓和定音鼓，减轻了刺耳的沙响，保留低沉的余音。默认音乐音量从 35% 调到 45%，已保存的音量不变。"],["险情发生时","正在用的气瓶低于 80 bar，即使备用瓶是满的，也能听到《零能见度》。遇到回路报警、岩缝受阻或泥沙遮挡视线，鼓点也会更快响起。脱险后多留几秒，再慢慢回到《沿绳而下》。"]]},{"id":"54","at":"2026-12-22T17:43:07+08:00","title":"低氧气体在浅水会真正缺氧，CCR 余量不足也能快进减压","items":[["浅水吸深混","深潜三混在 13 米以浅含氧不足。以前在 5 到 12 米一带吸它只有轻微反应，也不会昏迷。现在视野会逐渐变暗，正常和完全拟真难度下，大约 8 米以浅不换气最终会昏迷，越浅越快。标准三混在 2 米以浅同样如此。及时换回合适的气体，几秒就能缓过来。休闲难度只有症状，不会昏迷。"],["换气提示","13 到 100 米之间，深潜三混的含氧足够呼吸，但会拖长减压。没有更合适的气瓶时，换气提示会直接说明这一点。"],["CCR 快进减压","氧气或吸收剂撑不完全部减压时，以前整段都不让快进，也不说原因。现在能照常快进眼前这一站，并提醒缺的是哪一样，仪表上也会写出来。真的快用完时才停下。感谢信箱 34 号留言。"],["稀释气写明配比","在背包里给 CCR 外接稀释气时，按钮上直接写出瓶里的配比，例如“自配瓶1 · TX 18/45”，不用再猜是哪一瓶。"],["可以不用手划水","设置的“操作”里新增“游泳时用手划水”。关掉后只踢蹼，双手不再划水，队友看到的你也一样。游泳速度不变。"],["旧网址开不了麦","浏览器不允许在旧网址使用麦克风。现在旧网址的语音栏会直接说明，换到 cavediving3d.com 进入同一房间就能开麦。"]]},{"id":"53","at":"2026-12-22T12:45:52+08:00","title":"洞壁长满彩色海绵，浮出水面看风景，岸上挂满侧挂瓶","items":[["铺满岩壁的海绵","洞厅里的海绵不再是孤零零的一团。蓝紫、天蓝和青绿色的肉瓣沿着岩壁连成几米宽的一整片，中间夹着红褐藻壳、橙色海绵、黄色丝藻和成堆的贝壳。"],["成丛的水螅","羽状水螅改成一丛一丛生长，每丛二十来枝，有冰蓝、珊瑚粉、琥珀和丁香紫四种颜色，三五丛聚在一起随水流摇动。"],["探出水面","靠近天坑水面后继续上浮，头会露出水面，能看到水上的风景，按下潜键重新入水。露出水面时直接呼吸空气，不消耗气瓶。联机时能看到岸上的队友，岸上的人也能看到你浮在水面。"],["遗体模型重做","遗体换成和玩家一样的高精度潜水员模型，俯卧在洞底，身上落着一层淤泥。余留的侧挂瓶、推进器、线轴、电池和荧光棒逐件显示，取走一件少一件。"],["洞里的石头","清掉了浮在水里、和洞壁不相连的石块。石笋、钟乳石、石柱和落石会按坡度埋进岩面，立不稳的位置不再生长。水洼和化石只出现在平整的地方。"],["石笋和石柱重做","以前像棋子、像叠盘子的石笋和石柱换成了自然的滴水石形状，石柱上下都接到岩面，落石也有了棱面。石头上的岩纹不再被拉成竖条。"],["岸上挂满侧挂瓶","侧挂瓶挂在身上，不再占背包格。背包塞满时，也能在装备台把五个侧挂位全部挂满，不用再到水下布线存瓶。气瓶可以拖到指定的侧挂位，也能拖到别的位置调整左右配平。"],["岸上随时看地图","站在平台上按 M 或点上方的“地图”就能打开，不用走到电脑前。完全拟真在岸上也能看。"],["地图标签开关","地图上方新增“标签”按钮，快捷键 L。关掉后隐藏玩家名字和告示牌文字，位置标记还在。岸站电脑的地图也有这个按钮，选择会记住。"],["地图按钮重新排列","上方只放 2D、3D 和标签、玩家开关。关闭、缩放、回到我和视角按钮集中在地图右侧，切换 2D 和 3D 时位置不变。"],["发现洞厅的提示","发现新洞厅、新地点时的提示去掉了外框，恢复成原来的无框大字。"],["正式域名","游戏已有正式域名 cavediving3d.com。旧地址和下载版的主菜单会提示新玩家前往新域名。存档不互通，可以手动导入旧存档，联机互通。"]]},{"id":"52","at":"2026-12-22T09:53:09+08:00","title":"背包和界面换成潜水装备质感，图鉴和成就不再丢失","items":[["背包与侧挂位","背包换成黑色防水装备箱，人物改用真实模型。左肋、右肋、左髋、右髋和尾挂五个侧挂位单独显示，挂上几瓶，人物身上就能看到几瓶。侧挂瓶仍占两格，容量规则不变。"],["提示框和按键","提示框、说明框、状态条、确认框、地图、暂停、联机大厅和岸站电脑统一成细边深色面板，当前选中的装备用橙色标出。"],["图鉴与成就点亮","24 项图鉴和 16 枚成就换成浮雕章，点亮时渐显渐隐。一次点亮多项，音效只播放一次。"],["装备音效","挂瓶、取瓶、放置、丢弃、换气、开关灯和开合背包都有了各自的低沉音效，图鉴和成就的点亮声也一起重做。"],["图鉴与成就统一保存","单人、联机和所有存档位共用同一份图鉴与成就，并多存一份备份。浏览器存储写满，或同时开着旧版页面时，已点亮的条目也会在下次进入时补齐。"],["带着进度去联机","下载版主菜单新增“去网页版联机”，会把图鉴和成就一起带到网页版，确认后合并，原有进度不变。"]]},{"id":"51","at":"2026-12-22T08:41:27+08:00","title":"CCR 回路真实循环，气瓶可以自配混合气","items":[["CCR 动态回路","回路里的氧、氮、氦和二氧化碳分别变化，补气、排气、冲洗和漏气都会影响读数。换接稀释瓶后，要等新气进入回路才会改变配比。感谢 DslsDZC 贡献。"],["自配混合气","装备里新增自配气瓶，每瓶可选 EAN32、TX 21/35、Heliox 21/79 等常用配比，也能自己填氧和氦的比例。适用深度、减压和氧暴露都按这瓶气计算。导出和导入存档时，配比会一起保留。"],["规划不再卡顿","岸站规划改在后台计算，水下返程估算分多帧完成。遇到回路异常时，仪表会直接显示预测不可用。"]]},{"id":"50","at":"2026-12-22T08:27:32+08:00","title":"把失联的人带回岸上 · 告示牌 · 存档可以带走了","items":[["全服共探：遗体回收","在全服共探里遇难，遗体会留在水下，等人来找。岸站也会定期发布新的搜寻委托，被带回后会补上新的。打开岸站电脑的「遗体回收」看名单，地图上的橙色圆圈是搜寻范围，人在圈里的某处。找到后按 F 系上拖带绳，带到任意一座天坑的水面。拖着人游得慢，也更费气。谁把谁带了回来，会记在名录里。"],["新装备：告示牌","占背包 1×1 格，从补给里拿。按 P 写几句话，面前是岩壁就钉在壁上，否则立在洞底。牌子会一直留在存档里，也会标在地图上。联机时所有人都能看到，全服共探里会留给后来的人。不想要了，松开绳子按住 Z 就能收回。手机可以把告示牌拖进快捷格使用。"],["存档导入与导出","主菜单的「存档管理」可以把一个存档位存成文件，里面有地图、布线、装备、日志和个人生涯。换电脑、换浏览器，或者想留个备份时，再选一个存档位导入。导入前会显示这份存档的内容，确认后才会替换。生涯只合并，已有的勋章和图鉴不会丢。"]]},{"id":"49","at":"2026-12-22T00:50:55+08:00","title":"抬手时，光也跟着走 · 表镜上的细痕","items":[["光束跟着手走","主灯握在左手。抬腕看表时，光束会从灯头射出并转向右前方，照亮侧面的洞壁，正前方会暗下来。放下手，光又回到前方。拿着推进器时也一样。"],["队友的灯也会转","联机时，队友抬手看表，你能看到光束扫向一侧，和对方自己看到的方向一致。"],["表镜有了使用痕迹","潜水电脑的玻璃上多了细微划痕。转动手腕时，划痕会顺着反光一闪而过。读数仍然清晰，关灯后划痕几乎看不见。"]]},{"id":"48","at":"2026-12-21T20:57:58+08:00","title":"岸上直接换跳水点 · 一起收拾洞里的绳和荧光棒","items":[["跳水点随时换","岸站笔记本左上角新增「跳水点」，单人和联机都能选任意一座已发现的天坑，合上电脑就站到那边的平台。潜水规划会跟着换起点，联机时每人各选各的。"],["谁布的都能收","联机时，握住任何人布的引导绳，按住 Z 就能收回线轴，包括房主存档里的旧绳和全服共探里的旧绳。收走后不会再出现。队友刚布的绳要等约 8 秒。"],["荧光棒也能收回","松开绳子靠近荧光棒，按住 Z 逐根收回背包，单人和联机都可以。手机靠近时会出现「收荧光棒」按钮。背包放不下时，荧光棒也会从洞里清掉。"],["岸上有音乐了","修复上岸整备时没有背景音乐的问题。出水、遇难重来和联机出发后，《岸灯》都会在平台上响起，跳水后换成水下的曲子。"]]},{"id":"47","at":"2026-12-21T16:59:32+08:00","title":"潜水员生涯 · 带着勋章与图鉴去下一座洞穴","items":[["一份永久个人档案","五个存档、单人潜水和联机远征共用成就、图鉴与生涯统计。旧图鉴会自动合并，换图或删档也能保留首见记录。"],["八枚主章，八个秘密","从首次归航到探索三座大厅，集齐主章即可开启自由观察。老玩家已经解锁的观察权限继续有效。翻到第二页寻找隐藏勋章，悬停或点按查看线索。"],["听见回响","新勋章伴随鼓声和金光，图鉴收录时响起短促的铃音。集齐全部勋章与 24 项图鉴，可获得「无光带的见证者」称号。"]]},{"id":"46","at":"2026-12-21T14:16:11+08:00","title":"支持英文界面，桌面版接入 Steam 联机、云存档与成就","items":[["中英文切换","新增完整英文本地化（I'll Handle the Panicking），默认自动跟随系统或 Steam 客户端语言，也可在主菜单右下角或设置页随时实时切换中英文。"],["Steam 桌面版准备","桌面版重新接入 Steamworks：支持 Steam 好友与公开大厅联机、Steam 好友邀请、Steam 成就自动同步和独立 JSON 云存档目录；主菜单与暂停腕表新增退出游戏按钮，设置页补充重启入口并配备全新游戏图标。"]]},{"id":"45","at":"2026-12-21T14:15:40+08:00","title":"收得回的绳，听你手的按键","items":[["CNS 不再一到 100% 就遇难","正常和完全拟真模式里，CNS 超过 100% 后，肌肉会先抽动，视野变窄。吸的氧分压越高，抽搐来得越快。换吸空气歇一段，风险和 CNS 都会往回落。CNS 高时，警告会直接告诉你换什么气、调到多少。"],["CCR 自动调氧","目标 SP 新增「自动」档，浅水 0.7，下潜后 1.28，CNS 偏高时自己往下降。正常模式在水下也能调 SP。"],["减压气体和快进","只要当前气体在这里含氧合适，就能减压和快进，不再要求刚好在推荐深度。有氧中毒风险时会先提醒，再按一次 T 才开始。"],["规划更会照顾你","长潜的 CNS 太高时，潜水规划会告诉你从多少米开始改吸空气，CNS 能降到多少，要多带几瓶。"],["布错的绳能收回了","握住自己布的绳，按住 Z，绳子就回到线轴里。绳上系着气瓶时要先取瓶。联机时只能收自己这次布的绳，队友那边会一起消失。手机上握绳时会出现「按住收绳」。"],["地图找得到自己","「居中」改名「回到我」，按钮移到地图边上，也可以按 R。自己在画面外时，边缘的红色「我」会指方向，点它就回来。岸上规划好的路线，在 2D 和 3D 草图里都用虚线画出来。"],["关灯没那么可怕","握着引导绳，或者身边有荧光棒，关灯后紧张会慢很多。两样都有，就能安心待在黑暗里。"],["手机按键随你摆","设置里可以调按键大小和不透明度，左右手互换，还能把每个按键拖到顺手的位置。"],["联机难度单独选","建房时可以给这次远征选别的难度，存档原来的难度不变。比存档简单时，测绘和布线不写回存档。"],["全服下水人数","主菜单会显示今天有多少次下水，多少人没回来。全服共探单独统计。只记次数，不记名字、位置和原因。"],["反馈信箱","可以给别人的留言点支持，按支持数排序。留言会标出「已采纳」「已上线」，作者公告固定在最上面。写信时要先选是游戏问题还是意见建议。"]]},{"id":"44","at":"2026-12-20T19:51:32+08:00","title":"信封回来了，抬腕操作更清楚","items":[["主菜单","点开带火漆印的信封，就能直接向作者留言。原来的「好友远征」入口改名为「联机模式」，全服共探和组队房间都从这里进入。"],["暂停菜单","腕表上的按键加上了边框和图标。金色按钮用来继续，放弃潜水的按钮单独放在下方，点开后仍需确认。"]]},{"id":"43","at":"2026-12-20T19:39:02+08:00","title":"全图会合，出水复盘","items":[["全服共探","常驻地图默认标出全图玩家，远处的位置也会更新。在水下地图或岸上电脑点「玩家」即可关闭，本机会记住选择。"],["个人轨迹","出水报告和岸站电脑的潜水日志可以回看最近一次带回的路线。拖动滑块，对照俯视图和深度剖面查看沿途位置。"],["完全拟真","安全出水或到达另一座天坑时，才会保存此前的测绘。遇难、放弃或中断时，尚未确认的部分作废。已布的绳和存放的装备仍留在洞里。"],["换气和减压","手机换气键固定在右手操作区。开放式气瓶余量不够整站也能快进，吸空时快进自动停止，需要手动换气。"],["深井窄口","修整了深处极限窄洞中央的尖锐凸起，顺着窄缝前进或倒退时更容易摆脱岩棱，仍要调整姿态通过。"],["好友远征","网络切换后大厅会主动检查连接。加入码支持全角字符和带分隔符的粘贴，发送邀请后可以看到回执或重试提示。"]]},{"id":"42","at":"2026-12-20T18:29:31+08:00","title":"岸站整备，开箱出发","items":[["出发前","三块金属挂牌并排对照难度。打开防水箱可查看配装，线轴、侧挂瓶和推进器换了新模型。选择天坑时，测绘夹板旁保留真实的入水点预览。"],["潜水档案","五个存档位收进岸站档案箱，点抽屉查看对应记录。图鉴换上调查手册，勋章陈列在收藏盒里。"],["设备与通讯","远征大厅和设置台换上新外壳，更新手记和反馈信箱的光线更柔和。删除或重置存档、首次丢弃装备时，会在游戏里再次确认。"]]},{"id":"41","at":"2026-12-20T16:32:59+08:00","title":"循着绳，望向天光","items":[["从洞口出发","主菜单换成水下动态镜头。存档、成就、图鉴和自由观察收进「潜水档案」，右侧全息地图可直接旋转、缩放，点展开按钮或底部测绘进度可以查看大图。更新手记有新内容时会亮起圆点。"],["整装与集合","载入时，绳标显示地图准备进度。读档时能看到测绘手记，好友远征时能看到队伍气瓶和每位队员的准备状态。手机仅支持横屏游玩。"],["抬腕看表","水下按 Esc 或点暂停，在潜水电脑上查看深度、余压和已潜时长。单人放弃潜水前会再确认一次。联机打开个人菜单时，队友仍可行动。"]]},{"id":"40","at":"2026-12-20T16:03:53+08:00","title":"《无光带》五首原创配乐","items":[["从岸边到深处","在《岸灯》中整装，入水后跟着《沿绳而下》探路。扬泥、卡洞或余气告急时，《零能见度》渐渐响起。低鼓停顿的间隙，还能听见自己的呼吸。"],["水下的回声","遇难后，《留在水下的名字》只响一次。自由观察时，可以伴着《天坑来光》慢慢游过洞厅。五首曲目都能在主菜单的「音乐与署名」里找到。"]]},{"id":"39","at":"2026-12-20T14:29:32+08:00","title":"全服共探，一张一直在的地图","items":[["一个人也能出发","网页版联机大厅置顶了「全服共探」。点一下就能从岸站出发，难度为正常，不用等房主或队友准备。这里没有四人组队限制。"],["把路留给后来的人","大家一起点亮同一张草图。服务器会保存探索进度、引导绳、荧光棒和挂在绳上的气瓶。即使所有人都离开，回来也能接着探索。其他潜水员可以取走气瓶，荧光棒在这里会一直亮着。"],["在洞里相遇","文字聊天面向整张地图，语音和潜水员动作只在附近同步。常驻图里大家可以互相穿过，岸站和窄洞不会被人群堵住。个人存档和自建房间规则不变。"]]},{"id":"38","at":"2026-12-20T13:53:41+08:00","title":"聊天时仪表不再误关","items":[["水下聊天","点开麦或静音后可以接着打字。聊天框开着时，即使光标移到了按钮上，按键也不会再误关仪表、打开地图或让潜水员游动。"],["返回潜水","按 Esc 收起聊天，不会同时暂停游戏。聊天收起后，仍可用 H 键隐藏或恢复界面。"]]},{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -37751,7 +38008,7 @@ addEventListener('keydown', (e) => {
   if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
-    if (game.school) return;
+    if (game.school && !game.school.allows('pack')) return;
     if (!e.repeat && !game.paused) togglePack();
     return;
   }

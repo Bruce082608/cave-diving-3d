@@ -75,6 +75,7 @@ const Dock = (() => {
   }
   function target() {
     if (!walking()) return '';
+    if (game.school?.canGear()) return 'gear';
     local.subVectors(game.diver.pos, sh.origin);
     const u = local.dot(sh.u), v = local.dot(sh.v);
     if (u <= sh.front + .99 && Math.abs(v - sh.jumpV) <= .62) return game.school && !game.school.canJump() ? '' : 'jump';

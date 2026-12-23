@@ -1741,7 +1741,7 @@ addEventListener('keydown', (e) => {
   if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
-    if (game.school) return;
+    if (game.school && !game.school.allows('pack')) return;
     if (!e.repeat && !game.paused) togglePack();
     return;
   }

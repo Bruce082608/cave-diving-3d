@@ -1,4 +1,4 @@
-// 潜水学校的岸上面板：六张证书的深度剖面、课表、简报、成绩、笔试和证书。
+// 潜水学校的岸上面板：九张证书的深度剖面、课表、简报、成绩、笔试和证书。
 const SchoolBoard = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const pair = p => Array.isArray(p) ? bi(p[0], p[1]) : p;
@@ -6,9 +6,8 @@ const SchoolBoard = (() => {
   const info = id => SCHOOL_CERTS.find(c => c.id === id), course = () => SCHOOL_COURSES[cur];
   const has = part => SchoolRecord.has(cur + '.' + part);
   const itemsLeft = () => Object.keys(course().items).filter(k => !has('x.' + k));
-  // 上课随时可以，考试要先拿到上一张证书，和真实的资质体系一样。
-  const before = id => SCHOOL_CERTS[SCHOOL_CERTS.findIndex(c => c.id === id) - 1];
-  const barred = () => { const p = before(cur); return p && !SchoolRecord.cert(p.id) ? p : null; };
+  // 上课随时可以，考试要先拿到前置证书，和真实的资质体系一样。
+  const barred = () => info((info(cur).needs || []).find(id => !SchoolRecord.cert(id)));
   const lessonsDone = () => course().lessons.filter(l => has(l.id)).length;
   const examOpen = () => lessonsDone() === course().lessons.length && !barred();
   const nextLesson = () => course().lessons.find(l => !has(l.id));
@@ -21,12 +20,12 @@ const SchoolBoard = (() => {
   const toList = () => bi('返回课表', 'Course list');
 
   // ---------- 课表 ----------
-  // 六张证书排成一条潜水剖面，越往右越深。引导绳从水面一直连到百米。
-  const LEVEL = [14, 26, 38, 52, 66, 84];
+  // 九张证书排成一条潜水剖面，越往右越难。引导绳从水面一直连到百米。
+  const LEVEL = [20, 36, 52, 68, 34, 50, 64, 78, 81];
   function route() {
-    const x = i => 7 + i * 15.2, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
+    const x = i => 3.6 + i * 10.3, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
     const line = n => `M0 2 ${SCHOOL_CERTS.slice(0, n).map((_, i) => `L${x(i).toFixed(1)} ${LEVEL[i]}`).join(' ')}`;
-    return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(6)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
+    return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(SCHOOL_CERTS.length)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
       ${SCHOOL_CERTS.map((c, i) => { const got = SchoolRecord.cert(c.id);
         return `<button type="button" data-cert="${c.id}" class="${got ? 'got' : ''}" aria-pressed="${c.id === cur}" style="left:${x(i)}%;top:${LEVEL[i]}%"><i>${got ? '✓' : i + 1}</i><span>${bi(c.name.replace('潜水员', ''), c.enShort)}<small>${c.depth} m</small></span></button>`; }).join('')}</div>`;
   }
@@ -172,7 +171,7 @@ const SchoolBoard = (() => {
     const owned = SCHOOL_CERTS.filter(c => SchoolRecord.cert(c.id)), begun = SCHOOL_COURSES.ow.lessons.some(l => SchoolRecord.has('ow.' + l.id));
     $('schoolLabel').textContent = owned.length ? bi(`已取得 ${owned.length} / ${SCHOOL_CERTS.length} 张证书`, `${owned.length} / ${SCHOOL_CERTS.length} certified`) : begun ? bi('继续上课', 'Continue') : bi('新手从这里开始', 'New divers start here');
   }
-  // 第一次打开时停在还没拿到的那一张
-  $('btnSchool').onclick = () => { cur = (SCHOOL_CERTS.find(c => !SchoolRecord.cert(c.id)) || SCHOOL_CERTS.at(-1)).id; board(); };
+  // 打开时停在最后一张证书的下一张；后面都拿到了，再回头补前面缺的
+  $('btnSchool').onclick = () => { const no = c => !SchoolRecord.cert(c.id), last = SCHOOL_CERTS.findLastIndex(c => !no(c)); cur = (SCHOOL_CERTS.slice(last + 1).find(no) || SCHOOL_CERTS.find(no) || SCHOOL_CERTS.at(-1)).id; board(); };
   return { open, brief, after, label, showCert, quizStart, get cert() { return cur; } };
 })();
