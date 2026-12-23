@@ -251,7 +251,29 @@ function prepareDiveGraphics() {
   QuickBar.sync(true, game.diver);
   $('hud').inert = true;
   $('hud').classList.remove('hidden');
+  warmHud(true);
   return Promise.all([gear,fx]);
+}
+
+// 仪表、提示和片头字幕第一次上屏时，浏览器要为渐变、柔影、半透明叠放各编译一套绘制程序，合计一两百毫秒，
+// 正好卡在起跳和刚入水的瞬间。加载时放进样例文字，近乎透明地画在加载画面上面（压在下面的层会被跳过，等于没画）。
+// will-change 让它们各成一层，和潜水时的画法一致
+function warmHud(on) {
+  const hud = $('hud'), ct = $('cineTitle'), tip = $('rollTip'), key = '<kbd>E</kbd>';
+  UI.setText('info', on ? '<div class="loc">始源天坑</div><div class="prog"><span>已发现<b>0/0</b></span></div>' : '');
+  UI.setText('prompt', on ? key + ' 握住引导绳' : '');
+  UI.setText('status', on ? '<span class="st"><i>线轴</i><b><em class="on">0</em> m<small>布线中</small></b></span>' : '');
+  tip.innerHTML = on ? '<small>水下滚转</small>按住 ' + key + ' 滚转' : '';
+  tip.classList.toggle('hidden', !on);
+  if (!on) {
+    hud.inert = false; hud.style.cssText = tip.style.cssText = ''; ct.textContent = '';
+    ct.style.cssText = 'transition:none;opacity:0';
+    return;
+  }
+  hud.style.cssText = 'opacity:.012;will-change:opacity;z-index:9998';
+  tip.style.cssText = 'animation:none;opacity:.012;will-change:opacity;z-index:9998';
+  ct.innerHTML = `<b>${game.world?.cenotes[0].name || '始源天坑'}</b><i>第 1 次下潜</i><div class="kit"><span>主背瓶 ${START_BAR} bar</span><span>氧气瓶 ×1</span></div>`;
+  ct.style.cssText = 'transition:none;opacity:.012;will-change:opacity;z-index:9999';
 }
 
 function warmDiveFrame() {
@@ -492,7 +514,7 @@ async function mountCarry(carried) {
 }
 
 function finishLoading() {
-  $('hud').inert = false;
+  warmHud(false);
   // 岸站已有自己的淡入，聊天栏移到游戏内时一并收起等待页。
   if (game.coop) $('loading').classList.add('hidden');
   else {
@@ -1138,7 +1160,7 @@ function beginDiving() {
   const d = game.diver;
   const title = $('cineTitle');
   clearTimeout(title._t1); clearTimeout(title._t2);
-  title.style.opacity = 0;
+  title.style.opacity = 0; rollTip.from = game.t + 1.3;      // 片头字幕淡完再提示滚转，两块字不叠在一起
   cine = null; showSkip(false);
   d.dpvHeld = d.hasDpv && d.dpvOn;
   resetDesktopLook();
@@ -1162,10 +1184,10 @@ function beginDiving() {
 
 // 入水后提示怎么滚转（休闲模式保持水平，不提示）。按难度各提示一次：真正滚转约 0.6 s 或显示满 18 s 后记住。
 // 2026-12-16 起滚转改到 Q / E，用新的标记，见过旧版岸上提示的玩家也会再看到一次。
-const rollTip = { t: 0, rolled: 0, on: false };
+const rollTip = { t: 0, rolled: 0, on: false, from: 0 };
 function rollTipWanted() {
   const id = DIFF().id;
-  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && !game.school && game.state === 'diving' && !cine
+  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && !game.school && game.state === 'diving' && !cine && game.t > rollTip.from
     && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
     && $('wristHint').classList.contains('hidden') && !document.body.classList.contains('reading-wrist');
 }
@@ -2617,6 +2639,7 @@ function frame(dt, elapsed = dt) {
   DiveGuide.updateMarker();
 
   // 灯光与水体 uniform
+  if (SEA) SEA.float();
   const dayC = dayAt(camera.position);
   U.uCamDay.value = dayC;
   // 自由观察模式的全局照明：开关时短暂渐变；离开观察模式立即归零（菜单、正式下潜都不受影响）
@@ -2641,8 +2664,8 @@ function frame(dt, elapsed = dt) {
 
   // 粒子/气泡/淤泥/鱼
   const camP = camera.position;
-  sky.visible = camP.y > -0.2; sky.position.copy(camP);
-  particles.visible = camP.y < 0.05;
+  sky.visible = SEA ? SEA.air : camP.y > -0.2; sky.position.copy(camP);
+  particles.visible = SEA ? !SEA.air : camP.y < 0.05;
   audio.air(smooth(-0.1, 0.25, camP.y), dt);
   particles.material.uniforms.uDrift.value.set(game.t * 0.05, -game.t * 0.02, game.t * 0.03);
   particles.material.uniforms.uSilt.value = clamp(silt.vis * 1.2, 0, 1);
@@ -2692,10 +2715,11 @@ function frame(dt, elapsed = dt) {
   const tH = game.lightHitT || 30;
   const lampLit = lightOn ? clamp(0.1 * Math.pow(tH, 1.2), 0.35, 3.6) : 3.6;
   const target = lerp(SEA ? SEA.exposure(lampLit, dt) : lerp(lampLit, 0.8, smooth(0.0, 0.55, dayC)), FLOOD_EXPOSURE * lerp(1, 0.7, smooth(0.0, 0.55, dayC)), flood);
-  exposure = damp(exposure, target, target < exposure ? 2.2 : 0.9, dt);
+  exposure = SEA ? SEA.adapt(exposure, target, dt) : damp(exposure, target, target < exposure ? 2.2 : 0.9, dt);
   // 眼睛适应（GPU 上按实际画面亮度算，见 Post）：画面整体太亮时（如扬起的淤泥被灯照亮）压低曝光；
   // 淤泥越浓、墙越看不见，越是完全按画面亮度来适应。全局照明时画面本就均匀明亮，固定曝光
-  const eyeOn = (game.state === 'diving' || game.state === 'dying') && flood < 0.5;
+  // 海里从过场开始就适应，和随后的潜水画面接得上；等到过场结束才打开，亮度会跳一下
+  const eyeOn = (game.state === 'diving' || game.state === 'dying' || SEA && !!cine) && flood < 0.5;
   pc.uEyeOn.value = eyeOn ? 1 : 0;
   pc.uTime.value = game.t; pc.uExposure.value = Math.min(exposure, lerp(3.6, 0.85, abyssDark)); pc.uNarc.value = narc; pc.uCo2.value = co2; pc.uHalluc.value = halluc; pc.uTunnel.value = tunnel; pc.uHaloD.value = haloD;
   pc.uFade.value = fadeV; pc.uDesat.value = desat; pc.uDamage.value = dmg; pc.uBlur.value = blur;

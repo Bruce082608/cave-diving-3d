@@ -1108,7 +1108,7 @@ class Post {
     const ov = this.ov;
     ov.tDepth.value = this.rt.scene.depthTexture;
     // 装备那一遍会清掉深度：散射和泥沙要在它之前读世界的深度。
-    ov.uScatOn.value = cam.position.y <= 0 || this.warm ? 1 : 0;
+    ov.uScatOn.value = (SEA ? !SEA.air : cam.position.y <= 0) || this.warm ? 1 : 0;
     if (ov.uScatOn.value) {
       const su = this.mScat.uniforms;
       su.uInvVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
