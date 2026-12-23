@@ -313,7 +313,7 @@ async function boot() {
   }
   $('loadMeta').textContent=scope+'　 /　 #'+seed;
   const musicP = decodeMusic().catch(e => console.warn(e));
-  const graphics=prepareDiveGraphics();
+  const graphics=prepareDiveGraphics(), skyPrograms=OpenSky.prepare();
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
@@ -330,9 +330,9 @@ async function boot() {
   setLoad('勘测岩层…', 0.08); await nextFrame();
   const tex = genTextures();
   U.uRock.value = tex.rock; U.uRockN.value = tex.rockN; U.uSilt.value = tex.silt; U.uSiltN.value = tex.siltN;
-  rockMat = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { tri: true });
+  rockMat = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { tri: true, shore: true });
   specMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2ebdf, roughness: 0.5, metalness: 0 }), { tri: true, silt: 0.15 });
-  boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(rockMat, specMat, boulderMat);
   // 网格生成期间先编译岩壁和实例化岩石。材质组合与实际物体一致。
   const samples=new THREE.Group(), sampleGeo=new THREE.BufferGeometry();
@@ -378,7 +378,7 @@ async function boot() {
   buildArrowsAndTags(world, perm);
   // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
   // 所以警示牌支架单独一份同样的材质（着色器程序相同，不会多编译）。
-  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(signMat);
   warningSigns = buildWarningSigns(world, worldGroup, signMat);
   if (save && save.laid) for (const arr of save.laid) {
@@ -411,6 +411,7 @@ async function boot() {
   buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
+  await skyPrograms; OpenSky.load(); Pond.load(shores, chunkMeshes);
   // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
   if (game.coop) RemoteDivers.prepare(Coop.trip.shared ? 8 : (Coop.room.capacity || 4) - 1);
   else if (school) RemoteDivers.prepare(1);
@@ -426,7 +427,7 @@ async function boot() {
   setLoad('准备水下声场…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad(trip?'准备进入岸站…':'准备入水…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  await Promise.all([graphics,rocks,worldPrograms]);
+  await Promise.all([graphics,rocks,worldPrograms,ShoreArt.ready]);
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
@@ -1576,7 +1577,7 @@ function splashIn() {
   c.splashed = true; c.ts = c.t; c.sy = Math.min(d.pos.y, 0); c.sp = d.pos.clone(); c.spitch = d.pitch;
   c.fwd = c.sh.drop.clone().sub(c.sh.edge).setY(0).normalize();
   if (game.coop) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
-  audio.splash();
+  audio.splash(); Pond.drop(d.pos.x, d.pos.z, 1.6);
   bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.5, 0)), 180, 1.5);
 }
 // 出水：浮出水面 → 游到梯子边 → 爬上平台 → 转身看水面 → 出水总结
@@ -1590,7 +1591,7 @@ function cineOut(dt) {
     const k = Math.min(1, c.pt / c.riseT);
     d.pos.copy(c.p0); d.pos.y = lerp(c.p0.y, 0.12, 1 - (1 - k) * (1 - k));
     d.yaw = c.yaw0; d.pitch = lerp(c.pitch0, 0.06, easeIO(k));
-    if (!c.broke && d.pos.y > -0.03) { c.broke = true; audio.surfaceBreak(); wetLens(); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.35, 0)), 40, 0.5); }
+    if (!c.broke && d.pos.y > -0.03) { c.broke = true; audio.surfaceBreak(); Pond.drop(d.pos.x, d.pos.z, 1); wetLens(); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.35, 0)), 40, 0.5); }
     if (k >= 1) { c.ph = 1; c.pt = 0; c.P1 = d.pos.clone(); c.yaw1 = d.yaw; c.jump = Math.hypot(W.x - c.P1.x, W.z - c.P1.z) > 9; c.stroke = 0.3; }
   } else if (c.ph === 1) {                                // 在水面上游向梯子
     if (c.pt > 0.5) setCineLight(false);
@@ -1611,7 +1612,7 @@ function cineOut(dt) {
     const yawTo = Math.atan2(-(W.x - c.P1.x), -(W.z - c.P1.z));
     d.yaw = lerpAng(lerpAng(c.yaw1, yawTo, easeIO(c.pt / 0.8)), yawUp, easeIO((c.pt - (T - 0.9)) / 0.9));
     d.pitch = lerp(d.pitch, 0.02, 1 - Math.exp(-dt * 3));
-    c.stroke -= dt; if (c.stroke <= 0 && k < 0.95) { audio.paddle(); c.stroke = 0.85; }
+    c.stroke -= dt; if (c.stroke <= 0 && k < 0.95) { audio.paddle(); Pond.drop(d.pos.x, d.pos.z, .55); c.stroke = 0.85; }
     if (k >= 1) { c.ph = 2; c.pt = 0; c.step = -1; c.B = W.clone().addScaledVector(sh.u, 0.3); }
   } else if (c.ph === 2) {                                // 爬梯子
     const top = sh.ladderTop;
@@ -1622,7 +1623,7 @@ function cineOut(dt) {
       d.pitch = lerp(0.02, 0.35, easeIO(c.pt / 0.45));
     } else {
       const s = Math.min(6, (c.pt - 0.45) / 1.85 * 6), si = Math.floor(s);
-      if (si !== c.step && si < 6) { c.step = si; audio.clank(si === 0 ? 1.2 : 1); }
+      if (si !== c.step && si < 6) { c.step = si; audio.clank(si === 0 ? 1.2 : 1); if (si < 3) Pond.drop(W.x, W.z, .5 - si * .12); }
       const y = 0.12 + (top.y - 0.12) * (Math.min(si, 6) + (si < 6 ? easeIO(s - si) : 0)) / 6;
       const k2 = easeIO((y - 1.15) / (top.y - 1.15));
       d.pos.x = lerp(c.B.x, top.x, k2); d.pos.z = lerp(c.B.z, top.z, k2); d.pos.y = y;
@@ -2665,7 +2666,7 @@ function frame(dt, elapsed = dt) {
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
   U.uAbyssDark.value = abyssDark;
   updateLightsAndWater(dt, dayC, abyssDark);
-  if (SEA) SEA.water(dt, dayC);
+  if (SEA) SEA.water(dt, dayC); else Pond.update(dt, camera.position);
 
   // 粒子/气泡/淤泥/鱼
   const camP = camera.position;
@@ -2720,12 +2721,17 @@ function frame(dt, elapsed = dt) {
   const tH = game.lightHitT || 30;
   const lampLit = lightOn ? clamp(0.1 * Math.pow(tH, 1.2), 0.35, 3.6) : 3.6;
   const target = lerp(SEA ? SEA.exposure(lampLit, dt) : lerp(lampLit, 0.8, smooth(0.0, 0.55, dayC)), FLOOD_EXPOSURE * lerp(1, 0.7, smooth(0.0, 0.55, dayC)), flood);
-  exposure = SEA ? SEA.adapt(exposure, target, dt) : damp(exposure, target, target < exposure ? 2.2 : 0.9, dt);
+  // 过水线的一刻眼睛先收住，半秒多放开：水上水下亮度不同，不能一帧就跳过去
+  const above = camP.y > 0; if (!SEA && above !== Pond.air) { if (!above) { exposure *= .74; Pond.open = .9; post.mAdapt.uniforms.uReset.value = 1; } Pond.air = above; }
+  Pond.open = Math.max(0, Pond.open - dt);
+  exposure = SEA ? SEA.adapt(exposure, target, dt) : damp(exposure, target, target < exposure ? 2.2 : Pond.open ? 3.4 : 0.9, dt);
   // 眼睛适应（GPU 上按实际画面亮度算，见 Post）：画面整体太亮时（如扬起的淤泥被灯照亮）压低曝光；
   // 淤泥越浓、墙越看不见，越是完全按画面亮度来适应。全局照明时画面本就均匀明亮，固定曝光
   // 海里从过场开始就适应，和随后的潜水画面接得上；等到过场结束才打开，亮度会跳一下
-  const eyeOn = (game.state === 'diving' || game.state === 'dying' || SEA && !!cine) && flood < 0.5;
+  const eyeOn = (game.state === 'diving' || game.state === 'dying' || !!cine && (SEA || !above)) && flood < 0.5;
   pc.uEyeOn.value = eyeOn ? 1 : 0;
+  // 站在岸上不戴面镜，跳水时才扣上；边缘的彩边也是隔着面镜和水才有
+  if (!SEA) { const off = game.state === 'shore' || game.state === 'surface'; pc.uMask.value = damp(pc.uMask.value, off ? 0 : 1, off ? 5 : 9, dt); pc.uLens.value = damp(pc.uLens.value, camP.y > 0 ? .15 : 1, 9, dt); }
   pc.uTime.value = game.t; pc.uExposure.value = Math.min(exposure, lerp(3.6, 0.85, abyssDark)); pc.uNarc.value = narc; pc.uCo2.value = co2; pc.uHalluc.value = halluc; pc.uTunnel.value = tunnel; pc.uHaloD.value = haloD;
   pc.uFade.value = fadeV; pc.uDesat.value = desat; pc.uDamage.value = dmg; pc.uBlur.value = blur;
   pc.uVert.value = game.state === 'diving' ? (d.vertigo || 0) : 0; pc.uSpin.value = d.spinDir || 1;
@@ -5606,7 +5612,7 @@ addEventListener('click', e => {
 
 if (DEBUG) {
   window.__dbg = {
-    adaptive, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
+    adaptive, Pond, OpenSky, SunShadow, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

@@ -20,6 +20,10 @@ for (const [f, file] of files) {
     out += `const GEAR_SFX = ${JSON.stringify(Object.fromEntries(fs.readdirSync(gear).filter(f=>f.endsWith('.mp3')).sort().map(f=>
       [f.slice(0,-4), fs.readFileSync(path.join(gear,f)).toString('base64')])))};\n`;
   }
+  if (f === '47_rainforest.js') {
+    const shore = path.join(__dirname,'assets/shore');
+    out += `const SHORE_IMG = ${JSON.stringify(Object.fromEntries(['leaves_c','leaves_n'].map(k=>[k, fs.readFileSync(path.join(shore,k+'.webp')).toString('base64')])))};\n`;
+  }
   if (f === '78_plan_jobs.js') {
     const worker = require('./tools/planner_worker.cjs').plannerWorkerSource(dir);
     out += `const PLANNER_WORKER_SOURCE = ${JSON.stringify(worker).replace(/</g,'\\u003c')};\n`;
