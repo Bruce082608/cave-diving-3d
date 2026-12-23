@@ -152,7 +152,7 @@
 </tr>
 <tr>
 <td><b>① 点「开始探索」</b><br>第一次单人游戏从这里开始。下次打开同一存档，按钮会变为「继续探索」。</td>
-<td><b>② 选难度</b><br>新手选「休闲」或「正常」。难度跟着存档走，选定后不能改。</td>
+<td><b>② 选地图和难度</b><br>先选「无光之域」，再选难度。新手选「休闲」或「正常」。难度跟着存档走，选定后不能改。</td>
 </tr>
 <tr>
 <td><img src="docs/images/start-kit.jpg" alt="下水前选装备"></td>
@@ -548,7 +548,7 @@ node build.js
 | `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `computer braided eyelet marker cookie`）仅重绘指定道具，随后运行 `node build.js` |
 | `src/kit.css`、`tools/kit/` | 防水装备箱、装备槽、窄边文本框、按键、侧挂卡座和浮雕章。`frames.py`、`diver.py`、`seals.py` 用 `bpy 4.5` 渲染到 `data/kit`，再依次运行 `python tools/kit/pack.py`、`node tools/build_gear.cjs --station` 和 `node build.js`。人物网格由 `export_diver.cjs` 从游戏里取出，浮雕章底稿在 `seal_art.cjs` |
 | `src/74_career_vault.js`、`tools/test_career_sync.cjs` | 图鉴与成就的第二份存放处（IndexedDB）、换地址时携带生涯，以及单人、联机、存储写满、旧版改写后的同步测试 |
-| `src/07_region.js`、`src/79_region.js`、`src/region.css`、`tools/test_region.cjs` | 第二水域「归墟之海」的登记处与主菜单预告页，以及桌面、手机横屏和中英文的界面测试 |
+| `src/07_region.js`、`src/79_region.js`、`src/region.css`、`tools/test_region.cjs` | 地图登记处与选图页（含第二张图「帕劳」的预告），以及桌面、手机横屏和中英文的界面测试 |
 | `src/74_region_record.js` | 第二水域图鉴与成就的存取和合并 |
 | `tools/test_kit.cjs` | 侧挂位、装备音效和点亮提示测试 |
 | `tools/test_menu.cjs` | 用 Chrome 和 `puppeteer-core` 在临时用户目录测试菜单、存档与暂停流程。构建后运行 `node tools/test_menu.cjs`，可用 `CHROME_PATH` 指定浏览器 |

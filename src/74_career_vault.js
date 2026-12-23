@@ -67,7 +67,7 @@ const CareerVault=(()=>{
   }
   // 刷新前等最后一次写入落盘。
   const settled=(ms=600)=>within(last,ms,false);
-  function reload(){ settled().then(()=>location.reload()); }
+  function reload(to){ settled().then(()=>to?location.assign(to):location.reload()); }
 
   // 下载版和旧地址各有自己的浏览器存储，网页读不到彼此。用网址 # 后的内容把生涯带到正式站，这部分不会发给服务器。
   const HOME='https://cavediving3d.com/';

@@ -165,6 +165,7 @@ function mountFeedback() {
       if (ticket!==request) return;
       if (append && (page.rev!==rev || page.author!==author)) return refresh();
       identity(page.author);
+      RegionBoard.unlock(page.door);
       rev=page.rev;
       pref('seen',rev);
       badge(false);
@@ -311,6 +312,7 @@ function mountFeedback() {
   if (remembered) api().then(page=>{
     if (dialog.open) return;
     identity(page.author);
+    RegionBoard.unlock(page.door);
     if (!author) return;
     rev=page.rev;
     badge(rev>Number(pref('seen')));

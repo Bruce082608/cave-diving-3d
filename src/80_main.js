@@ -132,7 +132,7 @@ function slotData() {
     staged: game.staged.map(st => ({ x: +st.np.x.toFixed(2), y: +st.np.y.toFixed(2), z: +st.np.z.toFixed(2), d: [st.dir.x, st.dir.y, st.dir.z].map(v => +v.toFixed(3)), bar: +st.bar.toFixed(1), L: st.L, gas: st.gas || 'air', placedDive: st.placedDive, cacheReady: st.cacheReady || undefined, supply: st.supply || undefined })),
     glowsticks: game.glowsticks.map(g => [...g.pos.toArray(), g.litAt]),
     signs: Signs.save(),
-    difficulty: game.difficulty, setup: game.diveSetup,
+    difficulty: game.diffChosen ? game.difficulty : undefined, setup: game.diveSetup,   // 还没选难度的新档不替玩家定下来
     corpses: game.corpses.map(serializeCorpse),
     divelog: DiveRecords.save(), plan: DivePlanner.save(),
   };
@@ -251,7 +251,33 @@ function prepareDiveGraphics() {
   QuickBar.sync(true, game.diver);
   $('hud').inert = true;
   $('hud').classList.remove('hidden');
+  warmHud(true);
   return Promise.all([gear,fx]);
+}
+
+// 仪表、提示和片头字幕第一次上屏时，浏览器要为渐变、柔影、半透明叠放各编译一套绘制程序，合计一两百毫秒，
+// 正好卡在起跳和刚入水的瞬间。加载时放进样例文字，近乎透明地画在加载画面上面（压在下面的层会被跳过，等于没画）。
+// will-change 让它们各成一层，和潜水时的画法一致
+function warmHud(on) {
+  const hud = $('hud'), ct = $('cineTitle'), tip = $('rollTip'), key = '<kbd>E</kbd>', notes = $('achievementNotices');
+  // 图鉴和勋章的横幅：牌面、投影和每一枚印章也先画一遍（印章从大图里裁，格子不同，浏览器用的绘制程序也不同）。
+  // 动画停在全亮的那一段，和真出现时一样走合成
+  notes.inert = on; notes.style.cssText = on ? 'opacity:.012;will-change:opacity;z-index:9998' : '';
+  notes.innerHTML = on ? ['fieldFlash', 'medalFlash'].map((c, i) => `<div class="achievementNotice struck ${c}" style="animation-delay:-2s;animation-iteration-count:infinite">${i ? ACHIEVEMENT_IDS.map(id => medalArt(id)).join('') : [...ATLAS_BY_ID.keys()].map(atlasSeal).join('')}<div class="struckText"><small>图鉴点亮</small><b>始源天坑</b></div></div>`).join('') : '';
+  UI.setText('info', on ? '<div class="loc">始源天坑</div><div class="prog"><span>已发现<b>0/0</b></span></div>' : '');
+  UI.setText('prompt', on ? key + ' 握住引导绳' : '');
+  UI.setText('status', on ? '<span class="st"><i>线轴</i><b><em class="on">0</em> m<small>布线中</small></b></span>' : '');
+  tip.innerHTML = on ? '<small>水下滚转</small>按住 ' + key + ' 滚转' : '';
+  tip.classList.toggle('hidden', !on);
+  if (!on) {
+    hud.inert = false; hud.style.cssText = tip.style.cssText = ''; ct.textContent = '';
+    ct.style.cssText = 'transition:none;opacity:0';
+    return;
+  }
+  hud.style.cssText = 'opacity:.012;will-change:opacity;z-index:9998';
+  tip.style.cssText = 'animation:none;opacity:.012;will-change:opacity;z-index:9998';
+  ct.innerHTML = `<b>${game.world?.cenotes[0].name || '始源天坑'}</b><i>第 1 次下潜</i><div class="kit"><span>主背瓶 ${START_BAR} bar</span><span>氧气瓶 ×1</span></div>`;
+  ct.style.cssText = 'transition:none;opacity:.012;will-change:opacity;z-index:9999';
 }
 
 function warmDiveFrame() {
@@ -287,7 +313,7 @@ async function boot() {
   }
   $('loadMeta').textContent=scope+'　 /　 #'+seed;
   const musicP = decodeMusic().catch(e => console.warn(e));
-  const graphics=prepareDiveGraphics();
+  const graphics=prepareDiveGraphics(), skyPrograms=OpenSky.prepare();
   await nextFrame();
   const W = WORLD_CODE();
   // 联机按房主单机洞穴的生成记录复现同一张图；旧版房主没有记录时用联机洗牌
@@ -304,9 +330,9 @@ async function boot() {
   setLoad('勘测岩层…', 0.08); await nextFrame();
   const tex = genTextures();
   U.uRock.value = tex.rock; U.uRockN.value = tex.rockN; U.uSilt.value = tex.silt; U.uSiltN.value = tex.siltN;
-  rockMat = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { tri: true });
+  rockMat = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }), { tri: true, shore: true });
   specMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xf2ebdf, roughness: 0.5, metalness: 0 }), { tri: true, silt: 0.15 });
-  boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  boulderMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(rockMat, specMat, boulderMat);
   // 网格生成期间先编译岩壁和实例化岩石。材质组合与实际物体一致。
   const samples=new THREE.Group(), sampleGeo=new THREE.BufferGeometry();
@@ -352,7 +378,7 @@ async function boot() {
   buildArrowsAndTags(world, perm);
   // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
   // 所以警示牌支架单独一份同样的材质（着色器程序相同，不会多编译）。
-  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7 });
+  const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(signMat);
   warningSigns = buildWarningSigns(world, worldGroup, signMat);
   if (save && save.laid) for (const arr of save.laid) {
@@ -385,6 +411,7 @@ async function boot() {
   buildSurfaces(world, worldGroup, shores);
   const supplyLine = installSupplyLine(shores[0]);
   sky = buildSky(); scene.add(sky);
+  await skyPrograms; OpenSky.load(); Pond.load(shores, chunkMeshes);
   // 相机下的装备已按独立灯光预编译，避免在世界灯光下再编译一套。
   if (game.coop) RemoteDivers.prepare(Coop.trip.shared ? 8 : (Coop.room.capacity || 4) - 1);
   else if (school) RemoteDivers.prepare(1);
@@ -393,16 +420,18 @@ async function boot() {
   const worldPrograms=precompile(objects,camera,scene);
 
   await restoreProgress(world, save, career, supplyLine);
+  if (!save && !school) game.diffChosen = false;
   if (!save) writeSave();
 
   // 个别浏览器的 decodeAudioData 既不成功也不报错：最多等 15 秒，没解完就先进游戏（没有背景音乐）
   setLoad('准备水下声场…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad(trip?'准备进入岸站…':'准备入水…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  await Promise.all([graphics,rocks,worldPrograms]);
+  await Promise.all([graphics,rocks,worldPrograms,ShoreArt.ready]);
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
+  game.atlas.photo();      // 浏览器头一次压照片要一百多毫秒，趁加载先压一张，发现第一种岩石时就不顿
   if (game.coop || school) RemoteDivers.update(0, []);
   setLoad('完成', 1);
   // 训练水域不接房间服务，也不弹更新手记。
@@ -415,7 +444,7 @@ async function boot() {
   await Coop.finishBoot();
   mountUpdates();
   mountFeedback();
-  if (!game.coop) { finishLoading(); mountCarry(carried); }
+  if (!game.coop) { finishLoading(); mountCarry(carried); RegionBoard.arrive(); }
 }
 // 把存档里的探索、身体状态、装备和留在水里的东西放回世界
 async function restoreProgress(world, save, career, supplyLine) {
@@ -491,7 +520,7 @@ async function mountCarry(carried) {
 }
 
 function finishLoading() {
-  $('hud').inert = false;
+  warmHud(false);
   // 岸站已有自己的淡入，聊天栏移到游戏内时一并收起等待页。
   if (game.coop) $('loading').classList.add('hidden');
   else {
@@ -768,11 +797,13 @@ function fmtSaveTime(ts) {
   const d = new Date(ts), pad = (n) => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function openSlotsPanel() {
+// back：从选图页过来时，关闭后回到选图页，换好存档刷新页面后也回到那里
+function openSlotsPanel(back = null) {
   let selected = game.slot;
+  const reload = () => { if (back) RegionBoard.back(); reloadForSlots(); };
   const render = () => {
     const slots = loadAllSlots();
-    openPanel(logbookHTML(slots, selected), null, 'archive');
+    openPanel(logbookHTML(slots, selected), back, 'archive');
     const root = $('panelCard');
     for (const b of root.querySelectorAll('[data-leaf]')) {
       b.onclick = () => {
@@ -794,7 +825,7 @@ function openSlotsPanel() {
           saveAllSlots(curSlots);
           localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
           SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
-          reloadForSlots();
+          reload();
         }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
@@ -803,13 +834,13 @@ function openSlotsPanel() {
         const idx = parseInt(b.dataset.slotLoad, 10);
         writeSave();
         localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-        reloadForSlots();
+        reload();
       };
     }
     for (const b of root.querySelectorAll('[data-slot-reset]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotReset, 10);
-        if (!await stationConfirm(`重随新图 · 存档位 ${idx+1}`,'选择新难度后会生成一座随机洞穴，原来的探索进度、遗体和装备记录将被清空。' + (regionProgress(idx) ? '\n' + bi('这个存档位在归墟之海的进度也会一起清空。', 'Progress in the Sea of Guixu for this slot will be erased too.') : ''),'选择难度')) return;
+        if (!await stationConfirm(`重随新图 · 存档位 ${idx+1}`,'选择新难度后会生成一座随机洞穴，原来的探索进度、遗体和装备记录将被清空。' + (regionProgress(idx) ? '\n' + bi('这个存档位在帕劳的进度也会一起清空。', 'Progress in Palau for this slot will be erased too.') : ''),'选择难度')) return;
         // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
         const old = loadAllSlots()[idx];
         openDifficultyPanel((diff) => {
@@ -819,7 +850,7 @@ function openSlotsPanel() {
           if (idx === game.slot) {
             SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
             localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
-            reloadForSlots();
+            reload();
           } else {
             render();
           }
@@ -840,7 +871,7 @@ function openSlotsPanel() {
     for (const b of root.querySelectorAll('[data-slot-del]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
-        if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在归墟之海的进度。', 'This includes progress in the Sea of Guixu.') : ''),'确认删除')) return;
+        if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在帕劳的进度。', 'This includes progress in Palau.') : ''),'确认删除')) return;
         const curSlots = loadAllSlots();
         curSlots[idx] = null;
         if (idx === game.slot) {
@@ -853,7 +884,7 @@ function openSlotsPanel() {
             saveAllSlots(curSlots);
             localStorage.setItem(ACTIVE_SLOT_KEY, '0');
           }
-          reloadForSlots();
+          reload();
         } else {
           saveAllSlots(curSlots);
           render();
@@ -963,12 +994,12 @@ function showMenu() {
   cullTimer = 0;
   placeMenuCamera(game.t);
   $('startLabel').textContent = game.hasSave ? '继续探索' : '开始探索';
-  SchoolBoard.label(); RegionBoard.label();
+  SchoolBoard.label();
   DiveProfile.render();
   Census.refresh();
   $('slotLabel').textContent = `当前　0${game.slot + 1} / 0${MAX_SLOTS}`;
 }
-I18N.onChange(() => { if (game.world) { SchoolBoard.label(); RegionBoard.label(); } });   // 这两处副标题自带双语，切换语言时重写
+I18N.onChange(() => { if (game.world) SchoolBoard.label(); });   // 这处副标题自带双语，切换语言时重写
 function renderLogStats() {
   const w = game.world;
   const named = w.nodes.filter(n => n.name).length;
@@ -981,14 +1012,16 @@ function renderLogStats() {
     cell('已探索', (game.explore.frac * 100).toFixed(1) + '%') + cell('下潜', game.dives + ' 次') +
     cell('最大深度', game.maxDepthEver ? game.maxDepthEver.toFixed(1) + ' m' : '—') + '</dl>';
 }
-$('btnContinue').onclick = () => {
+$('btnContinue').onclick = () => RegionBoard.open();
+// 选好地图以后：新档先定难度，第一次下水前整理装备，再选入水点
+function startExpedition(back) {
   const next = () => game.dives === 0 ? openPackPanel({firstDive: true}) : openDiveEntry();
   if (!game.diffChosen) {
-    openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: 'normal', title: '选择难度' });
+    openDifficultyPanel((id) => { setDifficulty(id); showMenu(); next(); }, { cur: game.difficulty, title: '选择难度', back });
     return;
   }
   next();
-};
+}
 $('btnObserve').onclick = () => openDiveEntry(true);
 $('btnSlots').onclick = () => openSlotsPanel();
 $('btnAchievements').onclick = () => SEA ? SEA.openMedals() : openAchievements();
@@ -1133,7 +1166,7 @@ function beginDiving() {
   const d = game.diver;
   const title = $('cineTitle');
   clearTimeout(title._t1); clearTimeout(title._t2);
-  title.style.opacity = 0;
+  title.style.opacity = 0; rollTip.from = game.t + 1.3;      // 片头字幕淡完再提示滚转，两块字不叠在一起
   cine = null; showSkip(false);
   d.dpvHeld = d.hasDpv && d.dpvOn;
   resetDesktopLook();
@@ -1157,10 +1190,10 @@ function beginDiving() {
 
 // 入水后提示怎么滚转（休闲模式保持水平，不提示）。按难度各提示一次：真正滚转约 0.6 s 或显示满 18 s 后记住。
 // 2026-12-16 起滚转改到 Q / E，用新的标记，见过旧版岸上提示的玩家也会再看到一次。
-const rollTip = { t: 0, rolled: 0, on: false };
+const rollTip = { t: 0, rolled: 0, on: false, from: 0 };
 function rollTipWanted() {
   const id = DIFF().id;
-  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && !game.school && game.state === 'diving' && !cine
+  return id !== 'casual' && !SETTINGS.rollTipSeen?.[id] && !game.observer && !game.school && game.state === 'diving' && !cine && game.t > rollTip.from
     && !game.paused && !DiveGuide.active && !game.packOpen && !game.mapOpen && !game.corpseOpen && !game.stagePickerOpen
     && $('wristHint').classList.contains('hidden') && !document.body.classList.contains('reading-wrist');
 }
@@ -1544,7 +1577,7 @@ function splashIn() {
   c.splashed = true; c.ts = c.t; c.sy = Math.min(d.pos.y, 0); c.sp = d.pos.clone(); c.spitch = d.pitch;
   c.fwd = c.sh.drop.clone().sub(c.sh.edge).setY(0).normalize();
   if (game.coop) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
-  audio.splash();
+  audio.splash(); Pond.drop(d.pos.x, d.pos.z, 1.6);
   bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.5, 0)), 180, 1.5);
 }
 // 出水：浮出水面 → 游到梯子边 → 爬上平台 → 转身看水面 → 出水总结
@@ -1558,7 +1591,7 @@ function cineOut(dt) {
     const k = Math.min(1, c.pt / c.riseT);
     d.pos.copy(c.p0); d.pos.y = lerp(c.p0.y, 0.12, 1 - (1 - k) * (1 - k));
     d.yaw = c.yaw0; d.pitch = lerp(c.pitch0, 0.06, easeIO(k));
-    if (!c.broke && d.pos.y > -0.03) { c.broke = true; audio.surfaceBreak(); wetLens(); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.35, 0)), 40, 0.5); }
+    if (!c.broke && d.pos.y > -0.03) { c.broke = true; audio.surfaceBreak(); Pond.drop(d.pos.x, d.pos.z, 1); wetLens(); bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.35, 0)), 40, 0.5); }
     if (k >= 1) { c.ph = 1; c.pt = 0; c.P1 = d.pos.clone(); c.yaw1 = d.yaw; c.jump = Math.hypot(W.x - c.P1.x, W.z - c.P1.z) > 9; c.stroke = 0.3; }
   } else if (c.ph === 1) {                                // 在水面上游向梯子
     if (c.pt > 0.5) setCineLight(false);
@@ -1579,7 +1612,7 @@ function cineOut(dt) {
     const yawTo = Math.atan2(-(W.x - c.P1.x), -(W.z - c.P1.z));
     d.yaw = lerpAng(lerpAng(c.yaw1, yawTo, easeIO(c.pt / 0.8)), yawUp, easeIO((c.pt - (T - 0.9)) / 0.9));
     d.pitch = lerp(d.pitch, 0.02, 1 - Math.exp(-dt * 3));
-    c.stroke -= dt; if (c.stroke <= 0 && k < 0.95) { audio.paddle(); c.stroke = 0.85; }
+    c.stroke -= dt; if (c.stroke <= 0 && k < 0.95) { audio.paddle(); Pond.drop(d.pos.x, d.pos.z, .55); c.stroke = 0.85; }
     if (k >= 1) { c.ph = 2; c.pt = 0; c.step = -1; c.B = W.clone().addScaledVector(sh.u, 0.3); }
   } else if (c.ph === 2) {                                // 爬梯子
     const top = sh.ladderTop;
@@ -1590,7 +1623,7 @@ function cineOut(dt) {
       d.pitch = lerp(0.02, 0.35, easeIO(c.pt / 0.45));
     } else {
       const s = Math.min(6, (c.pt - 0.45) / 1.85 * 6), si = Math.floor(s);
-      if (si !== c.step && si < 6) { c.step = si; audio.clank(si === 0 ? 1.2 : 1); }
+      if (si !== c.step && si < 6) { c.step = si; audio.clank(si === 0 ? 1.2 : 1); if (si < 3) Pond.drop(W.x, W.z, .5 - si * .12); }
       const y = 0.12 + (top.y - 0.12) * (Math.min(si, 6) + (si < 6 ? easeIO(s - si) : 0)) / 6;
       const k2 = easeIO((y - 1.15) / (top.y - 1.15));
       d.pos.x = lerp(c.B.x, top.x, k2); d.pos.z = lerp(c.B.z, top.z, k2); d.pos.y = y;
@@ -2612,6 +2645,7 @@ function frame(dt, elapsed = dt) {
   DiveGuide.updateMarker();
 
   // 灯光与水体 uniform
+  if (SEA) SEA.float();
   const dayC = dayAt(camera.position);
   U.uCamDay.value = dayC;
   // 自由观察模式的全局照明：开关时短暂渐变；离开观察模式立即归零（菜单、正式下潜都不受影响）
@@ -2632,12 +2666,12 @@ function frame(dt, elapsed = dt) {
   const abyssDark = abyssWaterDarkness(game.world.hiddenAbyss, camera.position) * (1 - flood);
   U.uAbyssDark.value = abyssDark;
   updateLightsAndWater(dt, dayC, abyssDark);
-  if (SEA) SEA.water(dt, dayC);
+  if (SEA) SEA.water(dt, dayC); else Pond.update(dt, camera.position);
 
   // 粒子/气泡/淤泥/鱼
   const camP = camera.position;
-  sky.visible = camP.y > -0.2; sky.position.copy(camP);
-  particles.visible = camP.y < 0.05;
+  sky.visible = SEA ? SEA.air : camP.y > -0.2; sky.position.copy(camP);
+  particles.visible = SEA ? !SEA.air : camP.y < 0.05;
   audio.air(smooth(-0.1, 0.25, camP.y), dt);
   particles.material.uniforms.uDrift.value.set(game.t * 0.05, -game.t * 0.02, game.t * 0.03);
   particles.material.uniforms.uSilt.value = clamp(silt.vis * 1.2, 0, 1);
@@ -2687,11 +2721,17 @@ function frame(dt, elapsed = dt) {
   const tH = game.lightHitT || 30;
   const lampLit = lightOn ? clamp(0.1 * Math.pow(tH, 1.2), 0.35, 3.6) : 3.6;
   const target = lerp(SEA ? SEA.exposure(lampLit, dt) : lerp(lampLit, 0.8, smooth(0.0, 0.55, dayC)), FLOOD_EXPOSURE * lerp(1, 0.7, smooth(0.0, 0.55, dayC)), flood);
-  exposure = damp(exposure, target, target < exposure ? 2.2 : 0.9, dt);
+  // 过水线的一刻眼睛先收住，半秒多放开：水上水下亮度不同，不能一帧就跳过去
+  const above = camP.y > 0; if (!SEA && above !== Pond.air) { if (!above) { exposure *= .74; Pond.open = .9; post.mAdapt.uniforms.uReset.value = 1; } Pond.air = above; }
+  Pond.open = Math.max(0, Pond.open - dt);
+  exposure = SEA ? SEA.adapt(exposure, target, dt) : damp(exposure, target, target < exposure ? 2.2 : Pond.open ? 3.4 : 0.9, dt);
   // 眼睛适应（GPU 上按实际画面亮度算，见 Post）：画面整体太亮时（如扬起的淤泥被灯照亮）压低曝光；
   // 淤泥越浓、墙越看不见，越是完全按画面亮度来适应。全局照明时画面本就均匀明亮，固定曝光
-  const eyeOn = (game.state === 'diving' || game.state === 'dying') && flood < 0.5;
+  // 海里从过场开始就适应，和随后的潜水画面接得上；等到过场结束才打开，亮度会跳一下
+  const eyeOn = (game.state === 'diving' || game.state === 'dying' || !!cine && (SEA || !above)) && flood < 0.5;
   pc.uEyeOn.value = eyeOn ? 1 : 0;
+  // 站在岸上不戴面镜，跳水时才扣上；边缘的彩边也是隔着面镜和水才有
+  if (!SEA) { const off = game.state === 'shore' || game.state === 'surface'; pc.uMask.value = damp(pc.uMask.value, off ? 0 : 1, off ? 5 : 9, dt); pc.uLens.value = damp(pc.uLens.value, camP.y > 0 ? .15 : 1, 9, dt); }
   pc.uTime.value = game.t; pc.uExposure.value = Math.min(exposure, lerp(3.6, 0.85, abyssDark)); pc.uNarc.value = narc; pc.uCo2.value = co2; pc.uHalluc.value = halluc; pc.uTunnel.value = tunnel; pc.uHaloD.value = haloD;
   pc.uFade.value = fadeV; pc.uDesat.value = desat; pc.uDamage.value = dmg; pc.uBlur.value = blur;
   pc.uVert.value = game.state === 'diving' ? (d.vertigo || 0) : 0; pc.uSpin.value = d.spinDir || 1;
@@ -5572,7 +5612,7 @@ addEventListener('click', e => {
 
 if (DEBUG) {
   window.__dbg = {
-    adaptive, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
+    adaptive, Pond, OpenSky, SunShadow, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,

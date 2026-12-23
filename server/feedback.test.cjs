@@ -11,7 +11,7 @@ test('公共留言、作者权限、编辑冲突、跨域访客和重启恢复',
   const dir=mkdtempSync(join(tmpdir(),'cave-mail-'))
   let app, server, origin, cookie
   async function start() {
-    app=feedback({dir,proxy:true})
+    app=feedback({dir,proxy:true,door:'/feedback/x/'})
     server=createServer(app.handle).listen(0,'127.0.0.1')
     await once(server,'listening')
     origin='http://127.0.0.1:'+server.address().port
@@ -59,6 +59,11 @@ test('公共留言、作者权限、编辑冲突、跨域访客和重启恢复',
   await call('/login',{key})
   await call('/hide',edit,403,{origin:'null',cookie})
   assert.equal((await call('',null,200,{cookie})).author,true)
+  // 完整版的入口只给登录过的会话
+  const pass=async headers=>(await fetch(origin+'/feedback/pass',{headers})).status
+  assert.deepEqual([await pass({}),await pass({cookie}),await pass({cookie:'cave_author='+'0'.repeat(64)}),await pass({cookie,origin:'null'})],[403,204,403,403])
+  assert.equal((await call('',null,200,{cookie})).door,'/feedback/x/')
+  assert.equal('door' in await call(),false)
   assert.equal((await call('',null,200,{origin:'null',cookie})).author,false)
   const first=(await call('?filter=pending')).posts[0]
   assert.equal(first.body,'文字 <img>')
