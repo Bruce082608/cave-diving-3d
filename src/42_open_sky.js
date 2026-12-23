@@ -5,7 +5,7 @@
 // =====================================================================
 const OpenSky = (() => {
   const GRID = 8, key = new THREE.Vector3(), lit = new THREE.Vector3(9, 0, 0);
-  let map = [], cam, quad, holder, mat, noise, noiseMat, weatherMat, sheet, at = 0, ready = false, size = 0;
+  let map = [], cam, quad, holder, mat, spare = null, noise, noiseMat, weatherMat, sheet, at = 0, ready = false, size = 0;
   const HASH = /* glsl */`
     uvec3 pcg(uvec3 v){ v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v; }
     vec3 h3(ivec3 i, int f, int s){ i = ((i % f) + f) % f; return vec3(pcg(uvec3(i + ivec3(s * 97, s * 57, s * 31)))) / 4294967295.; }
@@ -48,8 +48,14 @@ const OpenSky = (() => {
     const n = airTier().cloud; if (size === n) return; size = n; map.forEach(m => m.dispose());
     const type = post.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType;
     map = [0, 1, 2].map(() => new THREE.WebGLRenderTarget(n, n, { type, depthBuffer: false, stencilBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter }));
-    if (mat.defines.STEPS !== airTier().steps) { mat.dispose(); mat = cloudMat(); }
+    if (mat.defines.STEPS !== airTier().steps) { mat.dispose(); mat = spare?.defines.STEPS === airTier().steps ? spare : cloudMat(); spare = null; }
     mat.uniforms.tNoise.value = noise.texture; mat.uniforms.uSize.value = n;
+  }
+  // 换画质时云的步数也变：新着色器先提交编译，targets() 换图时直接用
+  function retune() {
+    if (!ready || mat.defines.STEPS === airTier().steps || spare?.defines.STEPS === airTier().steps) return;
+    spare?.dispose(); spare = cloudMat();
+    const one = new THREE.Scene(); one.add(new THREE.Mesh(quad.geometry, spare)); renderer.compile(one, cam, one);
   }
   function cloudMat() {
     return waterShader({ depthTest: false, depthWrite: false, uniforms: { tNoise: { value: null }, uSize: { value: 1 }, uSeed: { value: 0 } }, defines: { ...DEFINES(), STEPS: airTier().steps },
@@ -122,5 +128,5 @@ const OpenSky = (() => {
     tile(map[2], at); if (++at >= GRID * GRID) { map.push(map.shift()); at = 0; }
     show();
   }
-  return { prepare, load, update, whole, draw, get ready() { return ready; }, get maps() { return map; }, get noise() { return noise; } };
+  return { prepare, retune, load, update, whole, draw, get ready() { return ready; }, get maps() { return map; }, get noise() { return noise; } };
 })();

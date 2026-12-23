@@ -1351,11 +1351,9 @@ function openPanel(html, onClose, prop = '') {
     };
     bind('setQ', 'quality', String, () => {
       SETTINGS.qualityAuto = false; saveSettings();   // 亲自选过，之后不再按硬件改
-      adaptive.apply(0);
-      refreshQualityDefines();
       const aaAuto = $('setAA')?.options[0];
       if (aaAuto) aaAuto.textContent = '跟随画质（' + AA_LABEL[aaFor(SETTINGS.quality)] + '）';
-      requestGameFrame();
+      QualitySwitch.run();
     });
     bind('setAA', 'aa', String, () => { resize(); requestGameFrame(); });
     bind('setAdaptive','adaptive',Boolean,()=>adaptive.apply(0));

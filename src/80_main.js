@@ -2473,13 +2473,13 @@ function stopGameFrames() {
   resetFrameTiming();
 }
 function syncIdleMusic() {
-  const needed = !document.hidden && audio.musicSys && (gameplayPaused() || game.state === 'dead');
+  const needed = !document.hidden && audio.musicSys && (gameplayPaused() || QualitySwitch.busy || game.state === 'dead');
   if (needed && !idleMusicTimer) idleMusicTimer = setInterval(() => audio.musicSys.tick(), 125);
   else if (!needed && idleMusicTimer) { clearInterval(idleMusicTimer); idleMusicTimer = 0; }
 }
 function loop(now) {
   frameRequest = 0;
-  if (document.hidden || game.state === 'dead') return;
+  if (document.hidden || game.state === 'dead' || QualitySwitch.busy) return;
   if (needsLandscape()) {
     if (game.state === 'menu') return; // resize 会在转回横屏时重启绘制
     if (game.state === 'diving' && !game.paused) {
