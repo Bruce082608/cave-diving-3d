@@ -2500,7 +2500,9 @@ function loop(now) {
     const dt = lastFrameAt ? clamp(elapsed, 0.001, idleScene ? 0.12 : 0.05) : 1 / 60;
     lastFrameAt = now;
     if (!idleScene) adaptive.sample(elapsed, fps || 60);
-    frame(dt, elapsed);
+    // 某一帧出错也要接着画，不能让整个画面停在那里等玩家点鼠标
+    try { frame(dt, elapsed); } finally { requestGameFrame(); }
+    return;
   }
   requestGameFrame();
 }

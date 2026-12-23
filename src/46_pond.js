@@ -103,7 +103,7 @@ const Pond = (() => {
     for (const o of hidden) o.visible = true; front.children = hidden; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(p.rt.scene); renderer.render(front, c); front.children = []; renderer.autoClear = auto;
   }
   // 涟漪：入水、破水、爬梯时在那一点荡开
-  function drop(x, z, power = 1) { U.uRings.value[ring++ % 6].set(x, z, U.uTime.value, power); }
+  function drop(x, z, power = 1) { if (SEA) return; U.uRings.value[ring++ % 6].set(x, z, U.uTime.value, power); }
   return { air: true, open: 0, prepare, load, update, before, after, drop, sheets, sites, touch() { envFor = null; SunShadow.touch(); }, get on() { return on; }, get site() { return site; }, get mirror() { return mirror; }, get env() { return env; } };
 })();
 

@@ -334,7 +334,8 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
 const _ropeMeshes = [];
 let _ropeOrder = 1;
 function syncRopeOrder(camY) {
-  const ro = camY > 0.05 ? -1 : 1;
+  // 帕劳的海面和远处水色按 5、6 画在最后，绳子不写深度，要排在它们后面，否则背对海面的一段会被盖掉
+  const ro = camY > 0.05 ? -1 : SEA ? 7.5 : 1;
   if (ro === _ropeOrder) return;
   _ropeOrder = ro;
   for (const m of _ropeMeshes) m.renderOrder = ro;
