@@ -69,7 +69,7 @@ async function main(){
     await b.evaluate(()=>dive())
 
     // 找到委托里的人，按交互键查看并系上拖带绳
-    const id=await a.evaluate(()=>{ const c=[...__dbg.Rescue.list.values()][0]; __dbg.tp(c.pos.x+1.1,c.pos.y+1,c.pos.z,Math.PI/2,-.5); return c.net.id })
+    const id=await a.evaluate(()=>{ const far=c=>Math.min(...__G.lines.filter(l=>l.permanent && l.pts.length>12).flatMap(l=>l.pts.map(p=>p.distanceTo(c.pos)))), c=[...__dbg.Rescue.list.values()].sort((a,b)=>far(a)-far(b))[0]; /* 选离主绳最近的一位，后面要沿绳拖行 */ __dbg.tp(c.pos.x+1.1,c.pos.y+1,c.pos.z,Math.PI/2,-.5); return c.net.id })
     await b.evaluate(id=>{ const c=__dbg.Rescue.list.get(id); __dbg.tp(c.pos.x+3,c.pos.y+1.4,c.pos.z+2,.9,-.3) },id)
     await until(a,id=>__G.coop.peers.size===2 && document.querySelector('#prompt').textContent.includes('失联的潜水员'),id)
     await shot(a,'found')
