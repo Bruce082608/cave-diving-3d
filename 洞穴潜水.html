@@ -3706,7 +3706,9 @@ body.touch #lineDir{top:58%;font-size:11px;gap:4px}
 body.touch #lineDir .arr{width:30px;height:30px;background:#0a121680}
 body.touch #lineDir .arr svg{width:18px;height:18px}
 /* 只出现一次的手势提示 */
-body.touch :is(#wristHint,#rollTip){top:20%;max-width:46vw;padding:4px 13px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;font-size:12px;line-height:1.5;letter-spacing:.02em}
+/* 和文字提醒共用一个位置，有提醒时先让开 */
+body.touch:has(#toasts > .toast,#warn:not(:empty)) :is(#wristHint,#rollTip){visibility:hidden}
+body.touch :is(#wristHint,#rollTip){top:calc(var(--teamB,28px) + 5px);max-width:46vw;filter:none;box-shadow:none;padding:4px 13px;border:0;border-image:none;border-radius:9px;background:#0a1216a6;font-size:12px;line-height:1.5;letter-spacing:.02em}
 body.touch :is(#wristHint,#rollTip) small{display:none}
 
 /* ---------- 成就与图鉴：压力表下方一枚小章加一行字 ---------- */
@@ -3763,6 +3765,9 @@ body.touch :is(#schoolCard h2,#schoolCard.alarm h2){font-size:13px}
 body.touch #schoolText{margin-top:1px;font-size:12px;line-height:1.42}
 body.touch #schoolLive{margin-top:2px;font-size:12.5px}
 body.touch #schoolBar{height:2px;margin-top:4px}
+body.touch #schoolAsk{grid-template-columns:1fr 1fr;gap:4px}
+body.touch #schoolAsk p{grid-column:1/-1}
+body.touch #schoolAsk button{min-width:0;line-height:1.3;white-space:normal}
 body.touch #schoolCard.alarm{background:#4a120cb8}
 body.touch.reading-wrist #schoolCard{width:27vw}
 
@@ -3852,6 +3857,7 @@ body.touch .quickSlot:has(.quickCount:not(:empty)) .quickTrack{display:none}
 /* 岸上只留摇杆和视角 */
 .onDeck:not(.tEdit) #touchUI > :not(#tStick):not(#tLook){display:none!important}
 body.touch :is(#dockMap,#dockUse){border:1px solid var(--edge);border-radius:12px;background:var(--glass)}
+body.touch #dockClock{padding:4px 11px;border:0;border-image:none;border-radius:9px;background:#0a121680;filter:none;font-size:12px}
 body.touch #dockUse{border-color:#ff9a52b0;padding:10px 18px;font-size:14px;letter-spacing:.06em}
 
 /* 联机：聊天键和队友标签 */
