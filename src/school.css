@@ -8,15 +8,15 @@
 .station .card .schoolTray h3::before{display:none}
 .schoolBoard{flex:1;min-height:0;display:flex;flex-direction:column;gap:.8em}
 
-/* 深度剖面：六张证书挂在同一根下潜的引导绳上 */
+/* 深度剖面：九张证书挂在同一根下潜的引导绳上 */
 .schoolRoute{position:relative;flex:0 0 38%;min-height:10em;border-radius:.4em;overflow:hidden;
   background:radial-gradient(ellipse 60% 90% at 8% -30%,#9be7e055,transparent 70%),linear-gradient(#1b6a70,#0f3f49 26%,#08222b 58%,#03090d)}
 .schoolRoute svg{position:absolute;inset:0;width:100%;height:100%}
 .schoolRoute path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .schoolRoute .rope{stroke:#e8d9ad66;stroke-width:2;stroke-dasharray:7 6}
 .schoolRoute .done{stroke:#f4cf7a;stroke-width:3.5}
-#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;gap:.55em;margin:0;padding:.3em .8em .3em .35em;transform:translate(-1.35em,-50%);white-space:nowrap;
-  color:#d5e3e4;background:#051a20c4;border:1px solid #6f96985e;border-radius:99px;font-size:1em;text-align:left}
+#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;gap:.55em;margin:0;padding:.25em .65em .25em .3em;transform:translate(-1.35em,-50%);white-space:nowrap;
+  color:#d5e3e4;background:#051a20c4;border:1px solid #6f96985e;border-radius:99px;font-size:.86em;text-align:left}
 #panelCard .schoolRoute button:hover{border-color:#f4cf7a}
 .schoolRoute i{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;border:1.5px solid #9fbdbd;font:600 1em/1 var(--f-num);color:#e8f1f1}
 .schoolRoute span{font-weight:600;line-height:1.2}
@@ -79,6 +79,7 @@
   background:radial-gradient(ellipse at 82% -8%,var(--sun,#8fe0dc66),transparent 52%),repeating-radial-gradient(ellipse at 14% 116%,#ffffff0a 0 1px,transparent 1px 15px),linear-gradient(155deg,var(--a,#17525a),var(--b,#0a2a33) 58%,#071b22)}
 /* 证书越深，光越少 */
 .lv-cavern{--a:#14474f;--b:#092530}.lv-intro{--sun:#8fe0dc3d;--a:#123c47;--b:#081f29}.lv-cave{--sun:#8fe0dc24;--a:#15313f;--b:#081923}
+.lv-mix{--sun:#c5a5ff33;--a:#2a2c55;--b:#10142c}.lv-ccr{--sun:#82e1bc33;--a:#12433b;--b:#08211e}.lv-ccrdeep{--sun:#82e1bc1c;--a:#0f1c1c;--b:#050909}
 .lv-deco{--sun:#a9c8ff24;--a:#1b2c49;--b:#0a1526}.lv-deep{--sun:#f4cf7a1f;--a:#15171f;--b:#07090d}
 .diveCard.fresh{animation:cardIn 1.4s ease both}
 @keyframes cardIn{from{opacity:0}}
@@ -125,12 +126,12 @@
 #schoolCard.alarm #schoolTag{color:#ffb9a0}
 #schoolCard.alarm #schoolLive{color:#ffd9a6}
 @keyframes alarmPulse{50%{filter:drop-shadow(0 0 18px #ff4a26b0)}}
-body.school-open #desktopShortcuts,body.in-school :is(#info,#rollTip,#dockMap,#returnGuide,#btnPGauges,#btnPFeedback,#tMap,#tPack){display:none!important}
+body.school-open #desktopShortcuts,body.in-school :is(#info,#rollTip,#dockMap,#returnGuide,#btnPGauges,#btnPFeedback,#tMap),body.in-school:not(.school-pack) #tPack{display:none!important}
 body.in-school:not(.school-quick) :is(#quickHud,#tDock),body.in-school:not(.school-swap) #tTank{display:none!important}
 body.school-open:not(.touch) #signals{left:calc(50% + min(22vw,190px));width:44vw}
 body.in-school:not(.school-quick) #status :is([data-k=reel],[data-k=glow]){display:none}
 body.school-blind :is(#spg,#status [data-k=gas],#tWrist){visibility:hidden}
-body:has(:is(#pause,#panel):not(.hidden)) :is(#schoolCard,#schoolMark,#namePlates){visibility:hidden}
+body:has(#pause:not(.hidden)) #schoolCard,body:not(.school-bench):has(#panel:not(.hidden)) #schoolCard,body:has(:is(#pause,#panel):not(.hidden)) :is(#schoolMark,#namePlates){visibility:hidden}
 body.touch #schoolCard{font-size:13px;top:calc(32px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);width:min(44vw,390px);padding:calc(var(--kp) + 1px) calc(var(--kp) + 7px)}
 body.touch #schoolCard h2,body.touch #schoolCard.alarm h2{font-size:14px}
 body.touch #schoolText{margin-top:3px;font-size:12.5px;line-height:1.45}
@@ -142,6 +143,18 @@ body.touch #schoolAsk p{font-size:12px;line-height:1.4}
 body.touch #schoolNext{margin-top:5px;min-height:32px;padding:3px 12px}
 body.touch #schoolMarks{margin-top:5px;gap:3px}body.touch #schoolMarks i{font-size:10.5px;padding:0 6px}
 body.touch.reading-wrist #schoolCard{left:auto;right:calc(var(--gauge) + 24px + var(--sr));transform:none;width:27vw}
+
+/* 装备台和背包打开时，写字板收成顶上一条，盖在面板上面 */
+body.school-bench:has(:is(#panel,#packOverlay):not(.hidden)) #schoolCard{z-index:40;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(58em,94vw);padding:calc(var(--kp) + 1px) calc(var(--kp) + 14px)}
+body.school-bench:has(:is(#panel,#packOverlay):not(.hidden)) #schoolText{margin-top:.2em;line-height:1.5}
+.schoolHere{outline:3px solid #ffd166!important;outline-offset:2px;border-radius:5px;animation:schoolHere 1s ease-in-out infinite}
+@keyframes schoolHere{50%{outline-color:#ff8a3c}}
+
+/* 面镜进水 */
+#schoolMask{position:fixed;inset:0;z-index:8;pointer-events:none;overflow:hidden}
+#schoolMask[hidden]{display:none}
+#schoolMask i{position:absolute;left:-5%;right:-5%;bottom:0;height:calc(var(--water,0)*100%);border-top:2px solid #d8fff24d;border-radius:50% 50% 0 0/14px 14px 0 0;
+  background:linear-gradient(#7fc4bd59,#2c6f7599);-webkit-backdrop-filter:blur(11px);backdrop-filter:blur(11px)}
 
 /* 头顶名牌 */
 #namePlates{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden}
@@ -160,4 +173,4 @@ body.touch.reading-wrist #schoolCard{left:auto;right:calc(var(--gauge) + 24px + 
   .schoolBrief{gap:.6em}.schoolBrief p{line-height:1.45}#schoolWhy{min-height:2.4em}
   .diveCard{min-height:0;padding:.9em 1.2em}
 }
-@media(prefers-reduced-motion:reduce){.diveCard.fresh,#schoolCard.alarm{animation:none}}
+@media(prefers-reduced-motion:reduce){.diveCard.fresh,#schoolCard.alarm,.schoolHere{animation:none}}

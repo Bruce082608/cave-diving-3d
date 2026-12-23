@@ -1,11 +1,15 @@
 // 潜水学校的学籍：上过的课、通过的考核、证书和联机时佩戴的头衔。跟着个人生涯保存，换存档、换地图都在。
+// 按难度排列。needs 是报考前要先拿到的证书。
 const SCHOOL_CERTS = [
   { id: 'ow', name: '开放水域潜水员', short: '开放水域', en: 'Open Water Diver', enShort: 'Open Water', depth: 18 },
-  { id: 'cavern', name: '洞口潜水员', short: '洞口', en: 'Cavern Diver', enShort: 'Cavern', depth: 30 },
-  { id: 'intro', name: '初级洞穴潜水员', short: '初级洞穴', en: 'Intro Cave Diver', enShort: 'Intro Cave', depth: 30 },
-  { id: 'cave', name: '完全洞穴潜水员', short: '完全洞穴', en: 'Full Cave Diver', enShort: 'Full Cave', depth: 40 },
-  { id: 'deco', name: '减压潜水员', short: '减压', en: 'Decompression Diver', enShort: 'Deco', depth: 45 },
-  { id: 'deep', name: '深洞三混潜水员', short: '深洞三混', en: 'Deep Cave Trimix Diver', enShort: 'Deep Trimix', depth: 100 },
+  { id: 'cavern', name: '洞口潜水员', short: '洞口', en: 'Cavern Diver', enShort: 'Cavern', depth: 30, needs: ['ow'] },
+  { id: 'intro', name: '初级洞穴潜水员', short: '初级洞穴', en: 'Intro Cave Diver', enShort: 'Intro Cave', depth: 30, needs: ['cavern'] },
+  { id: 'mix', name: '混合气潜水员', short: '混合气', en: 'Mixed Gas Diver', enShort: 'Mixed Gas', depth: 45, needs: ['ow'] },
+  { id: 'ccr', name: 'CCR 潜水员', short: 'CCR', en: 'CCR Diver', enShort: 'CCR', depth: 30, needs: ['mix'] },
+  { id: 'cave', name: '完全洞穴潜水员', short: '完全洞穴', en: 'Full Cave Diver', enShort: 'Full Cave', depth: 40, needs: ['intro'] },
+  { id: 'deco', name: '减压潜水员', short: '减压', en: 'Decompression Diver', enShort: 'Deco', depth: 45, needs: ['cave'] },
+  { id: 'deep', name: '深洞三混潜水员', short: '深洞三混', en: 'Deep Cave Trimix Diver', enShort: 'Deep Trimix', depth: 100, needs: ['deco'] },
+  { id: 'ccrdeep', name: 'CCR 深洞潜水员', short: 'CCR 深洞', en: 'Deep CCR Diver', enShort: 'Deep CCR', depth: 100, needs: ['ccr', 'deep'] },
 ];
 const SchoolRecord = (() => {
   const CERT = /^[a-z]{2,8}$/, MARK = /^[a-z]{2,8}(\.[a-z0-9]{1,12}){1,2}$/, NO = /^[A-Z0-9-]{4,24}$/;
