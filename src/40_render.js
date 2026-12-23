@@ -831,13 +831,13 @@ class Post {
         tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
-        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 }, uMask: { value: 1 },
+        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 }, uMask: { value: 1 }, uLens: { value: 1 },
         uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
       }, this.ov),
       fragmentShader: OVERLAY + /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
-        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin, uMask;
+        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin, uMask, uLens;
         uniform vec2 uRes;
         uniform vec3 uWatch;
         varying vec2 vUv;
@@ -876,7 +876,7 @@ class Post {
           wob += vec2(sin(uv.y * 5.2 + t * 0.75 + cos(uv.x * 3.1 - t * 0.4)), cos(uv.x * 4.4 - t * 0.62 + sin(uv.y * 3.5 + t * 0.5))) * (nPow * 0.0095 + uCo2 * 0.0055);
           wob += vec2(sin(uv.y * 70.0 + t * 3.0 + sin(uv.x * 23.0 + t * 1.7) * 2.0), cos(uv.x * 60.0 - t * 2.4 + sin(uv.y * 19.0) * 2.0)) * uHaloD * 0.011;
           uv = clamp(uv + wob, 0.002, 0.998);
-          float lens = uWatch.z > 0.0 ? smoothstep(uWatch.z, uWatch.z * 1.32, length((uv - uWatch.xy) * vec2(uAspect, 1.0))) : 1.0;
+          float lens = uWatch.z > 0.0 ? smoothstep(uWatch.z, uWatch.z * 1.32, length((uv - uWatch.xy) * vec2(uAspect, 1.0))) : 1.0; lens *= uLens;
           float ca = 0.0018 * lens + r2 * (0.011 * lens + uNarc * 0.018 + uCo2 * 0.012) + uNarc * 0.0065 + uHaloD * 0.004;
           vec3 col;
           col.r = texture2D(tScene, clamp(uv + c * ca, 0.001, 0.999)).r;
@@ -1103,8 +1103,11 @@ class Post {
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
     renderer.shadowMap.needsUpdate = flashShadowDue();
     cam.layers.set(0);
+    const sea = SEA && SEA.optics.before(sc, cam);      // 露出水面时海面单独画在最后，才能折射、倒映别的东西
+    if (sea) renderer.setRenderTarget(this.rt.scene);
     renderer.render(sc, cam);
     renderer.autoClear = false;
+    if (sea) SEA.optics.after(this, cam);
     const ov = this.ov;
     ov.tDepth.value = this.rt.scene.depthTexture;
     // 装备那一遍会清掉深度：散射和泥沙要在它之前读世界的深度。

@@ -259,7 +259,11 @@ function prepareDiveGraphics() {
 // 正好卡在起跳和刚入水的瞬间。加载时放进样例文字，近乎透明地画在加载画面上面（压在下面的层会被跳过，等于没画）。
 // will-change 让它们各成一层，和潜水时的画法一致
 function warmHud(on) {
-  const hud = $('hud'), ct = $('cineTitle'), tip = $('rollTip'), key = '<kbd>E</kbd>';
+  const hud = $('hud'), ct = $('cineTitle'), tip = $('rollTip'), key = '<kbd>E</kbd>', notes = $('achievementNotices');
+  // 图鉴和勋章的横幅：牌面、投影和每一枚印章也先画一遍（印章从大图里裁，格子不同，浏览器用的绘制程序也不同）。
+  // 动画停在全亮的那一段，和真出现时一样走合成
+  notes.inert = on; notes.style.cssText = on ? 'opacity:.012;will-change:opacity;z-index:9998' : '';
+  notes.innerHTML = on ? ['fieldFlash', 'medalFlash'].map((c, i) => `<div class="achievementNotice struck ${c}" style="animation-delay:-2s;animation-iteration-count:infinite">${i ? ACHIEVEMENT_IDS.map(id => medalArt(id)).join('') : [...ATLAS_BY_ID.keys()].map(atlasSeal).join('')}<div class="struckText"><small>图鉴点亮</small><b>始源天坑</b></div></div>`).join('') : '';
   UI.setText('info', on ? '<div class="loc">始源天坑</div><div class="prog"><span>已发现<b>0/0</b></span></div>' : '');
   UI.setText('prompt', on ? key + ' 握住引导绳' : '');
   UI.setText('status', on ? '<span class="st"><i>线轴</i><b><em class="on">0</em> m<small>布线中</small></b></span>' : '');
@@ -426,6 +430,7 @@ async function boot() {
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
+  game.atlas.photo();      // 浏览器头一次压照片要一百多毫秒，趁加载先压一张，发现第一种岩石时就不顿
   if (game.coop || school) RemoteDivers.update(0, []);
   setLoad('完成', 1);
   // 训练水域不接房间服务，也不弹更新手记。
