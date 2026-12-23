@@ -1799,7 +1799,7 @@ body.touch #dockUse::before{display:none}
 }
 #loopLed{position:absolute;left:calc(50% - 4px);bottom:17%;width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor,0 0 14px currentColor}
 .loopSetup{grid-column:1/-1;display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;color:#b8d6d1;font-size:13px;margin:0 0 7px}
-.tintRow{display:flex;align-items:center;gap:8px;font-size:13px;color:#b8d6d1}
+#packBox .supplyCard .tintNext{flex:none;justify-content:center;gap:0;width:26px;height:26px;min-width:0;min-height:0;padding:0;font-size:0}
 .tintNext{display:inline-flex;align-items:center;gap:7px;margin:0}
 .tintNext i{width:15px;height:15px;border-radius:50%;background:var(--tint);border:1px solid #0b1416}
 .loopSetup b{color:#90e3c3;letter-spacing:.1em}
@@ -41372,7 +41372,6 @@ function renderPack(el) {
         <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${used / PACK_CAP * 100}%"></i></span>
           <span data-tip="${lo.ccr?'应急瓶共':'主背瓶与'} ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">${lo.ccr?'应急':'总气量'} ${Math.round(totalL)} L</span></div>
         ${packGridHTML(preview.inv, 'loadout')}
-        ${lo.reel || lo.glow ? `<div class="tintRow"><span>颜色</span>${lo.reel ? tintPickerHTML('ropeColor') : ''}${lo.glow ? tintPickerHTML('glowColor') : ''}</div>` : ''}
       </div>
     </div>
     <div class="supplyTray">
@@ -41383,7 +41382,7 @@ function renderPack(el) {
             ${packItemSVG(key)}
             <div class="supplyTxt"><b>${key === 'ccr' ? 'CCR 主机' : it.name}</b></div>
           </div>
-          <div class="supplyCtl"><button class="sm" aria-label="减少${it.name}" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" aria-label="增加${it.name}" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
+          ${lo[key] && TINTS[(key==='reel'?'ropeColor':key+'Color')] ? tintPickerHTML((key==='reel'?'ropeColor':key+'Color')) : ''}<div class="supplyCtl"><button class="sm" aria-label="减少${it.name}" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" aria-label="增加${it.name}" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
         </div>`;
       }).join('')}
     </div>
