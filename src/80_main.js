@@ -834,7 +834,7 @@ function openSlotsPanel(back = null) {
     for (const b of root.querySelectorAll('[data-slot-reset]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotReset, 10);
-        if (!await stationConfirm(`重随新图 · 存档位 ${idx+1}`,'选择新难度后会生成一座随机洞穴，原来的探索进度、遗体和装备记录将被清空。' + (regionProgress(idx) ? '\n' + bi('这个存档位在归墟之海的进度也会一起清空。', 'Progress in the Sea of Guixu for this slot will be erased too.') : ''),'选择难度')) return;
+        if (!await stationConfirm(`重随新图 · 存档位 ${idx+1}`,'选择新难度后会生成一座随机洞穴，原来的探索进度、遗体和装备记录将被清空。' + (regionProgress(idx) ? '\n' + bi('这个存档位在帕劳的进度也会一起清空。', 'Progress in Palau for this slot will be erased too.') : ''),'选择难度')) return;
         // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
         const old = loadAllSlots()[idx];
         openDifficultyPanel((diff) => {
@@ -865,7 +865,7 @@ function openSlotsPanel(back = null) {
     for (const b of root.querySelectorAll('[data-slot-del]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
-        if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在归墟之海的进度。', 'This includes progress in the Sea of Guixu.') : ''),'确认删除')) return;
+        if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在帕劳的进度。', 'This includes progress in Palau.') : ''),'确认删除')) return;
         const curSlots = loadAllSlots();
         curSlots[idx] = null;
         if (idx === game.slot) {

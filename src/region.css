@@ -15,9 +15,10 @@
 .regionKick em.open{background:#3fb8a0;color:#02211b;font-weight:700;text-shadow:none}
 .regionKick,.regionKick em{white-space:nowrap}
 #panel .regionText h2{margin:.1em 0 .14em;font:700 clamp(32px,min(6cqw,11.4cqh),124px)/1.1 var(--f-serif);letter-spacing:.06em;color:#fbfefd}
-#panel .regionText blockquote{margin:0 0 .7em;padding:0;border:0;font:clamp(12px,min(1.12cqw,2.15cqh),23px)/1.75 var(--f-serif);letter-spacing:.05em;color:#d2e9ec}
-.regionText cite{font-style:normal;color:#8fbcc6;margin-left:.7em;white-space:nowrap}
-#panel .regionText>p:not(.regionKick){margin:0 0 1em;font-size:clamp(13px,min(1.12cqw,2.15cqh),23px);line-height:1.75;color:#e6f2f2}
+#panel .regionText .regionWhere{margin:0 0 .7em;font:clamp(12px,min(1.02cqw,1.95cqh),21px)/1.6 var(--f-num);letter-spacing:.06em;color:#a9d3da}
+#panel .regionMedals small i{font-style:normal;white-space:nowrap}
+#panel .regionText .regionBased{margin:-.35em 0 1.1em;font-size:clamp(11px,min(.9cqw,1.7cqh),18px);line-height:1.6;color:#8fbcc6}
+#panel .regionText>p:not(.regionKick,.regionWhere,.regionBased){margin:0 0 1em;font-size:clamp(13px,min(1.12cqw,2.15cqh),23px);line-height:1.75;color:#e6f2f2}
 .regionMedals{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;font-size:clamp(12px,min(1.02cqw,1.95cqh),21px)}
 .regionMedals span{width:clamp(24px,min(2.7cqw,5.1cqh),54px);aspect-ratio:1;display:block}
 .regionMedals .medal{width:100%;height:100%;margin:0}
@@ -53,8 +54,8 @@ html[lang="en"] :is(.regionKick,#panel .regionView h1){letter-spacing:.08em}
   .regionMap small{font-size:10.5px;text-wrap:balance}
   #panel .regionStrip .regionMap{padding:6px 7px}
   html[lang="en"] #panel .regionText h2{font-size:clamp(24px,8.6cqh,40px)}
-  .regionText blockquote,.regionPlace{display:none}
-  #panel .regionText>p:not(.regionKick){line-height:1.5;margin-bottom:.4em}
+  #panel .regionText :is(.regionWhere,.regionBased),.regionPlace{display:none}
+  #panel .regionText>p:not(.regionKick,.regionWhere,.regionBased){line-height:1.5;margin-bottom:.4em}
   .regionSave,.regionActs{margin-top:.4em}
   #panel .regionActs button{min-height:36px;padding:.35em 1.2em}
 }

@@ -30,7 +30,7 @@ const file = path.join(__dirname, '../洞穴潜水.html');
     assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu), '没有确认硬件渲染：' + gpu);
     const click = s => page.$eval(s, el => el.click()), text = s => page.$eval(s, el => el.textContent);
     const shot = async name => { if (process.env.DIVE_PREVIEW) { await new Promise(f => setTimeout(f, 1400)); await page.screenshot({path: `${process.env.DIVE_PREVIEW}${name}.png`}); } };
-    assert.doesNotMatch(await text('#menu'), /归墟之海/, '主菜单不应直接出现第二张图');
+    assert.doesNotMatch(await text('#menu'), /帕劳/, '主菜单不应直接出现第二张图');
 
     for (const lang of ['zh', 'en']) {
       if (await page.evaluate(() => document.documentElement.lang.slice(0, 2)) !== lang) await click('#btnLangQuick');
@@ -62,7 +62,7 @@ const file = path.join(__dirname, '../洞穴潜水.html');
         }
         if (width > 900) {
           await click('.regionPlace nav button:nth-child(4)');
-          assert.equal(await text('.regionPlace b'), lang === 'zh' ? '方壶' : 'Fanghu Blue Hole');
+          assert.equal(await text('.regionPlace b'), lang === 'zh' ? '蓝洞' : 'Blue Holes');
           assert.equal(await page.$$eval('.regionShot.on', a => a.length), 1);
         }
         await click('#setClose');

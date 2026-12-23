@@ -1,6 +1,6 @@
 // =====================================================================
 //  选图页：主菜单点「开始探索」先到这里，选好地图再选难度。
-//  六个位置，前两张有名字，后四张占位。第二张「归墟之海」在网页版和公开下载版里只有预告；
+//  六个位置，前两张有名字，后四张占位。第二张「帕劳」在网页版和公开下载版里只有预告；
 //  本地版（SEA_EDITION）集齐第一张图的八枚主成就后可以进入，作者在自己电脑上调试时可以提前进。
 //  画面都截自游戏：region-dark 是标题镜头，其余六张见 ocean/tools/teaser.cjs。
 // =====================================================================
@@ -9,16 +9,16 @@ const RegionBoard = (() => {
   const MAPS = [
     { id: 'cave', name: ['无光之域', 'The Lightless Realm'], order: ['第一张图', 'Map One'], shots: [['dark']],
       text: ['丛林深处有几座天坑，底下连着没有光的水下迷宫。沿引导绳往里走，把地图一点点画出来，再活着回来。', 'Deep in the jungle, a few sinkholes open into a flooded maze without light. Follow the guideline in, chart it piece by piece, and come back alive.'] },
-    { id: 'sea', name: ['归墟之海', 'Sea of Guixu'], order: ['第二张图', 'Map Two'],
-      quote: ['渤海之东，不知几亿万里，有大壑焉，实惟无底之谷，其下无底，名曰归墟。', 'East of the Bohai, countless miles away, lies a great abyss, a valley without a floor. Its name is Guixu.'],
-      text: ['洞穴之外，是一整片海。从月牙湾跳进礁湖，越过堡礁，沿断崖下潜。礁石底下，还有六公里长的水下迷宫在等你。', 'Beyond the caves lies an open sea. Dive from Crescent Cove into the lagoon, cross the barrier reef and follow the wall down. Six kilometres of flooded maze wait beneath the reef.'],
+    { id: 'sea', name: ['帕劳', 'Palau'], order: ['第二张图', 'Map Two'],
+      where: ['西太平洋 · 北纬 7°20′ 东经 134°28′', 'Western Pacific · 7°20′N 134°28′E'], based: ['地名取自真实海图，位置和深度按关卡重新编排', 'Place names are real; positions and depths are rearranged for the game'],
+      text: ['一串长满丛林的石灰岩岛。从鲤鱼岛跳进礁湖，穿过德国水道，沿大断层下潜。冰河时代的雨水在礁石底下蚀出溶洞，后来海水上涨，成了六公里长的水下迷宫。', 'Limestone islands thick with jungle. Dive from Carp Island into the lagoon, pass German Channel and follow the Big Drop-off down. Ice-age rain hollowed out the rock beneath the reef; the rising sea made it six kilometres of flooded maze.'],
       shots: [
-        ['coast', ['月牙湾', 'Crescent Cove'], ['石灰岩峭壁下的木栈桥，脚下就是礁湖。', 'A wooden pier under limestone cliffs, with the lagoon at your feet.']],
-        ['reef', ['千色礁', 'Garden of a Thousand Colours'], ['阳光穿过水面，在珊瑚和鱼群上来回晃动。', 'Sunlight ripples over coral and passing schools of fish.']],
-        ['wall', ['坠蓝崖', 'The Blue Fall'], ['海床在这里断开，直落百米。', 'The seabed ends here and drops a hundred metres.']],
-        ['pot', ['方壶', 'Fanghu Blue Hole'], ['环礁正中的大蓝洞，四壁通向水下迷宫。', 'A great blue hole at the heart of the atoll, its walls opening into a flooded maze.']],
-        ['cave', ['潮音洞', 'Cave of Tides'], ['天窗漏下的光柱，照进礁石深处的大厅。', 'Shafts of light reach the halls deep inside the reef.']],
-        ['deep', ['归墟', 'Guixu'], ['所有的海水，最终都流向那里。', 'Every sea flows there in the end.']],
+        ['coast', ['鲤鱼岛', 'Carp Island'], ['石灰岩峭壁下的木栈桥，脚下就是礁湖。', 'A wooden pier under limestone cliffs, with the lagoon at your feet.']],
+        ['reef', ['恩格梅利斯礁', 'Ngemelis Reef'], ['阳光穿过水面，在珊瑚和鱼群上来回晃动。', 'Sunlight ripples over coral and passing schools of fish.']],
+        ['wall', ['大断层', 'Big Drop-off'], ['礁盘在这里断开，崖壁直落深海。', 'The reef ends here and the wall drops into deep water.']],
+        ['pot', ['蓝洞', 'Blue Holes'], ['礁盘上的大竖井，四壁通向水下迷宫。', 'A great shaft in the reef, its walls opening into a flooded maze.']],
+        ['cave', ['吊灯洞', 'Chandelier Cave'], ['天窗漏下的光柱，照着冰河时代长成的钟乳石。', 'Shafts of light fall on stalactites that grew in the ice ages.']],
+        ['deep', ['帕劳海沟', 'Palau Trench'], ['海床在这里裂开，一路沉到八千米。', 'The seabed splits open here and falls away to eight thousand metres.']],
       ] },
     ...[['第三张图', 'Map Three'], ['第四张图', 'Map Four'], ['第五张图', 'Map Five'], ['第六张图', 'Map Six']].map(order => ({ order })),
   ];
@@ -55,9 +55,10 @@ const RegionBoard = (() => {
     const button = locked ? bi('提前进入（本地版）', 'Enter early (local build)') : bi('选择这张地图', 'Dive this map');
     return `<p class="regionKick">${bi(...m.order)}<em class="${cls}">${state}</em></p>
       <h2>${bi(...m.name)}</h2>
-      ${m.quote ? `<blockquote>${bi(...m.quote)}<cite>${bi('《列子·汤问》', 'Liezi')}</cite></blockquote>` : ''}
+      ${m.where ? `<p class="regionWhere">${bi(...m.where)}</p>` : ''}
       <p>${bi(...m.text)}</p>
-      ${locked ? `<div class="regionMedals">${ACHIEVEMENT_IDS.map(id => `<span title="${ACHIEVEMENTS[id].name}">${medalArt(id, !game.achievements.has(id))}</span>`).join('')}<small>${bi('集齐「无光之域」的八枚成就后开放', 'Opens once you collect all eight medals of the Lightless Realm')}　${n} / 8</small></div>` : ''}
+      ${m.based ? `<p class="regionBased">${bi(...m.based)}</p>` : ''}
+      ${locked ? `<div class="regionMedals">${ACHIEVEMENT_IDS.map(id => `<span title="${ACHIEVEMENTS[id].name}">${medalArt(id, !game.achievements.has(id))}</span>`).join('')}<small>${bi('集齐「无光之域」的八枚成就后开放', 'Opens once you collect all eight medals of the Lightless Realm')}　<i>${n} / 8</i></small></div>` : ''}
       ${go ? `<div class="regionSave">${progress(m.id)}</div><div class="regionActs"><button type="button" class="primary" id="regionGo">${button}</button><button type="button" id="regionSlots">${bi('更换存档', 'Change save')}</button></div>` : ''}`;
   }
   function shot(i, user) {
@@ -120,7 +121,7 @@ const RegionBoard = (() => {
   }
   // 集齐八枚主成就的那一刻
   function opened() {
-    achievementNotice(SEA_EDITION ? bi('第二张图「归墟之海」已开放', 'The Sea of Guixu is now open') : bi('八枚成就集齐 · 「归墟之海」即将在 Steam 上线', 'All eight medals · The Sea of Guixu is coming to Steam'));
+    achievementNotice(SEA_EDITION ? bi('第二张图「帕劳」已开放', 'The second map, Palau, is now open') : bi('八枚成就集齐 · 「帕劳」即将在 Steam 上线', 'All eight medals · Palau is coming to Steam'));
   }
   return { open, enter, arrive, opened, back: () => flag('maps'), MAPS };
 })();
