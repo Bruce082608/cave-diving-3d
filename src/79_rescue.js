@@ -121,7 +121,7 @@ const Rescue = (() => {
     cp.path=null;
     audio.gear('tank-on');
     silt.spawn(cp.pos.x,cp.pos.y+.2,cp.pos.z,14,0,.2,0,.9,1);
-    UI.toast('浮力袋和拖带绳已系好。带到任意一座天坑的水面','',5000);
+    UI.toast('浮力袋和拖带绳已系好。带到任意一座'+(game.sea?'潜点的水面，或浮出海面等小艇':'天坑的水面'),'',5000);
     if (!rope) {
       rope=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,1,5),patchMaterial(new THREE.MeshStandardMaterial({color:0xd8781f,roughness:.7}),{}));
       ALL_PATCHED.push(rope.material); rope.frustumCulled=false;
@@ -220,7 +220,7 @@ const Rescue = (() => {
     return `<h2>${b.own?'你留下的遗体':'失联潜水员 · '+esc(b.name)}</h2>
       <div class="corpseSub">${b.kind==='post'?'搜寻委托 · '+ago(b.at)+'发布':'在全服共探中遇难 · '+ago(b.at)}</div>
       ${b.note?`<p class="bodyNote">${esc(b.note)}</p>`:''}
-      <p class="bodyNote">系上浮力袋后，这位潜水员会跟在你身后。拖带时游得慢，也更费气。到任意一座天坑的水面出水，就算送回岸上。</p>
+      <p class="bodyNote">系上浮力袋后，这位潜水员会跟在你身后。拖带时游得慢，也更费气。到任意一座${game.sea?'潜点出水，或登上来接人的小艇':'天坑的水面出水'}，就算送回岸上。</p>
       ${rows.length?`<div class="lootList">${rows.join('')}</div>`:''}
       <div class="btnRow"><button type="button" id="btnHaul" class="primary"${near?'':' disabled'}>系上拖带绳，带回岸上</button>
       <button type="button" id="btnCorpseClose">离开（${IS_TOUCH?'返回':'Esc'}）</button></div>`;
@@ -252,7 +252,7 @@ const Rescue = (() => {
   // 队伍面板的一行提示：在带人，或还有几个人等着被找到。
   function line() {
     if (!ready || Coop.detached) return '';
-    if (haul) return `正在带 ${esc(haul.net.name)} 上岸 · 到天坑水面出水`;
+    if (haul) return `正在带 ${esc(haul.net.name)} 上岸 · 到${game.sea?'潜点':'天坑'}水面出水`;
     const n=[...list.values()].filter(cp=>!cp.net.by).length;
     return n?`${n} 人失联 · 地图上圈出了搜寻范围`:'';
   }
@@ -263,7 +263,7 @@ const Rescue = (() => {
     const best=board.best.map(r=>`<li><span translate="no">${esc(r.by)}</span><b>${r.n} 位</b></li>`).join('');
     const recent=board.recent.map(r=>`<li><span>${esc(r.by)} 带回了 ${esc(r.name)}</span><time>${ago(r.at)}</time></li>`).join('');
     return `<div class="rescueBoard"><section><h2>遗体回收</h2>
-      <p class="lead">全服共探中遇难的玩家会留在水下，岸站也会定期发布搜寻委托。地图上的橙色圆圈是搜寻范围，人在圈内的某处。找到后系上拖带绳，带到任意一座天坑的水面。</p>
+      <p class="lead">全服共探中遇难的玩家会留在水下，岸站也会定期发布搜寻委托。地图上的橙色圆圈是搜寻范围，人在圈内的某处。找到后系上拖带绳，带到任意一座${game.sea?'潜点':'天坑'}的水面。</p>
       ${rows?`<ul class="rescueList">${rows}</ul>`:'<p class="lead">目前没有等待搜寻的人。新的委托会陆续发布。</p>'}
       ${open.length?'<button class="primary" id="rescueMap">在三维地图上查看搜寻范围</button>':''}</section>
       <aside><h3>已带回 ${board.total} 位</h3>${DiveProfile.brought?`<p>其中由你带回 ${DiveProfile.brought} 位</p>`:''}

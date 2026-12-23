@@ -576,7 +576,8 @@ test('全服共探：空服常驻、50 人直接出发、附近动作与语音�
   assert.deepEqual(heard,closest)
   a.packet('survey',{seq:1,cells:[-12,87],disc:[4],sq:[2],trails:[]})
   assert.equal((await a.read('surveyAck')).seq,1)
-  assert.deepEqual((await group[49].read('world')).map.cells,[-12,87])
+  const seen=(await group[49].read('world')).map
+  assert.deepEqual([seen.cells,seen.disc,seen.sq],[[-12,87],[4],[2]])
   const st=a.tanks[0]
   for (const p of [a,b]) p.packet('request',{op:{kind:'take',key:st.key,version:1,seq:1},p:{kit:[],p:st.np,state:'diving',stages:0}})
   async function receipt(p){
@@ -738,4 +739,38 @@ test('遗体回收：委托自动补足，先到者拖带，放下、断线、�
   assert(!room.squad.snapshot().allBodies.some(x=>x.name===p.name),'新委托换了人')
   room.close(); room=open(); t.after(()=>room.close())
   assert.equal(room.squad.open,3); assert.equal(room.squad.snapshot().rescued.total,2)
+})
+
+test('限时地图：独立的说明文件、范围和开放时间，到点停止加入并请人离开', {timeout:8000},async t=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cave-event-')), eventFile=path.join(dir,'event.json')
+  const until=ms=>fs.writeFileSync(eventFile,JSON.stringify({until:new Date(Date.now()+ms).toISOString()}))
+  until(3600000)
+  const map={id:'PALAUSEA',key:'demo',name:'示例',terrain:'demo-v1',seed:7,reach:1300,places:3,squeezes:1,tanks:[],sites:[[900,-20,5],[0,-20,5],[-900,-20,5]]}
+  const server=start({port:0,map,eventFile,eventTick:30})
+  await once(server,'listening')
+  const at='127.0.0.1:'+server.address().port
+  t.after(()=>{ server.closeAllConnections(); server.close(); fs.rmSync(dir,{recursive:true,force:true}) })
+  const get=(u,o)=>fetch('http://'+at+u,o)
+  async function dial(first){
+    const ws=new WebSocket('ws://'+at+'/coop',{origin:'http://'+at}), got=[]
+    ws.on('message',d=>got.push(JSON.parse(d)))
+    await once(ws,'open'); ws.send(JSON.stringify(first))
+    return {ws,async read(type){ for(;;){ const m=got.find(m=>m.type===type); if(m) return m; await new Promise(r=>setTimeout(r,10)) } }}
+  }
+  const join={type:'join',code:'PALAUSEA',shared:1,recover:true}
+  assert.equal((await (await get('/palau/event')).json()).open,true)
+  assert.match((await (await dial({type:'create',recover:true})).read('error')).message,/只开放全服共探/)
+  const a=await dial(join), {ticket,config}=await a.read('launch')
+  assert.deepEqual([config.region,config.seed],['demo',7])
+  assert.equal((await get('/palau/pass')).status,403)
+  assert.equal((await get('/palau/enter',{method:'POST',body:'nope'})).status,403)
+  const cookie=(await get('/palau/enter',{method:'POST',body:ticket})).headers.get('set-cookie').split(';')[0]
+  assert.equal((await get('/palau/pass',{headers:{cookie}})).status,204)
+  const b=await dial({type:'resume',code:'PALAUSEA',ticket,recover:true})
+  await b.read('room')
+  until(-1000)
+  assert.match((await b.read('ended')).message,/已结束/)
+  assert.equal((await get('/palau/pass',{headers:{cookie}})).status,403)
+  assert.match((await (await dial(join)).read('error')).message,/已结束/)
 })

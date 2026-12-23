@@ -93,9 +93,9 @@ function writeSave() {
   // 存档位已经改好、正等着刷新时，不能再把当前进度写回去。
   if (reloadingForSlots) return;
   if (game.school) return;   // 训练水域不碰探索存档
-  if (SEA) { SEA.save(); return; }   // 第二水域有自己的存档，洞穴存档原样不动
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
+  if (SEA) { SEA.save(); return; }   // 第二水域有自己的存档，洞穴存档原样不动
   if (game.observer || !game.world || !game.explore) return;
   try {
     const slots = loadAllSlots();

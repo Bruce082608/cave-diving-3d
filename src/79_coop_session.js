@@ -1,7 +1,7 @@
 // 生涯档案只在本人设备写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
 const Coop = (() => {
   const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
-  const R = CoopRules, key='coop.departure.v1', protocol=1;
+  const R = CoopRules, key='coop.departure.v1', noticeKey='coop.notice.v1', protocol=1;
   const peers=new Map(), ready=new Set(), loaded=new Set(), lines=new Map();
   // 队伍面板只用到网络和去留：最近收到的各人姿态时间（回传测延迟）、往返延迟、离队记录和名字
   const recv=new Map(), links=new Map(), gone=new Map(), names=new Map();
@@ -11,6 +11,8 @@ const Coop = (() => {
   function fingerprint(world) {
     let hash=world.seed|0;
     for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
+    // 帕劳的碰撞只用距离场，各人画质不同也是同一张图
+    if (world.sea) return `sea-v1:${world.prims.length}:${hash>>>0}`;
     return `contact-v2:${world.voxel}:${world.prims.length}:${hash>>>0}`;
   }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0;
@@ -233,14 +235,21 @@ const Coop = (() => {
     const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
-    CareerVault.reload();
+    if (!config.region) return CareerVault.reload();
+    net.enter(ticket).then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
   }
+  const notice=text=>{ try { sessionStorage.setItem(noticeKey,text); } catch {} };
+  // 限时地图的网页离开队伍就没有别的用处。带上原因回首页，不再往下载入。
+  function goHome(text) { notice(text); CareerVault.reload(); return new Promise(()=>{}); }
   async function prepare() {
     if (!net) return;
     try {
       const raw=sessionStorage.getItem(key); sessionStorage.removeItem(key);
-      const cfg=raw && JSON.parse(raw);
-      status={...await net.status(cfg)};
+      let cfg=raw && JSON.parse(raw), error=sessionStorage.getItem(noticeKey);
+      sessionStorage.removeItem(noticeKey);
+      // 通行证失效时服务器把人送回首页，这里没有那张图，不能拿票据去占位。
+      if (cfg?.region && !SEA) { cfg=null; error||='限时地图暂时进不去，请回到大厅重试'; }
+      status={...await net.status(cfg),...(error?{error}:{})};
       if (!roomsReady()) return;
       net.onEvent(event);
       if (cfg && status.room) {
@@ -252,7 +261,9 @@ const Coop = (() => {
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }
+      if (SEA_EDITION==='event' && !trip) return goHome('请从联机大厅进入限时地图');
     } catch(e) {
+      if (SEA_EDITION==='event') return goHome(e.message);
       if (!net.web) { status={}; return; }
       status={...await net.status(),error:e.message};
       net.onEvent(event);
@@ -303,7 +314,8 @@ const Coop = (() => {
       net.catchup?.();
     }
     CoopChat.sync();
-    if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
+    if (trip.region) toast(bi('全服共探 · 帕劳限时体验，语音仅附近可听','Palau, limited time. Voice carries only to divers nearby'));
+    else if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
     else toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
     CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」打字或开麦' : `远征开始。按 ${CoopChat.keyLabel} 打字或开麦，Esc 收起`);
   }
@@ -330,7 +342,7 @@ const Coop = (() => {
     if (trip && started) {
       detached=true; release(); peers.clear(); pending=null;
       room={...room,host:room.me,members:room.members.filter(m=>m.id===room.me)};
-      toast(trip.shared?'已离线 · 后续探索和放置不会保存，可独自返程':'连接中断 · 可在本地继续返程');
+      toast(trip.region && reason?reason+'，可独自返程':trip.shared?'已离线 · 后续探索和放置不会保存，可独自返程':'连接中断 · 可在本地继续返程');
       CoopChat.system((reason||'连接中断')+'，可独自返程');
     } else if (trip) { leave(); }
     else { room=null; selected=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
@@ -935,7 +947,8 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
+  const limited=()=>net?.web && !SEA ? net.limited().catch(()=>null) : Promise.resolve(null);
+  const api={limited,decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

@@ -1,0 +1,25 @@
+[Unit]
+Description=Cave Dive limited-time shared map
+After=network.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=cave-rooms-palau
+Environment=CAVE_WORLD_FILE=/var/lib/cave-rooms-palau/common.sqlite
+Environment=CAVE_MAP_FILE=/opt/cave-rooms/palau/map.json
+Environment=CAVE_EVENT_FILE=/opt/cave-rooms/palau/event.json
+WorkingDirectory=/opt/cave-rooms
+Environment=CAVE_ORIGIN=http://43.129.24.162:8080
+Environment=PORT=18744
+ExecStart=/opt/cave-rooms/node /opt/cave-rooms/palau/server/rooms.cjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
