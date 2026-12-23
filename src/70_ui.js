@@ -25,6 +25,8 @@ const UI = {
     if (game.state === 'dying' || game.state === 'dead') return;
     const stack = this.toastEl;
     const place = cls === 'discovery';
+    // 手机上提示只留一行，读完就走
+    if (IS_TOUCH) ms = Math.min(ms, (cls === 'bad' ? 3000 : place ? 2600 : 1400) + (text + (detail || '')).length * 55);
     // 连按同一按键时续时。重复的地名仍可能对应不同地点。
     const repeat = !place && Array.from(stack.children).find(el =>
       el.dataset.kind === cls && el.textContent === text);
@@ -51,8 +53,8 @@ const UI = {
       }
       stack.appendChild(d);
       // 先移除普通回执，危急信息不会被连续操作冲掉。
-      const limit = IS_TOUCH || innerHeight < 600 ? 2 : 3;
-      while (stack.childElementCount > limit) {
+      const limit = innerHeight < 600 ? 2 : 3;
+      while (IS_TOUCH ? stack.querySelectorAll('.toast:not(.discovery)').length > 1 : stack.childElementCount > limit) {
         (stack.querySelector('[data-kind=""]') || stack.querySelector('.warn') ||
           stack.querySelector('.discovery') || stack.firstElementChild).remove();
       }
@@ -424,9 +426,15 @@ const UI = {
     const W = 560, H = 48, g = this.hiDPI(this.compass, W, H), N = HUDF.num;
     g.clearRect(0, 0, W, H);
     const heading = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
+    // 手机上不画底板，刻度直接浮在画面里，每一笔垫一道暗边，亮水里也看得清
+    const bare = IS_TOUCH;
     const grd = g.createLinearGradient(0, 0, W, 0);
     grd.addColorStop(0, 'rgba(4,11,13,0)'); grd.addColorStop(0.22, 'rgba(4,11,13,0.5)'); grd.addColorStop(0.78, 'rgba(4,11,13,0.5)'); grd.addColorStop(1, 'rgba(4,11,13,0)');
-    g.fillStyle = grd; g.fillRect(0, 2, W, 28);
+    if (!bare) { g.fillStyle = grd; g.fillRect(0, 2, W, 28); }
+    const word = (t, x, y, a) => {
+      if (bare) { g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = `rgba(4,14,18,${a * .6})`; g.strokeText(t, x, y); g.lineWidth = 1; }
+      g.fillText(t, x, y);
+    };
     const pxPerDeg = 3.2, LBL = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineWidth = 1;
     for (let a = Math.ceil((heading - 88) / 5) * 5; a <= heading + 88; a += 5) {
@@ -434,21 +442,27 @@ const UI = {
       const aa = ((a % 360) + 360) % 360;
       const fade = clamp(1 - Math.pow(Math.abs(x - W / 2) / (W / 2), 2), 0, 1);
       const major = aa % 15 === 0;
-      g.strokeStyle = `rgba(236,230,210,${fade * (major ? 0.8 : 0.38)})`;
+      if (bare) {
+        g.lineWidth = 3; g.strokeStyle = `rgba(4,14,18,${fade * (major ? .42 : .26)})`;
+        g.beginPath(); g.moveTo(x + 0.5, 30); g.lineTo(x + 0.5, major ? 20 : 24); g.stroke(); g.lineWidth = 1;
+      }
+      g.strokeStyle = `rgba(236,230,210,${fade * (major ? (bare ? 1 : 0.8) : (bare ? .6 : 0.38))})`;
       g.beginPath(); g.moveTo(x + 0.5, 29); g.lineTo(x + 0.5, major ? 21 : 25); g.stroke();
       if (aa % 45 === 0) {
         const card = aa % 90 === 0;
         g.fillStyle = aa === 0 ? `rgba(255,106,77,${fade})` : `rgba(244,239,223,${fade * (card ? 1 : 0.66)})`;
-        g.font = (card ? '600 14px ' : '12px ') + N; g.fillText(LBL[aa], x, 17);
+        g.font = (card ? '600 14px ' : '12px ') + N; word(LBL[aa], x, 17, fade);
       }
     }
     // 航向标与读数
     g.fillStyle = HUDC.beam;
     g.beginPath(); g.moveTo(W / 2, 24); g.lineTo(W / 2 - 5, 31); g.lineTo(W / 2 + 5, 31); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(4,11,13,0.72)'; g.beginPath(); g.roundRect(W / 2 - 23, 32, 46, 15, 4); g.fill();
-    g.strokeStyle = 'rgba(244,207,122,0.55)'; g.stroke();
+    if (!bare) {
+      g.fillStyle = 'rgba(4,11,13,0.72)'; g.beginPath(); g.roundRect(W / 2 - 23, 32, 46, 15, 4); g.fill();
+      g.strokeStyle = 'rgba(244,207,122,0.55)'; g.stroke();
+    }
     g.fillStyle = '#f4efdf'; g.font = '600 13px ' + N;
-    g.fillText(String(Math.round(heading) % 360).padStart(3, '0') + '°', W / 2, 44);
+    word(String(Math.round(heading) % 360).padStart(3, '0') + '°', W / 2, 44, 1);
     g.textAlign = 'left';
   },
 
@@ -1169,6 +1183,7 @@ function settingsHTML() {
   <div class="row"><span>视角灵敏度</span><input type="range" id="setSens" min="0.3" max="2.5" step="0.05" value="${s.sens}"></div>
   ${IS_TOUCH ? `<div class="row"><span>按键大小</span><input type="range" id="setTouchScale" min="0.8" max="1.3" step="0.05" value="${s.touchScale}"></div>
   <div class="row"><span>按键不透明度</span><input type="range" id="setTouchAlpha" min="0.35" max="1" step="0.05" value="${s.touchAlpha}"></div>
+  <label class="row"><span>一直显示按键名称</span><input type="checkbox" id="setTouchNames" ${s.touchNames ? 'checked' : ''}></label>
   <label class="row"><span>左右手互换</span><input type="checkbox" id="setTouchFlip" ${s.touchFlip ? 'checked' : ''}></label>
   <div class="row"><span>按键位置</span><button type="button" class="sm" id="setTouchEdit">拖动调整</button></div>` : ''}
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
@@ -1364,6 +1379,7 @@ function openPanel(html, onClose, prop = '') {
     if ($('setTouchScale')) {
       bind('setTouchScale', 'touchScale', Number, TouchLayout.apply);
       bind('setTouchAlpha', 'touchAlpha', Number, TouchLayout.apply);
+      $('setTouchNames').onchange = e => { SETTINGS.touchNames = e.target.checked; saveSettings(); TouchLayout.apply(); };
       $('setTouchFlip').onchange = e => TouchLayout.flip(e.target.checked);
       $('setTouchEdit').onclick = () => TouchLayout.edit();
     }

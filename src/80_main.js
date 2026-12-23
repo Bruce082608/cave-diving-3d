@@ -1209,11 +1209,11 @@ function syncRollTip() {
     const kbd = id => '<kbd>' + K(id) + '</kbd>';
     const real = DIFF().id === 'real';
     el.innerHTML = '<small>水下滚转</small>' + (IS_TOUCH
-      ? '在右侧视角区放上两根手指，像拧旋钮一样旋转身体'
+      ? '两根手指按在右侧，像拧旋钮一样转，可以侧身过窄缝'
       : '按住 ' + kbd('rollL') + ' / ' + kbd('rollR') + ' 向左或向右滚转，<kbd>←</kbd> / <kbd>→</kbd> 也可以，鼠标侧键微调')
-      + '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>'
-      + (real ? '完全拟真不会自动回正，反向滚转恢复水平'
-        : (IS_TOUCH ? '' : '按住 ' + kbd('level') + ' 回正，') + '设置里可开启自动回正');
+      + (IS_TOUCH ? '' : '<br>过窄缝先对准通道，再侧身让气瓶避开岩壁<br>')
+      + (IS_TOUCH ? '' : real ? '完全拟真不会自动回正，反向滚转恢复水平'
+        : '按住 ' + kbd('level') + ' 回正，设置里可开启自动回正');
   }
   el.classList.toggle('hidden', !on);
 }
@@ -3690,6 +3690,8 @@ function updateDiving(dt, elapsed) {
           : '<kbd>' + K('interact') + '</kbd> 查看潜水员遗体（装备已取空）';
       }
       if (SEA) prompt = SEA.prompt(atCen, prompt);
+      // 手机上交互键已经写着动作，不再重复一遍
+      if (IS_TOUCH && !stN && !cpN && (prompt.endsWith('</kbd> 握住引导绳') || (d.onLine && prompt.startsWith('握着引导绳')) || (atCen && prompt.includes('出水休整')))) prompt = '';
       if (Rescue.haul && !prompt) prompt = '<kbd>' + K('interact') + '</kbd> 放下遗体 · 拖带中，到天坑水面出水';
       if (LineRetrieve.progress) prompt = '正在收绳 ' + Math.round(LineRetrieve.progress * 100) + '%';
       else if (LineRetrieve.picking) prompt = '正在收回' + LineRetrieve.picking;
@@ -3698,6 +3700,7 @@ function updateDiving(dt, elapsed) {
       if (DiveGuide.needsGrip || DiveGuide.needsRelease) prompt = '';
       if (game.school) prompt = game.school.prompt(sign, prompt);
       if (sqState.stuck > 0) prompt = '卡住了！' + (IS_TOUCH ? '往后拉摇杆' : '按 <kbd>' + K('back') + '</kbd> 往后退') + '，或按住 <kbd>' + K('calm') + '</kbd> 冷静下来慢慢扭出来';
+      if (IS_TOUCH) prompt = prompt.replace('<kbd>' + K('interact') + '</kbd> ', '');
       UI.setText('prompt', prompt);
       $('prompt').classList.toggle('sign-reading', !!sign && prompt === sign);
     }
@@ -5373,6 +5376,8 @@ function syncDiveUI() {
   touchUI.classList.toggle('hidden', !playing);
   document.body.classList.toggle('playing', playing);
   if (wasVisible !== playing) { resetTouch(); TouchLayout.apply(); }
+  if (diving && !touch.greeted) TouchLayout.greet();
+  touch.greeted = diving;
 }
 // ---------- 全屏 ----------
 const deskWin = window.caveWindow && typeof window.caveWindow.setFullscreen === 'function' ? window.caveWindow : null;
@@ -5508,11 +5513,13 @@ function enterFullscreen(manual = false) {
 // 竖屏提示上的「全屏并横屏」：安卓浏览器全屏后可以直接锁定横屏；iPhone 不支持网页全屏，按钮不显示
 if (FS_OK) { $('rotateGo').hidden = false; $('rotateGo').onclick = (e) => { e.stopPropagation(); enterFullscreen(); }; }
 const _tb = {};
-// 触屏按钮的文字与状态：只改 .tl 文字和 lit / dim / act，不动按钮自己的形状类
+// 触屏按钮的文字与状态：只改 .tl 文字、图标和 lit / dim / act，不动按钮自己的形状类
+const TB_ICON = { 抓绳: 'rope', 松绳: 'rope', 出水: 'exit', 取瓶: 'tank', 搜寻: 'find', 交接: 'swap', 解拖: 'drop', 放下: 'drop', 回起点: 'home', 推进: 'prop', 冲刺: 'fin', 加速: 'fin' };
 function tbSet(id, text, cls) {
   const el = $(id); if (!el) return;
   const key = text + '|' + cls; if (_tb[id] === key) return; _tb[id] = key;
   (el.querySelector('.tl') || el).textContent = text;
+  if (id === 'tAct' || id === 'tBoost') el.querySelector('use').setAttribute('href', '#ti-' + (TB_ICON[text] || (id === 'tAct' ? 'hand' : 'fin')));
   const has = ' ' + (cls || '') + ' ';
   for (const c of ['lit', 'dim', 'act']) el.classList.toggle(c, has.includes(' ' + c + ' '));
 }
@@ -5538,6 +5545,7 @@ function updateTouchButtons(d, atCen, nearLine, stN, cpN) {
   tbShow('tGear',d.dpvHeld && !casualDive());
   tbSet('tGear',d.dpvFault || d.driveGear.name,d.dpvFault?'lit':'');
   tbSet('tBoost', d.dpvHeld ? '推进' : '冲刺', d.dpvThrust > 0 ? 'act' : '');
+  tbSet('tCalm', '稳呼吸', sqState.stuck > 0 || d.co2 > .7 ? 'lit' : '');
   const real = buoyReal();
   tbShow('tInf', real); tbShow('tDef', real);
 }
@@ -5551,6 +5559,7 @@ function setupTouch() {
   stack.id = 'tStack';
   stack.append($('decoCard'), $('prompt'), $('status'));
   $('touchUI').insertBefore(stack, $('tDock'));
+  for (const id of ['tDock', 'tSys']) $(id).addEventListener('pointerdown', TouchLayout.wake, true);
   for (const b of document.querySelectorAll('#touchUI [data-hold], #touchUI [data-tap]')) {
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();

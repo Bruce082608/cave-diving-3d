@@ -40,6 +40,7 @@ const TouchLayout = (() => {
     b.style.setProperty('--tk',scale());
     b.style.setProperty('--ta',alpha());
     b.classList.toggle('tFlip',!!SETTINGS.touchFlip);
+    b.classList.toggle('tNames',!!SETTINGS.touchNames);
     for (const id of IDS) if (id!=='tStick') move(id);
     if (touch.stickId==null) { const [x,y]=stick(); placeStick(x,y,0,0,false); }
   }
@@ -63,7 +64,7 @@ const TouchLayout = (() => {
   function clash() {
     const list=IDS.map(id=>{
       const el=$(id), r=el.getBoundingClientRect();
-      return {el,r,x:r.x+r.width/2,y:r.y+r.height/2,round:/^t(Stick|Act|Up|Boost|Down)$/.test(id)};
+      return {el,r,x:r.x+r.width/2,y:r.y+r.height/2,round:/^t(Stick|Act)$/.test(id)};
     }).filter(o=>o.r.width);
     let any=false;
     for (const a of list) {
@@ -139,5 +140,15 @@ const TouchLayout = (() => {
     restore?.(); restore=null;
     saveSettings(); apply();
   }
-  return {apply,flip,edit,done,stick,scale,get editing(){return editing;}};
+  // 底部工具和系统键几秒不碰就变淡，碰一下恢复。入水后先显示一会儿按键名称。
+  let quiet=0, intro=0;
+  function wake() {
+    document.body.classList.remove('tQuiet');
+    clearTimeout(quiet); quiet=setTimeout(()=>document.body.classList.add('tQuiet'),5000);
+  }
+  function greet() {
+    document.body.classList.add('tIntro'); wake();
+    clearTimeout(intro); intro=setTimeout(()=>document.body.classList.remove('tIntro'),9000);
+  }
+  return {wake,greet,apply,flip,edit,done,stick,scale,get editing(){return editing;}};
 })();
