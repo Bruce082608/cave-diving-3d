@@ -151,7 +151,7 @@ const DivePlanner = (() => {
     const g = graph();
     const cenId = discoveredCenotes().some(c => c.id === S.cen) ? S.cen : discoveredCenotes()[0].id;
     const src = g.surf.get(cenId);
-    if (src == null) return { g, cenId, cands: [], tv: -1, err: '这个天坑还没有下去过。' };
+    if (src == null) return { g, cenId, cands: [], tv: -1, err: game.sea ? '这个潜点还没有下去过。' : '这个天坑还没有下去过。' };
     const sp = dijkstra(g, src);
     const cands = candidates(g, sp, cenId);
     let tv = -1, point = null, targetKey = S.target?.key;
@@ -166,7 +166,7 @@ const DivePlanner = (() => {
       else if (t.key === 'point') { point = planPoint(g,sp,t); tv = point?.v ?? -1; }
     }
     const res = { g, sp, cands, tv, cenId, targetKey, through:tv >= 0 && g.V[tv].surface != null };
-    if (tv < 0 && targetKey?.startsWith('exit:')) return Object.assign(res, {err:'请选择不同的出水天坑，并先探通两座天坑之间的路线。'});
+    if (tv < 0 && targetKey?.startsWith('exit:')) return Object.assign(res, {err:game.sea?'请选择不同的出水潜点，并先探通两处之间的路线。':'请选择不同的出水天坑，并先探通两座天坑之间的路线。'});
     if (tv < 0) return Object.assign(res, { err: S.target ? '从这里无法到达原目的地，请重新选点。' :
       !g.runs.length && cands.length ? '首次规划可选择井内绳端，预览下潜和返程。' :
       cands.length ? '选择目的地，或点选三维图上的已知路线和地点。' : '先下水探路，走过的路线会出现在这里。' });
@@ -359,7 +359,7 @@ const DivePlanner = (() => {
     const cenOpts = discoveredCenotes().map(c => `<option value="${c.id}" ${c.id === r.cenId ? 'selected' : ''}>${cenoteOptionLabel(c)}</option>`).join('');
     const toggle = (k, label) => `<label class="plToggle">${packItemSVG(GAS_TANK_ITEM[k] || k)}<span>${label}</span><input type="checkbox" data-pl="${k}" ${S[k] ? 'checked' : ''}></label>`;
     return `<div class="plForm">
-      <label><span>入水天坑</span><select data-pl="cen">${cenOpts}</select></label>
+      <label><span>${game.sea ? '入水潜点' : '入水天坑'}</span><select data-pl="cen">${cenOpts}</select></label>
       <label><span>目的地</span><select data-pl="target">${targets(r)}</select></label>
       <label><span>目的地停留</span><select data-pl="bottom" ${r.through ? 'disabled' : ''}>${[0, 2, 5, 10, 20, 30].map(v => `<option value="${v}" ${v === (r.through ? 0 : S.bottom) ? 'selected' : ''}>${v ? v + ' 分钟' : '不作停留'}</option>`).join('')}</select></label>
       <div class="plTools">${toggle('dpv', '水下推进器')}${toggle('ccr', 'CCR 循环呼吸')}</div>
@@ -387,7 +387,7 @@ const DivePlanner = (() => {
   function mapHTML() {
     return `<div class="plChart">
         <canvas class="plMap" tabindex="0" aria-label="三维规划图：点选已知路线或地点设置目的地"></canvas>
-        <div class="plViews">${game.coop?.trip.shared?'<button type="button" id="btnPlanPlayers"></button>':''}<button type="button" id="btnPlanLabels"></button><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
+        <div class="plViews">${game.coop?.trip.markers?'<button type="button" id="btnPlanPlayers"></button>':''}<button type="button" id="btnPlanLabels"></button><button data-holo="top">俯视</button><button data-holo="side">侧视</button><button data-holo="reset">复位</button></div>
         <span class="plTip" role="status"></span>
       </div>
       <div class="plLegend"><span class="perm">已探索</span><span class="laid">自布线</span><span class="stg">存气瓶</span>

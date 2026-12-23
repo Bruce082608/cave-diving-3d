@@ -142,6 +142,8 @@ function createHoloMap(fig, plan = null) {
     }
     for (const s of game.staged || []) { S.staged.push(s.pos.x, s.pos.y, s.pos.z); inc(s.pos.x, s.pos.y, s.pos.z); }
 
+    // 第二水域把整片海床的等深线投出来，探过的洞穴叠在里面
+    if (SEA && !plan) { S.lines = SEA.contours(); for (const r of S.lines) for (let j = 0; j < r.length; j += 12) inc(r[j], r[j + 1], r[j + 2]); }
     if (!Number.isFinite(x0)) { const c = w.cenotes[0]; x0 = x1 = c.x; z0 = z1 = c.z; }
     S.cx = (x0 + x1) * 0.5; S.cz = (z0 + z1) * 0.5;
     // 投影柱半径 = 离中心最远的内容（比包围盒对角线紧，地图能放得更大）
@@ -151,6 +153,7 @@ function createHoloMap(fig, plan = null) {
     farRun(S.cells, 3); farRun(S.tubes, 7);
     for (let j = 0; j < S.tubes.length; j += 7) far(S.tubes[j + 3], S.tubes[j + 5]);
     for (const r of S.trails) farRun(r, 3);
+    for (const r of S.lines || []) farRun(r, 3);
     for (const r of S.laid) farRun(r, 3);
     for (const q of S.sq) farRun(q.run, 3);
     farRun(S.staged, 3);
@@ -361,13 +364,20 @@ function createHoloMap(fig, plan = null) {
       }
       g.stroke();
       for (const [x, y, d] of ticks) labels.push({ text: d ? '−' + -d + ' m' : '水面', x: x - 12, y: y + 4, pri: 8, font: '11px ' + HUDF.num, color: 'rgba(160,236,255,0.7)', align: 'right', fixed: true });
-      if (S.yBot < HALO_Y) {
+      if (!SEA && S.yBot < HALO_Y) {
         g.setLineDash([4, 7]);
         g.strokeStyle = 'rgba(120,180,255,0.26)'; g.lineWidth = 1;
         g.beginPath(); ring(S.cx, HALO_Y, S.cz, R, R, 72); g.stroke();
         g.setLineDash([]);
         if (P(axX, HALO_Y, axZ)) labels.push({ text: '盐跃层', x: qx + 8, y: qy + 4, pri: 8, font: '11px ' + HUDF.cjk, color: 'rgba(140,190,255,0.75)', align: 'left', fixed: true });
       }
+    }
+
+    if (S.lines) {
+      const by = new Map();
+      for (const r of S.lines) { const k = bucket(r[1]); (by.get(k) || by.set(k, []).get(k)).push(r); }
+      g.lineWidth = 1;
+      for (const [k, runs] of by) { g.strokeStyle = k ? col(k, 0.42) : 'rgba(214,250,240,0.8)'; g.beginPath(); for (const r of runs) poly(r); g.stroke(); }
     }
 
     // 4) 已探索体素雾点

@@ -36,13 +36,14 @@ const SaveFile = (() => {
     if (!Object.hasOwn(DIFFICULTIES,out.mode)) out.mode='normal';
     return out;
   }
-  function clean(s) {
+  // world 给出时按那张固定地图核对，否则先按种子生成一遍洞穴
+  function clean(s, world=null) {
     if (!s || typeof s!=='object' || !Number.isSafeInteger(s.seed) || !s.seed) throw Error('文件里没有可用的存档');
     const gen=Array.isArray(s.gen) && s.gen.length<=8 && s.gen.every(g=>g===null || (g && Array.isArray(g.p) && g.p.length<=512 &&
       g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n))) ? s.gen.map(g=>g && {p:[...g.p],n:g.n}) : undefined;
     // 先生成一遍这座洞穴。编号对不上的地点和窄洞不带进来，免得进游戏后才出错。
-    let w;
-    try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
+    let w=world;
+    if (!w) try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
     const int=max=>v=>Number.isSafeInteger(v) && v>=0 && v<max;
     const difficulty=Object.hasOwn(DIFFICULTIES,s.difficulty)?s.difficulty:undefined;
     const out={
@@ -94,10 +95,12 @@ const SaveFile = (() => {
     try { data=JSON.parse(raw); } catch { throw Error('这不是本游戏导出的存档文件'); }
     if (data?.kind!==KIND) throw Error('这不是本游戏导出的存档文件');
     if (!(data.version<=VERSION)) throw Error('存档来自更新的游戏版本，请先更新游戏');
-    return {slot:clean(data.slot),career:data.career && typeof data.career==='object'?data.career:null};
+    // 第二水域的进度只有带着那张地图的版本才能核对
+    const sea=data.sea && typeof SeaSave!=='undefined' ? SeaSave.clean(data.sea,data.slot?.seed) : null;
+    return {slot:clean(data.slot),sea,career:data.career && typeof data.career==='object'?data.career:null};
   }
-  function pack(slot,career) {
-    return JSON.stringify({kind:KIND,version:VERSION,exportedAt:new Date().toISOString(),slot,career});
+  function pack(slot,career,sea=null) {
+    return JSON.stringify({kind:KIND,version:VERSION,exportedAt:new Date().toISOString(),slot,career,...(sea?{sea}:{})});
   }
   function filename(slot,index) {
     const d=new Date(), two=n=>String(n).padStart(2,'0');
@@ -121,7 +124,7 @@ const SaveFile = (() => {
     if (index===game.slot) writeSave(); else DiveProfile.save();
     const slot=loadAllSlots()[index];
     if (!slot) throw Error('这个存档位是空的');
-    return deliver(filename(slot,index),pack(slot,DiveProfile.dump()));
+    return deliver(filename(slot,index),pack(slot,DiveProfile.dump(),regionProgress(index)));
   }
   function choose() {
     return new Promise(resolve=>{
@@ -139,7 +142,7 @@ const SaveFile = (() => {
     const file=await choose();
     if (!file) return false;
     if (file.size>MAX_BYTES) throw Error('文件过大，不是本游戏的存档');
-    const {slot,career}=read(await file.text()), old=loadAllSlots()[index];
+    const {slot,career,sea}=read(await file.text()), old=loadAllSlots()[index];
     const about=`洞穴 #${slot.seed} · ${(DIFFICULTIES[slot.difficulty]||DIFFICULTIES.normal).name} · 探索 ${(slot.exploreFrac*100).toFixed(1)}% · 下潜 ${slot.dives} 次 · 保存于 ${fmtSaveTime(slot.updatedAt)}`;
     const answer=await stationConfirm(`导入到存档位 ${index+1}`,about+'\n'+(old?`存档位 ${index+1} 里的洞穴 #${Number(old.seed)} 会被替换，无法撤销。`:'这个存档位目前是空的。'),
       old?'替换并导入':'导入',career?'同时合并生涯档案（勋章、图鉴、累计记录）':'');
@@ -148,6 +151,7 @@ const SaveFile = (() => {
     slots[index]=slot;
     try { saveAllSlots(slots); }
     catch { throw Error('浏览器存储空间不足，原存档没有改动'); }
+    if (sea) SeaSave.put(index,sea);
     if (career && answer.checked) DiveProfile.absorb(career);
     if (index===game.slot) reloadForSlots();
     return true;

@@ -25,6 +25,7 @@ const CareerVault=(()=>{
     }
     out.atlas=[...found.values()];
     if((a.school||b.school)&&typeof SchoolRecord!=='undefined') out.school=SchoolRecord.union(a.school,b.school);
+    if((a.sea||b.sea)&&typeof RegionRecord!=='undefined') out.sea=RegionRecord.union(a.sea,b.sea);
     return out;
   }
   function open(){

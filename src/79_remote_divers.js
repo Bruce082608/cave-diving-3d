@@ -378,5 +378,7 @@ const RemoteDivers = (() => {
 
   // 平滑后的显示位置，头顶名牌跟着它走
   const at = id => { const d = pool.find(a => a.id === id); return d?.root.visible ? d.root.position : null; };
-  return { prepare, update, clear, visibleState, motion, advance, pose, at };
+  // 模型的骨骼，供接在人身上的东西（共用气源的软管）取位置
+  const rig = id => { const d = pool.find(a => a.id === id); return d?.root.visible ? d : null; };
+  return { prepare, update, clear, visibleState, motion, advance, pose, at, rig };
 })();

@@ -540,6 +540,8 @@ const PackGrid = {
   },
 };
 const PLAYER_R = 0.42;
+// 徒手游动的推力和水阻，两者相除就是稳定速度：平时约 1.3 m/s，冲刺约 2.4 m/s
+const SWIM_ACC = 2.4, SPRINT_ACC = 4.3, SWIM_DRAG = 1.8;
 const FLOAT_Y = .17;                   // 浮在水面时眼睛高出水面多少
 const GF_LO = 0.4, GF_HI = 0.85;
 const ZHL16C = [[4, 1.2599, 0.505], [8, 1.0, 0.6514], [12.5, 0.8618, 0.7222], [18.5, 0.7562, 0.7825], [27, 0.62, 0.8126], [38.3, 0.5043, 0.8434],
@@ -1160,7 +1162,7 @@ class Diver {
     if (dpvPropelling && tl <= 0.1) { thrust.copy(fwd); tl = 1; }
     const boost = !dpvHeld && inp.boost && tl > 0.1 && !this.outOfGas;
     const dpvTightMul = dpvPropelling ? lerp(0.45, 1.0, smooth(0.7, 1.35, corridorClear)) : 1;
-    let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? 4.3 : 2.4)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
+    let acc = (dpvPropelling ? this.driveGear.speed * TS / 60 * this.driveGear.drag * dpvTightMul : (boost ? SPRINT_ACC : SWIM_ACC)) * (this.dcs > 40 ? (dpvPropelling ? 0.75 : 0.6) : 1) * (this.outOfGas ? 0.7 : 1) * (1 - 0.24 * smooth(0.55, 1.0, this.co2));
     if (dpvPropelling && this.towLoad>1) acc*=.7;
     else if (this.haul) acc*=.74;
     if (this.hasDpv && !casualDive() && (this.dpvFault || this.dpvBat<=0)) acc *= .8;
@@ -1213,7 +1215,7 @@ class Diver {
       this.vel.addScaledVector(lineTan, -this.vel.dot(lineTan) * Math.min(1, dt * 8));
     }
     // 阻力
-    this.vel.multiplyScalar(Math.exp(-((dpvPropelling ? this.driveGear.drag : 1.8) + 1.6 * (inp.squeeze || 0)) * dt));
+    this.vel.multiplyScalar(Math.exp(-((dpvPropelling ? this.driveGear.drag : SWIM_DRAG) + 1.6 * (inp.squeeze || 0)) * dt));
     // 贴着窄洞岩棱沿轴游动时向中间收肩。只修正横向速度，保留原本的姿态门槛和倒退方向。
     const fit=this.squeezeFit;
     if (fit && sqAmt>.32 && openNow<.5 && !lineTan && !this.tow?.active && Math.abs(thrust.dot(fit.axis))>.25) {
@@ -1436,12 +1438,12 @@ class Diver {
     let ds = -0.028;
     // 握住绳、看得见荧光棒都能稳住人。两样都有时，关灯省电也不会越来越慌。
     if (env.dark) ds += 0.12 * (this.onLine && env.glow ? 0 : this.onLine || env.glow ? 0.3 : 1);
-    ds += 0.035 * smooth(0.3, 1.2, env.silt);   // 泥云让人心慌，但不是一瞬间就慌到顶
-    if (env.lost) ds += 0.012;
+    // 泥云只在附近找不到绳时才添一分不安。贴着洞底游总会扬起泥来，手边有绳就不该为此发慌。
+    if (env.lost) ds += 0.012 + 0.016 * smooth(0.3, 1.2, env.silt);
     if (this.hasCCR ? this.loopAlarm : this.tanks[0].bar < START_BAR * 2 / 3 * 0.75) ds += 0.006;
     if (this.bestBar < 60) ds += 0.03;
     if (env.squeeze > 0.1) ds += 0.045 * env.squeeze;
-    else if (env.tight) ds += 0.035;
+    else if (env.tight && !this.onLine) ds += 0.035;
     if (env.stuck) ds += 0.16;
     if (this.violation > 0.4) ds += 0.04;
     ds += 0.012 * this.ear + 0.05 * this.vertigo;   // 耳痛、天旋地转让人发慌（心率、耗气随之上升）
@@ -1449,7 +1451,7 @@ class Diver {
     if (this.co2 > 0.35) ds += smooth(0.35, 1.0, this.co2) * 0.055;   // 碳醉带来强烈窒息焦虑（气饿感）
     const ak = this.activeLightKind;
     if (ak !== 'primary' && ak !== 'dpv' && env.inCave) ds += 0.01;
-    if (impact > 0.4) ds += impact * 0.6;
+    if (impact > (this.touchN?.y > .5 ? 1.3 : .4)) ds += impact * 0.6;   // 落到洞底不算撞击，除非是猛地砸下去
     if (this.outOfGas) ds += 0.2;
     this.calm = inp.calm && sp < 0.35 && !this.outOfGas;
     if (this.calm) ds -= 0.11;

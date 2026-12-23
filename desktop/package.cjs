@@ -8,6 +8,8 @@ const runtime = path.dirname(require('electron'))
 const appDir = path.join(out, 'resources', 'app')
 const steamConfig = JSON.parse(fs.readFileSync(path.join(__dirname, 'steam.config.json'), 'utf8'))
 const releaseMode = process.argv.includes('--release')
+// 加上 --with-sea 才把第二水域一起打包。平时发给玩家的局域网版不带
+const withSea = process.argv.includes('--with-sea')
 
 const native = 'dist/win64/'
 const sdk = 'node_modules/steamworks.js/'
@@ -16,7 +18,7 @@ const KEEP_LOCALES = new Set(['en-US.pak', 'zh-CN.pak', 'zh-TW.pak'])
 
 const files = [
   'package.json',
-  '洞穴潜水.html',
+  withSea ? '洞穴潜水-本地版.html' : '洞穴潜水.html',
   ...['main', 'preload', 'lan', 'steam', 'saves'].map(name => `desktop/${name}.cjs`),
   'desktop/steam.config.json',
   'desktop/icon.png',

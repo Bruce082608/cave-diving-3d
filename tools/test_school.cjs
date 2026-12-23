@@ -188,16 +188,20 @@ async function main() {
     for (let i = from; i <= to; i++) {
       await shot(p, `${cert}${i}-brief`);
       await begin(p);
-      let at = -1, tense = 0;
+      let at = -1, tense = 0, shared = 0;
       for (let guard = 0; guard < 30; guard++) {
         const r = await play(p, `r=>r.i>${at}&&!r.wait&&(r.c.t>.5||r.steps[r.i].read||r.answer)`, 9000);
         if (r.step === null) break;
         assert(r.step > at, `${cert} 第 ${i} 课卡住 ${JSON.stringify(r)}`);
         at = r.step;
+        // 共用教练的气源时，软管一头在教练背上，一头在自己嘴边
+        const hose = await p.evaluate(() => { const { School, SchoolHose: h, SchoolCoach, camera } = __dbg; return School.run?.share ? [h.visible, h.ends[0].distanceTo(SchoolCoach.pos), h.ends[1].distanceTo(camera.position)] : null; });
+        if (hose) { shared++; assert(hose[0] && hose[1] < .6 && hose[2] < .3, '看不到与教练相连的软管 ' + JSON.stringify(hose)); }
         if (await p.evaluate(() => { const r = __dbg.School.run; return !!r.steps[r.i].alarm; })) { tense++; await shot(p, `${cert}${i}-${at}`); }
       }
       assert(await p.evaluate(k => __dbg.SchoolRecord.has(k), `${cert}.${i}`), `${cert} 第 ${i} 课没有完成 ` + await p.$eval('#panelCard', e => e.innerText));
       assert(tense > 0, `${cert} 第 ${i} 课没有突发状况`);
+      if (cert + i === 'ow5' || cert + i === 'intro3') assert(shared > 0, '没有测到共用气源');
       console.log(cert, '第', i, '课通过，突发', tense, '次');
       if (i < to) await click(p, '#schoolGo');
     }
@@ -253,6 +257,27 @@ async function main() {
     assert.equal(await p.evaluate(() => __dbg.SchoolRecord.title()), '');
     await click(p, '#schoolWear');
     console.log(cert, '考试、笔试、发证通过', got.no);
+  }
+  // 教练领路和玩家冲刺一样快，学员落后时停下来等
+  async function pace() {
+    const p = await open(false, enrolled('ow', 1));
+    await enter(p, 'ow', '1'); await begin(p);
+    await play(p, 'r=>r.i>=3&&r.c.t>.2');
+    const r = await p.evaluate(() => {
+      const { SchoolCoach, THREE, step, Attitude } = __dbg, d = __G.diver, to = new THREE.Vector3(-4, -9, 16), top = f => { let m = 0; for (let i = 0; i < 90; i++) m = Math.max(m, f()); return m; };
+      SchoolCoach.place(new THREE.Vector3(-14, -9, -8)); d.pos.set(-14, -9, -10);
+      const last = SchoolCoach.pos.clone();
+      const lead = top(() => { SchoolCoach.update(1 / 30, { at: to, lead: true }); const s = SchoolCoach.pos.distanceTo(last) * 30; last.copy(SchoolCoach.pos); d.pos.copy(last).z -= 2; return s; });
+      SchoolCoach.place(new THREE.Vector3(-14, -9, -8)); d.pos.set(-14, -9, -10);
+      for (let i = 0; i < 300; i++) SchoolCoach.update(1 / 30, { at: to, lead: true });
+      const wait = SchoolCoach.gap;
+      d.pos.set(-4, -9, 12); d.vel.set(0, 0, 0); d.yaw = d.vy = 0; d.pitch = d.vp = 0; Attitude.reset(d);
+      const sprint = top(() => { __G.keys = { fwd: true, boost: true }; step(1, 1 / 30); return d.speed; });
+      return { lead, wait, sprint };
+    });
+    assert(r.lead > r.sprint * .95 && r.lead < r.sprint * 1.15, '教练速度和冲刺不一致 ' + JSON.stringify(r));
+    assert(r.wait > 4 && r.wait < 7, '学员落后时教练没有等 ' + JSON.stringify(r));
+    console.log('教练速度通过', JSON.stringify(r));
   }
   // 没有上一张证书时，课可以上，考试不能考
   async function gate() {
@@ -339,7 +364,7 @@ async function main() {
     } finally { server.close(); }
   }
   try {
-    const jobs = { gate, touch, coop, ow1: () => lessons('ow', 1, 3), ow2: () => lessons('ow', 4, 5), owx: () => exam('ow'),
+    const jobs = { gate, pace, touch, coop, ow1: () => lessons('ow', 1, 3), ow2: () => lessons('ow', 4, 5), owx: () => exam('ow'),
       cavern1: () => lessons('cavern', 1, 3), cavernx: () => exam('cavern'), intro1: () => lessons('intro', 1, 2), intro2: () => lessons('intro', 3, 4), introx: () => exam('intro'),
       cave1: () => lessons('cave', 1, 2), cave2: () => lessons('cave', 3, 3), cavex: () => exam('cave'), deco1: () => lessons('deco', 1, 1), deco2: () => lessons('deco', 2, 3), decox: () => exam('deco'),
       deep1: () => lessons('deep', 1, 2), deep2: () => lessons('deep', 3, 3), deepx: () => exam('deep') };

@@ -142,11 +142,11 @@ async function run() {
       if(!d.switchToTank(d.tanks.findIndex(t=>t.gas==='air' && t.bar>100))) throw Error('换瓶失败')
     })
     await playing('calm')
-    await p.evaluate(()=>{
-      __dbg.silt().vis=.48
-      __dbg.step(1)
-      __dbg.silt().vis=0
-    })
+    // 贴底扬起的泥沙不算险情，气快用完才算
+    await p.evaluate(()=>{ __dbg.silt().vis=.48; __dbg.step(1); __dbg.silt().vis=0 })
+    await new Promise(resolve=>setTimeout(resolve,1500))
+    assert.equal(await p.evaluate(()=>__dbg.audio.musicSys.mode),'calm')
+    await p.evaluate(()=>{ __G.diver.tanks[__G.diver.active].bar=32 })
     await playing('tense')
     await p.evaluate(()=>__dbg.audio.musicSys.startFree())
     await p.waitForFunction(()=>__dbg.audio.musicSys.files.free)
