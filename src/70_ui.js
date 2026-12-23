@@ -426,9 +426,15 @@ const UI = {
     const W = 560, H = 48, g = this.hiDPI(this.compass, W, H), N = HUDF.num;
     g.clearRect(0, 0, W, H);
     const heading = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
+    // 手机上不画底板，刻度直接浮在画面里，每一笔垫一道暗边，亮水里也看得清
+    const bare = IS_TOUCH;
     const grd = g.createLinearGradient(0, 0, W, 0);
     grd.addColorStop(0, 'rgba(4,11,13,0)'); grd.addColorStop(0.22, 'rgba(4,11,13,0.5)'); grd.addColorStop(0.78, 'rgba(4,11,13,0.5)'); grd.addColorStop(1, 'rgba(4,11,13,0)');
-    g.fillStyle = grd; g.fillRect(0, 2, W, 28);
+    if (!bare) { g.fillStyle = grd; g.fillRect(0, 2, W, 28); }
+    const word = (t, x, y, a) => {
+      if (bare) { g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = `rgba(4,14,18,${a * .6})`; g.strokeText(t, x, y); g.lineWidth = 1; }
+      g.fillText(t, x, y);
+    };
     const pxPerDeg = 3.2, LBL = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineWidth = 1;
     for (let a = Math.ceil((heading - 88) / 5) * 5; a <= heading + 88; a += 5) {
@@ -436,21 +442,27 @@ const UI = {
       const aa = ((a % 360) + 360) % 360;
       const fade = clamp(1 - Math.pow(Math.abs(x - W / 2) / (W / 2), 2), 0, 1);
       const major = aa % 15 === 0;
-      g.strokeStyle = `rgba(236,230,210,${fade * (major ? 0.8 : 0.38)})`;
+      if (bare) {
+        g.lineWidth = 3; g.strokeStyle = `rgba(4,14,18,${fade * (major ? .42 : .26)})`;
+        g.beginPath(); g.moveTo(x + 0.5, 30); g.lineTo(x + 0.5, major ? 20 : 24); g.stroke(); g.lineWidth = 1;
+      }
+      g.strokeStyle = `rgba(236,230,210,${fade * (major ? (bare ? 1 : 0.8) : (bare ? .6 : 0.38))})`;
       g.beginPath(); g.moveTo(x + 0.5, 29); g.lineTo(x + 0.5, major ? 21 : 25); g.stroke();
       if (aa % 45 === 0) {
         const card = aa % 90 === 0;
         g.fillStyle = aa === 0 ? `rgba(255,106,77,${fade})` : `rgba(244,239,223,${fade * (card ? 1 : 0.66)})`;
-        g.font = (card ? '600 14px ' : '12px ') + N; g.fillText(LBL[aa], x, 17);
+        g.font = (card ? '600 14px ' : '12px ') + N; word(LBL[aa], x, 17, fade);
       }
     }
     // 航向标与读数
     g.fillStyle = HUDC.beam;
     g.beginPath(); g.moveTo(W / 2, 24); g.lineTo(W / 2 - 5, 31); g.lineTo(W / 2 + 5, 31); g.closePath(); g.fill();
-    g.fillStyle = 'rgba(4,11,13,0.72)'; g.beginPath(); g.roundRect(W / 2 - 23, 32, 46, 15, 4); g.fill();
-    g.strokeStyle = 'rgba(244,207,122,0.55)'; g.stroke();
+    if (!bare) {
+      g.fillStyle = 'rgba(4,11,13,0.72)'; g.beginPath(); g.roundRect(W / 2 - 23, 32, 46, 15, 4); g.fill();
+      g.strokeStyle = 'rgba(244,207,122,0.55)'; g.stroke();
+    }
     g.fillStyle = '#f4efdf'; g.font = '600 13px ' + N;
-    g.fillText(String(Math.round(heading) % 360).padStart(3, '0') + '°', W / 2, 44);
+    word(String(Math.round(heading) % 360).padStart(3, '0') + '°', W / 2, 44, 1);
     g.textAlign = 'left';
   },
 
