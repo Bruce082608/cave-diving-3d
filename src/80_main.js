@@ -4305,7 +4305,6 @@ function renderPack(el) {
         <div class="packHead"><span>背包　<b>${used}/${PACK_CAP}</b></span><span class="packBar" style="--capacity:${PACK_CAP}"><i style="width:${used / PACK_CAP * 100}%"></i></span>
           <span data-tip="${lo.ccr?'应急瓶共':'主背瓶与'} ${nTanks} 个侧挂瓶的总气量<br>侧挂瓶越多，游速越慢，越容易卡在窄洞中">${lo.ccr?'应急':'总气量'} ${Math.round(totalL)} L</span></div>
         ${packGridHTML(preview.inv, 'loadout')}
-        ${lo.reel || lo.glow ? `<div class="tintRow"><span>颜色</span>${lo.reel ? tintPickerHTML('ropeColor') : ''}${lo.glow ? tintPickerHTML('glowColor') : ''}</div>` : ''}
       </div>
     </div>
     <div class="supplyTray">
@@ -4316,7 +4315,7 @@ function renderPack(el) {
             ${packItemSVG(key)}
             <div class="supplyTxt"><b>${key === 'ccr' ? 'CCR 主机' : it.name}</b></div>
           </div>
-          <div class="supplyCtl"><button class="sm" aria-label="减少${it.name}" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" aria-label="增加${it.name}" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
+          ${lo[key] && TINTS[(key==='reel'?'ropeColor':key+'Color')] ? tintPickerHTML((key==='reel'?'ropeColor':key+'Color')) : ''}<div class="supplyCtl"><button class="sm" aria-label="减少${it.name}" data-k="${key}" data-d="-1" ${lo[key] <= 0 ? 'disabled' : ''}>－</button><span>${lo[key]}</span><button class="sm" aria-label="增加${it.name}" data-k="${key}" data-d="1" ${!canAdd ? 'disabled' : ''}>＋</button></div>
         </div>`;
       }).join('')}
     </div>

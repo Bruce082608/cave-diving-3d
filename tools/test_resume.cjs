@@ -102,9 +102,9 @@ const shots=process.env.CAVE_SHOTS;
       set('data-mix-o2','0'); set('data-mix-he','50');
       const out={gas:__G.loadout.mixes[0],text:box.querySelector('.mixEditor small').textContent,o2:box.querySelector('[data-mix-o2]').value}; box.remove();
       const d=__G.diver; d.tanks.push({gas:out.gas,L:11,bar:200,name:'自配瓶1'}); d.active=d.tanks.length-1;
-      __dbg.step(3,1/30); out.under=d.gasUnder; out.lean=0;
+      
       for (let i=0;i<150;i++) __dbg.step(1,1/30);
-      out.lean=d.lean; out.finite=[d.po2,d.lean,d.cns,d.co2].every(Number.isFinite); out.warn=document.querySelector('#warn').textContent;
+      out.under=d.gasUnder; out.lean=d.lean; out.finite=[d.po2,d.lean,d.cns,d.co2].every(Number.isFinite); out.warn=document.querySelector('#warn').textContent;
       d.active=0; d.tanks.pop(); d.lean=0; return out;
     });
     assert.equal(zero.gas,'m0-50'); assert.equal(zero.o2,'0'); assert.match(zero.text,/只作稀释气/);
