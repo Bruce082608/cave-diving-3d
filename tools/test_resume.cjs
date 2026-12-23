@@ -136,7 +136,16 @@ const shots=process.env.CAVE_SHOTS;
       await p.waitForFunction(()=>document.querySelector('#schoolGo')?.getClientRects().length && document.querySelector('#loading.hidden'),{timeout:45000});
       await wait(600); await p.$eval('#schoolGo',b=>b.click());
       await p.waitForFunction(()=>__dbg.School.run,{timeout:8000});
-      if (await p.evaluate(()=>__G.state)!=='diving') await p.evaluate(()=>{ const s=__dbg.shore; Object.assign(__G,{state:'shore'}); __G.diver.pos.copy(s.stand); __dbg.beginDiving(); __G.diver.pos.copy(s.drop).setY(-4); });
+      // 课程从平台开始：翻过说明，按交互键跳水，跳过入水镜头
+      for (let i=0;i<40 && await p.evaluate(()=>__G.state)!=='diving';i++) {
+        await p.evaluate(()=>{
+          const {School,shore:s,Dock}=__dbg, d=__G.diver, now=School.run?.steps[School.run.i];
+          if (__G.state==='entering') __dbg.cineSkip();
+          else if (now?.read) School.key({code:'Enter',preventDefault(){}});
+          else if (__G.state==='shore' && now?.jump) { d.pos.copy(s.origin).addScaledVector(s.u,s.front+.45).addScaledVector(s.v,s.jumpV); d.pos.y=s.stand.y; Dock.update(0); document.querySelector('#dockUse').click(); }
+        });
+        await wait(300);
+      }
       await p.waitForFunction(()=>window.__G?.state==='diving' && window.__dbg?.School.run,{timeout:12000}).catch(async e=>{ throw Error(await p.evaluate(()=>JSON.stringify({state:__G.state,run:!!__dbg.School.run,i:__dbg.School.run?.i,go:!!document.querySelector('#schoolGo')?.getClientRects().length,panel:document.querySelector('#panelCard')?.innerText.slice(0,150)}))+e.message); });
       const opened=await p.evaluate(()=>{
         const b=document.querySelector('#tPack');
