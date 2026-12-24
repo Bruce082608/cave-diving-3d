@@ -13,7 +13,7 @@
   const plug = (port, t, s, more) => inPack(t, s, `[data-feed="${port}"]:not([value="0"])`, () => !!loop()[port], { act: 'plug', port, live: () => bi('机内余压 ', 'Onboard ') + Math.round(port === 'offO2' ? loop().bar : loop().dilBar) + ' bar', ...more });
   const KEYS = ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'];
   const cells = l => l.readings.slice(0, 2).map(v => v.toFixed(2)).concat((l.readings[0] + .32).toFixed(2));
-  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 2, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
   const decoUp = (t, s, more) => ({ act: 'deco', t, s, coach: near(2.6), live: stops, check: c => c.d.plan.firstStop === 0 && !c.d.plan.pending && !c.d.plan.invalid && c.d.ceil <= 0 && c.d.depth < 6.6, ...more });
 
   // =============== CCR 潜水员 ===============

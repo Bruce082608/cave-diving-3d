@@ -9,7 +9,7 @@
   const worn = test => game.diver.tanks.find(t => !t.loop && test(t.gas))?.gas;
   const range = () => mixes().map(id => GASES[id].mix + (GASES[id].range === DILUENT_ONLY ? bi(' 不能直接呼吸', ' not breathable') : bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m')).join('　');
   const wrongTank = c => { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); audio.clank(.8); };
-  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 2, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
   const KIT = { stageMix: 2, mixes: ['m32-0', 'm21-35'], glow: 1 };
 
   SCHOOL_COURSES.mix = { overhead: true, limit: 46, questions: 5, need: 4, kit: {}, allow: ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'],

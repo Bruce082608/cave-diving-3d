@@ -7,7 +7,7 @@
   // 减压上升：余下的停留由玩家自己执行，可以快进
   const decoUp = (t, s, more) => ({ act: 'deco', t, s, coach: near(2.6), live: stops, check: c => c.d.plan.firstStop === 0 && !c.d.plan.pending && c.d.ceil <= 0 && c.d.depth < 6.6, ...more });
   const lost = (gas, c) => { const t = c.d.tanks.find(t => t.gas === gas); if (t) t.bar = 0; if (c.d.tanks[c.d.active] === t) c.d.outOfGas = true; audio.clank(1); };
-  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 4, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 2.5, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
 
   // =============== 减压潜水员 ===============
   const TANKS = { stageMix: 1, mixes: [HELITROX], stageEAN: 1, stageO2: 1, glow: 1 }, KEYS = ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'];
@@ -24,8 +24,7 @@
           panic(['想逃，但不能逃', 'You want to run, but you cannot'], [`身体在喊着往上冲，电脑却说不行。按住 ${key.calm()}，相信数字，不相信恐惧。`, `Your body screams to go up. The computer says no. Hold ${key.calm()} and trust the numbers, not the fear.`], { level: .85 }),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], ['慢慢上升，留意第一站的深度，别越过天花板。', 'Rise slowly. Watch the first stop and never pass the ceiling.'], { live: stops, coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`到 21 米以浅才能吸 EAN50，再深就会氧中毒。先看深度，再看瓶身，然后换气。${picks()}`, `EAN50 is safe only above 21 m. Deeper it can cause convulsions. Check depth, check the label, then switch. ${picks()}`]),
-          decoUp(['一站一站往上', 'Stop by stop'], [`到站后按 ${key.deco()} 可以快进。到 6 米换成纯氧，减压会快得多。`, `Press ${key.deco()} at a stop to fast-forward. Switch to oxygen at 6 m to speed things up.`]),
-          leave()] },
+          decoUp(['一站一站往上', 'Stop by stop'], [`到站后按 ${key.deco()} 可以快进。到 6 米换成纯氧，减压会快得多。`, `Press ${key.deco()} at a stop to fast-forward. Switch to oxygen at 6 m to speed things up.`])] },
       { id: '2', name: ['丢了减压气', 'Lost deco gas'], goals: [['换气前核对深度和气体', 'Verify depth and gas before switching'], ['减压气失效时重新安排停留', 'Replan when deco gas fails'], ['气越来越少，还得等', 'Wait it out while gas runs low']],
         steps: () => [dive(), toShaft(),
           swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`下竖井之前换到 TX 21/35。${picks()}`, `Switch to TX 21/35 before the shaft. ${picks()}`]),
@@ -35,8 +34,7 @@
           { act: 'lostGas', alarm: true, t: ['EAN50 的二级头坏了！', 'The EAN50 regulator failed!'], s: ['刚吸第一口，气瓶就空了。没有它，减压时间会变长。先换到一瓶你能在这个深度吸的气，再开备用灯！', 'One breath and the tank is dead. Without it your deco gets longer. Switch now to a gas you can breathe at this depth, then get a light on!'],
             start(c) { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); lost('ean', c); c.event.start('lamp'); }, hold: 1.5, check: c => c.d.activeLightKind !== 'off' && !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.id !== 'ean', live: c => bi('正在呼吸 ', 'Breathing ') + c.d.gasDef.mix },
           panic(['减压时间变长了', 'Your deco just grew'], [`电脑上的数字往上跳，手里的气却在变少。水面就在头顶，但你不能去。按住 ${key.calm()}，重新算。`, `The numbers climb while your gas shrinks. The surface is right there and you cannot have it. Hold ${key.calm()} and think again.`], { level: .85 }),
-          decoUp(['靠剩下的气做完减压', 'Finish on what you have'], ['用空气继续停留，到 6 米换纯氧。一分钟都不能省。', 'Stay on air and switch to oxygen at 6 m. You cannot skip a single minute.']),
-          leave()] },
+          decoUp(['靠剩下的气做完减压', 'Finish on what you have'], ['用空气继续停留，到 6 米换纯氧。一分钟都不能省。', 'Stay on air and switch to oxygen at 6 m. You cannot skip a single minute.'])] },
       { id: '3', name: ['被拽向水面', 'Dragged to the surface'], goals: [['停留时充气阀卡死', 'Handle a stuck inflator at a stop'], ['越过天花板后立刻下潜', 'Drop back below the ceiling at once'], ['认出氧中毒的前兆', 'Recognise signs of oxygen toxicity']],
         steps: () => [dive(), toShaft(),
           swap(HELITROX, ['换上底部气体', 'Switch to bottom gas'], [`换到 TX 21/35。${picks()}`, `Switch to TX 21/35. ${picks()}`]),
@@ -47,8 +45,7 @@
           { act: 'inflator', alarm: true, t: ['充气阀卡死！', 'Stuck inflator!'], s: [`你正被拽过天花板！按 ${kbd('interact', '拔管', 'Unplug')} 拔掉充气管，按住 ${key.def()} 放气，再潜回停留深度。`, `You are being dragged through the ceiling! Press ${kbd('interact', '拔管', 'Unplug')}, hold ${key.def()} and get back down to your stop.`],
             start: c => { c.event.start('inflator', { rate: 4 }); c.event.start('silt', { sec: 8 }); }, hold: 1.5, live: stops, check: c => !c.event.get('inflator') && c.d.violation <= 0 && c.d.lift < .8 && c.d.depth > 10 },
           ask(['吸着高氧时，嘴唇开始抽动，视野变窄。这是什么？', 'On rich gas, your lips twitch and vision narrows. What is it?'], [['氧中毒前兆，马上换成含氧低的气', 'Oxygen toxicity. Switch to a leaner gas now'], ['太冷了', 'You are cold'], ['减压快做完了', 'Deco is nearly done'], ['氮醉', 'Narcosis']], 0, ['抽搐会让你吐掉二级头。一有前兆就换气，并上升到更浅处。', 'A convulsion makes you lose your regulator. Switch at the first sign and move shallower.']),
-          decoUp(['做完减压', 'Finish your deco'], ['稳住深度，把剩下的停留做完。', 'Hold your depth and finish the stops.']),
-          leave()] },
+          decoUp(['做完减压', 'Finish your deco'], ['稳住深度，把剩下的停留做完。', 'Hold your depth and finish the stops.'])] },
     ],
     items: { check: ['气体与深度', 'Gas and depth'], down: ['限深与底部气体', 'Depth limit and bottom gas'], swap: ['换减压气', 'Deco gas switch'], lost: ['减压气失效', 'Lost deco gas'], up: ['减压与余气', 'Decompression and reserve'] },
     exam: list => need([
@@ -87,14 +84,12 @@
           { act: 'hypoxia', to: 1.3, alarm: true, teach: true, t: ['故意吸错一次', 'Breathe the wrong gas on purpose'], s: [`留在 2 米以浅，换到 TX 12/60。它只有 12% 的氧，在这里不够用。你不会觉得憋气，只会慢慢变暗。${picks()}`, `Stay above 2 m and switch to TX 12/60. With only 12% oxygen it cannot keep you awake here. You will not feel short of breath. Things just fade. ${picks()}`],
             coach: near(1.8), check: c => c.d.lean > .22 && c.d.gasDef.id === 'tx', live: depth },
           swap('air', ['快换回空气！', 'Back to air, now!'], [`这就是低氧：没有警告，没有痛苦，然后就睡着了。马上换回空气！${picks()}`, `This is hypoxia: no warning, no pain, then sleep. Switch back to air now! ${picks()}`], { alarm: true, hold: 1.5 }),
-          read(['记住这种感觉', 'Remember that feeling'], ['百米用的底部气体，在水面附近会要命。所以先吸空气下潜，到 30 米再换。这段路上吸的气叫旅行气。', 'Bottom gas for 100 m is deadly near the surface. You descend on air and switch at 30 m. That first gas is called travel gas.']),
-          toShaft(), toTx(),
+          toShaft({ s: ['百米用的底部气体，在水面附近会要命。所以先吸空气下潜，到 30 米再换，这段路上吸的气叫旅行气。跟教练去竖井口。', 'Bottom gas for 100 m is deadly near the surface. Descend on air, called travel gas, and switch at 30 m. Follow your instructor to the shaft.'] }), toTx(),
           sink([8, 9], ['下到 44 米', 'Descend to 44 m'], ['先在四十米厅适应。', 'Get used to it in the 40 m room first.']),
           wait(12, ['停留 12 分钟', 'Stay 12 minutes'], ['检查每一瓶气的余压。', 'Check the pressure in every tank.']),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], ['留意天花板。', 'Mind the ceiling.'], { live: stops, coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度，换到 EAN50。${picks()}`, `Verify depth and switch to EAN50. ${picks()}`]),
-          decoUp(['做完减压', 'Finish your deco'], [`到 6 米换纯氧。到站可按 ${key.deco()} 快进。`, `Oxygen at 6 m. ${key.deco()} fast-forwards a stop.`]),
-          leave()] },
+          decoUp(['做完减压', 'Finish your deco'], [`到 6 米换纯氧。到站可按 ${key.deco()} 快进。`, `Oxygen at 6 m. ${key.deco()} fast-forwards a stop.`])] },
       { id: '2', name: ['氮醉', 'Narcosis'], goals: [['感受空气在深处的麻醉', 'Feel how air dulls you at depth'], ['在迷糊中做对判断', 'Decide correctly while impaired'], ['碳醉：停下来才能喘过气', 'Beat CO₂ by stopping']], limit: 80,
         steps: () => [dive(), toShaft(),
           sink([8, 9], ['吸着空气下到 45 米', 'Go to 45 m on air'], ['这次先不换气。留意你的视线和反应。', 'Do not switch this time. Notice your vision and reactions.']),
@@ -104,7 +99,7 @@
           panic(['喘不上气', 'You cannot catch your breath'], [`气体太稠，二氧化碳排不出去，越喘越憋。这叫碳醉。停止一切动作，按住 ${key.calm()}，长长地呼气。`, `The gas is thick and CO₂ builds up. The harder you breathe, the worse it gets. Stop everything, hold ${key.calm()} and exhale slowly.`], { level: 1, start: c => { c.d.co2 = .6; } }),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], ['沿井壁慢慢上升，深处的停留也要做。', 'Rise along the wall and respect the deep stops.'], { live: stops, act: 'decoTo', coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度后换气。${picks()}`, `Verify depth, then switch. ${picks()}`]),
-          decoUp(['做完减压', 'Finish your deco'], ['到 6 米换纯氧。', 'Oxygen at 6 m.']), leave()] },
+          decoUp(['做完减压', 'Finish your deco'], ['到 6 米换纯氧。', 'Oxygen at 6 m.'])] },
       { id: '3', name: ['一百米', 'One hundred metres'], goals: [['完整执行一次百米洞潜', 'Run a complete 100 m cave dive'], ['井底灭灯、气瓶漏气，连着来', 'Handle a light and a gas failure back to back'], ['把自己一站一站带回水面', 'Bring yourself home stop by stop']],
         steps: () => [
           read(['出发前最后看一眼', 'One last look'], ['三瓶三混、一瓶高氧、一瓶纯氧，再加背上的空气。任何人、任何时候，都可以取消这一潜。', 'Three trimix, one EAN50, one oxygen, and air on your back. Anyone can call off this dive at any time.'], { on: 'shore' }),
@@ -116,8 +111,7 @@
           panic(['在黑暗的最深处', 'At the bottom of the dark'], [`只有昏黄的一点光，和头顶一百米的水。你还活着。按住 ${key.calm()}，然后开始回家。`, `One weak beam and a hundred metres of water above you. You are still alive. Hold ${key.calm()}, then start for home.`], { level: .95 }),
           go(18.5, 21.8, ['上升到 21 米', 'Ascend to 21 m'], [`沿竖井上升。深处就有减压站，到站可按 ${key.deco()} 快进。`, `Climb the shaft. Stops begin deep. ${key.deco()} fast-forwards them.`], { live: stops, act: 'decoTo', coach: near(2.6) }),
           swap('ean', ['换高氧减压气', 'Switch to EAN50'], [`核对深度后换气。${picks()}`, `Verify depth, then switch. ${picks()}`]),
-          decoUp(['最后的停留', 'The last stops'], ['阳光就在头顶。到 6 米换纯氧，做完再走。', 'Sunlight is right above. Oxygen at 6 m, and finish every minute.']),
-          leave()] },
+          decoUp(['最后的停留', 'The last stops'], ['阳光就在头顶。到 6 米换纯氧，做完再走。', 'Sunlight is right above. Oxygen at 6 m, and finish every minute.'])] },
     ],
     items: { check: ['旅行气', 'Travel gas'], down: ['百米下潜与限深', 'Descent to 100 m'], air: ['深处断气', 'Gas failure at depth'], light: ['深处灭灯', 'Light failure at depth'], up: ['减压与余气', 'Decompression and reserve'] },
     exam: list => need([

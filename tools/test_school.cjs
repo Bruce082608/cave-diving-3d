@@ -168,7 +168,7 @@ async function main() {
   const browser = await puppeteer.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
     args: process.platform === 'win32' ? ['--use-angle=d3d11', '--force_high_performance_gpu'] : [] });
   const errors = [];
-  const url = pathToFileURL(path.join(__dirname, '../洞穴潜水.html')); url.search = '?debug&seed=2617';
+  const url = pathToFileURL(process.env.PAGE || path.join(__dirname, '../洞穴潜水.html')); url.search = '?debug&seed=2617';
   const open = async (touch, seed) => {
     const p = await (await browser.createBrowserContext()).newPage();
     p.setDefaultTimeout(60000);
@@ -221,9 +221,10 @@ async function main() {
       await shot(p, `${cert}${i}-brief`);
       await begin(p);
       assert.equal(await p.evaluate(() => { window.leap = 0; return __G.state; }), 'shore', `${cert} 第 ${i} 课没有从岸上开始`);
-      let at = -1, tense = 0, shared = 0;
+      let at = -1, tense = 0, shared = 0, clock = 0;
       for (let guard = 0; guard < 30; guard++) {
         const r = await play(p, `r=>r.i>${at}&&!r.wait&&(r.c.t>.5||r.steps[r.i].alarm||r.steps[r.i].read||r.answer)`, 9000);
+        clock += r.frames / 20;
         if (r.step === null) break;
         assert(r.step > at, `${cert} 第 ${i} 课卡住 ${JSON.stringify(r)}`);
         at = r.step;
@@ -236,7 +237,7 @@ async function main() {
       const leap = await p.evaluate(() => window.leap); assert(leap < 1.5, `${cert} 第 ${i} 课里人被瞬移了 ${leap.toFixed(1)} 米`);
       assert(tense > 0, `${cert} 第 ${i} 课没有突发状况`);
       if (cert + i === 'ow4' || cert + i === 'intro3') assert(shared > 0, '没有测到共用气源');
-      console.log(cert, '第', i, '课通过，突发', tense, '次');
+      console.log(cert, '第', i, '课通过，突发', tense, '次，游戏内用时', Math.round(clock), '秒');
       if (i < to) await click(p, '#schoolGo');
     }
     assert.equal(await plain(), before, '训练水域改动了探索存档');

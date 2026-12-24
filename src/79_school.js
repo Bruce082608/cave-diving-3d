@@ -128,7 +128,7 @@ const School = (() => {
   }
   function done(ok = true) {
     if (run.wait) return;
-    run.wait = ok ? .9 : 1.8; run.ok = ok;
+    run.wait = ok ? .55 : 1.8; run.ok = ok;
     if (!run.exam || run.answer) audio.beep(ok ? 1500 : 700, ok ? 1 : 2, .04);
     drawn = '';
   }
