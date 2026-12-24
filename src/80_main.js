@@ -3829,6 +3829,7 @@ function drawDiveStatus(d) {
   const found = [...game.discovered].filter(i => game.world.nodes[i] && game.world.nodes[i].name).length;
   let where = '';
   if (DIFF().placeNames) for (const n of game.world.nodes) if (n.name && game.discovered.has(n.id) && n.type !== 'cenote' && ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 1) where = n.name;
+  if (SEA && !where && DIFF().placeNames) where = SEA.where(p);
   UI.setText('info', (where ? `<div class="loc">${where}</div>` : '') + `<div class="prog"><span>已发现<b>${found}/${named}</b></span><span>已探索<b>${(game.explore.frac * 100).toFixed(1)}%</b></span></div>`);
 }
 

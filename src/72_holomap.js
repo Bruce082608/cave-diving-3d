@@ -467,6 +467,8 @@ function createHoloMap(fig, plan = null) {
       if (e.text && (smallLabels || e.drop || n.type === 'hall')) labels.push({ key:'n'+n.id, text: e.text, x: mx, y: my - 9, pri: e.big || e.drop ? 4 : 2, font: (e.big || e.drop ? '600 12px ' : '11px ') + HUDF.cjk, color: '#e4fbff' });
     }
 
+    if (SEA && !compact) for (const z of SEA.names()) if (P(z.x, 0, z.z)) labels.push({ text: z.name, x: qx, y: qy - 6, pri: 3, font: '600 12px ' + HUDF.cjk, color: 'rgba(178,226,240,.9)' });
+
     // 8) 自布线、极限窄洞、侧挂瓶：保留本色，不做叠加
     g.globalCompositeOperation = 'source-over';
     g.strokeStyle = 'rgba(255,190,72,0.92)'; g.lineWidth = 2;

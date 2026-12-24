@@ -717,6 +717,16 @@ const UI = {
         g.font = '13px "KaiTi","STKaiti","Microsoft YaHei",serif'; g.fillText(n.name + '  -' + Math.round(-mark.y) + 'm', x, z - 8);
       }
     }
+    // 海图上的海域名，跟真的海图一样直接印着
+    if (SEA) {
+      const put = [];
+      g.font = '600 15px "KaiTi","STKaiti","Microsoft YaHei",serif'; g.lineJoin = 'round'; g.lineWidth = 3.5; g.strokeStyle = 'rgba(238,243,238,.85)'; g.fillStyle = '#17415f';
+      for (const n of SEA.names()) {
+        const x = tx(n.x), z = tz(n.z), w = g.measureText(n.name).width / 2 + 5;
+        if (x < -w || x > S + w || z < 0 || z > S + 16 || put.some(q => Math.abs(q[0] - x) < q[2] + w && Math.abs(q[1] - z) < 18)) continue;
+        put.push([x, z, w]); g.strokeText(n.name, x, z); g.fillText(n.name, x, z);
+      }
+    }
     // 荧光棒
     g.fillStyle = '#3fbf3a';
     for (const gl of game.glowsticks) { g.save(); g.globalAlpha *= gl.strength; g.beginPath(); g.arc(tx(gl.pos.x), tz(gl.pos.z), 3, 0, 7); g.fill(); g.restore(); }
@@ -1028,6 +1038,11 @@ const UI = {
           },
         });
       }
+    }
+
+    if (SEA) for (const n of SEA.names()) {
+      const q = proj(n.x, 0, n.z); if (!q) continue;
+      items.push({ z: q.vz + 3, draw: () => { g.textAlign = 'center'; g.fillStyle = `rgba(158,226,240,${.85 * (1 - q.fog * .5)})`; g.font = '600 13px "Microsoft YaHei",sans-serif'; g.fillText(n.name, q.x, q.y - 4); } });
     }
 
     // 2g) 存放的侧挂瓶与荧光棒
