@@ -96,7 +96,7 @@ const SchoolKit = (() => {
     check(c, dt) {
       if (c.d.onLine) { c.on += dt; c.loose = 0; }
       else if (more?.grip && (c.loose = (c.loose || 0) + dt) > 3.5 && out(c.d.pos) > 3) { c.loose = -6; UI.toast(bi('看不见的时候，手不能离开绳子', 'When you cannot see, never let go of the line'), 'warn', 2600); }
-      const left = out(c.d.pos) - (School.run?.exam ? 0 : 8);      // 上课时看得见洞外的光就算出来了，考试要真正回到阔水域
+      const left = out(c.d.pos) - (School.run?.exam ? 0 : Math.max(8, c.from * .3));      // 上课时出洞走完七成就算会了，考试要真正回到阔水域
       return left <= 0 ? 1 : Math.min(.98, 1 - left / c.from);
     } });
   const go = (a, b, t, s, more) => ({ act: 'depth', lo: a, hi: b, hold: 1, t, s, live: depth, check: c => deep(c.d, a, b), ...more });
