@@ -1134,6 +1134,7 @@ function startDive(cenId, guide) {
   game.diveDisc = 0; game.lastSurveyExit=null;
   cine = { kind: 'in', t: 0, cen: c, sh, light: false, splashed: false, drop: 0,
     p0: d.pos.clone(), yaw0: d.yaw, pitch0: d.pitch };
+  if (SEA) SEA.sail(cine);      // 自选了入水点就坐小艇过去
   prepareDiveView(); showSkip(true);
   audio.init();
   if (audio.musicSys) { audio.musicSys.revive(); audio.musicSys.start(); }
@@ -1145,7 +1146,7 @@ function startDive(cenId, guide) {
   if (wristMode() || game.school) return;
   const lo = game.loadout;
   const kit = [lo.ccr?'CCR · '+CCR.presets[d.loop.gas].label:'主背瓶 ' + START_BAR + ' bar', ...Object.keys(TANK_ITEM_GAS).filter(k => lo[k]).map(k => PACK_ITEMS[k].name + (k === 'stageMix' ? '（' + (lo.mixes || []).map(id => GASES[id]?.mix).join('、') + '）' : '') + ' ×' + lo[k]), ...(lo.dpv ? ['水下推进器'] : []), '线 ' + lo.reel * REEL_UNIT + ' m'];
-  ct.innerHTML = '<b>' + c.name + '</b><i>第 ' + game.dives + ' 次下潜</i><div class="kit">' + kit.map(t => '<span>' + t + '</span>').join('') + '</div>';
+  ct.innerHTML = '<b>' + (cine.sail ? SEA.pinName() : c.name) + '</b><i>第 ' + game.dives + ' 次下潜</i><div class="kit">' + kit.map(t => '<span>' + t + '</span>').join('') + '</div>';
   ct._t1 = setTimeout(() => { ct.style.transition = 'opacity 1.2s'; ct.style.opacity = 1; }, 600);
   ct._t2 = setTimeout(() => { ct.style.opacity = 0; }, 3400);
 }
@@ -1475,7 +1476,8 @@ function showSurfaceReport(cen, dcsNote) {
         ${stageTxt ? row('带回的侧挂瓶', stageTxt) : ''}
         ${game.staged.length ? row('洞里存放的气瓶', game.staged.length + ' 个', '草图上的黄色标记') : ''}
         ${row('本次新发现', game.diveDisc + ' 处')}
-        ${row('总探索度', (game.explore.frac * 100).toFixed(1) + '%')}
+        ${row(SEA ? '洞穴探索度' : '总探索度', (game.explore.frac * 100).toFixed(1) + '%')}
+        ${SEA ? SEA.surveyRows(row) : ''}
       </dl>
       <p class="slateNote">${clockLabel(game.clockMinutes)} · ${dayPhase(game.clockMinutes)}<br>${casualDive()?'休闲模式无需减压，可直接再潜。':'残余负荷将带入下一潜，'}洞中存瓶仍需亲自取回。</p>
     </section>
@@ -1514,7 +1516,7 @@ function setCineLight(on) { if (cine.light !== on) { cine.light = on; audio.gear
 function cineUpdate(dt) {
   const c = cine;
   c.t += dt;
-  const fade = c.kind === 'in' ? cineIn(dt) : c.cen.ride ? c.cen.ride(dt, c) : cineOut(dt);
+  const fade = c.kind === 'in' ? c.sail ? c.sail(dt, c) : cineIn(dt) : c.cen.ride ? c.cen.ride(dt, c) : cineOut(dt);
   const d = game.diver;
   if (cine) {
     d.vy = d.yaw; d.vp = d.pitch; d.vel.set(0, 0, 0);
@@ -1581,7 +1583,7 @@ function splashIn() {
   const d = game.diver, c = cine;
   c.splashed = true; c.ts = c.t; c.sy = Math.min(d.pos.y, 0); c.sp = d.pos.clone(); c.spitch = d.pitch;
   c.fwd = c.sh.drop.clone().sub(c.sh.edge).setY(0).normalize();
-  if (game.coop) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
+  if (game.coop && !c.sail) c.meet = diveRendezvous(c.sh, Coop.trip.ids, Coop.room.me);
   audio.splash(); Pond.drop(d.pos.x, d.pos.z, 1.6);
   bubbles.spawn(d.pos.clone().add(new THREE.Vector3(0, -0.5, 0)), 180, 1.5);
 }
@@ -1654,6 +1656,7 @@ function finishExit() {
 function cineSkip() {
   const c = cine, d = game.diver;
   if (!c || c.t < 0.5) return;
+  if (c.sail && !c.there) { c.hurry = true; return; }      // 小艇还没到，到了再跳过
   if (c.kind === 'in') {
     if (!c.splashed) { d.pos.copy(c.sh.drop); d.pos.y = -0.05; splashIn(); }
     d.pos.copy(c.sp).addScaledVector(c.fwd, 0.6); d.pos.y = c.sy - 1.5; d.yaw = c.sh.yaw; d.pitch = c.meet ? -.035 : -.12;
@@ -2079,8 +2082,9 @@ addEventListener('wheel', (e) => {
       m.panZ = clamp(m.panZ + (dx * sy - dy * cy * sp) * sc, -600, 600);
       m.panY = clamp(m.panY + dy * cp * sc / m.zScale, -80, 60);
     } else {
-      UI.mapPanX = clamp(UI.mapPanX - dx / UI.mapZoom, -600, 600);
-      UI.mapPanZ = clamp(UI.mapPanZ - dy / UI.mapZoom, -600, 600);
+      const far = SEA ? 2400 : 600;
+      UI.mapPanX = clamp(UI.mapPanX - dx / UI.mapZoom, -far, far);
+      UI.mapPanZ = clamp(UI.mapPanZ - dy / UI.mapZoom, -far, far);
     }
     if (game.explore) UI.drawMap(game);
   });
@@ -3830,7 +3834,7 @@ function drawDiveStatus(d) {
   let where = '';
   if (DIFF().placeNames) for (const n of game.world.nodes) if (n.name && game.discovered.has(n.id) && n.type !== 'cenote' && ((p.x - n.x) / n.rx) ** 2 + ((p.y - n.y) / n.ry) ** 2 + ((p.z - n.z) / n.rz) ** 2 < 1) where = n.name;
   if (SEA && !where && DIFF().placeNames) where = SEA.where(p);
-  UI.setText('info', (where ? `<div class="loc">${where}</div>` : '') + `<div class="prog"><span>已发现<b>${found}/${named}</b></span><span>已探索<b>${(game.explore.frac * 100).toFixed(1)}%</b></span></div>`);
+  UI.setText('info', (where ? `<div class="loc">${where}</div>` : '') + `<div class="prog"><span>已发现<b>${found}/${named}</b></span><span>${SEA ? '洞穴' : '已探索'}<b>${(game.explore.frac * 100).toFixed(1)}%</b></span>${SEA ? SEA.surveyHud(p) : ''}</div>`);
 }
 
 // ---------- 极限窄洞：卡住、扬沙、心慌 ----------

@@ -55,6 +55,7 @@ const Dock = (() => {
     if ([...pick.options].map(o => o.text).join() !== list.map(c => c.name).join()) pick.replaceChildren(...list.map(c => new Option(c.name, c.id)));
     pick.value = String(game.lastCenote);
     pick.disabled = list.length < 2;
+    $('pcChart').classList.toggle('hidden', !game.sea);
     $('pcSite').title = pick.disabled ? game.sea ? '在外海潜点出过水以后可在这里切换' : '探索到新的天坑后可在这里切换' : '';
     $('pcClose').textContent = game.lastCenote === sh.cen.id ? '离开电脑' : '前往跳水点';
   }
@@ -136,7 +137,7 @@ const Dock = (() => {
     if (button.dataset.target !== active) {
       button.dataset.target = active;
       button.disabled = !active;
-      button.innerHTML = active ? (IS_TOUCH ? '' : '<kbd>' + K('interact') + '</kbd>') + actions[active] : '';
+      button.innerHTML = active ? (IS_TOUCH ? '' : '<kbd>' + K('interact') + '</kbd>') + (active === 'jump' && game.sea?.jumpLabel() || actions[active]) : '';
     }
   }
   let quickJobs=null;
@@ -173,6 +174,10 @@ const Dock = (() => {
   }
   function key(e) {
     if (panel === 'rest') return;
+    if (panel && !$('entryModal').classList.contains('hidden')) {      // 海图开在电脑上面，先关海图
+      if (!e.repeat && (e.code === 'Escape' || Keys.is(e, 'interact'))) { e.preventDefault(); $('btnEntryBack').click(); }
+      return;
+    }
     if (game.mapOpen) { mapKey(e); return; }
     if (!panel && !game.school && Keys.is(e, 'map')) { e.preventDefault(); if (!e.repeat) toggleMap(true); return; }
     if (e.code === 'Escape' || Keys.is(e, 'interact')) {
@@ -303,6 +308,11 @@ const Dock = (() => {
     if (!$('planPage').classList.contains('hidden')) HoloMap.resize();
   };
   $('pcEntry').onchange = e => { const id = Number(e.target.value); moveTo(id); DivePlanner.start(id); };
+  // 帕劳的海图：换潜点，或者在海面上自选入水点
+  $('pcChart').onclick = () => {
+    quickJobs?.close(); $('laptop').classList.add('hidden');
+    game.sea.openChart(id => { moveTo(id); DivePlanner.start(id); }, () => { $('laptop').classList.remove('hidden'); sites(); $('pcChart').focus({preventScroll:true}); });
+  };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
   return {enter, update, walking, target, key, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
 })();
