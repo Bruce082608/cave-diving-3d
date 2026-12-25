@@ -32,7 +32,8 @@ location = /palau/ {
     error_page 401 403 500 = @home;
     root /var/www/cave_event;
     try_files /index.html =404;
-    add_header Cache-Control "private, no-store";
+    # 每次都先核对通行证，再问有没有更新。没变就用本机那份，不用重下八兆
+    add_header Cache-Control "private, no-cache";
 }
 location ^~ /palau/pack/ {
     auth_request /_palau;

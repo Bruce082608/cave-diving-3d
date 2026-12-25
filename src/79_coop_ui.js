@@ -517,6 +517,7 @@ const CoopUI = (() => {
     clearTimeout(limitedTimer); limitedTimer=0;
     if (!modal?.open || api.room || !roomsReady() || !status.web) return;
     limited=await api.limited();
+    if (limited) limited.saved=await PalauPack.saved();
     renderLobby();
     if (modal.open && !limitedTimer) limitedTimer=setTimeout(askLimited,8000);
   }
@@ -535,7 +536,8 @@ const CoopUI = (() => {
     b.querySelector('.rName span').textContent=bi('全服共探 · 帕劳','Shared dive · Palau');
     b.querySelector('.rName em').textContent=bi('限时体验','Limited time');
     b.querySelector('.rMeta').textContent=limitedText();
-    b.querySelector('.rSeats').textContent=bi(`${limited.count} 人在此 · 首次进入约下载 ${LIMITED_MAP.size} MB`,`${limited.count} here · first visit downloads about ${LIMITED_MAP.size} MB`);
+    b.querySelector('.rSeats').textContent=limited.saved ? bi(`${limited.count} 人在此 · 素材已下载`,`${limited.count} here · already downloaded`) :
+      bi(`${limited.count} 人在此 · 首次进入约下载 ${LIMITED_MAP.size} MB`,`${limited.count} here · first visit downloads about ${LIMITED_MAP.size} MB`);
     b.querySelector('.rAct').textContent=bi('进入','Enter');
     b.setAttribute('aria-label',bi(`全服共探，帕劳，限时体验，${limitedText()}，${limited.count} 人在此，进入`,`Shared dive, Palau, limited time, ${limitedText()}, ${limited.count} here, enter`));
     li.append(b); return li;

@@ -522,7 +522,7 @@ async function boot() {
   await Coop.finishBoot();
   mountUpdates();
   mountFeedback();
-  if (!game.coop) { finishLoading(); mountCarry(carried); RegionBoard.arrive(); }
+  if (!game.coop) { finishLoading(); mountCarry(carried); RegionBoard.arrive(); PalauPack.tidy(); }
 }
 // 把存档里的探索、身体状态、装备和留在水里的东西放回世界
 async function restoreProgress(world, save, career, supplyLine) {
