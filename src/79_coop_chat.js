@@ -42,7 +42,9 @@ const CoopChat = (() => {
     #coopChat.game #chatLog{flex:0 1 auto;text-shadow:0 1px 2px #000,0 0 6px #000c}
     body:has(:is(#laptop,#mapView):not(.hidden)) #coopChat.game:not(.typing){visibility:hidden}
     #coopChat.game:not(.typing) #chatLog{overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 2.5em);mask-image:linear-gradient(transparent,#000 2.5em)}
-    #coopChat.game:not(.typing) #chatLog li.gone{opacity:0;transition:opacity 1.6s}
+    /* 淡出用文字颜色，不用 opacity：外面有渐隐遮罩，里面一有透明度动画，浏览器就得把两者单独合成，头一次要现编译，画面能停一秒多 */
+    #coopChat.game:not(.typing) #chatLog li.gone,#coopChat.game:not(.typing) #chatLog li.gone *{color:transparent!important;text-shadow:none;transition:color 1.6s,text-shadow 1.6s}
+    #coopChat.game:not(.typing) #chatLog li.gone b::after,#coopChat.game:not(.typing) #chatLog li.gone::before{color:transparent;transition:color 1.6s}
     #coopChat.game:not(.typing) #chatLog li.old{display:none}
     #coopChat.game:not(.typing) :is(#chatForm,#chatClose){display:none}
     #coopChat.game.typing{pointer-events:auto;padding:10px;border-radius:8px;background:linear-gradient(#031317e8,#031317f5);border:1px solid var(--hair2);

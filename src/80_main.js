@@ -281,6 +281,77 @@ function warmHud(on) {
   ct.style.cssText = 'transition:none;opacity:.012;will-change:opacity;z-index:9999';
 }
 
+// 背包、海图、暂停页、出水结算、镜头挂水，都是潜到一半才头一次出现。浏览器要为它们现编译整套绘制程序，
+// 这活和三维画面挤在同一个显卡进程里，画面会跟着停：平时一百多毫秒，更新后头一次能停几秒。
+// 载入时照真实内容先画一遍，办法和 warmHud 一样。哪一页出错都不影响载入。
+const painted = () => Promise.race([new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))), new Promise(r => setTimeout(r, 300))]);
+async function gpuIdle(limit = 20000) {
+  const gl = renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + limit;
+  gl.flush();
+  while (!gl.isContextLost() && gl.getSyncParameter(sync, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until) await new Promise(r => setTimeout(r, 12));
+  gl.deleteSync(sync);
+}
+async function warmPanels() {
+  const real = game.diver, mode = UI.mapMode, cover = $('loading');
+  // 必须和真正打开时一个样子：调淡了再画，文字的描边方式就不同，编译出来的是另一套程序，白画。
+  // 所以垫在加载画面底下照原样画。加载画面调成差一点点不透明，浏览器才不会把底下的当成看不见而跳过。
+  // 装备图片要过几帧才解码好，投影和滤镜得等图片在了才会画，所以每页多停一会儿
+  const show = async (id, fill, clean, ms = 60) => {
+    const el = $(id), hidden = el.classList.contains('hidden');
+    try {
+      await fill?.();
+      el.inert = true; el.classList.remove('hidden');
+      const until = performance.now() + ms;
+      do {
+        await painted(); await gpuIdle();
+        // 打开以后读数一直在跳，浏览器只重画变动的小块，用的又是另一套程序
+        for (const e of el.querySelectorAll('[data-live]')) if (!e.children.length) e.textContent = Math.round(100 + Math.random() * 99) + ' bar';
+        for (const e of el.querySelectorAll('[data-live-bar]')) e.style.width = 30 + Math.random() * 60 + '%';
+      } while (performance.now() < until);
+      await painted(); await gpuIdle();
+    } catch (e) { console.warn('预画界面', id, e); }
+    el.inert = false; el.classList.toggle('hidden', hidden); clean?.(el);
+  };
+  // 转场用的黑幕这时还全黑着，盖在下面几页上，要先收起来，不然等于没画
+  const veil = $('fade'), done = () => { veil.style.visibility = ''; if (cover.style.opacity === '0.998') cover.style.opacity = ''; };
+  cover.style.opacity = .998; veil.style.visibility = 'hidden';
+  // 用替身画，真正的潜水员不动。先按现在的配装画两次（离引导绳远、近，版面不同），再背上推进器和两种侧挂瓶画一次：
+  // 各种图样都画到，后来换了装备也不用再编译
+  const line = game.lines.find(l => l.pts.length > 6), full = { ...DEFAULT_LOADOUT, dpv: 1, stageTx: 1, bat: 1, reel: 1, glow: 1 };
+  for (const [kit, grid, at] of [[game.loadout, game.loadoutGrid], [game.loadout, game.loadoutGrid, line?.pts[3]], [full, null, line?.pts[3]]]) await show('packOverlay', () => {
+    game.diver = new real.constructor(kit, grid); game.packOpen = true;
+    if (at) game.diver.pos.copy(at);
+    try { renderDivePack(); }
+    finally { game.diver = real; game.packOpen = false; lastPackSig = ''; lastRope = null; }
+  }, el => { el.innerHTML = ''; }, 220);
+  await show('pause', () => { $('pauseReadings').innerHTML = '<div><small>当前深度</small><b>12.4</b> m</div>'.repeat(3); $('pauseReadings').classList.remove('hidden'); $('btnResume').style.filter = 'brightness(1.05)'; }, () => { $('btnResume').style.filter = ''; }, 200);      // 真打开时焦点落在这个按钮上，会提亮
+  if (!game.school) await show('surface', () => showSurfaceReport(game.world.cenotes[0], ''), () => { $('surfaceCard').innerHTML = ''; }, 200);
+  await show('wet', () => { $('wet').style.cssText = 'transition:none;opacity:1'; }, el => { el.style.cssText = ''; });
+  // 海图分别以地图中央和潜点为中心：靠近图边时底图的边缘会露出来，画法不同
+  const at = real.pos.clone(), drop = shores[game.lastCenote]?.drop || shores[0]?.drop;
+  for (const [m, p] of [['2d', at], ['3d', at], ['2d', drop], ['3d', drop]]) await show('mapView', () => {
+    UI.mapMode = m; $('mapView').classList.remove('hidden');
+    try { if (p) real.pos.copy(p); UI.drawMap(game); } finally { real.pos.copy(at); }
+  });
+  UI.mapMode = mode;
+  // 潜水中自己冒出来的小东西：图鉴和勋章横幅、队友名牌、联机聊天。用同名的替身画，样式一致，又不碰真的那份。
+  // 横幅的几份停在动画的不同时刻，聊天画上以后再淡出。边缘落没落在整像素上，浏览器的画法不同，聊天栏各摆一份
+  const extra = document.createElement('div');
+  extra.inert = true;
+  extra.innerHTML = '<div id="achievementNotices">' + [.1, .5, 2, 4.7].map((t, i) => `<div class="achievementNotice struck ${i % 2 ? 'medalFlash' : 'fieldFlash'}" style="animation-delay:-${t}s">${i % 2 ? medalArt(ACHIEVEMENT_IDS[i]) : atlasSeal(ATLAS_ENTRIES[i].id)}<div class="struckText"><small>图鉴点亮</small><b>始源天坑</b></div></div>`).join('') + '</div>'
+    + (game.coop ? '<div id="namePlates"><div style="--c:#7fd6ff;transform:translate(420.4px,260.7px)"><b>队友</b><small>洞穴潜水员</small></div></div>' + [[16, 120, 320, 120], [17.3, 260.3, 301.7, 97.4]].map(([x, y, w, h]) => `<div id="coopChat" class="game recent" style="left:${x}px;top:${y}px;bottom:auto;width:${w}px;max-height:none"><ol id="chatLog" style="height:${h}px;flex:none">${'<li class="sys">队友加入了远征</li><li><b>队友</b>跟着引导绳走</li>'.repeat(3)}</ol></div>`).join('') : '');
+  // 背包和海图里跟着鼠标走的自制光标，带一圈投影
+  const pointer = $('panelCursor').cloneNode(true);
+  pointer.hidden = false; pointer.style.transform = 'translate3d(500.4px,300.6px,0)'; extra.append(pointer);
+  document.body.append(extra);
+  for (let i = 0; i < 8; i++) {
+    if (i === 2) for (const li of extra.querySelectorAll('li')) li.classList.add('gone');
+    await painted(); await gpuIdle();
+  }
+  extra.remove();
+  done();
+}
+
 function warmDiveFrame() {
   // compile 不会上传模型纹理，也不会执行手电阴影和自动曝光的独立渲染步骤。
   const eye = post.mComp.uniforms.uEyeOn;
@@ -298,6 +369,7 @@ function warmDiveFrame() {
 
 async function boot() {
   resize();
+  SoundBank.start();
   const career=CareerVault.read(), carried=CareerVault.arrive();
   await Coop.prepare();
   School.prepare();
@@ -376,12 +448,14 @@ async function boot() {
   laidHwGroup = new THREE.Group(); worldGroup.add(laidHwGroup);
   reelLineMesh = createReelRopeMesh(ropeMaterial(0xeaa630, 0.2));
   worldGroup.add(reelLineMesh);
+  const still = worldGroup.children.length;
   buildArrowsAndTags(world, perm);
   // 警示牌是普通网格，装饰石块是实例化网格。同一个材质两种都用时，three.js 每次切换都要重算一遍着色器参数，
   // 所以警示牌支架单独一份同样的材质（着色器程序相同，不会多编译）。
   const signMat = patchMaterial(new THREE.MeshStandardMaterial({ color: 0xc9c0ae, roughness: 0.9, metalness: 0 }), { tri: true, silt: 0.7, shore: true });
   ALL_PATCHED.push(signMat);
   warningSigns = buildWarningSigns(world, worldGroup, signMat);
+  for (const o of worldGroup.children.slice(still)) { o.updateMatrixWorld(true); o.matrixWorldAutoUpdate = false; }      // 箭头和牌子不会动
   const tints = cleanLaidColors(save?.laidColors);
   if (save && save.laid) for (const arr of save.laid) {
     const pts = []; for (let i = 0; i < arr.length; i += 3) pts.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2]));
@@ -418,10 +492,11 @@ async function boot() {
   if (game.coop) RemoteDivers.prepare(Coop.trip.shared ? 8 : (Coop.room.capacity || 4) - 1);
   else if (school) RemoteDivers.prepare(1);
   const objects=new THREE.Group();
-  objects.children=scene.children.filter(o=>o!==camera && !o.isLight);
+  objects.children=[...scene.children.filter(o=>o!==camera && !o.isLight), glowSample()];
   const worldPrograms=precompile(objects,camera,scene);
 
   await restoreProgress(world, save, career, supplyLine);
+  const panels = warmPanels();
   if (!save && !school) game.diffChosen = false;
   if (!save) writeSave();
 
@@ -429,12 +504,12 @@ async function boot() {
   setLoad('准备水下声场…', 0.97); await Promise.race([musicP, new Promise(r => setTimeout(r, 15000))]);
   setLoad(trip?'准备进入岸站…':'准备入水…', 0.98); await nextFrame();
   placeMenuCamera(0);
-  await Promise.all([graphics,rocks,worldPrograms,ShoreArt.ready]);
+  await Promise.all([graphics,rocks,worldPrograms,ShoreArt.ready,panels]);
   caveVisibility.update(camera.position,false,1);
   await nextFrame();
   warmDiveFrame();
   if (school) await school.survey();
-  game.atlas.photo();      // 浏览器头一次压照片要一百多毫秒，趁加载先压一张，发现第一种岩石时就不顿
+  game.atlas.photo();      // 头一次拍照要起后台线程、备好缩小用的画布，趁加载先拍一张
   if (game.coop || school) RemoteDivers.update(0, []);
   setLoad('完成', 1);
   // 训练水域不接房间服务，也不弹更新手记。
@@ -2256,6 +2331,8 @@ function dropGlow(specificItem = null) {
   if (game.packOpen) renderDivePack();
 }
 const glowGeometry = new THREE.CylinderGeometry(.017, .017, .21, 10);
+// 载入时编译用的样品。每根棒的材质各是一份，着色器相同，备好一份，头一次放棒就不用现编译
+const glowSample = () => new THREE.Mesh(glowGeometry, new THREE.MeshBasicMaterial({color:GLOW_COLORS[0].body}));
 const GLOW_LIFETIME = 10 * 60 * 1000;
 // 棒身、水中光晕、照在岩壁上的颜色，以及界面色块。顺序写进存档和联机编号，只能往后加。
 const GLOW_COLORS = [
@@ -2746,6 +2823,7 @@ function frame(dt, elapsed = dt) {
   cullTimer -= dt;
   if (cullTimer <= 0) {
     cullTimer = 0.25;
+    cullStaged(camP);
     if (!SEA) caveVisibility.update(camP,game.observer,adaptive.detail);
     // 手电阴影只让灯周围 25 米内的岩体投射；更远的只接收阴影，不再画进阴影图。
     if (flashlight.intensity > 0) {
@@ -3007,7 +3085,6 @@ function updateGlowsticks(dt) {
     // 只读现实时间。休息、快进和潜水电脑的时间倍率都不影响寿命。
     g.strength=game.coop?.trip.shared ? 1 : clamp(1-(now-g.litAt)/GLOW_LIFETIME,0,1);
     if (!g.strength) { removeGlow(g); continue; }
-    g.mesh.material.color.copy(GLOW_COLORS[g.color].body).multiplyScalar(g.strength);
     if (!g.settled) {
       g.vel.multiplyScalar(Math.exp(-dt * 1.5)); g.vel.y -= 0.12 * dt;
       g.pos.addScaledVector(g.vel, dt);
@@ -3016,6 +3093,9 @@ function updateGlowsticks(dt) {
     // 超出水下可见范围的棒仍独立计时，靠近时恢复局部照明。
     const dist2=g.pos.distanceToSquared(camera.position);
     if (game.coop?.trip.shared) g.mesh.visible=dist2<80*80;
+    // 落定以后位置不再变，不必每帧重算
+    if (g.settled && !g.still) { g.still=true; g.mesh.updateMatrixWorld(true); g.mesh.matrixWorldAutoUpdate=false; }
+    if (g.mesh.visible) g.mesh.material.color.copy(GLOW_COLORS[g.color].body).multiplyScalar(g.strength);
     if (dist2>=80*80) continue;
     g.litD2=dist2;
     near.push(g);
@@ -4777,9 +4857,16 @@ function addStaged(np, bar, L, dir, gas = 'air', placedDive = game.dives) {
   tether.scale.y = Math.max(0.05, neck.distanceTo(np));
   tether.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), np.clone().sub(neck).normalize());
   worldGroup.add(g, tether);
+  // 挂好就不再动。全服共探里有上千个，每帧逐个重算位置、逐个判断要不要画，光这一项就要两三毫秒
+  for (const o of [g, tether]) { o.updateMatrixWorld(true); o.matrixWorldAutoUpdate = false; o.visible = c.distanceToSquared(camera.position) < STAGE_SEEN ** 2; }
   const st = { np: np.clone(), dir: dir.clone(), pos: c, bar, L, gas, placedDive, mesh: g, tether };
   game.staged.push(st);
   return st;
+}
+// 八十米外的气瓶在水下看不见，和荧光棒用同一个距离
+const STAGE_SEEN = 80;
+function cullStaged(p) {
+  for (const st of game.staged) st.mesh.visible = st.tether.visible = st.pos.distanceToSquared(p) < STAGE_SEEN * STAGE_SEEN;
 }
 function nearStaged(p, r) {
   let best = null, bd = r * r;
@@ -5700,7 +5787,7 @@ if (DEBUG) {
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
     sq: () => sqState, squeezeAt, planChunks, SaveFile, Signs, Rescue, PackGrid, stageTank, pickStaged, leaveCorpse, nearCorpse, openCorpseModal, closeCorpseModal, openSlotsPanel, loadAllSlots, swapTank, swapBattery, exchangeDpvLightBattery, switchToTankIndex, toggleDpv, togglePack, toggleMap, setMapMode, resetMapView, renderDivePack, renderPack, doAction, dpvRig, handLight, UI, HoloMap, Nav, decoFF, lineFeel, setDifficulty,
-    DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, RemoteDivers, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
+    warmPanels, PhotoLab, SoundBank, DiveProfile, CareerVault, CareerDive, earnAchievement, Deco, ffBlock, CoopMap, LineIndex, LineRetrieve, RemoteDivers, rebuildLaidLines, removeGlow, writeSave, Nav, TouchLayout,
     I18N, SchoolBoard, SchoolEvents, Coop, School, SCHOOL_COURSES, SchoolRecord, SchoolCoach, SchoolHose, NamePlates, startReel, stopReel, dropGlow, cineSkip, startDive, get shore(){return shores[game.lastCenote];}, get lines(){return game.lines;}, get world(){return game.world;},
     Attitude, Dock, DivePlanner, RestClock, surfaceCard, surfaceOut, beginDiving, toggleDecoSkip, get settings(){return SETTINGS;},
     tp(x, y, z, yaw = 0, pitch = 0) { resetDesktopLook(); const d = game.diver; d.pos.set(x, y, z); /* 瞬移没有下潜过程，回路直接按新深度配平 */ if (d.loop) { const l=CCR.create(d.loop.gas,d.loop.sp,d.depth); Object.assign(d.loop,{contents:l.contents,readings:l.readings,depth:d.depth}); } if (game.curTrail) { game.curTrail = [[x, y, z]]; if (game.pendingSurvey) game.pendingSurvey.start=0; else game.trails.push(game.curTrail); } d.yaw=yaw; d.pitch=pitch; cullTimer=0; Attitude.reset(d); d.vel.set(0,0,0); d.lastDepth=d.depth; d.ascRate=0; },

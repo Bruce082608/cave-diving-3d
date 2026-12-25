@@ -235,7 +235,7 @@ const RemoteDivers = (() => {
     forward.set(0, 0, -1).applyQuaternion(root.quaternion);
     const dist = camera.position.distanceTo(root.position);
     const fade = 1 - smooth(48, 60, dist);
-    root.visible = fade > 0;
+    root.visible = root.matrixWorldAutoUpdate = fade > 0;      // 没人用的替身有几百根骨骼，不必每帧算
     spot.intensity = 0;
     if (!reset && d.state==='entering' && d.lastY>=0 && root.position.y<0 && dist<18) {
       bubbles.spawn(root.position.clone().setY(-.35),70,.46);
@@ -311,7 +311,7 @@ const RemoteDivers = (() => {
       pose(d, {slot:0, speed:0, dpv:true}, 1);
       d.root.position.set(0, 0, -4).applyQuaternion(camera.quaternion).add(camera.position);
       d.root.quaternion.copy(camera.quaternion);
-      d.root.visible = true;
+      d.root.visible = d.root.matrixWorldAutoUpdate = true;
     }
   }
 
@@ -323,7 +323,7 @@ const RemoteDivers = (() => {
     for (const d of pool) {
       if (d.id !== null && peers.some(p => p.id === d.id)) continue;
       d.id = null;
-      d.root.visible = false;
+      d.root.visible = d.root.matrixWorldAutoUpdate = false;
       d.spot.intensity = 0;
     }
     for (const p of peers) {

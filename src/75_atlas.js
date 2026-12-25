@@ -185,35 +185,24 @@ class DiveAtlas {
     const fresh=ids.filter(id=>!this.found.has(id));
     const needs=ids.filter(id=>!this.found.get(id)?.photo&&!this.attempted.has(id));
     if(!needs.length) return;
-    const photo=this.photo(),date=Date.now();
+    const date=Date.now(), shot=[];
     const depth=Math.round(Math.max(0,-camera.position.y)*10)/10;
     for(const id of needs){
       this.attempted.add(id);
       const old=this.found.get(id);
-      if(old) old.photo=photo;
-      else this.found.set(id,{id,depth,photo,date,difficulty:game.difficulty,coop:!!game.coop});
+      if(!old) this.found.set(id,{id,depth,photo:null,date,difficulty:game.difficulty,coop:!!game.coop});
+      shot.push(this.found.get(id));
     }
     if(fresh.length){
       const names=fresh.slice(0,2).map(id=>ATLAS_BY_ID.get(id).name).join('、');
       achievementNotice(names+(fresh.length>2?' +'+(fresh.length-2):''),'atlas',fresh);
     }
-    if(fresh.length||photo) DiveProfile.collected();
+    if(fresh.length) DiveProfile.collected();
+    // 照片在后台压好后再补进记录
+    this.photo(photo=>{ for(const r of shot) r.photo||=photo; DiveProfile.touch(); });
   }
-  photo() {
-    // 后处理完成后只截取一次灯斑附近的画面。小图限制大小，避免多个存档挤占空间。
-    try{
-      const c=document.createElement('canvas'), src=renderer.domElement;
-      c.width=336; c.height=189;
-      const width=Math.min(src.width,src.height*16/9)*.72, height=width*9/16;
-      const ctx=c.getContext('2d');
-      ctx.drawImage(src,(src.width-width)/2,(src.height-height)/2,width,height,0,0,c.width,c.height);
-      for(const quality of [.76,.52,.3]){
-        const photo=c.toDataURL('image/webp',quality);
-        if(photo.length<=9000 && photo.startsWith('data:image/webp')) return photo;
-      }
-    }catch(e){ console.warn('图鉴照片未能保存',e); }
-    return null;
-  }
+  // 后处理完成后只截取一次灯斑附近的画面。小图限制大小，避免多个存档挤占空间。
+  photo(done) { PhotoLab.take(done); }
 }
 
 // 夹在手册里的首见照片。没有照片时用洞室剖面速写作为占位。

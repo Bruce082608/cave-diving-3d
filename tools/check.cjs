@@ -20,7 +20,7 @@ const rules = [
   [/7[45]_|79_logbook/, [web('career_sync'), web('profile')]], [/79_savefile|74_career_vault/, [web('career_sync')]],
   [/60_player|61_attitude|62_deco/, [web('ccr_pack'), web('floor'), web('resume')]], [/43_swim|41_diver|73_wrist/, [web('wrist'), web('surface')]],
   [/78_(dock|expedition|plan)|station\.css/, [web('station'), web('entry_cleanup')]], [/71_help|79_title|menu\.css|front\.css|00_head/, [web('front')]], [/79_region|region\.css/, [web('region')]],
-  [/79_touch|touch\.css/, [web('controls'), school('touch')]], [/79_panel_cursor/, [web('panel_cursor')]], [/7[02]_|79_coop_map|77_/, [web('survey')]], [/79_quality|10_boot|40_render/, [web('quality')]],
+  [/79_touch|touch\.css/, [web('controls'), school('touch')]], [/79_panel_cursor/, [web('panel_cursor')]], [/7[02]_|79_coop_map|77_/, [web('survey')]], [/79_quality|10_boot|40_render/, [web('quality')]], [/49_sound_bank|50_audio|74_photo_lab|75_/, [web('profile'), web('menu')]],
   [/ocean\/src\/7[01]_/, [chart('desk')]], [/ocean\/src\/(2|3|42_|43_ground|47)/, [sea('life'), sea('sites')]], [/ocean\/src\/(43|44|48)_/, [sea('life'), event('wild')]], [/ocean\/src\/(10|75|79)/, [sea('gate'), sea('english')]], [/ocean\/tools\/event|ocean\/server/, [event('gate'), event('play'), event('end')]],
 ];
 const extra = [...['decox', 'cavernx', 'introx', 'mixx', 'ccrdeepx', 'pace'].map(school), web('panel_cursor'), web('coop_capacity'), ...['teaser'].map(sea), ...['sail', 'report', 'cine', 'rope'].map(event), chart('phone')];

@@ -21,7 +21,8 @@ class AudioEngine {
     this.sfx.connect(this.uwFilter); this.uwFilter.connect(this.master);
     // 混响
     this.verb = ctx.createConvolver();
-    this.verb.buffer = this.impulse(3.6, 2.2);
+    // 装上混响时浏览器要当场做一遍变换，两段合计二三十毫秒，错开到后面几帧。没装上之前只是没有回声
+    setTimeout(() => { this.verb.buffer = SoundBank.take(ctx, 'verb'); }, 90);
     this.verbSend = ctx.createGain(); this.verbSend.gain.value = 0.25;
     this.verbSend.connect(this.verb); this.verb.connect(this.uwFilter);
     // 贴身音效（呼吸）不过低通太多
@@ -29,12 +30,12 @@ class AudioEngine {
     // 装备与界面音效单独一路，暂停菜单里也听得到
     this.ui = ctx.createGain(); this.ui.connect(this.master);
     this.music = ctx.createGain(); this.music.connect(this.master);
-    this.musicVerb = ctx.createConvolver(); this.musicVerb.buffer = this.impulse(5, 2.6);
+    this.musicVerb = ctx.createConvolver(); setTimeout(() => { this.musicVerb.buffer = SoundBank.take(ctx, 'musicVerb'); }, 220);
     this.musicVerbGain = ctx.createGain(); this.musicVerbGain.gain.value = 0.55;
     this.musicVerb.connect(this.musicVerbGain); this.musicVerbGain.connect(this.music);
-    this.noiseBuf = this.makeNoise(4);
-    this.pinkBuf = this.makePink(6);
-    this.brownBuf = this.makeBrown(6);
+    this.noiseBuf = SoundBank.take(ctx, 'noise');
+    this.pinkBuf = SoundBank.take(ctx, 'pink');
+    this.brownBuf = SoundBank.take(ctx, 'brown');
     this.applyVolumes();
     this.startAmbient();
     this.startAir();
@@ -95,50 +96,6 @@ class AudioEngine {
     this.ui.gain.value = SETTINGS.sfx;
     this.music.gain.value = SETTINGS.music;
     if (this.musicSys) this.musicSys.applyVolume();
-  }
-  impulse(sec, decay) {
-    const ctx = this.ctx, len = Math.floor(ctx.sampleRate * sec);
-    const b = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = b.getChannelData(c);
-      let lp = 0;
-      for (let i = 0; i < len; i++) {
-        const t = i / len;
-        lp = lp * 0.82 + (Math.random() * 2 - 1) * 0.18;
-        d[i] = lp * Math.pow(1 - t, decay) * (i < 300 ? i / 300 : 1);
-      }
-    }
-    return b;
-  }
-  makeNoise(sec) {
-    const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);
-    const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    return b;
-  }
-  makePink(sec) {
-    const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);
-    const d = b.getChannelData(0);
-    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-    for (let i = 0; i < d.length; i++) {
-      const w = Math.random() * 2 - 1;
-      b0 = 0.99886 * b0 + w * 0.0555179;
-      b1 = 0.99332 * b1 + w * 0.0750759;
-      b2 = 0.96900 * b2 + w * 0.1538520;
-      b3 = 0.86650 * b3 + w * 0.3104856;
-      b4 = 0.55000 * b4 + w * 0.5329522;
-      b5 = -0.7616 * b5 - w * 0.0168980;
-      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
-      b6 = w * 0.115926;
-    }
-    return b;
-  }
-  makeBrown(sec) {
-    const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);
-    const d = b.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < d.length; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
-    return b;
   }
   noiseSrc(buf = this.noiseBuf, loop = true) {
     const s = this.ctx.createBufferSource(); s.buffer = buf; s.loop = loop;

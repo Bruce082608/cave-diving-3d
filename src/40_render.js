@@ -821,9 +821,22 @@ function syncAuxLights() {
   U.uCoronaCol.value.set(corona.color.r, corona.color.g, corona.color.b).multiplyScalar(corona.intensity);
 }
 // 投影的都是静止岩石：灯的位置、朝向、光锥没变，投影物也没换时，沿用上一帧的阴影图。
-const shadowLast = { pos: new THREE.Vector3(1e9, 0, 0), aim: new THREE.Vector3(), angle: -1, dirty: true };
+const shadowLast = { pos: new THREE.Vector3(1e9, 0, 0), aim: new THREE.Vector3(), angle: -1, dirty: true, bare: false, back: new THREE.Color() };
 function flashShadowDue() {
   if (!flashlight.castShadow || flashlight.intensity <= 0) { shadowLast.dirty = true; return false; }
+  // 掉帧时停掉手电投影：把阴影图清成「没有遮挡」，不再重画。不能去改 castShadow，
+  // 那会让所有受光材质换一套着色器，头一次要当场编译好几秒，比掉帧本身严重得多。
+  if (adaptive.level >= 4 && flashlight.shadow.map) {
+    if (!shadowLast.bare) {
+      const target = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.getClearColor(shadowLast.back);
+      renderer.setRenderTarget(flashlight.shadow.map); renderer.setClearColor(0xffffff, 1); renderer.clear(true, true, false);
+      renderer.setClearColor(shadowLast.back, alpha); renderer.setRenderTarget(target);
+      shadowLast.bare = true;
+    }
+    shadowLast.dirty = true;
+    return false;
+  }
+  shadowLast.bare = false;
   const aim = flashlight.target.position;
   const due = shadowLast.dirty || !flashlight.shadow.map || flashlight.angle !== shadowLast.angle ||
     shadowLast.pos.distanceToSquared(flashlight.position) > 1e-8 || shadowLast.aim.distanceToSquared(aim) > 1e-8;
@@ -1263,7 +1276,7 @@ const adaptive = {
     this.seconds=this.frames=this.good=0;
     this.cooldown=1;
     const size=Q().shadow;
-    flashlight.castShadow=renderer.shadowMap.enabled=!!size && level<4;
+    flashlight.castShadow=renderer.shadowMap.enabled=!!size;      // 第 4 档起停画阴影，见 flashShadowDue
     if(flashlight.shadow.map && flashlight.shadow.map.width!==size) {
       flashlight.shadow.map.dispose();
       flashlight.shadow.map=null;
