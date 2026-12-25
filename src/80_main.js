@@ -1783,7 +1783,7 @@ addEventListener('keydown', (e) => {
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
     if (game.school && !game.school.allows('pack')) {
-      if (!e.repeat && !game.paused) UI.toast(game.school.exam ? '考试里用不到背包' : '这节课用不到背包', '', 2500);
+      if (!e.repeat && !game.paused) UI.toast(game.school.run?.exam ? '考试里用不到背包' : '这节课用不到背包', '', 2500);
       return;
     }
     if (!e.repeat && !game.paused) togglePack();
@@ -4287,9 +4287,9 @@ function mixEditorHTML(items) {
         return `<option value="${id}" ${id === it.gas ? 'selected' : ''}>${GASES[id].mix}</option>`;
       }).join('')}</select></label>
       <label>O₂ <input type="number" data-mix-o2 min="${MIX_O2[0]}" max="${MIX_O2[1]}" step="1" value="${o2}" aria-label="自配瓶 ${i + 1} 氧气百分比">%</label>
-      <label>He <input type="number" data-mix-he min="0" max="${Math.min(MIX_HE, 100 - o2)}" step="1" value="${he}" aria-label="自配瓶 ${i + 1} 氦气百分比">%</label>
+      <label>He <input type="number" data-mix-he min="0" max="${Math.min(game.coop ? MIX_HE_COOP : MIX_HE, 100 - o2)}" step="1" value="${he}" aria-label="自配瓶 ${i + 1} 氦气百分比">%</label>
       <span>N₂ ${100 - o2 - he}%</span><small>适用 ${g.range}</small><small class="mixAt ${mixAt(g, mixDepth).bad ? 'loopDanger' : ''}">${mixAt(g, mixDepth).text}</small></div>`;
-  }).join('')}<div class="loopSetup"><b>气体计算</b><label>目标深度 <input type="number" data-mix-depth min="0" max="300" step="1" value="${mixDepth}" aria-label="目标深度"> m</label></div><p>适用深度按氧分压、氮醉和呼吸阻力估算。岸站规划只用标准气配装，自配瓶需自行核对用气。</p></div>`;
+  }).join('')}<div class="loopSetup"><b>气体计算</b><label>目标深度 <input type="number" data-mix-depth min="0" max="300" step="1" value="${mixDepth}" aria-label="目标深度"> m</label></div><p>适用深度按氧分压、氮醉和呼吸阻力估算。岸站规划只用标准气配装，自配瓶需自行核对用气。</p>${game.coop ? '<p>联机时氦最多 95%</p>' : ''}</div>`;
 }
 function bindMixEditor(el, items) {
   const depth = el.querySelector('[data-mix-depth]');
@@ -4302,7 +4302,7 @@ function bindMixEditor(el, items) {
   el.querySelectorAll('[data-mix]').forEach(row => {
     const it = tanks[+row.dataset.mix], o2 = row.querySelector('[data-mix-o2]'), he = row.querySelector('[data-mix-he]');
     const set = (gas, focus) => {
-      it.gas = gas;
+      it.gas = game.coop ? coopMix(gas) : gas;
       syncLoadoutFromItems(items); renderPack(el);
       el.querySelector(`[data-mix="${row.dataset.mix}"] [${focus}]`)?.focus({preventScroll:true});
     };

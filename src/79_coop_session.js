@@ -258,6 +258,8 @@ const Coop = (() => {
         if (cfg.me===status.room.me && (cfg.room===status.room.id || (!net.web && cfg.seed===status.room.plan?.seed))) {
           CoopChat.load(cfg.chat); delete cfg.chat;
           trip=cfg; room=status.room; game.coop=api;
+          if (Array.isArray(cfg.loadout?.mixes)) cfg.loadout.mixes=cfg.loadout.mixes.map(coopMix);
+          if (Array.isArray(cfg.loadoutGrid)) for (const it of cfg.loadoutGrid) if (it?.gas) it.gas=coopMix(it.gas);
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }

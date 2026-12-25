@@ -70,6 +70,9 @@ function mixGas(id) {
   mixCache.set(id,g);
   return g;
 }
+// 共探服务器和还没刷新的旧页面只认 95% 以内的氦，联机时先按这个带。等服务器换上新的 common-world.cjs，这里就可以去掉
+const MIX_HE_COOP = 95;
+const coopMix = id => { const g=GASES[id]; return g?.custom && Math.round(g.fHe*100)>MIX_HE_COOP ? mixId(Math.round(g.fO2*100),MIX_HE_COOP) : id; };
 // 自配气算到指定深度：氧分压，氮醉相当于在多深处吸空气。bad 时这个深度不能吸。
 function mixAt(g,depth) {
   const po2=g.fO2*ambP(depth), like=Math.max(0,Math.round((ambP(depth)*g.narcF-1.013)*10));

@@ -339,6 +339,31 @@ async function main() {
     }
     console.log('报考条件与排版通过');
   }
+  // 课上按数字键换瓶。课程发的瓶多半不在玩家自己的快捷格里，每节带侧挂瓶的课都要按得到，玩家自己的设置不能变
+  async function keys() {
+    const p = await open(false, { done: ORDER.flatMap(c => [1, 2, 3, 4].map(i => c + '.' + i)), certs: enrolled('ccrdeep', 1).certs }), mine = () => p.evaluate(() => JSON.stringify(JSON.parse(localStorage.getItem('wuguang_cave_settings_v1')).quickSlots ?? null)), before = await mine();
+    let first = true;
+    for (const [cert, go] of [['ow', '2'], ['mix', '1'], ['mix', '2'], ['ccr', '2'], ['ccr', '3'], ['ccr', '4'], ['cave', '1'], ['deco', '1'], ['deco', '2'], ['deep', '1'], ['ccrdeep', '1']]) {
+      if (first) await enter(p, cert, go); else await p.evaluate((cert, go) => { __dbg.School.abort(); __dbg.School.choose(cert); __dbg.SchoolBoard.open(cert, go); }, cert, go);
+      first = false; await begin(p);
+      await play(p, "()=>__G.state==='diving'", 6000);
+      await p.waitForFunction(() => !document.querySelector('#quickHud').classList.contains('hidden') || !__G.diver.tanks[1], { timeout: 5000 }).catch(() => {});
+      const look = () => p.evaluate(() => { const d = __G.diver; return { state: __G.state, active: d.active, ccr: !!d.hasCCR, on: !!d.ccrOn, tanks: d.tanks.map(t => t.name), slots: [...document.querySelectorAll('#quickHud [data-slot]')].map(b => b.dataset.quickKey) }; });
+      const at = await look(); assert.equal(at.state, 'diving', `${cert} ${go} 没有下水`);
+      if (at.tanks.length < 2) { console.log(cert, go, '没有侧挂瓶'); continue; }
+      const pressed = [];
+      for (const i of [...at.tanks.keys()].slice(1).concat(0)) {
+        const key = i ? at.tanks[i] : at.ccr ? 'ccr' : 'back', n = at.slots.indexOf(key) + 1;
+        assert(n, `${cert} ${go} 的快捷格里没有${key}：${at.slots}`);
+        await p.keyboard.press('Digit' + n); const now = await look(); pressed.push(`${n} ${key}`);
+        assert(i || !at.ccr ? now.active === i && !now.on : now.on, `${cert} ${go} 按 ${n} 没有换到${key} ` + JSON.stringify(now));
+      }
+      if (cert === 'ow') await shot(p, 'keys-ow');
+      console.log(cert, go, '按', pressed.join('、'), '都换到了');
+    }
+    assert.equal(await mine(), before, '上课改动了玩家自己的快捷格');
+    console.log('课上数字键通过');
+  }
   async function touch() {
     const p = await open(true, { done: ['ow.1', 'deep.1', 'deep.2'], certs: {} });
     await click(p, '#btnSchool'); if (shots) await new Promise(r => setTimeout(r, 700)); await shot(p, 'touch-board');
@@ -410,7 +435,7 @@ async function main() {
     } finally { server.close(); }
   }
   try {
-    const jobs = { gate, pace, touch, coop, ow1: () => lessons('ow', 1, 2), ow2: () => lessons('ow', 3, 4), owx: () => exam('ow'),
+    const jobs = { gate, pace, keys, touch, coop, ow1: () => lessons('ow', 1, 2), ow2: () => lessons('ow', 3, 4), owx: () => exam('ow'),
       cavern1: () => lessons('cavern', 1, 3), cavernx: () => exam('cavern'), intro1: () => lessons('intro', 1, 2), intro2: () => lessons('intro', 3, 4), introx: () => exam('intro'),
       cave1: () => lessons('cave', 1, 2), cave2: () => lessons('cave', 3, 4), cavex: () => exam('cave'), deco1: () => lessons('deco', 1, 1), deco2: () => lessons('deco', 2, 3), decox: () => exam('deco'),
       mix: () => lessons('mix', 1, 2), mixx: () => exam('mix'), ccr1: () => lessons('ccr', 1, 2), ccr2: () => lessons('ccr', 3, 4), ccrx: () => exam('ccr'),

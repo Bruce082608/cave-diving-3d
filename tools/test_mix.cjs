@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const src=n=>fs.readFileSync(path.join(__dirname,'../src',n),'utf8');
 const math=src('10_boot.js').match(/^const (?:clamp|lerp|smooth|damp) = .*$/gm).join('\n');
 const G=vm.runInNewContext(math+'\nlet game={difficulty:"normal"};const DIFF=()=>({id:game.difficulty});const K=()=>"";\n'+src('60_player.js')+
-  '\n;({GASES,GAS_PRESETS,mixId,isGas,tankItemOf,PackGrid,CCR,Deco,MIX_CHOICES,densityAt,gasSuits,mixAt,DEFAULT_LOADOUT})');
+  '\n;({GASES,GAS_PRESETS,mixId,isGas,tankItemOf,PackGrid,CCR,Deco,MIX_CHOICES,densityAt,gasSuits,mixAt,coopMix,DEFAULT_LOADOUT})');
 const {GASES,mixId,isGas,tankItemOf,PackGrid,CCR,Deco}=G;
 // 标准气不变，配比相同时归到标准气。
 assert.deepEqual(Object.keys(GASES),['air','tx','deep','ean','o2']);
@@ -45,6 +45,8 @@ const server=vm.runInNewContext(rule+';gas');
 for (let o=0;o<=101;o++) for (let h=0;h<=99;h++) { const id='m'+o+'-'+h, std=Object.values(G.GAS_PRESETS).some(g=>Math.round(g.fO2*100)===o&&Math.round(g.fHe*100)===h);
   if (!std) assert.equal(server(id),isGas(id),id); }
 for (const bad of ['m032-0','m1-100','m0-101','x',null,3]) assert(!server(bad));
+// 联机时氦按 95% 封顶，服务器和旧页面才认
+assert.deepEqual(['m0-100','m3-97','m0-95','m32-0','air','deep'].map(G.coopMix),['m0-95','m3-95','m0-95','m32-0','air','deep']);
 // 纯氦只能接稀释口；按目标深度算氧分压和氮醉
 assert(isGas('m0-100')&&server('m0-100')&&GASES['m0-100'].mix==='He'&&GASES['m0-100'].range==='无 · 只作稀释气');
 assert.deepEqual([G.mixAt(GASES['m32-0'],40),G.mixAt(GASES['m10-70'],0),G.mixAt(GASES['m21-35'],40)].map(r=>[r.text,r.bad]),[

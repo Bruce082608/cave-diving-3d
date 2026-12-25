@@ -20,6 +20,7 @@ const I18N = (() => {
     "合并": "Merge",
     "图鉴与成就已合并": "Atlas and medals merged",
     "换到新地址": "Move to the new address",
+    "联机时氦最多 95%": "Up to 95% helium in co-op",
     "这节课用不到背包": "You do not need the pack in this lesson", "考试里用不到背包": "You do not need the pack in the exam",
     "水下用滚轮调浮力（向上充气，向下放气）": "Mouse wheel trims buoyancy (up inflates, down vents)", "气体计算": "Gas calculator", "目标深度": "Target depth",
     "没有氮醉": "no narcosis",
