@@ -3,15 +3,15 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const src=n=>fs.readFileSync(path.join(__dirname,'../src',n),'utf8');
 const math=src('10_boot.js').match(/^const (?:clamp|lerp|smooth|damp) = .*$/gm).join('\n');
 const G=vm.runInNewContext(math+'\nlet game={difficulty:"normal"};const DIFF=()=>({id:game.difficulty});const K=()=>"";\n'+src('60_player.js')+
-  '\n;({GASES,GAS_PRESETS,mixId,isGas,tankItemOf,PackGrid,CCR,Deco,MIX_CHOICES,densityAt,gasSuits,DEFAULT_LOADOUT})');
+  '\n;({GASES,GAS_PRESETS,mixId,isGas,tankItemOf,PackGrid,CCR,Deco,MIX_CHOICES,densityAt,gasSuits,mixAt,DEFAULT_LOADOUT})');
 const {GASES,mixId,isGas,tankItemOf,PackGrid,CCR,Deco}=G;
 // 标准气不变，配比相同时归到标准气。
 assert.deepEqual(Object.keys(GASES),['air','tx','deep','ean','o2']);
 assert.deepEqual([[21,0],[12,60],[8,80],[50,0],[100,0]].map(([a,b])=>mixId(a,b)),['air','tx','deep','ean','o2']);
 // 越界输入会收进范围；伪造或不规范的编号一律不认。
-assert.equal(mixId(60,80),'m60-40'); assert.equal(mixId(1,0),'m1-0'); assert.equal(mixId(NaN,NaN),'m0-0'); assert.equal(mixId(-3,99),'m0-95');
+assert.equal(mixId(60,80),'m60-40'); assert.equal(mixId(1,0),'m1-0'); assert.equal(mixId(NaN,NaN),'m0-0'); assert.equal(mixId(-3,99),'m0-99'); assert.equal(mixId(0,120),'m0-100');
 for (const bad of ['m032-0','m32-00','m21-0','m60-50','m32','x','__proto__','constructor','toString',null,3,{}]) assert(!isGas(bad),String(bad));
-for (let o=0;o<=100;o++) for (let h=0;h<=Math.min(95,100-o);h++) {
+for (let o=0;o<=100;o++) for (let h=0;h<=100-o;h++) {
   const id=mixId(o,h),g=GASES[id];
   assert(isGas(id)&&g&&Math.abs(g.fO2+g.fHe+g.fN2-1)<1e-9&&g.fN2>=0);
   const none=g.range==='无 · 只作稀释气';
@@ -44,5 +44,9 @@ const rule=fs.readFileSync(path.join(__dirname,'../server/common-world.cjs'),'ut
 const server=vm.runInNewContext(rule+';gas');
 for (let o=0;o<=101;o++) for (let h=0;h<=99;h++) { const id='m'+o+'-'+h, std=Object.values(G.GAS_PRESETS).some(g=>Math.round(g.fO2*100)===o&&Math.round(g.fHe*100)===h);
   if (!std) assert.equal(server(id),isGas(id),id); }
-for (const bad of ['m032-0','x',null,3]) assert(!server(bad));
+for (const bad of ['m032-0','m1-100','m0-101','x',null,3]) assert(!server(bad));
+// 纯氦只能接稀释口；按目标深度算氧分压和氮醉
+assert(isGas('m0-100')&&server('m0-100')&&GASES['m0-100'].mix==='He'&&GASES['m0-100'].range==='无 · 只作稀释气');
+assert.deepEqual([G.mixAt(GASES['m32-0'],40),G.mixAt(GASES['m10-70'],0),G.mixAt(GASES['m21-35'],40)].map(r=>[r.text,r.bad]),[
+  ['40 m 处 · 氧分压 1.60 bar（过高） · 氮醉相当于空气 33 m',true],['0 m 处 · 氧分压 0.10 bar（不够吸） · 没有氮醉',true],['40 m 处 · 氧分压 1.05 bar · 氮醉相当于空气 23 m',false]]);
 console.log('PASS: custom mixes, saved layouts, deco, CCR diluent and server validation');

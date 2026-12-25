@@ -401,7 +401,7 @@ const School = (() => {
     SchoolBoard.after(r, true);
   }
 
-  const api = { prepare, survey, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, canGear, surfaced, abort, died, leave, pick, pair,
+  const api = { get exam() { return !!run?.exam; }, prepare, survey, ready, enter, choose, start, tick, key, interact, allows, prompt, act, grips, canJump, canGear, surfaced, abort, died, leave, pick, pair,
     render(dt) {
       const wet = run && (['shore', 'diving'].includes(game.state) || cine?.kind === 'in');
       const seen = wet && !SchoolCoach.hidden;

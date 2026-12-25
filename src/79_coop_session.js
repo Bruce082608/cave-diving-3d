@@ -406,12 +406,13 @@ const Coop = (() => {
       else if (receipt.error) toast(receipt.error);
       else if (pending.kind==='put') {
         const idx=d.tanks.findIndex(t=>t.netKey===pending.key);
+        let far='';
         if (idx>0) {
           if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
           const st=book.tanks.find(t=>t.key===pending.key && t.owner===null && t.version===pending.version+1);
-          if(st) CareerDive.network(st.key,st.version,new THREE.Vector3(...st.np),st.bar);
+          if(st) { const np=new THREE.Vector3(...st.np); CareerDive.network(st.key,st.version,np,st.bar); far=CareerDive.cacheHint(np,st.bar); }
         }
-        UI.toast('气瓶已系上引导绳'); audio.gear('tank-off');
+        UI.toast('气瓶已系上引导绳'+far); audio.gear('tank-off');
       } else if(pending.kind==='take'){
         const st=book.tanks.find(t=>t.key===pending.key && t.owner===room.me && t.version===pending.version+1);
         if(st) CareerDive.take(st.key,pending.version,st.bar);

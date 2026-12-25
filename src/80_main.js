@@ -1782,7 +1782,10 @@ addEventListener('keydown', (e) => {
   if (game.state === 'diving' && e.code === 'Tab') e.preventDefault();
   if (game.state === 'diving' && Keys.is(e, 'pack')) {
     e.preventDefault();
-    if (game.school && !game.school.allows('pack')) return;
+    if (game.school && !game.school.allows('pack')) {
+      if (!e.repeat && !game.paused) UI.toast(game.school.exam ? '考试里用不到背包' : '这节课用不到背包', '', 2500);
+      return;
+    }
     if (!e.repeat && !game.paused) togglePack();
     return;
   }
@@ -2039,8 +2042,19 @@ function zoomMapAt(factor, cx = null, cy = null) {
   UI.mapZoom = sc1;
   if (game.explore) UI.drawMap(game);
 }
+// 滚轮调浮力：每滚一格相当于按住充气或放气 0.12 秒，连着滚就接着算，反着滚立刻换向
+const wheelAir = { dir: 0, until: 0 };
+function wheelBuoyancy(e) {
+  if (!SETTINGS.wheelBcd || game.state !== 'diving' || game.paused || game.packOpen || game.corpseOpen || game.stagePickerOpen || game.observer) return;
+  if (!document.pointerLockElement && e.target !== canvas) return;
+  e.preventDefault();                                  // 按着 Ctrl 下潜时，免得滚轮缩放网页
+  const y = e.deltaY || e.deltaX, now = performance.now(), dir = -Math.sign(y);   // 按着 Shift 时浏览器改报横向
+  if (!dir) return;
+  if (dir !== wheelAir.dir) { wheelAir.dir = dir; wheelAir.until = now; }
+  wheelAir.until = Math.min(now + 600, Math.max(now, wheelAir.until) + 120 * Math.min(3, Math.abs(y) / (e.deltaMode ? 3 : 100)));
+}
 addEventListener('wheel', (e) => {
-  if (!game.mapOpen) return;
+  if (!game.mapOpen) { wheelBuoyancy(e); return; }
   e.preventDefault();
   zoomMapAt(e.deltaY > 0 ? 0.85 : 1.18, e.clientX, e.clientY);
 }, { passive: false });
@@ -3101,6 +3115,7 @@ function ascentAdvice(d) {
   return a.join('，');
 }
 function readSwimInput(k) {
+  const air = performance.now() < wheelAir.until ? wheelAir.dir : 0;
   return {
     f: clamp((k.fwd ? 1 : 0) - (k.back ? 0.6 : 0) + (touch.f < 0 ? touch.f * 0.6 : touch.f), -1, 1),
     s: clamp((+!!k.right - +!!k.left)*.7+touch.s*.7,-1,1),
@@ -3110,7 +3125,7 @@ function readSwimInput(k) {
     level: DIFF().id === 'normal' && !!k.level,
     u: (k.up ? 1 : 0) - (k.down ? 1 : 0),
     boost: !!k.boost,
-    inflate: !!k.inflate, deflate: !!k.deflate, calm: !!k.calm,
+    inflate: !!k.inflate || air > 0, deflate: !!k.deflate || air < 0, calm: !!k.calm,
   };
 }
 
@@ -4258,6 +4273,7 @@ function addLoadoutItem(el, items, key, mount = -1) {
 }
 
 // 自配气瓶逐瓶设定配比。选常用配比是快捷入口，也可以直接填百分比。
+let mixDepth = 40;                                    // 自配气按这个深度算氧分压和氮醉
 function mixEditorHTML(items) {
   const tanks = items.filter(it => it.type === 'stageMix');
   if (!tanks.length) return '';
@@ -4272,10 +4288,16 @@ function mixEditorHTML(items) {
       }).join('')}</select></label>
       <label>O₂ <input type="number" data-mix-o2 min="${MIX_O2[0]}" max="${MIX_O2[1]}" step="1" value="${o2}" aria-label="自配瓶 ${i + 1} 氧气百分比">%</label>
       <label>He <input type="number" data-mix-he min="0" max="${Math.min(MIX_HE, 100 - o2)}" step="1" value="${he}" aria-label="自配瓶 ${i + 1} 氦气百分比">%</label>
-      <span>N₂ ${100 - o2 - he}%</span><small>适用 ${g.range}</small></div>`;
-  }).join('')}<p>适用深度按氧分压、氮醉和呼吸阻力估算。岸站规划只用标准气配装，自配瓶需自行核对用气。</p></div>`;
+      <span>N₂ ${100 - o2 - he}%</span><small>适用 ${g.range}</small><small class="mixAt ${mixAt(g, mixDepth).bad ? 'loopDanger' : ''}">${mixAt(g, mixDepth).text}</small></div>`;
+  }).join('')}<div class="loopSetup"><b>气体计算</b><label>目标深度 <input type="number" data-mix-depth min="0" max="300" step="1" value="${mixDepth}" aria-label="目标深度"> m</label></div><p>适用深度按氧分压、氮醉和呼吸阻力估算。岸站规划只用标准气配装，自配瓶需自行核对用气。</p></div>`;
 }
 function bindMixEditor(el, items) {
+  const depth = el.querySelector('[data-mix-depth]');
+  if (depth) depth.onchange = () => {
+    if (Number.isFinite(depth.valueAsNumber)) mixDepth = clamp(Math.round(depth.valueAsNumber), 0, 300);
+    renderPack(el);
+    el.querySelector('[data-mix-depth]')?.focus({preventScroll:true});
+  };
   const tanks = items.filter(it => it.type === 'stageMix');
   el.querySelectorAll('[data-mix]').forEach(row => {
     const it = tanks[+row.dataset.mix], o2 = row.querySelector('[data-mix-o2]'), he = row.querySelector('[data-mix-he]');
@@ -5186,7 +5208,7 @@ function stageTank(specificTank = null, target = null) {
   const placed=addStaged(hook.np,t.bar,t.L,hook.dir,t.gas||'air');
   placed.line=view.line; CareerDive.place(placed);
   audio.gear('tank-off');
-  UI.toast(tName + '已挂上引导绳');
+  UI.toast(tName + '已挂上引导绳' + CareerDive.cacheHint(hook.np, t.bar));
   writeSave();
   if (game.packOpen) renderDivePack();
 }

@@ -74,6 +74,7 @@ const SETTINGS = Object.assign({
   ropeColor: 0,           // 布设引导绳的颜色，见 45_decor.js 的 ROPE_COLORS
   glowColor: 0,           // 投放荧光棒的颜色，见 80_main.js 的 GLOW_COLORS
   armStroke: true,        // 踢蹼时双手也划水；关闭后只踢蹼，手臂保持流线
+  wheelBcd: false,        // 水下滚轮调浮力：向上充气，向下放气
   autoLevel: false,       // 正常模式水下自动回正，默认关闭
   keymap: {},             // 自定义键位：动作 id → 按键（见 11_keys.js）
   master: 0.9, music: 0.45, sfx: 1,

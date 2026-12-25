@@ -7,6 +7,8 @@ const HUDF = {
   cjk: '"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif',
 };
 const HUDC = { ink: '#eef0e6', dim: '#7f938d', beam: '#f4cf7a', ok: '#86e3a6', warn: '#ffa43a', bad: '#ff5544' };
+// 地图上极限窄洞的名牌。写明是宽度，免得和旁边的深度混在一起
+const gapLabel = sq => `⚠ ${sq.name} 宽 ${Math.round(sq.gap * 100)} cm`;
 const UI = {
   comp: $('computer').getContext('2d'),
   spg: $('spg').getContext('2d'),
@@ -690,7 +692,7 @@ const UI = {
       g.beginPath(); sq.pts.forEach((q, i) => i ? g.lineTo(tx(q.x), tz(q.z)) : g.moveTo(tx(q.x), tz(q.z))); g.stroke();
       const m = sq.pts[sq.pts.length >> 1];
       g.fillStyle = '#b3261e'; g.font = '12px "KaiTi","STKaiti","Microsoft YaHei",serif';
-      g.fillText('⚠ ' + sq.name + ' ' + Math.round(sq.gap * 100) + 'cm', tx(m.x) + 4, tz(m.z) - 6);
+      g.fillText(gapLabel(sq), tx(m.x) + 4, tz(m.z) - 6);
     }
     g.setLineDash([]);
     // 系在绳上的侧挂瓶
@@ -956,7 +958,7 @@ const UI = {
             g.textAlign = 'center';
             g.fillStyle = '#ff7b75';
             g.font = 'bold 12px "Microsoft YaHei",sans-serif';
-            g.fillText('⚠ ' + sq.name + ' ' + Math.round(sq.gap * 100) + 'cm', pm.x, pm.y - 8);
+            g.fillText(gapLabel(sq), pm.x, pm.y - 8);
           },
         });
       }
@@ -1204,6 +1206,7 @@ function settingsHTML() {
   ${IS_TOUCH ? '' : `<label class="row"><span>触摸板平滑</span><input type="checkbox" id="setLookSmoothing" ${s.lookSmoothing ? 'checked' : ''}></label>`}
   <div class="row"><span>反转 Y 轴</span><input type="checkbox" id="setInv" ${s.invertY ? 'checked' : ''}></div>
   <label class="row"><span>游泳时用手划水</span><input type="checkbox" id="setArmStroke" ${s.armStroke ? 'checked' : ''}></label>
+  ${IS_TOUCH ? '' : `<label class="row"><span>水下用滚轮调浮力（向上充气，向下放气）</span><input type="checkbox" id="setWheelBcd" ${s.wheelBcd ? 'checked' : ''}></label>`}
   ${DIFF().id === 'normal' ? `<div class="row"><span>水下自动回正（正常模式，默认关闭）</span><input type="checkbox" id="setLevel" ${s.autoLevel ? 'checked' : ''}></div>` : ''}
   </section><section><h3>音频</h3><div class="row"><span>主音量</span><input type="range" id="setMaster" min="0" max="1" step="0.01" value="${s.master}"></div>
   <div class="row"><span>音乐音量</span><input type="range" id="setMusic" min="0" max="1" step="0.01" value="${s.music}"></div>
@@ -1399,6 +1402,7 @@ function openPanel(html, onClose, prop = '') {
       $('setTouchEdit').onclick = () => TouchLayout.edit();
     }
     bind('setArmStroke', 'armStroke', Boolean);
+    if ($('setWheelBcd')) bind('setWheelBcd', 'wheelBcd', Boolean);
     if ($('setLevel')) bind('setLevel', 'autoLevel', Boolean);
     if ($('setLookSmoothing')) bind('setLookSmoothing', 'lookSmoothing', Boolean, resetDesktopLook);
     bind('setMaster', 'master', Number, () => audio.applyVolumes());

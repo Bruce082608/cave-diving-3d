@@ -42,7 +42,7 @@ const leanSpeed = po2 => lerp(.3,.08,smooth(.1,.15,po2));
 // ---------- 自配混合气 ----------
 // 气瓶只是容器，配比写在气体编号里：m32-0 是 32% 氧，m21-35 是 21% 氧、35% 氦，其余为氮。
 // 存档、存瓶、遗体和联机都只传这个编号，不需要登记新的瓶型。
-const MIX_DEFAULT = 'm32-0', MIX_O2 = [0,100], MIX_HE = 95;
+const MIX_DEFAULT = 'm32-0', MIX_O2 = [0,100], MIX_HE = 100;
 const MIX_CHOICES = [[21,0],[32,0],[36,0],[50,0],[21,35],[18,45],[15,55],[10,70],[21,79],[10,90]];
 // 与标准气配比相同时直接归到标准气，同一种气不会有两套适用深度。
 function mixId(o2,he) {
@@ -52,7 +52,7 @@ function mixId(o2,he) {
 const mixCache = new Map();
 function mixGas(id) {
   if (mixCache.has(id)) return mixCache.get(id);
-  const m=/^m(\d{1,3})-(\d{1,2})$/.exec(id);
+  const m=/^m(\d{1,3})-(\d{1,3})$/.exec(id);
   if (!m || mixId(+m[1],+m[2])!==id) return undefined;
   const o2=+m[1], he=+m[2], fO2=o2/100, fHe=he/100, fN2=(100-o2-he)/100, narcF=(fN2+.23*fHe)/.79;
   // 上限取三者最浅：氧分压 1.6、氮醉、呼吸阻力。氮醉界线从空气的 30 m 过渡到标准三混的 100 m。
@@ -65,10 +65,15 @@ function mixGas(id) {
   // 含氧低到够呼吸时已经超过深度上限，等于哪里都不能直接吸。上限仍留给 CCR 稀释气用。
   const none=!o2 || (o2<5 && !abyss && limit<min);
   const max=abyss?999:none?limit:Math.max(min,limit);
-  const g={id,custom:true,name:'自配混合气',short:'自配',tag:'配',mix:!o2&&!he?'N₂':!he?'EAN'+o2:o2+he===100?'Heliox '+o2+'/'+he:'TX '+o2+'/'+he,
+  const g={id,custom:true,name:'自配混合气',short:'自配',tag:'配',mix:!o2&&!he?'N₂':he===100?'He':!he?'EAN'+o2:o2+he===100?'Heliox '+o2+'/'+he:'TX '+o2+'/'+he,
     fO2,fHe,fN2,narcF,min,max,color:'#c5a5ff',deco:none||max<30,range:none?DILUENT_ONLY:abyss?min+' m 以深':min+'–'+max+' m'};
   mixCache.set(id,g);
   return g;
+}
+// 自配气算到指定深度：氧分压，氮醉相当于在多深处吸空气。bad 时这个深度不能吸。
+function mixAt(g,depth) {
+  const po2=g.fO2*ambP(depth), like=Math.max(0,Math.round((ambP(depth)*g.narcF-1.013)*10));
+  return {text:`${depth} m 处 · 氧分压 ${po2.toFixed(2)} bar${po2>1.6?'（过高）':po2<PO2_LOW?'（不够吸）':''} · ${like?'氮醉相当于空气 '+like+' m':'没有氮醉'}`,bad:po2>1.6||po2<PO2_LOW};
 }
 // 按编号取气体。遍历时只有标准气，自配气按需生成。
 const GASES = new Proxy(GAS_PRESETS,{get:(presets,id)=>Object.hasOwn(presets,id)?presets[id]:typeof id==='string'?mixGas(id):undefined});

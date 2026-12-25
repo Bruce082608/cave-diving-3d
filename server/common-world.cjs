@@ -14,8 +14,8 @@ const keyOK=k=>typeof k==='string' && /^(?:[a-f0-9]{12}|station):\d{1,12}$/.test
 // 自配气编号见 src/60_player.js 的 mixGas：m氧-氦，两者合计不超过 100。
 const gas=id=>{
   if (['air','tx','deep','ean','o2'].includes(id)) return true
-  const m=typeof id==='string' && /^m(0|[1-9]\d{0,2})-(0|[1-9]\d?)$/.exec(id)
-  return !!m && +m[2]<=95 && +m[1]+ +m[2]<=100
+  const m=typeof id==='string' && /^m(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/.exec(id)
+  return !!m && +m[1]+ +m[2]<=100
 }
 const tank=t=>t && keyOK(t.key) && t.L===11 && Number.isFinite(t.bar) && t.bar>=0 && t.bar<=207 &&
   gas(t.gas)

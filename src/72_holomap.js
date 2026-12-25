@@ -119,7 +119,7 @@ function createHoloMap(fig, plan = null) {
       const run = [];
       for (const q of sq.pts) { run.push(q.x, q.y, q.z); inc(q.x, q.y, q.z); }
       const m = sq.pts[sq.pts.length >> 1];
-      S.sq.push({ run, x: m.x, y: m.y, z: m.z, text: '⚠ ' + sq.name + ' ' + Math.round(sq.gap * 100) + 'cm' });
+      S.sq.push({ run, x: m.x, y: m.y, z: m.z, text: gapLabel(sq) });
     }
     }
     for (const n of w.nodes) {

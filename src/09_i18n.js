@@ -20,6 +20,9 @@ const I18N = (() => {
     "合并": "Merge",
     "图鉴与成就已合并": "Atlas and medals merged",
     "换到新地址": "Move to the new address",
+    "这节课用不到背包": "You do not need the pack in this lesson", "考试里用不到背包": "You do not need the pack in the exam",
+    "水下用滚轮调浮力（向上充气，向下放气）": "Mouse wheel trims buoyancy (up inflates, down vents)", "气体计算": "Gas calculator", "目标深度": "Target depth",
+    "没有氮醉": "no narcosis",
     "适用 无 · 只作稀释气": "Not breathable, diluent only", "无 · 只作稀释气": "None, diluent only", "马上换别的气": "switch gas now",
     "引导绳颜色": "Line color", "黄色": "Yellow", "粉色": "Pink",
     "荧光棒颜色": "Glowstick color", "绿色": "Green", "蓝色": "Blue", "红色": "Red", "橙色": "Orange", "紫色": "Purple", "白色": "White",
@@ -159,7 +162,7 @@ const I18N = (() => {
     "一线归途": "Thread of Life",
     "同一潜连续布线 30 米，沿这条自布线往回游 20 米，再安全出水。": "Lay a single 30 m line. Follow it back for 20 m and surface safely on the same dive.",
     "分段远征": "Leapfrog Expedition",
-    "距入水点至少 80 米处挂一只有余气的侧挂瓶，安全出水。后续潜次亲自取回并再次安全出水。": "Stage a cylinder with gas left at least 80 m from entry. Surface safely, then retrieve it on a later dive and surface safely again.",
+    "距入水点至少 80 米（直线距离）处挂一只有余气的侧挂瓶，安全出水。后续潜次亲自取回并再次安全出水。": "Stage a cylinder with gas left at least 80 m from entry in a straight line. Surface safely, then retrieve it on a later dive and surface safely again.",
     "另一片天空": "Another Sky",
     "从一座天坑入水，穿越洞穴水系，在另一座天坑安全出水。": "Enter one cenote and surface safely in another.",
     "岩缝之后": "Beyond the Rift",
@@ -224,8 +227,11 @@ const I18N = (() => {
   // Hand-crafted high-frequency dynamic patterns evaluated before generic templates
   const WAY = {东:'E',南:'S',西:'W',北:'N',东南:'SE',西南:'SW',西北:'NW',东北:'NE'};
   const PRIORITY_PATTERNS = [
+    [/^⚠ (.+) 宽 (\d+) cm$/, (_,a,n)=>`⚠ ${tr(a)} ${n} cm wide`],
+    [/^(\d+) m 处 · 氧分压 ([\d.]+) bar(（过高）|（不够吸）)? · (?:没有氮醉|氮醉相当于空气 (\d+) m)$/, (_,m,p,x,n)=>`At ${m} m · PO₂ ${p} bar${x?x==='（过高）'?' (too high)':' (too low)':''} · ${n?'narcosis like air at '+n+' m':'no narcosis'}`],
+    [/^(.+?)已[挂系]上引导绳(?: · 离入水点 (\d+) 米，(满 80 米才算「分段远征」|够「分段远征」了，下次来取回))?$/, (_,a,n,h)=>(a==='气瓶'?'Tank':tr(a))+' clipped to the guideline'+(n?` · ${n} m from entry, ${h[0]==='满'?'80 m counts for Leapfrog Expedition':'far enough for Leapfrog Expedition. Retrieve it on a later dive'}`:'')],
     [/^CCR (供氧中断|吸收剂耗尽|吸收剂临界|回路二氧化碳积聚|回路氧分压异常|回路无法补气|呼吸流量不足|回路进水|回路漏气|自动供氧故障|供氧阀卡滞|氧探头表决失效|氧传感器偏差|稀释气超深|稀释气不足|氧气不足)$/, (_,a)=>'CCR: '+tr(a)],
-    [/^外接 (.+?) · ((?:EAN|TX|Heliox|Air|O₂).*)$/, (_,a,b)=>'Ext. '+tr(a)+' · '+tr(b)],
+    [/^外接 (.+?) · ((?:EAN|TX|He|Air|O₂|N₂).*)$/, (_,a,b)=>'Ext. '+tr(a)+' · '+tr(b)],
     [/^(.+) · 再按一次仍然快进$/, (_,a)=>tr(a)+' · press again to fast-forward anyway'],
     [/^(缺氧！)?(空气|三混|深混|高氧|纯氧|自配)只能在 (\d+) m 以下吸 —— (.+)$/, (_,h,g,n,a)=>`${h?'Hypoxia! ':''}${{空气:'Air',三混:'Trimix',深混:'Deep mix',高氧:'EAN50',纯氧:'O₂',自配:'Custom mix'}[g]} is only breathable below ${n} m — ${tr(a)}`],
     [/^按 (\S+) 换[到回](主背瓶|\S+瓶\d+)$/, (_,k,a)=>`press ${k} for ${a==='主背瓶'?'back gas':tr(a)}`],
