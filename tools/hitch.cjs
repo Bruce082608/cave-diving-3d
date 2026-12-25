@@ -12,7 +12,7 @@ const [W, H] = (opt.size || '2048x1060').split('x').map(Number), OVER = +(opt.ov
 const closers = [];
 // 本机搭一套线上的网站和房间：首页、限时帕劳、两个房间服务。存档只用副本
 async function lobby(world) {
-  const http = require('http'), net = require('net'), { once } = require('events'), { start } = require('../server/rooms.cjs'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cave-hitch-site-'));
+  const http = require('http'), net = require('net'), { once } = require('events'), { start } = require('../server/rooms.cjs'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cave-hitch-site-')); process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
   for (const x of ['', '-wal']) if (fs.existsSync(world + x)) fs.copyFileSync(world + x, path.join(tmp, 'palau.sqlite' + x));
   const eventFile = path.join(tmp, 'event.json'); fs.writeFileSync(eventFile, JSON.stringify({ from: new Date(Date.now() - 1000).toISOString(), until: new Date(Date.now() + 864e5).toISOString() }));
   const cave = start({ port: 0, worldFile: path.join(tmp, 'cave.sqlite') }), sea = start({ port: 0, worldFile: path.join(tmp, 'palau.sqlite'), map: JSON.parse(fs.readFileSync(path.join(root, 'ocean/server/palau.json'))), eventFile }); await Promise.all([once(cave, 'listening'), once(sea, 'listening')]);
@@ -29,10 +29,10 @@ async function lobby(world) {
   });
   front.on('upgrade', (q, s, head) => { const port = (/client=palau(&|$)/.test(q.url) ? sea : cave).address().port, up = net.connect(port, '127.0.0.1', () => { up.write(`${q.method} ${q.url} HTTP/1.1\r\n` + q.rawHeaders.reduce((t, h, i) => t + h + (i % 2 ? '\r\n' : ': '), '') + '\r\n'); up.write(head); s.pipe(up).pipe(s); }); up.on('error', () => s.destroy()); s.on('error', () => up.destroy()); });
   await new Promise(f => front.listen(0, '127.0.0.1', f));
-  return { base: 'http://127.0.0.1:' + front.address().port, close() { for (const s of [front, cave, sea]) { s.closeAllConnections(); s.close(); } setTimeout(() => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } }, 400).unref(); } };
+  return { base: 'http://127.0.0.1:' + front.address().port, close() { for (const s of [front, cave, sea]) { s.closeAllConnections(); s.close(); } } };
 }
 (async () => {
-  const dir = opt.save || fs.mkdtempSync(path.join(os.tmpdir(), 'cave-hitch-')); fs.mkdirSync(dir, { recursive: true });
+  const dir = opt.save || fs.mkdtempSync(path.join(os.tmpdir(), 'cave-hitch-')); if (!opt.save) process.on('exit', () => { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { } }); fs.mkdirSync(dir, { recursive: true });
   const b = await puppeteer.launch({ channel: 'chrome', protocolTimeout: 170000, args: ['--use-angle=d3d11', '--force_high_performance_gpu', '--allow-file-access-from-files', '--mute-audio', '--autoplay-policy=no-user-gesture-required', ...(opt.cold ? ['--disable-gpu-shader-disk-cache'] : [])] });
   try {
     const p = await b.newPage(); await p.setViewport({ width: W, height: H, deviceScaleFactor: +(opt.dpr || 1.25) });
@@ -86,7 +86,7 @@ async function lobby(world) {
     }, +(opt.swim ?? 20), +(opt.speed || 2.4), !!opt.plain);
     if (!opt.plain) { await p.tracing.stop(); if (opt.anims) (await p.evaluate(() => window.anims || [])).forEach(a => console.log('动画', a.join('　'))); }
     fs.writeFileSync(path.join(dir, 'rows.json'), JSON.stringify(rows)); if (opt.plain) summary(rows); else report(rows, JSON.parse(fs.readFileSync(path.join(dir, 'trace.json'), 'utf8')).traceEvents);
-    if (!opt.save) fs.rmSync(dir, { recursive: true, force: true }); else console.log('记录在', dir);
+    if (opt.save) console.log('记录在', dir);
   } finally { await b.close(); closers.forEach(f => f()); }
 })().catch(e => { console.error(e); process.exit(1); });
 
