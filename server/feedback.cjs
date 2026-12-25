@@ -34,7 +34,7 @@ function keyChecker(file) {
   }
 }
 const STATUS=['accepted','done','declined']
-function feedback({dir=join(homedir(),'.cave-feedback'),origin,proxy=false}={}) {
+function feedback({dir=join(homedir(),'.cave-feedback'),origin,proxy=false,door}={}) {
   mkdirSync(dir,{recursive:true,mode:0o700})
   const file=join(dir,'author.key')
   try { writeFileSync(file,token()+'\n',{flag:'wx',mode:0o600}) }
@@ -111,6 +111,8 @@ function feedback({dir=join(homedir(),'.cave-feedback'),origin,proxy=false}={}) 
       } else if (from && from!==base) return fail(403,'请从游戏页面访问信箱')
       const sid=/(?:^|;\s*)cave_author=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie||'')?.[1]
       const author=!guest && sessions.get(sid)>Date.now()
+      // nginx 发送受限页面之前先来这里核对，不对外开放。
+      if (req.method==='GET' && path==='/feedback/pass') return res.writeHead(author?204:403).end()
       if (req.method==='GET' && path==='/stats') {
         if (limit('read:'+ip,60000,300)) return fail(429,'读取过于频繁，请稍候')
         return json(200,census.totals())
@@ -131,7 +133,7 @@ function feedback({dir=join(homedir(),'.cave-feedback'),origin,proxy=false}={}) 
         if (!Number.isSafeInteger(before) || !Number.isSafeInteger(skip) || skip<0 ||
             !['all','bug','idea','pending',...STATUS].includes(filter)) return fail(400,'筛选条件无效')
         const notice=pinned.get()||null, rows=(hot?hottest:list).all(filter,notice?.id??0,hot?skip:before)
-        return json(200,{author,rev:latest.get().rev,notice,more:rows.length>20,posts:rows.slice(0,20)})
+        return json(200,{author,...(author && door?{door}:{}),rev:latest.get().rev,notice,more:rows.length>20,posts:rows.slice(0,20)})
       }
       if (req.method!=='POST' || !['/feedback','/feedback/login','/feedback/logout','/feedback/reply','/feedback/hide','/feedback/vote','/feedback/notice','/stats'].includes(path))
         return fail(404,'没有此操作')
@@ -241,6 +243,6 @@ if (require.main===module && process.argv[2]==='set-key') {
     ask.question('新的作者密钥：',key=>{ ask.close(); save(key) })
   } else save(readFileSync(0,'utf8'))
 } else if (require.main===module) {
-  const app=feedback({dir:process.env.STATE_DIRECTORY, origin:process.env.CAVE_ORIGIN, proxy:true})
+  const app=feedback({dir:process.env.STATE_DIRECTORY, origin:process.env.CAVE_ORIGIN, proxy:true, door:process.env.CAVE_DOOR})
   createServer(app.handle).listen(Number(process.env.PORT||18746),'127.0.0.1')
 }

@@ -32,8 +32,16 @@ function groundAt(x, z) { return marchY(x, 15.5, z, -1, 15); }
 
 function buildShore(world, group) {
   const rnd = mulberry32(world.seed + 4242);
-  const pm = (o, caustic=true, tri=false) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), {caustic,tri,silt:0}); ALL_PATCHED.push(m); return m; };
-  const barkMat = pm({vertexColors:true,roughness:1});
+  const pm = (o, caustic=true, tri=false) => { const m = patchMaterial(new THREE.MeshStandardMaterial(o), {caustic,tri,silt:0,shore:true}); ALL_PATCHED.push(m); return m; };
+  const barkMat = pm({vertexColors:true,roughness:.95});
+  // 树皮：竖向的裂纹，背阴一侧长着苔
+  const patchBark = barkMat.onBeforeCompile;
+  barkMat.onBeforeCompile = shader => {
+    patchBark(shader);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float u = dot(vCdW.xz, vec2(.83, .56)), crack = cdVN(vec2(u * 21., vCdW.y * 2.6)) * .6 + cdVN(vec2(u * 47., vCdW.y * 7.)) * .4, damp = smoothstep(.45, .8, cdVN(vCdW.xz * 1.7 + vCdW.y * .6) + .25 * vCdN.z);
+        diffuseColor.rgb *= .48 + .95 * crack; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.075, .110, .030) * (.4 + crack), damp * .7); }`);
+  };
   const woodMat = pm({vertexColors:true,map:dockTimber('rail'),roughness:.92});
   solarDocks.length = 0;
   const lampMat = pm({color:0xffcb76,emissive:0xffa338,emissiveIntensity:3.4},false);

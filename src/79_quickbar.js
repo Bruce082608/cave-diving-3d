@@ -14,6 +14,25 @@ const QuickBar = (() => {
   const slots = Array.isArray(saved) && saved.length === 6 && new Set(saved).size === 6 &&
     saved.every(k => typeof k === 'string' && Object.hasOwn(names,k)) ? saved.slice() : defaults;
   const hud = $('quickHud');
+  // 上课时的瓶是课程发的，多半不在玩家自己的快捷格里，课上又不能去装备台改。所以每次开课先抄一份自己的，
+  // 把带着的瓶补进去，只在这节课里用，不存盘。触屏有单独的换瓶键，不用补。
+  let lesson = null, taught = null;
+  const now = () => lesson || slots;
+  function fit(d) {
+    const run = IS_TOUCH ? null : game.school?.run;
+    if (!run) { lesson = taught = null; return; }
+    if (taught !== run) { lesson = slots.slice(); taught = run; }
+    const own = d.tanks.map(t => t.name).filter(n => tankTypes[n]);                     // 共用教练的气时，教练那只瓶不算
+    if (!own.length) return;
+    const need = [d.hasCCR ? 'ccr' : 'back', ...own];
+    const from = clamp(slots.length - need.length, 0, 2);                             // 一般从第 3 格放起，瓶多时往前挪
+    for (const key of need) {
+      if (lesson.includes(key)) continue;
+      const old = lesson.findIndex(k => tankTypes[k] && !need.includes(k));           // 先换掉没带的瓶
+      const i = old >= 0 ? old : slots.map((_, i) => (i + from) % slots.length).find(i => !need.includes(lesson[i]));
+      if (i !== undefined) lesson[i] = key;
+    }
+  }
   // 触屏：放进底部工具托盘，夹在「草图」和「背包」之间
   if (IS_TOUCH) $('tDock').insertBefore(hud, $('tPack'));
 
@@ -50,7 +69,8 @@ const QuickBar = (() => {
     return '';
   }
   function update(bar, d) {
-    slots.forEach((key, i) => {
+    fit(d);
+    now().forEach((key, i) => {
       const b = bar.children[i];
       const [active, dim, remaining] = state(key,d);
       if (b.dataset.quickKey !== key) {
@@ -58,6 +78,7 @@ const QuickBar = (() => {
         const gauge = remaining == null ? '' : '<i class="quickTrack" aria-hidden="true"><i class="quickFill"></i></i>';
         const type = tankTypes[key], gas = GASES[TANK_ITEM_GAS[type]];
         b.innerHTML = `<kbd>${i+1}</kbd><i class="quickModel">${icon(key)}${gauge}</i><span${gas ? ` style="color:${gas.color}"` : ''}>${names[key]}</span><b class="quickCount" aria-hidden="true"></b>`;
+        b.classList.toggle('gas', !!gas);
         b.setAttribute('aria-label', `${i+1} ${gas && type !== 'stageMix' ? key + ' · ' + gas.mix + ' · ' + gas.range : names[key]}`);
       }
       const n = count(key, d), badge = b.querySelector('.quickCount');
@@ -85,7 +106,9 @@ const QuickBar = (() => {
     update(bar, d);
   }
   function activate(i) {
-    const d = game.diver, key = slots[i];
+    const d = game.diver;
+    fit(d);
+    const key = now()[i];
     switch (key) {
       case 'primary': toggleLight('primary', true); break;
       case 'backup1': case 'backup2': toggleBackupLamp(Number(key.at(-1))); break;
@@ -146,11 +169,13 @@ const QuickBar = (() => {
     bar.diver = d;
   }
   function drop(bar, key, index) {
-    const prev = slots.indexOf(key);
-    if (prev >= 0) slots[prev] = slots[index];
-    slots[index] = key;
-    SETTINGS.quickSlots = slots.slice();
-    try { saveSettings(); } catch { UI.toast('快捷栏仅在本次游戏中生效', 'warn'); }
+    const own = now(), prev = own.indexOf(key);
+    if (prev >= 0) own[prev] = own[index];
+    own[index] = key;
+    if (own === slots) {
+      SETTINGS.quickSlots = slots.slice();
+      try { saveSettings(); } catch { UI.toast('快捷栏仅在本次游戏中生效', 'warn'); }
+    }
     update(bar, bar.diver);
     audio.gear('place',.7);
   }

@@ -299,8 +299,8 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
   #menu .sub{margin:0 0 3dvh;font-size:11px;letter-spacing:.12em}
   /* 矮屏没有第二行的位置，人数接在地点后面 */
   #census{position:static;margin-left:1.2em;letter-spacing:.04em}
-  #menu #btnContinue{font-size:20px;min-height:44px}
-  #menu .mbtns button{font-size:16px;min-height:clamp(36px,10.9dvh,47px)}
+  #menu #btnContinue{font-size:20px;min-height:clamp(38px,12dvh,44px)}
+  #menu .mbtns button{font-size:16px;min-height:clamp(30px,9.7dvh,47px)}      /* 六个入口加底栏，320 高的屏幕也要装得下 */
   #menu #titleFoot button{font-size:12px}
   /* 矮屏上多一行说明，按钮收紧一点，底部入口仍留在屏幕内。 */
   #newSite{max-width:58vw;margin-top:2px;font-size:11px;line-height:1.4;letter-spacing:0}

@@ -1,7 +1,7 @@
 // 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
 // 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
-  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true;
+  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true, limited=null, limitedTimer=0;
   // 网页版：服务器上的在线人数（含自己），以及本房间全服邀请的冷却
   let online=null, inviteUntil=0, inviteRoom='', inviteTimer=0, inviteState='';
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
@@ -49,6 +49,8 @@ const CoopUI = (() => {
     #coopDialog #lobbyList .sharedWorld{background:#15413d;border-color:#67cdb6}
     #lobbyList .sharedWorld .rName{color:#94ffee;letter-spacing:.05em}
     #lobbyList .sharedWorld .rSeats{margin:0;color:#caeee3}
+    #lobbyList .limitedWorld .rName{display:flex;align-items:center;gap:8px}
+    #lobbyList .limitedWorld .rName em{flex:none;font:600 11px/1.5 var(--f-sans);letter-spacing:.06em;padding:1px 8px;border-radius:99px;background:#f4c35a;color:#1d1503}
     #lobbyList .rName{grid-area:name;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #lobbyList .rMeta{grid-area:meta;font-size:12px;color:var(--silt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     #lobbyList .rSeats{grid-area:seats;display:flex;gap:4px;align-items:center;font:12px var(--f-num);color:#bde2d7}
@@ -334,7 +336,7 @@ const CoopUI = (() => {
     $('waitHint').textContent=api.reconnecting?'网络暂时中断，正在自动归队。':refill?'队伍已出发，连接后将自动进入岸站。':
       '你已载入。全员到齐后自动进入岸站，无需再次准备。';
     if (r.shared) {
-      $('waitCount').textContent='全服共探 · 正常';
+      $('waitCount').textContent=api.trip.region?bi('全服共探 · 帕劳 · 限时体验','Shared dive · Palau · Limited time'):'全服共探 · 正常';
       $('waitTitle').textContent=api.reconnecting?'正在重新连接':'正在读取常驻地图';
       if (!api.reconnecting) $('waitHint').textContent='从服务器同步探索进度、引导绳、荧光棒和存放的气瓶。';
     }
@@ -510,15 +512,44 @@ const CoopUI = (() => {
     liveBits();
     renderLobby();
   }
+  // 限时地图由单独的服务开放，大厅开着时每隔几秒问一次。没开放就没有这张卡片。
+  async function askLimited() {
+    clearTimeout(limitedTimer); limitedTimer=0;
+    if (!modal?.open || api.room || !roomsReady() || !status.web) return;
+    limited=await api.limited();
+    renderLobby();
+    if (modal.open && !limitedTimer) limitedTimer=setTimeout(askLimited,8000);
+  }
+  function limitedText() {
+    const rest=Math.max(0,limited.until-Date.now()-limited.skew), m=Math.ceil(rest/60000), h=Math.floor(m/60), d=Math.floor(h/24);
+    // 零点结束写成前一天的 24:00，不会让人误以为当天还能玩
+    const end=new Date(limited.until), night=!end.getHours() && !end.getMinutes(), day=night?new Date(limited.until-1):end;
+    const at=night?'24:00':String(end.getHours()).padStart(2,'0')+':'+String(end.getMinutes()).padStart(2,'0');
+    return bi(`${day.getMonth()+1} 月 ${day.getDate()} 日 ${at} 结束 · 剩 `+(d?`${d} 天`:h?`${h} 小时`:`${m} 分钟`),
+      `Ends ${day.toLocaleDateString('en',{month:'short',day:'numeric'})}, ${at} · `+(d?d+'d':h?h+'h':m+' min')+' left');
+  }
+  function limitedCard() {
+    const li=document.createElement('li'), b=document.createElement('button');
+    b.type='button'; b.className='sharedWorld limitedWorld'; b.dataset.code=limited.id; b.disabled=busy;
+    b.innerHTML='<span class="rName"><span></span><em></em></span><span class="rMeta"></span><span class="rSeats"></span><b class="rAct"></b>';
+    b.querySelector('.rName span').textContent=bi('全服共探 · 帕劳','Shared dive · Palau');
+    b.querySelector('.rName em').textContent=bi('限时体验','Limited time');
+    b.querySelector('.rMeta').textContent=limitedText();
+    b.querySelector('.rSeats').textContent=bi(`${limited.count} 人在此 · 首次进入约下载 ${LIMITED_MAP.size} MB`,`${limited.count} here · first visit downloads about ${LIMITED_MAP.size} MB`);
+    b.querySelector('.rAct').textContent=bi('进入','Enter');
+    b.setAttribute('aria-label',bi(`全服共探，帕劳，限时体验，${limitedText()}，${limited.count} 人在此，进入`,`Shared dive, Palau, limited time, ${limitedText()}, ${limited.count} here, enter`));
+    li.append(b); return li;
+  }
   function renderLobby() {
     if (!modal?.open || api.room || !roomsReady()) return;
+    if (limited && limited.until<=Date.now()+limited.skew) limited=null;
     const q=$('lobbyFilter').value.trim().toLowerCase();
     const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host} ${r.id}`.toLowerCase().includes(q));
     const canJoin=r=>r.state==='open' || r.state==='refill';
-    const joinable=match.filter(canJoin).length;
+    const joinable=match.filter(canJoin).length+(limited?1:0);
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
-    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.title,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared]);
+    const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.title,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared,limited && [limited.count,limitedText()]]);
     if (sig===lobbySig) return;
     lobbySig=sig;
     const rows=match.map(r=>{
@@ -542,13 +573,14 @@ const CoopUI = (() => {
       }
       li.append(b); return li;
     });
+    if (limited) rows.splice(match[0]?.shared?1:0,0,limitedCard());
     const note=text=>{ const li=document.createElement('li'); li.className='note'; li.textContent=text; return li; };
     if (!match.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
     $('lobbyList').replaceChildren(...rows);
   }
   function open() {
     if (api.waiting && roomsReady()) return refresh();
-    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='联机模式'; $('coopCopy').textContent='复制加入码'; lobbySig=''; Census.refresh(); }
+    if (!modal.open) { modal.showModal(); $('coopError').textContent=''; $('coopTitle').textContent='联机模式'; $('coopCopy').textContent='复制加入码'; lobbySig=''; Census.refresh(); askLimited(); }
     refresh();
   }
   function close() {

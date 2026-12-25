@@ -1,7 +1,7 @@
 // 生涯档案只在本人设备写入。刷新重建洞穴时，桌面端保留连接，网页端凭一次性票据归队。
 const Coop = (() => {
   const net = window.caveNet || (/^https?:$/.test(location.protocol) && browserRooms());
-  const R = CoopRules, key='coop.departure.v1', protocol=1;
+  const R = CoopRules, key='coop.departure.v1', noticeKey='coop.notice.v1', protocol=1;
   const peers=new Map(), ready=new Set(), loaded=new Set(), lines=new Map();
   // 队伍面板只用到网络和去留：最近收到的各人姿态时间（回传测延迟）、往返延迟、离队记录和名字
   const recv=new Map(), links=new Map(), gone=new Map(), names=new Map();
@@ -11,6 +11,8 @@ const Coop = (() => {
   function fingerprint(world) {
     let hash=world.seed|0;
     for (const value of world.prims) hash=Math.imul(hash ^ Math.round(value*1000),16777619);
+    // 帕劳的碰撞只用距离场，各人画质不同也是同一张图
+    if (world.sea) return `sea-v1:${world.prims.length}:${hash>>>0}`;
     return `contact-v2:${world.voxel}:${world.prims.length}:${hash>>>0}`;
   }
   let book=R.empty(), pending=null, seq=0, serial=0, sent=0, lastSync=0;
@@ -233,14 +235,21 @@ const Coop = (() => {
     const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
-    CareerVault.reload();
+    if (!config.region) return CareerVault.reload();
+    net.enter(ticket).then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
   }
+  const notice=text=>{ try { sessionStorage.setItem(noticeKey,text); } catch {} };
+  // 限时地图的网页离开队伍就没有别的用处。带上原因回首页，不再往下载入。
+  function goHome(text) { notice(text); CareerVault.reload(); return new Promise(()=>{}); }
   async function prepare() {
     if (!net) return;
     try {
       const raw=sessionStorage.getItem(key); sessionStorage.removeItem(key);
-      const cfg=raw && JSON.parse(raw);
-      status={...await net.status(cfg)};
+      let cfg=raw && JSON.parse(raw), error=sessionStorage.getItem(noticeKey);
+      sessionStorage.removeItem(noticeKey);
+      // 通行证失效时服务器把人送回首页，这里没有那张图，不能拿票据去占位。
+      if (cfg?.region && !SEA) { cfg=null; error||='限时地图暂时进不去，请回到大厅重试'; }
+      status={...await net.status(cfg),...(error?{error}:{})};
       if (!roomsReady()) return;
       net.onEvent(event);
       if (cfg && status.room) {
@@ -249,10 +258,14 @@ const Coop = (() => {
         if (cfg.me===status.room.me && (cfg.room===status.room.id || (!net.web && cfg.seed===status.room.plan?.seed))) {
           CoopChat.load(cfg.chat); delete cfg.chat;
           trip=cfg; room=status.room; game.coop=api;
+          if (Array.isArray(cfg.loadout?.mixes)) cfg.loadout.mixes=cfg.loadout.mixes.map(coopMix);
+          if (Array.isArray(cfg.loadoutGrid)) for (const it of cfg.loadoutGrid) if (it?.gas) it.gas=coopMix(it.gas);
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }
+      if (SEA_EDITION==='event' && !trip) return goHome('请从联机大厅进入限时地图');
     } catch(e) {
+      if (SEA_EDITION==='event') return goHome(e.message);
       if (!net.web) { status={}; return; }
       status={...await net.status(),error:e.message};
       net.onEvent(event);
@@ -303,7 +316,8 @@ const Coop = (() => {
       net.catchup?.();
     }
     CoopChat.sync();
-    if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
+    if (trip.region) toast(bi('全服共探 · 帕劳限时体验，语音仅附近可听','Palau, limited time. Voice carries only to divers nearby'));
+    else if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
     else toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
     CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」打字或开麦' : `远征开始。按 ${CoopChat.keyLabel} 打字或开麦，Esc 收起`);
   }
@@ -330,7 +344,7 @@ const Coop = (() => {
     if (trip && started) {
       detached=true; release(); peers.clear(); pending=null;
       room={...room,host:room.me,members:room.members.filter(m=>m.id===room.me)};
-      toast(trip.shared?'已离线 · 后续探索和放置不会保存，可独自返程':'连接中断 · 可在本地继续返程');
+      toast(trip.region && reason?reason+'，可独自返程':trip.shared?'已离线 · 后续探索和放置不会保存，可独自返程':'连接中断 · 可在本地继续返程');
       CoopChat.system((reason||'连接中断')+'，可独自返程');
     } else if (trip) { leave(); }
     else { room=null; selected=null; ready.clear(); CoopChat.clear(); if (online) CoopUI.error(reason||'房间已关闭'); }
@@ -355,6 +369,8 @@ const Coop = (() => {
   function acks() {
     const out={}, time=now();
     for (const [id,r] of recv) if (time-r.t<3000) out[id]=[Math.round(r.at),Math.round(time-r.t)];
+    // 帕劳：被我招惹的鲨鱼跟着姿态一起发，服务器和旧版客户端会原样略过
+    const wild=SEA && SEA.tell(); if (wild) out['~sea']=wild;
     return out;
   }
   function validKit(k) {
@@ -368,6 +384,7 @@ const Coop = (() => {
     const time=now();
     if (Number.isFinite(p.at)) recv.set(from,{at:p.at,t:time});
     const echo=p.ack && typeof p.ack==='object' ? p.ack[room.me] : null;
+    if (SEA && p.ack) SEA.hear(from,p.ack['~sea']);
     if (Array.isArray(echo) && echo.length===2 && echo.every(Number.isFinite)) {
       const rtt=time-echo[0]-echo[1], link=links.get(from);
       if (rtt>=0 && rtt<20000) links.set(from,{rtt:link?link.rtt*.75+rtt*.25:rtt,at:time});
@@ -391,12 +408,13 @@ const Coop = (() => {
       else if (receipt.error) toast(receipt.error);
       else if (pending.kind==='put') {
         const idx=d.tanks.findIndex(t=>t.netKey===pending.key);
+        let far='';
         if (idx>0) {
           if (d.detachTank(idx)) tankSwitchToast(d.tanks[d.active]);
           const st=book.tanks.find(t=>t.key===pending.key && t.owner===null && t.version===pending.version+1);
-          if(st) CareerDive.network(st.key,st.version,new THREE.Vector3(...st.np),st.bar);
+          if(st) { const np=new THREE.Vector3(...st.np); CareerDive.network(st.key,st.version,np,st.bar); far=CareerDive.cacheHint(np,st.bar); }
         }
-        UI.toast('气瓶已系上引导绳'); audio.gear('tank-off');
+        UI.toast('气瓶已系上引导绳'+far); audio.gear('tank-off');
       } else if(pending.kind==='take'){
         const st=book.tanks.find(t=>t.key===pending.key && t.owner===room.me && t.version===pending.version+1);
         if(st) CareerDive.take(st.key,pending.version,st.bar);
@@ -453,7 +471,7 @@ const Coop = (() => {
     if (!trip || !started) return;
     // 系上起点后原地收线不算布线，不向常驻存档写入孤立的绳结。
     if (trip.shared && line.pts.length<2) return;
-    line.netId ||= ++serial;
+    line.netId ||= (line.color||0)*NET_COLOR_STEP + ++serial;
     if (reconnecting) return;
     const index=line.published||0, pts=line.pts.slice(index).map(p=>p.toArray());
     for (let i=0;i<pts.length;i+=64) broadcast({type:'rope',id:line.netId,index:index+i,pts:pts.slice(i,i+64)});
@@ -501,8 +519,8 @@ const Coop = (() => {
   // 房主补发已有的引导绳，归队者补发自己断线期间的布线。分批发送以免堵住姿态消息。
   const sharedGlows=new Set();
   let glowSeq=0;
-  function glow(p,f) {
-    const id=room.me+':'+(++glowSeq);
+  function glow(p,f,color=0) {
+    const id=room.me+':'+(color*NET_COLOR_STEP+ ++glowSeq);
     if (trip.shared) sharedGlows.add(id);
     broadcast({type:'glow',id,p:p.toArray(),f:f.toArray()});
     return id;
@@ -599,7 +617,7 @@ const Coop = (() => {
     const id=from+':'+m.id;
     if (cutKeys.has(id)) return;
     if (!lines.has(id) && m.index===0 && (trip.shared || lines.size<2048)) {
-      const line={pts:[],exitAtStart:true,permanent:false,netKey:id}; lines.set(id,line); game.lines.push(line);
+      const line={pts:[],exitAtStart:true,permanent:false,netKey:id,color:netColor(id,ROPE_COLORS)}; lines.set(id,line); game.lines.push(line);
     }
     const l=lines.get(id);
     if (!l || !Number.isSafeInteger(m.index) || m.index<0 || m.index>l.pts.length || m.index>8192 || m.index+m.pts.length<=l.pts.length) return;
@@ -935,7 +953,8 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const api={decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
+  const limited=()=>net?.web && !SEA ? net.limited().catch(()=>null) : Promise.resolve(null);
+  const api={limited,decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

@@ -9,3 +9,28 @@ location ~ ^/(?:stats|feedback(?:/(?:events|login|logout|reply|hide|vote|notice)
     proxy_buffering off;
     gzip off;
 }
+
+# 完整版页面和它的素材。每次请求都先由信箱服务核对，没有通过的页面请求回到首页，素材请求按不存在处理。
+location = /_pass {
+    internal;
+    proxy_pass http://127.0.0.1:18746/feedback/pass;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+}
+location @home { return 302 /; }
+location @gone { return 404; }
+location = /feedback/palau/ {
+    auth_request /_pass;
+    error_page 401 403 = @home;
+    root /var/www/cave_palau;
+    try_files /index.html =404;
+    add_header Cache-Control "private, no-cache";
+}
+location ^~ /feedback/palau/pack/ {
+    auth_request /_pass;
+    error_page 401 403 = @gone;
+    alias /var/www/cave_palau/pack/;
+    add_header Cache-Control "private, max-age=31536000, immutable";
+}

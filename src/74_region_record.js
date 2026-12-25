@@ -1,7 +1,7 @@
 // 第二水域的图鉴与成就，跟着个人生涯保存。这里只管存取与合并，不认识条目内容：
 // 网页版没有第二水域，也要把别处带来的记录原样留着，不能在写回时丢掉。
 // 第二水域每个存档位另存一份，home 是所属洞穴的种子。这里只回答某个存档位有没有这份进度。
-const REGION_SAVE_KEY = 'wuguang_cave_ocean_v1';
+const REGION_SAVE_KEY = 'wuguang_cave_ocean_v2';
 function regionProgress(index) {
   try {
     const r = JSON.parse(localStorage.getItem(REGION_SAVE_KEY) || 'null')?.[index];

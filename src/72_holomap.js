@@ -119,7 +119,7 @@ function createHoloMap(fig, plan = null) {
       const run = [];
       for (const q of sq.pts) { run.push(q.x, q.y, q.z); inc(q.x, q.y, q.z); }
       const m = sq.pts[sq.pts.length >> 1];
-      S.sq.push({ run, x: m.x, y: m.y, z: m.z, text: '⚠ ' + sq.name + ' ' + Math.round(sq.gap * 100) + 'cm' });
+      S.sq.push({ run, x: m.x, y: m.y, z: m.z, text: gapLabel(sq) });
     }
     }
     for (const n of w.nodes) {
@@ -466,6 +466,8 @@ function createHoloMap(fig, plan = null) {
       g.beginPath(); g.arc(mx, my, n.type === 'hall' ? 3.6 : 2.6, 0, TAU); g.fill();
       if (e.text && (smallLabels || e.drop || n.type === 'hall')) labels.push({ key:'n'+n.id, text: e.text, x: mx, y: my - 9, pri: e.big || e.drop ? 4 : 2, font: (e.big || e.drop ? '600 12px ' : '11px ') + HUDF.cjk, color: '#e4fbff' });
     }
+
+    if (SEA && !compact) for (const z of SEA.names()) if (P(z.x, 0, z.z)) labels.push({ text: z.name, x: qx, y: qy - 6, pri: 3, font: '600 12px ' + HUDF.cjk, color: 'rgba(178,226,240,.9)' });
 
     // 8) 自布线、极限窄洞、侧挂瓶：保留本色，不做叠加
     g.globalCompositeOperation = 'source-over';

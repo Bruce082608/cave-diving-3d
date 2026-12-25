@@ -22,6 +22,7 @@ const DiveLog = (() => {
 
   // 死因由 Diver.update 或出水判定给出，措辞和建议使用当时的装备、暴露与减压数据。
   function explain(cause, d) {
+    const own = game.sea?.explain(cause); if (own) return own;
     const tank = d.tanks[d.active], gas = d.gasDef;
     const swap = IS_TOUCH ? '点「换气」' : '按 X ';
     const gauge = wristMode() ? '抬腕查看' : '查看';
@@ -52,7 +53,7 @@ const DiveLog = (() => {
       case 'hypoxia':
         if (d.ccrOn) return ['回路低氧','CCR 供氧中断，回路氧分压持续下降。',d.loop.injectionFault?
           '自动供氧故障，外接纯氧也无法恢复。请及时切换开放式。':'检查氧气余量，在背包供氧栏接入纯氧瓶，或切换合适的开放式气瓶。'];
-        return ['缺氧昏迷', `你在浅水区仍在使用 ${gas.mix}。这里比 ${Math.ceil(lowLimit(gas))} m 更浅，这种气体的含氧不够呼吸。`,
+        return ['缺氧昏迷', gas.range===DILUENT_ONLY?`你直接吸了 ${gas.mix}。它的含氧在任何深度都不够呼吸，只能接到 CCR 稀释口。`:`你在浅水区仍在使用 ${gas.mix}。这里比 ${Math.ceil(lowLimit(gas))} m 更浅，这种气体的含氧不够呼吸。`,
           `上浮前核对当前气体的适用深度。进入下一段水深时，${swap}换到适用的气体。`];
       case 'co2':
         if (d.ccrOn && !d.loop.scrub) return ['吸收剂耗尽','吸收剂耗尽后，回路中的二氧化碳继续积聚。','检查吸收剂余量，并及时手动切换开放式应急瓶。'];

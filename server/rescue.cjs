@@ -1,7 +1,7 @@
 'use strict'
 // 全服共探的遗体回收：遇难玩家留下的遗体，加上岸站定期发布的搜寻委托。谁先找到，谁就能带回岸上。
 const {randomBytes}=require('node:crypto')
-const {terrain,sites}=require('./rescue-sites.json')
+const cave=require('./rescue-sites.json'), {terrain}=cave
 // 委托人物只有代号和一句话。[称呼, 出发前留下的话]
 const PEOPLE=[
   ['测绘员 K-07','说过要把最后一段水道的走向补完。'],
@@ -19,7 +19,7 @@ const PEOPLE=[
 ]
 const OPEN=3, DIVERS=24, DAY=86400000
 
-function rescue({db,room,run,send,point,clean,gap=20*60000}) {
+function rescue({db,room,run,send,point,clean,sites=cave.sites,gap=20*60000}) {
   db.exec(`CREATE TABLE IF NOT EXISTS bodies(id TEXT PRIMARY KEY,data TEXT);
     CREATE TABLE IF NOT EXISTS recovered(at INTEGER,name TEXT,by TEXT,kind TEXT);`)
   const put=db.prepare('INSERT OR REPLACE INTO bodies VALUES(?,?)'), take=db.prepare('DELETE FROM bodies WHERE id=?')

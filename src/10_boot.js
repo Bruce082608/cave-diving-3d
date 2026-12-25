@@ -71,13 +71,16 @@ const SETTINGS = Object.assign({
   sens: 1.0,
   lookSmoothing: false,
   invertY: false,
+  ropeColor: 0,           // 布设引导绳的颜色，见 45_decor.js 的 ROPE_COLORS
+  glowColor: 0,           // 投放荧光棒的颜色，见 80_main.js 的 GLOW_COLORS
   armStroke: true,        // 踢蹼时双手也划水；关闭后只踢蹼，手臂保持流线
+  wheelBcd: true,         // 水下滚轮调浮力：向上充气，向下放气
   autoLevel: false,       // 正常模式水下自动回正，默认关闭
   keymap: {},             // 自定义键位：动作 id → 按键（见 11_keys.js）
   master: 0.9, music: 0.45, sfx: 1,
   musicSource: 'file',    // file（内置曲目）/ synth
   controls: 'auto',       // auto / touch / kbm
-  touchScale: 1, touchAlpha: 1,   // 触屏按键大小、不透明度
+  touchScale: 1, touchAlpha: 1, touchNames: false,   // 触屏按键大小、不透明度
   touchFlip: false,       // 左右手互换
   touchPos: {},           // 拖动过的按键：id → [横向, 纵向] 屏幕比例（见 79_touch_layout.js）
   buoyancy: 'real',       // real / easy

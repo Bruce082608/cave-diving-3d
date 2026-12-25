@@ -1,16 +1,15 @@
 // 混合气潜水员：自己配高氧和三混，知道每瓶气能用到多深，也认得出拿错的那一瓶。
 (() => {
-  const { key, deep, m1, depth, ask, bench, dropIn, spot, way, follow, go, swap, stops, examUp, need } = SchoolKit;
+  const { key, deep, m1, depth, ask, bench, dive, examJump, trail, toShaft, way, follow, go, swap, stops, examUp, need } = SchoolKit;
   const mixes = () => game.loadout.mixes || [], near = n => () => ({ near: n });
   const o2 = id => Math.round(GASES[id].fO2 * 100);
   // 能从水面一直吸到 45 米的三混；含氧比空气高、30 米还能用的高氧
   const deepMix = id => GASES[id].fHe > 0 && GASES[id].min === 0 && GASES[id].max >= 45;
   const richMix = id => GASES[id].fHe === 0 && o2(id) >= 28 && GASES[id].max >= 30;
   const worn = test => game.diver.tanks.find(t => !t.loop && test(t.gas))?.gas;
-  const range = () => mixes().map(id => GASES[id].mix + bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m').join('　');
-  const shaft = spot([8, 9], 0);
+  const range = () => mixes().map(id => GASES[id].mix + (GASES[id].range === DILUENT_ONLY ? bi(' 不能直接呼吸', ' not breathable') : bi(' 可用 ', ' usable ') + GASES[id].min + '–' + GASES[id].max + ' m')).join('　');
   const wrongTank = c => { const i = c.d.tanks.findIndex(t => t.gas === 'ean'); if (i > 0) switchToTankIndex(i); audio.clank(.8); };
-  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 3, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
+  const wait = (min, t, s, more) => ({ act: 'wait', t, s, hold: 2, coach: near(2.6), check: () => true, end: c => c.skip(min), live: c => bi(`停留中，时间快进 ${min} 分钟　`, `Skipping ${min} minutes　`) + m1(c.d.depth), ...more });
   const KIT = { stageMix: 2, mixes: ['m32-0', 'm21-35'], glow: 1 };
 
   SCHOOL_COURSES.mix = { overhead: true, limit: 46, questions: 5, need: 4, kit: {}, allow: ['line', 'swap', 'quick', 'pack', 'deco', 'battery', 'glow'],
@@ -22,7 +21,7 @@
           bench(['把氧调到 36%', 'Set oxygen to 36%'], ['在上方「自配瓶」一栏把 O₂ 改成 <b>36</b>，He 保持 0。含氧越高，溶进身体的氮越少，可以待得更久。', 'In the custom tank row above, change O₂ to <b>36</b> and leave He at 0. More oxygen means less nitrogen in your body and more time below.'], '[data-mix-o2]', () => mixes().includes('m36-0'), { live: range }),
           { on: 'shore', act: 'ask', t: ['算出限深', 'Work out the limit'], ask: () => ({ q: ['氧分压超过 1.6 就可能抽搐。36% 的氧，最深能吸到多少米？（1.6 ÷ 0.36 ≈ 4.4 个大气压，水面占 1 个）', 'Above 1.6 bar of oxygen you may convulse. How deep can you breathe 36%? (1.6 ÷ 0.36 ≈ 4.4 atm, and the surface is 1 of them)'],
             opts: [['34 米', '34 m'], ['44 米', '44 m'], ['21 米', '21 m'], ['60 米', '60 m']], ok: 0, why: ['每 10 米加一个大气压。4.4 减去水面的 1，再乘 10，就是 34 米。配气越富氧，限深越浅。', 'Each 10 m adds one atmosphere. 4.4 minus 1, times 10, gives 34 m. The richer the mix, the shallower the limit.'] }) },
-          dropIn(spot([0, 8], .72)),
+          dive(), toShaft(),
           swap('m36-0', ['换上你配的气', 'Switch to your mix'], [`按 ${key.swap()} 换到 EAN36，看电脑上的免减压时间变长了多少。`, `Press ${key.swap()} for EAN36 and watch your no-deco time grow.`], { hold: 1.5, coach: near(2.6), focus: 'computer',
             start: c => { c.was = Math.round(c.d.ndl); }, live: c => bi(`免减压时间 ${Math.round(c.d.ndl ?? 0)} 分　吸空气时 ${c.was} 分`, `No-deco ${Math.round(c.d.ndl ?? 0)} min　${c.was} min on air`) }),
           follow(way([8, 9], 0, .25), { t: ['跟教练往下', 'Follow down'], s: ['脚下是通往 45 米的竖井，而你这瓶气只能到 34 米。', 'The shaft below drops to 45 m. Your tank is good only to 34 m.'] }),
@@ -33,7 +32,7 @@
         steps: () => [
           bench(['配一瓶能到 45 米的气', 'Blend for 45 metres'], ['减氧才能更深，加氦才不会醉。把 O₂ 调到 <b>21</b>，He 调到 <b>35</b>，看右边的适用深度。', 'Less oxygen goes deeper, and helium keeps your head clear. Set O₂ to <b>21</b> and He to <b>35</b>, then read the usable range.'], '[data-mix-o2],[data-mix-he]', () => mixes().some(deepMix), { act: 'blend', live: range }),
           bench(['带上回程的气', 'Bring gas for the way up'], ['再加一瓶「高氧减压」（EAN50）。它在 21 米以浅把氮和氦更快地洗出去。', 'Add an EAN50 tank. Above 21 m it washes out nitrogen and helium faster.'], '[data-k="stageEAN"][data-d="1"]', () => game.loadout.stageEAN > 0),
-          dropIn(shaft),
+          dive(), toShaft(),
           { ...swap(() => worn(deepMix), ['先换上三混', 'Trimix first'], [`按 ${key.swap()} 换到你配的那一瓶。`, `Press ${key.swap()} for the tank you blended.`]), coach: near(2.6) },
           follow(way([8, 9]), { t: ['下到 42 米', 'Descend to 42 m'], s: ['换成空气，这里已经开始醉了。', 'On air you would already be tipsy here.'] }),
           wait(9, ['停留 9 分钟', 'Stay 9 minutes'], ['时间快进，减压站会出现在电脑上。', 'Time skips ahead and a deco stop appears on your computer.']),
@@ -50,9 +49,10 @@
       { ...ask(['一瓶 EAN40，氧分压上限 1.6，最深能用到多少米？', 'EAN40 with a 1.6 bar limit. What is its maximum depth?'], [['30 米', '30 m'], ['40 米', '40 m'], ['21 米', '21 m'], ['50 米', '50 m']], 0, ['1.6 ÷ 0.40 = 4 个大气压，减去水面的 1 个，再乘 10，约 30 米。', '1.6 ÷ 0.40 = 4 atm. Minus the 1 at the surface, times 10, about 30 m.'], { on: 'shore', grade: 'calc', t: ['计算限深', 'Maximum depth'] }), act: 'ask' },
       bench(['配两瓶气', 'Blend two tanks'], ['一瓶三混：水面到 45 米都能用。一瓶高氧：含氧至少 28%，能用到 30 米。', 'One trimix usable from the surface to 45 m. One nitrox with at least 28% oxygen usable to 30 m.'], '', () => mixes().some(deepMix) && mixes().some(richMix),
         { act: 'blendTwo', grade: 'blend', limit: 150, live: range, fail: ['没有按时配好', 'Not blended in time'], note: () => mixes().map(id => GASES[id].mix).join(bi('、', ', ')) }),
-      { ...dropIn(shaft), always: true, start(c) { if (!mixes().some(deepMix) || !mixes().some(richMix)) { Object.assign(game.loadout, KIT, { mixes: [...KIT.mixes] }); game.loadoutGrid = null; } c.plunge(shaft()); } },
+      { ...examJump(46), start() { if (!mixes().some(deepMix) || !mixes().some(richMix)) { Object.assign(game.loadout, KIT, { mixes: [...KIT.mixes] }); game.loadoutGrid = null; } } },
+      toShaft({ t: ['到竖井口', 'To the shaft'], s: ['跟考官到竖井口。', 'Follow the examiner to the shaft.'] }),
       { ...follow(way([8, 9]), { t: ['下到四十米厅', 'Descend to the 40 m room'], s: ['在 30 米之前换上三混，全程不超过 46 米。', 'Be on trimix before 30 m. Never pass 46 m.'] }), act: 'sinkSwap', gas: () => worn(deepMix), grade: 'down', always: true, limit: 200,
-        check(c) { while (c.leg < c.path.length && SchoolCoach.pos.distanceTo(c.path[c.leg]) < 1.5 && SchoolCoach.gap < 7) c.leg++; if (c.d.depth > 32 && !deepMix(c.d.gasDef.id)) c.fail('down', bi(`${m1(c.d.depth)} 还在吸 ${c.d.gasDef.mix}`, `Still on ${c.d.gasDef.mix} at ${m1(c.d.depth)}`)); return deepMix(c.d.gasDef.id) ? c.leg / c.path.length : Math.min(.9, c.leg / c.path.length); },
+        check(c) { const k = trail(c); if (c.d.depth > 32 && !deepMix(c.d.gasDef.id)) c.fail('down', bi(`${m1(c.d.depth)} 还在吸 ${c.d.gasDef.mix}`, `Still on ${c.d.gasDef.mix} at ${m1(c.d.depth)}`)); return deepMix(c.d.gasDef.id) ? k : Math.min(.9, k); },
         fail: ['没有用三混按时到达', 'Did not arrive on trimix in time'], note: c => bi('最大深度 ', 'Max depth ') + m1(c.d.maxDepth) },
       wait(8, ['停留 8 分钟', 'Stay 8 minutes'], ['保持深度。', 'Hold your depth.'], { always: true }),
       { act: 'wrongGas', alarm: true, grade: 'wrong', limit: 12, t: ['处理它', 'Deal with it'], s: ['', ''], hold: 1, coach: near(2.6),

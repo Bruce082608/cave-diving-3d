@@ -3,7 +3,7 @@ const ACHIEVEMENTS = {
   homeWater: {name:'水面之下',detail:'同一潜达到 10 米深，游动至少 50 米后安全出水。'},
   firstLight: {name:'微光中的生命',detail:'累计点亮 5 项图鉴，至少包含一种生物和一种地质景观。'},
   reelReturn: {name:'一线归途',detail:'同一潜连续布线 30 米，沿这条自布线往回游 20 米，再安全出水。'},
-  expedition: {name:'分段远征',detail:'距入水点至少 80 米处挂一只有余气的侧挂瓶，安全出水。后续潜次亲自取回并再次安全出水。'},
+  expedition: {name:'分段远征',detail:'距入水点至少 80 米（直线距离）处挂一只有余气的侧挂瓶，安全出水。后续潜次亲自取回并再次安全出水。'},
   crossing: {name:'另一片天空',detail:'从一座天坑入水，穿越洞穴水系，在另一座天坑安全出水。'},
   grottoReturn: {name:'岩缝之后',detail:'穿过极限窄洞进入密室，沿原路穿回并安全出水。'},
   deepReturn: {name:'百米归航',detail:'下潜至 100 米，完成当前难度要求的减压停留，安全出水。'},
@@ -211,8 +211,15 @@ const CareerDive=(()=>{
       holes:new Map(),shark:null,watch:0,back:0,laid:0};
     DiveProfile.begin();
   }
+  const CACHE_FAR=80;
   function place(st){
-    if(run&&!st.supply&&st.bar>3&&run.origin.distanceTo(st.np)>=80) run.stages.add(st);
+    if(run&&!st.supply&&st.bar>3&&run.origin.distanceTo(st.np)>=CACHE_FAR) run.stages.add(st);
+  }
+  // 还没拿到「分段远征」时，挂好瓶顺带说离入水点多远、够不够
+  function cacheHint(np,bar){
+    if(!run||bar<=3||game.observer||game.school||game.sea||game.achievements.has('expedition')) return '';
+    const far=Math.floor(run.origin.distanceTo(np));
+    return ' · 离入水点 '+far+' 米，'+(far>=CACHE_FAR?'够「分段远征」了，下次来取回':'满 '+CACHE_FAR+' 米才算「分段远征」');
   }
   function pickup(st){
     if(run && !st.supply && st.bar>3 && st.cacheReady && st.placedDive<game.dives) run.retrieved=true;
@@ -302,7 +309,7 @@ const CareerDive=(()=>{
       (id==='shark'&&!run.danced&&!run.bitten&&!game.achievements.has('sharkDance')));
   }
   return {begin,place,pickup,network,take,line,sample,observe,surface,revisit,
-    get current(){return run;}, cancel(){run=null;},
+    get current(){return run;}, cancel(){run=null;}, cacheHint,
     scan(id){if(run&&CAREER_HALLS.includes(id)) run.halls.add(id);},
     bite(){if(run) run.bitten=true;},
     floor(){if(run) run.floor=true;}

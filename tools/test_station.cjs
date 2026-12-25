@@ -97,6 +97,7 @@ async function run(browser,touch) {
   await click('#setClose');
   await click('#optionsNav [data-home]');
   await click('#btnContinue');
+  await click('#regionGo');
   await capture('tags');
   await click('[data-diff=real]');
   assert.equal(await page.$eval('.diffCard.active',e=>e.dataset.diff),'real');

@@ -17,7 +17,7 @@ const Census = (() => {
   }
   function dive() {
     if (!counted || game.observer) return;
-    const world=game.coop?.trip?.shared?'shared':game.coop?.trip?'coop':'solo';
+    const world=game.coop?.trip?.shared && !game.coop.trip.region?'shared':game.coop?.trip?'coop':'solo';
     ticket=api({type:'dive',world}).then(r=>r.id).catch(()=>null);
   }
   function death() {

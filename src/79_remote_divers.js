@@ -14,7 +14,7 @@ const RemoteDivers = (() => {
   let sharedSpot=null, spotOwner=null;
 
   function suitMaterial(options) {
-    const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false });
+    const mat = patchMaterial(new THREE.MeshStandardMaterial(options), { caustic: false, shore: true });
     const water = mat.onBeforeCompile;
     // 仅在远端裁剪区使用屏幕网点渐隐，近处始终保持实体。
     mat.onBeforeCompile = shader => {
@@ -89,6 +89,7 @@ const RemoteDivers = (() => {
     // 每位队友只记下自己的灯参数，真实灯光由 sharedSpot 按距离分配。
     const spot={position:new THREE.Vector3(),target:{position:new THREE.Vector3()},color:new THREE.Color(0xfff6e5),
       angle,penumbra:.55,distance:range,intensity:0};
+    root.userData.mirror=true;     // 站在岸上的队友也映在水里
     scene.add(root);
     return {cord,root,...model,material,lens,spot,contact,id:null,slot:-1};
   }

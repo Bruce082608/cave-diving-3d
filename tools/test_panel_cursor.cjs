@@ -35,6 +35,7 @@ async function run(browser) {
   await click('#btnFull')
   await page.waitForFunction(()=>!!document.fullscreenElement)
   await click('#btnContinue')
+  await click('#regionGo')
   await click('[data-diff=normal]')
   await click('#diffGo')
   await click('#btnKitGo')

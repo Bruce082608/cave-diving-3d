@@ -1,0 +1,43 @@
+# 限时地图。放进 cavediving3d.com 的 server 块。联机走 /coop?client=palau，要在 $cave_relay_port 的 map 里加一行：palau 18744;
+# 下载速度由 pace.cjs（18745）按正在下载的人数平分，见 server/pace.cjs。
+# 网页和素材每次都先由限时服务核对通行证，没开放或没有通行证时，页面回首页，素材按不存在处理。
+location = /palau/enter {
+    client_max_body_size 1k;
+    proxy_pass http://127.0.0.1:18745;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+}
+location = /palau/event {
+    client_max_body_size 1k;
+    proxy_pass http://127.0.0.1:18744;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Connection "";
+    gzip off;
+}
+location = /_palau {
+    internal;
+    proxy_pass http://127.0.0.1:18745/palau/pass;
+    proxy_set_header X-Original-URI $request_uri;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Host $http_host;
+}
+location = /palau/ {
+    auth_request /_palau;
+    auth_request_set $limit_rate $upstream_http_x_rate;
+    error_page 401 403 500 = @home;
+    root /var/www/cave_event;
+    try_files /index.html =404;
+    add_header Cache-Control "private, no-store";
+}
+location ^~ /palau/pack/ {
+    auth_request /_palau;
+    auth_request_set $limit_rate $upstream_http_x_rate;
+    error_page 401 403 500 = @gone;
+    alias /var/www/cave_event/pack/;
+    add_header Cache-Control "private, max-age=2592000";
+}

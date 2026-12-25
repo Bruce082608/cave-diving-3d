@@ -1,20 +1,21 @@
 'use strict'
-// 常驻图只允许一个房间进程写入。地形与起始补给按联机洗牌 #2617 固定，换图必须迁移存档。
+// 每张常驻图只允许一个房间进程写入，各有自己的存档。换图必须迁移存档。
 const {DatabaseSync}=require('node:sqlite')
 const {mkdirSync}=require('node:fs')
 const path=require('node:path')
 const R=require('../src/79_coop_rules.js')
 const Motion=require('../src/79_coop_motion.js')
 const {rescue}=require('./rescue.cjs')
-const terrain='contact-v2:1:36276:3005511883'
-const seed=2617
-const point=p=>R.vector(p) && p.every(v=>Math.abs(v)<600)
+// 默认的洞穴按联机洗牌 #2617 固定。其他地图由 options.map 给出同样的字段，见 rooms.cjs 的 CAVE_MAP_FILE。
+const cave={id:'CAVEDEEP',name:'全服共探',terrain:'contact-v2:1:36276:3005511883',seed:2617,reach:600,places:79,squeezes:11,
+  tanks:[0,1,2].map(i=>({np:[-5.5784493,-2.34-i*1.12,-6.7189815],dir:[0,-1,0]}))}
+const {terrain}=cave
 const keyOK=k=>typeof k==='string' && /^(?:[a-f0-9]{12}|station):\d{1,12}$/.test(k)
 // 自配气编号见 src/60_player.js 的 mixGas：m氧-氦，两者合计不超过 100。
 const gas=id=>{
   if (['air','tx','deep','ean','o2'].includes(id)) return true
-  const m=typeof id==='string' && /^m([1-9]\d{0,2})-(0|[1-9]\d?)$/.exec(id)
-  return !!m && +m[1]>=5 && +m[2]<=95 && +m[1]+ +m[2]<=100
+  const m=typeof id==='string' && /^m(0|[1-9]\d{0,2})-(0|[1-9]\d{0,2})$/.exec(id)
+  return !!m && +m[1]+ +m[2]<=100
 }
 const tank=t=>t && keyOK(t.key) && t.L===11 && Number.isFinite(t.bar) && t.bar>=0 && t.bar<=207 &&
   gas(t.gas)
@@ -32,7 +33,9 @@ function fits({space:c},i) {
 }
 // 告示牌全服可见，数量封顶：每人 8 块，全图 300 块，超出时撤下最早的一块。
 const SIGNS=300, OWN_SIGNS=8
-function commonWorld(file,run,send,options) {
+function commonWorld(file,run,send,{map=cave,...options}={}) {
+  const {terrain,seed,reach,places,squeezes}=map
+  const point=p=>R.vector(p) && p.every(v=>Math.abs(v)<reach)
   const {clean}=require('./rooms.cjs')
   if (file!==':memory:') mkdirSync(path.dirname(file),{recursive:true})
   const db=new DatabaseSync(file)
@@ -53,15 +56,14 @@ function commonWorld(file,run,send,options) {
   if (meta && (meta.terrain!==terrain || meta.seed!==seed)) throw Error('常驻图地形与存档不一致')
   if (!meta) transaction(()=>{
     db.prepare('INSERT INTO world VALUES(?,?)').run(terrain,seed)
-    for (let i=0;i<3;i++) {
+    map.tanks.forEach(({np,dir},i)=>{
       const key='station:'+i
-      putTank.run(key,JSON.stringify({key,version:1,owner:null,gas:'air',L:11,bar:207,
-        np:[-5.5784493,-2.34-i*1.12,-6.7189815],dir:[0,-1,0]}))
-    }
+      putTank.run(key,JSON.stringify({key,version:1,owner:null,gas:'air',L:11,bar:207,np,dir}))
+    })
   })
-  const room={id:'CAVEDEEP',name:'全服共探',public:true,shared:true,players:[],returning:new Map(),
+  const room={id:map.id,name:map.name,public:true,shared:true,players:[],returning:new Map(),
     chat:[],seq:0,run,diff:'normal',started:true,allowRefill:true,capacity:Infinity,
-    config:{run,shared:true,seed,difficulty:'normal',setup:{buoyancy:'real',autoLevel:false},markers:true,ids:[]}}
+    config:{run,shared:true,...(map.key?{region:map.key}:{}),seed,difficulty:'normal',setup:{buoyancy:'real',autoLevel:false},markers:true,ids:[]}}
   let book={...R.empty(),rev:1,tanks:db.prepare('SELECT data FROM tanks').all().map(r=>JSON.parse(r.data))}
   const mark=db.prepare('INSERT OR IGNORE INTO survey VALUES(?,?)')
   const saveTrail=db.prepare('INSERT OR IGNORE INTO trails VALUES(?)')
@@ -78,7 +80,7 @@ function commonWorld(file,run,send,options) {
           k+=d
           if (k>=-16777216 && k<33554432 && mark.run('cells',k).changes) { map.cells.push(k-last); last=k }
         }
-        for (const [kind,n] of [['disc',79],['sq',11]]) for (const i of m[kind])
+        for (const [kind,n] of [['disc',places],['sq',squeezes]]) for (const i of m[kind])
           if (i>=0 && i<n && mark.run(kind,i).changes) map[kind].push(i)
         if (Array.isArray(m.trails)) for (const t of m.trails.slice(-60)) {
           if (!ints(t,60000) || t.length<6 || t.length%3) continue
@@ -330,7 +332,7 @@ function commonWorld(file,run,send,options) {
     if (m.type==='body' && size<4096) return squad.packet(p,m)
     if (m.type==='request' && size<8192) request(p,m)
   }
-  const squad=rescue({db,room,run,send,point,clean,...options})
+  const squad=rescue({db,room,run,send,point,clean,sites:map.sites,...options})
   return Object.assign(room,{catchup,forget,packet,relay,squad,close(){clearInterval(timer);squad.close();db.close()}})
 }
 module.exports={commonWorld,terrain}

@@ -103,7 +103,7 @@ async function check(browser, touch) {
     assert(await page.$eval('#updateLog',d=>d.open));
   }
   await press('#notesClose');
-  for(const sel of ['#btnContinue','[data-diff=normal]','#diffGo','#btnKitGo']){
+  for(const sel of ['#btnContinue','#regionGo','[data-diff=normal]','#diffGo','#btnKitGo']){
     await page.waitForSelector(sel,{visible:true});
     await press(sel);
     await new Promise(r=>setTimeout(r,360));

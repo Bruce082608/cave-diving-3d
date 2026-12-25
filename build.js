@@ -2,6 +2,7 @@
 // 用法：node build.js [--local-only]
 // 公开版：洞穴潜水.html（仓库里供下载）和 web/index.html（网站），两者内容一致。
 // 本地版：洞穴潜水-本地版.html，多带 ocean/ 里尚未公开的第二水域。没有这个目录时不生成。
+// ocean/out/web 是本地版拆成的网页，素材单独存放。只放在服务器上需要核对身份的目录里，不公开。
 const fs = require('fs');
 const path = require('path');
 const dir = path.join(__dirname, 'src'), sea = path.join(__dirname, 'ocean');
@@ -20,6 +21,10 @@ for (const [f, file] of files) {
     out += `const GEAR_SFX = ${JSON.stringify(Object.fromEntries(fs.readdirSync(gear).filter(f=>f.endsWith('.mp3')).sort().map(f=>
       [f.slice(0,-4), fs.readFileSync(path.join(gear,f)).toString('base64')])))};\n`;
   }
+  if (f === '47_rainforest.js') {
+    const shore = path.join(__dirname,'assets/shore');
+    out += `const SHORE_IMG = ${JSON.stringify(Object.fromEntries(['leaves_c','leaves_n'].map(k=>[k, fs.readFileSync(path.join(shore,k+'.webp')).toString('base64')])))};\n`;
+  }
   if (f === '78_plan_jobs.js') {
     const worker = require('./tools/planner_worker.cjs').plannerWorkerSource(dir);
     out += `const PLANNER_WORKER_SOURCE = ${JSON.stringify(worker).replace(/</g,'\\u003c')};\n`;
@@ -32,7 +37,7 @@ for (const [f, file] of files) {
   if (!out.endsWith('\n')) out += '\n';
 }
 // The prop renders are kept as WebP in the source tree. Embed once for file:// play.
-const menuCSS = [...['menu.css', 'front.css', 'station.css', 'kit.css', 'school.css', 'region.css'].map(file => path.join(dir, file)), ...(local ? [path.join(sea, 'src/sea.css')] : [])]
+const menuCSS = [...['menu.css', 'front.css', 'station.css', 'kit.css', 'school.css', 'region.css', 'touch.css'].map(file => path.join(dir, file)), ...(local ? [path.join(sea, 'src/sea.css')] : [])]
   .filter(file => fs.existsSync(file)).map(file => fs.readFileSync(file, 'utf8')).join('\n');
 const props = path.join(__dirname, 'assets/menu');
 const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map(f =>
@@ -41,16 +46,38 @@ const images = fs.readdirSync(props).filter(f => f.endsWith('.webp')).sort().map
 out = out.replace('</style>', () => `:root{\n${images.join('\n')}\n}\n${menuCSS}\n</style>`);
 return out;
 }
+// 网页产物和离线版使用同一份已嵌入音频与循环元数据，只拆出五首大曲目。
+const web = path.join(__dirname, 'web'), musicDir = path.join(web, 'music');
+function splitMusic(html, base) {
+  const urls = {};
+  fs.mkdirSync(musicDir, {recursive:true});
+  const page = html.replace(/^  (menu|calm|tense|death|free): '([A-Za-z0-9+/=]+)',\r?$/gm, (_, key, encoded) => {
+    const bytes = Buffer.from(encoded, 'base64');
+    const version = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0,12);
+    const name = key + '-' + version + '.mp3';
+    fs.writeFileSync(path.join(musicDir,name),bytes);
+    urls[key] = base + 'music/' + name;
+    return '';
+  });
+  if (Object.keys(urls).length !== 5) throw Error('请检查 src/15_music.js 的曲目格式');
+  return page.replace('const MUSIC_DATA = {', () => `const MUSIC_URLS = ${JSON.stringify(urls)};\nconst MUSIC_DATA = {`);
+}
 // 额外导出模块脚本，供 node --check 做语法检查
 const script = html => html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] || '';
 if (fs.existsSync(path.join(sea, 'src'))) {
   // 模型、地形和贴图放在脚本之外的文本块里，用到时才解码。
-  const assets = require('./ocean/tools/pack.cjs').blocks();
-  const full = bundle(true).replace('<script type="module">', () => assets + '\n<script type="module">');
+  const {blocks} = require('./ocean/tools/pack.cjs'), code = bundle(true);
+  const join = assets => code.replace('<script type="module">', () => assets + '\n<script type="module">');
+  const full = join(blocks());
   const target = path.join(__dirname, '洞穴潜水-本地版.html');
   fs.writeFileSync(target, full);
   fs.writeFileSync(path.join(__dirname, 'ocean/.check.mjs'), script(full));
   console.log('本地版 ->', target, (Buffer.byteLength(full) / 1048576).toFixed(1) + ' MB');
+  if (!process.argv.includes('--local-only')) {
+    const site = path.join(sea, 'out/web'), page = splitMusic(join(blocks(path.join(site, 'pack'))), '/');
+    fs.writeFileSync(path.join(site, 'index.html'), page.replace('const SEA_EDITION = true;', "const SEA_EDITION = 'web';"));
+    console.log('网站上的完整版 ->', site, (Buffer.byteLength(page) / 1048576).toFixed(1) + ' MB，不含素材');
+  }
 }
 if (process.argv.includes('--local-only')) process.exit();
 const out = bundle(false), target = path.join(__dirname, '洞穴潜水.html');
@@ -63,20 +90,6 @@ fs.writeFileSync(target, out);
 fs.writeFileSync(path.join(__dirname, '.check.mjs'), script(out));
 console.log('公开版 ->', target, (out.length / 1024).toFixed(1) + ' KB');
 
-// 网页产物和离线版使用同一份已嵌入音频与循环元数据，只拆出五首大曲目。
-const web = path.join(__dirname, 'web');
-const musicDir = path.join(web, 'music');
-fs.mkdirSync(musicDir, {recursive:true});
-const urls = {};
-const page = out.replace(/^  (menu|calm|tense|death|free): '([A-Za-z0-9+/=]+)',\r?$/gm, (_, key, encoded) => {
-  const bytes = Buffer.from(encoded, 'base64');
-  const version = require('node:crypto').createHash('sha256').update(bytes).digest('hex').slice(0,12);
-  const name = key + '-' + version + '.mp3';
-  fs.writeFileSync(path.join(musicDir,name),bytes);
-  urls[key] = 'music/' + name;
-  return '';
-});
-if (Object.keys(urls).length !== 5) throw Error('请检查 src/15_music.js 的曲目格式');
-const index = page.replace('const MUSIC_DATA = {', () => `const MUSIC_URLS = ${JSON.stringify(urls)};\nconst MUSIC_DATA = {`);
+const index = splitMusic(out, '');
 fs.writeFileSync(path.join(web,'index.html'),index);
 console.log('web/index.html',Buffer.byteLength(index),'bytes, offline',Buffer.byteLength(out),'bytes');

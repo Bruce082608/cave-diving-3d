@@ -334,7 +334,8 @@ function buildDecor(world, rockMat, specMat, group, lines, laid) {
 const _ropeMeshes = [];
 let _ropeOrder = 1;
 function syncRopeOrder(camY) {
-  const ro = camY > 0.05 ? -1 : 1;
+  // 帕劳的海面和远处水色按 5、6 画在最后，绳子不写深度，要排在它们后面，否则背对海面的一段会被盖掉
+  const ro = camY > 0.05 ? -1 : SEA ? 7.5 : 1;
   if (ro === _ropeOrder) return;
   _ropeOrder = ro;
   for (const m of _ropeMeshes) m.renderOrder = ro;
@@ -348,10 +349,12 @@ const ROPE_VS = /* glsl */`
 attribute vec3 aTan;
 attribute vec3 aRef;
 attribute vec3 aParam;
-varying vec3 vW, vSide, vTan, vRef;
+attribute vec3 aTint;
+varying vec3 vW, vSide, vTan, vRef, vTint;
 varying float vV, vAa, vS, vCov, vClose;
 uniform float uPxScale;
 void main(){
+  vTint = aTint;
   vec3 c = (modelMatrix * vec4(position, 1.0)).xyz;
   vec3 vp = (viewMatrix * vec4(c, 1.0)).xyz;
   float depth = max(-vp.z, 0.05);
@@ -377,7 +380,7 @@ void main(){
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
 }`;
 const ROPE_FS = /* glsl */`
-varying vec3 vW, vSide, vTan, vRef;
+varying vec3 vW, vSide, vTan, vRef, vTint;
 varying float vV, vAa, vS, vCov, vClose;
 uniform vec3 uColor;
 uniform float uWear;
@@ -405,7 +408,7 @@ void main(){
     vec3 helDir = normalize(tangPhi * 0.82 - T * 0.57);
     N = normalize(N + helDir * (cos(phase) * 0.38 * vClose));
   }
-  vec3 baseCol = uColor * mix(1.0, 0.74 + 0.28 * groove, vClose);
+  vec3 baseCol = (dot(vTint, vec3(1.0)) > 0.0 ? vTint : uColor) * mix(1.0, 0.74 + 0.28 * groove, vClose);
   baseCol *= mix(0.86, 1.0, nz);
   baseCol *= 1.0 - uWear * 0.08 * (0.5 + 0.5 * sin(vS * 0.67 + sin(vS * 0.17) * 2.3));
   vec3 lv = vW - uLPos; float ld = length(lv) + 1e-3; vec3 L = -lv / ld;
@@ -438,7 +441,7 @@ void main(){
     if (g.w > 0.0) {
       vec3 gv = g.xyz - vW; float gd = length(gv) + 1e-3;
       float gl = clamp(dot(N, gv / gd) * 0.6 + 0.4, 0.0, 1.0);
-      lit += baseCol * uGlowCol * g.w * gl / (gd * gd + 0.45) * 0.38;
+      lit += baseCol * cdGlowCol(i) * g.w * gl / (gd * gd + 0.45) * 0.38;
     }
   }
   lit += baseCol * 0.0028;
@@ -506,15 +509,18 @@ function buildRopeGeometry(strips) {
     g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(0), 3));
+    g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(0), 3));
     g.setIndex([]);
     return g;
   }
   const pos = new Float32Array(nVert * 3), tan = new Float32Array(nVert * 3);
   const ref = new Float32Array(nVert * 3), par = new Float32Array(nVert * 3);
   const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+  const tint = new Float32Array(nVert * 3);   // 全 0 表示用材质本来的颜色
   let vb = 0, ib = 0;
   for (const st of strips) {
     if (st.pts.length < 2) continue;
+    if (st.tint) for (let i = 0; i < st.pts.length * 2; i++) st.tint.toArray(tint, (vb + i) * 3);
     fillRopeStrip(st.pts, st.radius, st.s0 || 0, pos, tan, ref, par, idx, vb, ib);
     vb += st.pts.length * 2;
     ib += (st.pts.length - 1) * 6;
@@ -523,6 +529,7 @@ function buildRopeGeometry(strips) {
   g.setAttribute('aTan', new THREE.BufferAttribute(tan, 3));
   g.setAttribute('aRef', new THREE.BufferAttribute(ref, 3));
   g.setAttribute('aParam', new THREE.BufferAttribute(par, 3));
+  g.setAttribute('aTint', new THREE.BufferAttribute(tint, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   if (g.boundingSphere) g.boundingSphere.radius += 0.8;
@@ -535,6 +542,7 @@ function createReelRopeMesh(mat) {
   g.setAttribute('aTan', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   g.setAttribute('aRef', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   g.setAttribute('aParam', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
+  g.setAttribute('aTint', new THREE.BufferAttribute(new Float32Array(nv * 3), 3));
   const idx = new Uint16Array(ni);
   for (let i = 0; i < rings - 1; i++) {
     const v0 = i * 2, io = i * 6;
@@ -936,7 +944,7 @@ function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
     const l = laid[li], pts = l.pts, n = pts.length;
     if (n < 1) continue;
     const cache = l._rockCache || (l._rockCache = new Map());
-    const breaks = new Set(), tethers = [];
+    const breaks = new Set(), tethers = [], tint = l.color ? ropeColor(l.color).body : null;
     let sinceTie = 0;
     for (let i = 0; i < n; i++) {
       const p = pts[i];
@@ -974,15 +982,22 @@ function buildLaidGuidelines(laid, activeLine, meshes, ropeMesh, hwGroup) {
     }
     if (n >= 2) {
       const strips = splitAndSmoothLine(pts, breaks, 0.0056, li * 13.7, true);
-      for (const st of strips) allStrips.push(st);
+      for (const st of strips) allStrips.push({...st, tint});
     }
-    for (const t of tethers) allStrips.push(t);
+    for (const t of tethers) allStrips.push({...t, tint});
   }
   ropeMesh.geometry.dispose();
   ropeMesh.geometry = buildRopeGeometry(allStrips);
   ropeMesh.visible = allStrips.length > 0;
   flushHardwareLists(hwLists, hw, hw.laidKnotMat, hwGroup, 0);
 }
+
+// 自布引导绳的颜色。顺序写进存档和联机编号，只能往后加。不设白色，免得和永久主绳混淆。
+const ROPE_COLORS = [
+  { name:'黄色', ui:'#eaa630' }, { name:'红色', ui:'#e0432e' }, { name:'绿色', ui:'#4fbf45' },
+  { name:'蓝色', ui:'#3a90ea' }, { name:'紫色', ui:'#a45be0' }, { name:'粉色', ui:'#f283b8' },
+].map(c => ({...c, body:new THREE.Color(c.ui)}));
+const ropeColor = n => ROPE_COLORS[n] || ROPE_COLORS[0];
 
 // 引导绳空间索引（找最近的绳段）
 const LineIndex = {
@@ -1026,100 +1041,6 @@ const LineIndex = {
     return best ? { seg: best, dist: bd } : null;
   },
 };
-
-// ---------- 天坑水面（水下仰视：斯涅尔窗） ----------
-function buildSurfaces(world, group, shores) {
-  const mat = waterShader({
-    side: THREE.DoubleSide, transparent: true,
-    vertexShader: `
-      varying vec3 vW;
-      varying vec2 vDeck, vAxis;
-      void main(){
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        vDeck = position.xz;
-        vAxis = modelMatrix[0].xz;
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }`,
-    fragmentShader: `
-      varying vec3 vW;
-      varying vec2 vDeck, vAxis;
-      void main(){
-        vec3 rd = normalize(vW - cameraPosition);
-        vec2 p = vW.xz; float t = uTime;
-        vec2 g = vec2(cos(p.x * 0.9 + t * 1.1), cos(p.y * 0.8 - t * 0.9)) * 0.07;
-        g += vec2(cos(p.x * 2.3 - p.y * 1.7 + t * 1.9), cos(p.y * 2.1 + p.x * 1.3 + t * 1.6)) * 0.04;
-        g += vec2(cos(p.x * 5.1 + p.y * 3.9 - t * 2.7), cos(p.y * 4.7 - p.x * 3.3 + t * 2.9)) * 0.02;
-        if (cameraPosition.y > 0.0) {
-          // 从水面上方看：反射天空/井壁 + 透下去的碧绿水色 + 太阳高光
-          vec3 nU = normalize(vec3(-g.x * 0.6, 1.0, -g.y * 0.6));
-          float cosI = clamp(dot(-rd, nU), 0.0, 1.0);
-          float F = 0.02 + 0.98 * pow(1.0 - cosI, 5.0);
-          vec3 R = reflect(rd, nU); R.y = abs(R.y);
-          float op = cdOpen(vW, R);
-          vec3 key = cdKeyDir();
-          float sv = cdOpen(vW, key);
-          vec3 wallC = vec3(.07, .075, .06) * (uSkyLight + .85 * uKeyLight * sv);
-          vec3 refl = mix(wallC, cdSky(R, false), op);
-          vec3 body = vec3(.018, .048, .052) * uDayCol + .016 * uHorizon;
-          if (sv * uSolar.x > 0.) body += vec3(.03, .2, .2) * sv * uSolar.x * (.5 + 1.4 * cdCaustic(vW.xz * .8, t));
-          float a = F + (1.0 - F) * 0.42;
-          vec3 col = (refl * F + body * (1.0 - F) * 0.42) / a;
-          // 太阳在水面上的碎光：用更细的波纹法线，避免一整块光斑
-          vec3 nG = normalize(nU + vec3(sin(p.x * 13.0 + p.y * 4.0 + t * 3.1) + sin(p.x * 23.0 - t * 4.3), 0.0, cos(p.y * 11.0 - p.x * 3.0 - t * 2.6) + cos(p.y * 19.0 + t * 3.7)) * 0.035);
-          vec3 fineR = reflect(rd, nG);
-          col += uKeyLight * pow(max(dot(fineR, key), 0.), 1200.) * 5.2 * sv / a;
-          // 近处两盏入水灯的暖色碎影，水波扰动镜面方向，无需额外反射贴图。
-          if (uSolar.w > 0.) for (int i = 0; i < 2; i++) {
-            vec3 l = uDockLights[i] - vW;
-            float d2 = dot(l,l);
-            float shine = pow(max(0., dot(fineR, l * inversesqrt(d2))), 128.);
-            col += CD_LAMP * (uSolar.w * (.12 + 6. * shine) / ((1. + d2) * a));
-          }
-          gl_FragColor = vec4(cdWater(col, vW), a);
-          return;
-        }
-        vec3 n = normalize(vec3(g.x, -1.0, g.y));
-        vec3 T = refract(rd, n, 1.333);
-        vec3 col;
-        if (dot(T, T) > 0.0) {
-          float cosI = clamp(dot(rd, -n), 0.0, 1.0);
-          float elev = clamp(T.y, 0.0, 1.0);
-          vec3 sky = cdSkyBand(T) * (1.25 + 1.85 * uSolar.x) + cdDiscs(T);
-          float ang = atan(T.z, T.x);
-          float cl = 0.36 + 0.1 * sin(ang * 7.0 + 1.3) + 0.06 * sin(ang * 23.0 + 0.4) + 0.03 * sin(ang * 61.0);
-          float canopy = 1. - smoothstep(cl - .06, cl + .06, elev);
-          sky = mix(sky, vec3(.08, .125, .05) * uSkyLight, canopy * .92);
-          float F = mix(0.02, 1.0, pow(1.0 - cosI, 5.0));
-          float edge = smoothstep(0.0, 0.12, elev);
-          col = mix(vec3(.036, .056, .06) * uDayCol, sky, (1.0 - F) * edge);
-        } else {
-          col = vec3(.022, .036, .041) * uDayCol * (.8 + 2. * g.x);
-        }
-        // 水下向上看，保留入水梯旁的暖光方向；深层按相机所在岩层遮光。
-        col += cdLampFill(vW, vec3(0., 1., 0.)) * .52;
-        // 斯涅尔窗内让真实的板底和梯架透过水面。只在甲板投影内混合，保留窗外全反射。
-        vec2 ray = vec2(dot(rd.xz,vAxis),dot(rd.xz,vec2(-vAxis.y,vAxis.x)));
-        vec2 hit = abs(vDeck + ray * (.50 / max(rd.y,.01)) + g * .16);
-        vec2 edgeDist = vec2(${DOCK_BOARDS*DOCK_PITCH/2},1.7) - hit;
-        float deck = smoothstep(-.035,.045,min(edgeDist.x,edgeDist.y)) * smoothstep(.0,.22,T.y);
-        col *= 1. - .92 * deck;
-        gl_FragColor = vec4(cdWater(col * cdDayFade(cameraPosition.y), vW), 1. - .83 * deck);
-      }`,
-  });
-  for (const c of world.cenotes) {
-    const geo = new THREE.CircleGeometry(c.R + c.bell + 8, 72);
-    geo.rotateX(Math.PI / 2);
-    // 圆盘仍以井口为中心，局部坐标原点放在甲板正下方。
-    const sh=shores[c.id], center=sh.origin.clone().addScaledVector(sh.u,sh.front+DOCK_BOARDS*DOCK_PITCH/2);
-    const offset=sh.center.clone().sub(center);
-    geo.translate(offset.dot(sh.u),0,offset.dot(sh.v));
-    const m = new THREE.Mesh(geo, mat);
-    m.position.copy(center);
-    m.rotation.y=Math.atan2(-sh.u.z,sh.u.x);
-    group.add(m);
-  }
-}
 
 function mergeGeos(geos) {
   let n = 0, ni = 0;
@@ -1325,7 +1246,7 @@ class Silt {
           float dv = cdDay(aCenter);
           vDay = dv;
           vec3 amb = uDayCol * dv * 0.55 + 0.003 * cdDayFade(aCenter.y);
-          for (int i = 0; i < uGlowCount; i++) { vec4 g = cdGlow(i); if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += uGlowCol * g.w / (gd * gd + 1.0) * 0.28; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 g = cdGlow(i); if (g.w > 0.0) { float gd = length(g.xyz - aCenter); amb += cdGlowCol(i) * g.w / (gd * gd + 1.0) * 0.28; } }
           vAmb = amb;
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
@@ -1454,7 +1375,7 @@ class Silt {
           float halo = smoothstep(uLCone.x - 0.32, uLCone.x, cs);
           vec3 flash = uLCol * (sp * .05 / (ld * ld + .35) + halo * .0035 / (ld + .5) + .0022 / (ld * ld + .2));
           vec3 lit = uDayCol * cdDay(p) * .05;
-          for (int i = 0; i < uGlowCount; i++) { vec4 gl = cdGlow(i); if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += uGlowCol * gl.w / (gd * gd + 0.6) * 0.05; } }
+          for (int i = 0; i < uGlowCount; i++) { vec4 gl = cdGlow(i); if (gl.w > 0.0) { float gd = length(gl.xyz - p); lit += cdGlowCol(i) * gl.w / (gd * gd + 0.6) * 0.05; } }
           vec3 trans = exp(-uAbsorb * (d + ld) * .8 - uTurb * (d + ld) * .55);
           vCol = cdLitSand(flash * trans, lit * trans * vec3(.97,.86,.73), sp) * (.5 + s2 * .9);
           vec4 mv = viewMatrix * vec4(p, 1.0);

@@ -118,10 +118,13 @@ function clean(text, max) {
 const INVITE_TTL = 45000
 // 潜水证书头衔只转发编号，名称由各客户端按自己的语言显示。
 const certificate = t => typeof t === 'string' && /^[a-z]{2,8}$/.test(t) ? t : undefined
-function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, rescueGap, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
+function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbeat = 5000, inviteRoom = 60000, inviteGap = 5000, feedbackDir, rescueGap, map, eventFile, eventTick = 5000, worldFile = process.env.CAVE_WORLD_FILE || (port===0 ? ':memory:' : path.join(__dirname,'../data/common.sqlite')) } = {}) {
   const rooms = new Map(), watchers = new Set(), presence = new Set()
-  const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send,rescueGap && {gap:rescueGap})
+  const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send,{...(rescueGap?{gap:rescueGap}:{}),...(map?{map}:{})})
   rooms.set(shared.id,shared)
+  // 限时地图单独一个进程，只有这一间常驻房，不建好友房。到点后不再放人进来，已在水下的玩家转为离线返程。
+  const event=eventFile && require('./event.cjs').event({file:eventFile})
+  const ENDED='限时体验已结束，感谢参与'
   // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
   const results = new Map()
   let resultBytes=0
@@ -151,7 +154,11 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       }
       return mailbox.handle(req,res)
     }
+    if (event && req.url.startsWith(event.base)) return event.handle(req,res,{
+      view:()=>({id:shared.id,name:shared.name,count:shared.players.length,rescue:shared.squad.open}),
+      holds:ticket=>!!ticket && shared.players.some(p=>p.ticket===ticket)})
     const route=req.url.split('?')[0]
+    if (!origin && !event && route==='/palau/event') return res.setHeader('Content-Type','application/json').end('{"open":false}')
     const track=/^\/music\/(?:menu|calm|tense|death|free)-[0-9a-f]{12}\.mp3$/.test(route)
     if (req.method !== 'GET' || (!track && route !== '/')) return res.writeHead(404).end()
     res.setHeader('Content-Type',track ? 'audio/mpeg' : 'text/html; charset=utf-8')
@@ -255,6 +262,8 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       socket.close(1008)
     }
     function enter(m) {
+      if (event && !event.open()) return fail(ENDED)
+      if (event && m.type === 'create') return fail('限时地图只开放全服共探')
       const nick = clean(m.name, 12)
       if (m.type === 'create') {
         const capacity = m.capacity === undefined ? maxPlayers : m.capacity
@@ -513,14 +522,30 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       if (!player.ticket) remove(room, player, true)
     })
   })
+  // 结束前在聊天里提醒三次。每次只在跨过那个时刻时发。
+  let left = Infinity
+  const closing = event && setInterval(() => {
+    const t = event.times(), now = Date.now(), rest = t ? t.until-now : -1
+    for (const min of [30, 10, 2]) if (left > min*60000 && rest <= min*60000 && rest > 0 && left !== Infinity) {
+      const line = {id:++shared.seq, from:'station', name:'岸站', text:`限时体验还有 ${min} 分钟结束，请准备返程`, at:now}
+      shared.chat.push(line)
+      if (shared.chat.length > 40) shared.chat.shift()
+      for (const p of shared.players) if (!p.ticket) send(p.socket,{type:'chat',msg:line})
+    }
+    left = rest
+    if (event.open()) return
+    for (const p of [...shared.players]) { send(p.socket,{type:'ended',message:ENDED}); p.socket?.close(1008) }
+  }, eventTick)
   const pulse = setInterval(() => {
     for (const socket of ws.clients) {
       if (Date.now()-socket.lastSeen >= heartbeat*3) socket.terminate()
       else if (socket.readyState === WebSocket.OPEN) socket.ping()
     }
   }, heartbeat)
-  server.on('close', () => { shared.close(); clearInterval(pulse); clearTimeout(lobbyTimer); for (const key of results.keys()) forget(key) })
+  server.on('close', () => { shared.close(); clearInterval(pulse); clearInterval(closing); clearTimeout(lobbyTimer); for (const key of results.keys()) forget(key) })
   return server.listen(port, '127.0.0.1')
 }
 module.exports = { start, clean }
-if (require.main === module) start({origin:process.env.CAVE_ORIGIN, port:Number(process.env.PORT || 18741)})
+if (require.main === module) start({origin:process.env.CAVE_ORIGIN, port:Number(process.env.PORT || 18741),
+  ...(process.env.CAVE_MAP_FILE ? {map:JSON.parse(require('node:fs').readFileSync(process.env.CAVE_MAP_FILE,'utf8')), eventFile:process.env.CAVE_EVENT_FILE,
+    grace:300000} : {})})

@@ -13,7 +13,7 @@ function glowTexture(rows=1) {
 const GLOW_GLSL = `
 uniform highp sampler2D uGlow;
 uniform int uGlowCount;
-uniform vec3 uGlowCol;
+vec3 cdGlowCol(int i) { return texelFetch(uGlow, ivec2(i, 1), 0).rgb; }
 vec4 cdGlow(int i) { return texelFetch(uGlow, ivec2(i % 256, i / 256), 0); }
 `;
 renderer.setPixelRatio(1);
@@ -131,15 +131,14 @@ const U = {
   uPeerLamp: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 灯头、轴向截止距离
   uPeerAxis: {value:Array.from({length:3},()=>new THREE.Vector4())}, // 方向、外锥斜率
   uPeerRGB: {value:Array.from({length:3},()=>new THREE.Vector3())},
-  uGlow: { value: glowTexture() },
+  uGlow: { value: glowTexture(3) },   // 第 0 行位置和亮度，第 1 行光晕颜色，第 2 行照在岩壁上的颜色
   uGlowCount: { value: 0 },
-  uGlowCol: { value: new THREE.Vector3(0.35, 1.0, 0.3) },
   uHalo: { value: HALO_Y },
   uHall: { value: 0 },
   uFlood: { value: 0 },      // 自由观察模式的全局照明（0 关 … 1 开，切换时渐变）
   uRock: { value: null }, uRockN: { value: null }, uSilt: { value: null }, uSiltN: { value: null },
 };
-if (SEA) Object.assign(U, SEA.uniforms());
+Object.assign(U, SEA ? SEA.uniforms() : airUniforms());
 
 // 游戏绝对分钟；以太阳高度调色，跨午夜、休息跳时或读档都不依赖上一帧。
 // dayAt / cdDay 仍表示井口可见度；只在 uDayCol 中计入一次天光强度，避免夜间自动曝光反向提亮。
@@ -262,12 +261,14 @@ vec3 cdFloodL(vec3 wn, vec3 wp){
 float cdH2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float cdVN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(cdH2(i), cdH2(i + vec2(1.0, 0.0)), f.x), mix(cdH2(i + vec2(0.0, 1.0)), cdH2(i + vec2(1.0, 1.0)), f.x), f.y); }
-// 天空、水面反射和斯涅尔窗共用同一组天色与日月轨道。
+${AIR_GLSL}
+// 天空、水面反射和斯涅尔窗共用同一组天色与日月轨道。白天天顶更蓝，低处带一点林间的水汽。
 vec3 cdSkyBand(vec3 d){
   float e = clamp(d.y, 0., 1.);
   float toward = max(0., dot(d, uSunDir));
   vec3 horizon = uHorizon * (1. + uSolar.y * (toward * toward - .39));
-  return mix(horizon, uSkyTop, smoothstep(-.08, .84, e));
+  vec3 day = mix(vec3(.54, .75, .93), vec3(.062, .225, .62), pow(e, .56)) + vec3(.62, .52, .36) * .45 * pow(toward, 9.);
+  return mix(mix(horizon, uSkyTop, smoothstep(-.08, .84, e)), day, uSolar.x);
 }
 vec3 cdDiscs(vec3 d){
   float sd = dot(d, uSunDir), s = max(sd, 0.), m = max(-sd, 0.);
@@ -279,9 +280,6 @@ vec3 cdDiscs(vec3 d){
 vec3 cdSky(vec3 d, bool stars){
   float e = clamp(d.y, 0., 1.);
   vec3 c = cdSkyBand(d);
-  vec2 cp = d.xz / max(e, .06) * .35 + vec2(uTime * .004, 0.);
-  float cl = cdVN(cp) * .55 + cdVN(cp * 2.3) * .3 + cdVN(cp * 5.1) * .15;
-  float cover = smoothstep(.48, .78, cl) * smoothstep(.02, .25, e);
   // 球极投影让天顶没有接缝。星点随云层隐现，水面不采样高频星点以免闪烁。
   if (stars && uSolar.z > 0.) {
     vec2 p = d.xz * (69. / (1. + e));
@@ -291,8 +289,12 @@ vec3 cdSky(vec3 d, bool stars){
     float sparkle = smoothstep(.925, 1., seed) * (1. - smoothstep(.018, .108, r));
     c += vec3(.56, .73, 1.) * (sparkle * smoothstep(.06, .31, e) * uSolar.z);
   }
-  vec3 cloud = vec3(1.1, 1.1, 1.07) * uSolar.x + mix(uSkyTop, uHorizon, .7) * uSolar.y + vec3(.022, .036, .079) * uSolar.z;
-  return mix(c, cloud, cover * .8) + cdDiscs(d) * (1. - .77 * cover);
+  // 高空几缕卷云，低处是有厚度的积云（见 OpenSky）
+  vec2 cp = d.xz / (e + .3) * vec2(.9, 3.1) + 11. + uTime * .0008; float wisp = 0., amp = .5;
+  for (int i = 0; i < 5; i++) { wisp += amp * cdVN(cp); cp = mat2(.8, -.6, .6, .8) * cp * 2.07 + vec2(3.1, 7.7); amp *= .5; }
+  wisp = smoothstep(.50, .88, wisp) * .30 * smoothstep(.08, .5, e);
+  c = mix(c, uSkyLight * 1.5 + uKeyLight * .34, wisp);
+  ${SEA ? '' : 'vec4 q = cdClouds(d); c = cdCloudOver(c, q); return c + cdDiscs(d) * pow(1. - q.a, 3.) * (1. - wisp * .6);'}
 }
 // 最近的天坑井口：返回 (中心 xz, 井口半径)
 vec3 cdNearCen(vec3 p){
@@ -312,6 +314,7 @@ float cdSkyOpen(vec3 p){
   vec3 c = cdNearCen(p);
   return clamp(c.z / (c.z + (7.5 - p.y) * 1.4), 0.15, 1.0);
 }
+${AIR_SUN_GLSL}
 ${DAYLIGHT_GLSL}
 vec3 cdDayDir(vec3 p){
   float best = 1e9; vec2 cc = vec2(0.0);
@@ -344,19 +347,20 @@ vec3 cdAuxLight(vec3 p, vec3 n){
 float cdScatterRange(){ return mix(55.0, CD_ABYSS_HORIZON, uAbyssDark); }
 vec3 cdWater(vec3 col, vec3 wp, float worldDay){
   vec3 ro = cameraPosition; vec3 d = wp - ro; float dist = length(d); vec3 rd = d / max(dist, 1e-4);
-  if (ro.y > 0.0) {
+  if (ro.y > 0.0${SEA ? '' : ' || uDryView > .5'}) {
     // 相机在空气中：只有水面以下那一段光路在水里（透过水面看到的东西）
     float aird = dist;
-    if (wp.y < 0.0) {
-      float s = ro.y / max(-rd.y, 1e-4); float wd = max(dist - s, 0.0); aird = s;
-      col *= exp(-uAbsorb * wd) * 0.7;
-      col = mix(col, uDayCol * vec3(0.04, 0.1, 0.12), 1.0 - exp(-wd * uFogDen * 1.5));
+    if (wp.y < 0.0 && ro.y > 0.) {
+      float s = min(dist, ro.y / max(-rd.y, 1e-4)), wd = min(dist - s, -wp.y * 1.5 + .2), T = exp(-.050 * wd); aird = s;       // 进水后光线往下折，斜着看也只穿过水深的一倍半
+      col = col * exp(-uAbsorb * wd * .92) * T ${SEA ? '' : '+ cdPondBody(-wp.y) * (1. - T)'};
     }
-    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0025));
+    return mix(col, uHorizon * .87, 1.0 - exp(-aird * 0.0016));
   }
   col *= exp(-uAbsorb * dist * (1.0 - 0.88 * uFlood));
   float day = mix(uCamDay, worldDay, 0.65);
   vec3 fogC = uDayCol * day * vec3(0.07, 0.13, 0.15);
+  // 天光从上面来：往下看水色发暗发蓝，往上看透亮。只在天坑里明显，洞里没有天光就没有差别
+  fogC *= mix(vec3(1.), mix(vec3(.30, .40, .50), vec3(1.20, 1.16, 1.10), smoothstep(-.75, .60, rd.y)), smoothstep(.12, .6, day));
   float f = 1.0 - exp(-dist * uFogDen);
   if (uFlood > 0.0) {
     float hall=uHall*(1.-smoothstep(60.,92.,dist));
@@ -464,9 +468,10 @@ vec3 cdSunShafts(vec3 ro, vec3 rd, float tMax){
     // 树冠留出宽窄不同的空隙；波面扰动只改变细节，不让整个光柱脉动。
     vec2 uv = q + cen.xy;
     uv += .17*sin(uv.yx*1.2 + drift*7.);
-    float canopy = cdVN((uv+rim)*.27);
     float ripple = cdVN(uv*1.23+drift);
-    float light = .055 + smoothstep(.39,.80,canopy+.32*(ripple-.5))*(.25+.95*ripple);
+    ${SEA ? 'float light = .5;' : `float leaf = cdSunTap(vec3(q.x+cen.x, .02, q.y+cen.y), depth*.012), canopy = cdVN((uv+rim)*.27);
+    // 有阴影图时，光柱就从真实的叶缝里漏下来
+    float light = leaf < 0. ? .055 + smoothstep(.39,.80,canopy+.32*(ripple-.5))*(.25+.95*ripple) : .03 + leaf*(.30+1.25*smoothstep(.25,.85,ripple));`}
     float path = depth/sun.y + t;
     sum += aperture*wall*light*(1.-smoothstep(13.,24.,depth))*exp(-(uAbsorb + .016 + uTurb)*path);
   }
@@ -503,7 +508,9 @@ vec3 cdPeerBeam(vec3 ro,vec3 rd,float tMax,vec4 lamp,vec4 axis,vec3 rgb){
   float side=1.-smoothstep(.82,1.,-dv);
   return rgb*sum*(span/float(N))*(uScat*(1.+2.6*side)+.26*uSiltScat);
 }
+${AIR_RAYS_GLSL}
 vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
+  ${SEA ? '' : 'if (ro.y > 0.) return cdAirRays(ro, rd, tMax);'}
   vec3 acc = vec3(0.0);
   if (uLCol.r + uLCol.g + uLCol.b > 0.0) {
     // 解析积分：三层同心圆锥近似半影 —— 无噪点、无分层
@@ -534,14 +541,14 @@ vec3 cdScatter(vec3 ro, vec3 rd, float tMax){
     vec4 g = cdGlow(i); if (g.w <= 0.0) continue;
     vec3 lp = g.xyz - ro; float b = dot(lp, rd); float h = sqrt(max(dot(lp, lp) - b * b, 0.04));
     float I = (atan((tMax - b) / h) + atan(b / h)) / h;
-    acc += uGlowCol * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
+    acc += cdGlowCol(i) * g.w * I * ((uScat + uSiltScat * 0.6) * 6.0 + 0.003) * exp(-(uAbsorb + uTurb) * length(lp));
   }
   return acc + cdSunShafts(ro, rd, tMax);
 }
 `);
 
 const DEFINES = () => ({ CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
-const SCAT_DEFINES = () => ({ CD_SCAT_N: Q().scatterN, CD_SHAFT_N: Q().shafts, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
+const SCAT_DEFINES = () => ({ CD_AIR_N: Math.max(4, airTier().rays), CD_SCAT_N: Q().scatterN, CD_SHAFT_N: Q().shafts, CD_LOW: SETTINGS.quality === 'low' ? 1 : 0 });
 
 // 给 MeshStandardMaterial 打补丁：水体雾/散射、日光、可选三平面岩石纹理
 function patchMaterial(mat, opts = {}) {
@@ -550,6 +557,7 @@ function patchMaterial(mat, opts = {}) {
   if (opts.caustic !== false) mat.defines.CD_CAUSTIC = '';
   if (opts.hand) mat.defines.CD_HAND = '';
   if (opts.near) mat.defines.CD_NEAR = '';
+  if (opts.shore) mat.defines.CD_SHORE = '';      // 井口看得见的材质才带岸上的阴影、水面反光和水下光斑；洞里的不带，着色器短，加载快
   if (opts.silt != null) mat.defines.CD_SILT_AMT = opts.silt.toFixed(2);
   else mat.defines.CD_SILT_AMT = '1.0';
   mat.onBeforeCompile = (shader) => {
@@ -570,9 +578,9 @@ function patchMaterial(mat, opts = {}) {
         vCdW = cdWp.xyz; vCdN = normalize(mat3(modelMatrix) * cdNo);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCdW; varying vec3 vCdN;\nuniform sampler2D uRock; uniform sampler2D uRockN; uniform sampler2D uSilt; uniform sampler2D uSiltN;\n' + WATER_GLSL +
-        '\nvec3 cdTriW(vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }\n')
+        '\nvec3 cdTriW(vec3 n){ vec3 w = pow(abs(n), vec3(4.0)); return w / (w.x + w.y + w.z); }\n' + BANK_GLSL)
       .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 cdP1 = vCdW * 0.23; float cdSiltF = 0.0;
+        vec3 cdP1 = vCdW * 0.23, cdDx = dFdx(vCdW), cdDy = dFdy(vCdW); float cdSiltF = 0.0, cdWet = 0.;
         #ifdef CD_TRI
         {
           vec3 n = normalize(vCdN); vec3 w = cdTriW(n);
@@ -588,8 +596,10 @@ function patchMaterial(mat, opts = {}) {
           vec3 sl = texture2D(uSilt, vCdW.xz * 0.17).rgb;
           vec3 siltCol = vec3(0.86, 0.78, 0.63) * sl * 0.78;
           diffuseColor.rgb *= mix(rock, siltCol, cdSiltF);
+          ${SEA ? '' : '\n#ifdef CD_SHORE\n if (vCdW.y > -2.5) cdWet = cdBank(diffuseColor.rgb, vCdW, n, cdDx, cdDy);\n#endif\n'}
         }
         #endif`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, .34, cdWet);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         #ifdef CD_TRI
         {
@@ -611,6 +621,14 @@ function patchMaterial(mat, opts = {}) {
           #endif
           tx = vec3(tx.xy + n.zy, n.x); ty = vec3(ty.xy + n.xz, n.y); tz = vec3(tz.xy + n.xy, n.z);
           vec3 wn = normalize(tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z);
+          ${SEA ? '' : `
+          #ifdef CD_SHORE
+          if (vCdW.y > -2.5) {      // 井口的岩壁离人近、光又斜，补两层细凹凸
+            vec3 fine = vec3(0.);
+            for (int i = 0; i < 2; i++) { float s = i == 0 ? .97 : .37; vec2 a = textureGrad(uRockN, vCdW.zy * s, cdDx.zy * s, cdDy.zy * s).xy - .5, b = textureGrad(uRockN, vCdW.xz * s, cdDx.xz * s, cdDy.xz * s).xy - .5, e = textureGrad(uRockN, vCdW.xy * s, cdDx.xy * s, cdDy.xy * s).xy - .5; fine += vec3(0., a.yx) * w.x + vec3(b.x, 0., b.y) * w.y + vec3(e, 0.) * w.z; }
+            wn = normalize(wn + fine * 1.9 * smoothstep(-2.5, -.5, vCdW.y));
+          }
+          #endif`}
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }
         #endif`)
@@ -651,7 +669,7 @@ function patchMaterial(mat, opts = {}) {
               vec3 gv = gg.xyz - vCdW;
               float gd2 = dot(gv, gv) + 0.35;
               float gAtt = gg.w / gd2 * (0.35 + 0.65 * max(dot(wnH, normalize(gv)), 0.0));
-              reflectedLight.indirectDiffuse += diffuseColor.rgb * uGlowCol * gAtt * 0.32;
+              reflectedLight.indirectDiffuse += diffuseColor.rgb * cdGlowCol(i) * gAtt * 0.32;
             }
           }
           reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(wnH, vCdW) * 0.6;
@@ -665,7 +683,7 @@ function patchMaterial(mat, opts = {}) {
           if (dd >= 169.) continue;
           float falloff = 1. - pow(dd / 169., 2.);
           float ndl = max(dot(normal, mat3(viewMatrix) * v) * inversesqrt(max(dd, .0001)), 0.);
-          reflectedLight.directDiffuse += diffuseColor.rgb * vec3(.133,1.,.091) * g.w
+          reflectedLight.directDiffuse += diffuseColor.rgb * texelFetch(uGlow, ivec2(i, 2), 0).rgb * g.w
             * (.66845 * ndl * falloff * falloff / max(dd,.01));
         }
         #endif
@@ -700,14 +718,36 @@ function patchMaterial(mat, opts = {}) {
         #endif` + regionGLSL('light', `
         float day = cdDay(vCdW);
         {
+          #ifndef CD_SHORE
+          if (vCdW.y > 0.) {
+            vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz), key = cdKeyDir();
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (uKeyLight * max(dot(wn2, key), 0.) * cdOpen(vCdW, key) + uSkyLight * mix(vec3(.43, .32, .21), vec3(1.), wn2.y * .5 + .5) * cdSkyOpen(vCdW) + cdLampFill(vCdW, wn2));
+          } else
+          #else
           if (vCdW.y > 0.0) {
-            // 水面以上：阳光（井壁会挡住一部分）+ 天光
-            vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-            vec3 key = cdKeyDir();
-            float lamS = max(dot(wn2, key), 0.) * cdOpen(vCdW, key);
-            vec3 amb = uSkyLight * mix(vec3(.43,.32,.21), vec3(1.), wn2.y * .5 + .5) * cdSkyOpen(vCdW);
+            // 水面以上：阳光（树冠、井壁、栈桥的影子都在阴影图里）+ 天光 + 林冠和水面反上来的光
+            vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz), key = cdKeyDir();
+            float cloud = cdCloudShade(vCdW), sh = cdSunShade(vCdW + wn2 * .035, 0.) * cloud, lamS = max(dot(wn2, key), 0.) * sh, up = wn2.y;
+            vec3 amb = uSkyLight * mix(vec3(.62, .64, .46), vec3(.95, 1., 1.08), up * .5 + .5) * mix(.55, 1., smoothstep(-.7, .5, up)) * cdSkyOpen(vCdW) * 1.08;
+            amb += uKeyLight * mix(vec3(.085, .10, .042), vec3(.045, .125, .115), smoothstep(6., 0., vCdW.y)) * max(0., .4 - up) * .55 * mix(.5, 1., cloud);
+            #ifndef CD_HAND
+            // 阳光从水面弹上来，在井壁、板底和叶背上晃
+            if (vCdW.y < 8. && uSunDir.y > .05) {
+              vec2 q = vCdW.xz + key.xz / max(key.y, .25) * vCdW.y; float facing = smoothstep(.6, -.35, up) * smoothstep(8., .3, vCdW.y);
+              if (facing > .01) amb += uKeyLight * vec3(.86, 1., .92) * pow(cdCaustic(q * .8, uTime * 1.1), 1.2) * .70 * facing * cloud * cdSunShade(vec3(q.x, .02, q.y), .1);
+            }
+            #endif
             reflectedLight.indirectDiffuse += diffuseColor.rgb * (uKeyLight * lamS + amb + cdLampFill(vCdW, wn2));
-          } else if (day > 0.002) {
+            #ifndef CD_HAND
+            {   // 湿石头、漆面和木板上的高光，掠射时映一点天
+              vec3 V = normalize(cameraPosition - vCdW), H = normalize(key + V); float a = max(roughnessFactor * roughnessFactor, .02), nh = max(dot(wn2, H), 0.), k = nh * nh * (a * a - 1.) + 1., nv = max(dot(wn2, V), .04), F = .04 + .96 * pow(1. - max(dot(V, H), 0.), 5.);
+              reflectedLight.indirectSpecular += uKeyLight * lamS * min(a * a / (k * k) * F * .25 / max(nv, .3), 6.);
+              vec3 R = reflect(-V, wn2); float g = (.04 + .5 * pow(1. - nv, 5.)) * (1. - roughnessFactor) * (1. - roughnessFactor); reflectedLight.indirectSpecular += cdSkyBand(R) * g * smoothstep(-.2, .5, R.y) * cdSkyOpen(vCdW);
+            }
+            #endif
+          } else
+          #endif
+          if (day > 0.002) {
             vec3 wn2 = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
             float lam = 0.3 + 0.7 * max(dot(wn2, cdDayDir(vCdW)), 0.0);
             float caus = 0.0;
@@ -715,7 +755,16 @@ function patchMaterial(mat, opts = {}) {
               if (uSolar.x > 0.) caus = uSolar.x * cdCaustic(vCdW.xz, uTime) * smoothstep(0.1, 0.9, wn2.y) * exp(min(vCdW.y, 0.0) * 0.05) * smoothstep(0.15, 0.6, day);
             #endif
             vec3 dock = vCdW.y > -2. ? cdLampFill(vCdW, wn2) : vec3(0.);
-            reflectedLight.indirectDiffuse += diffuseColor.rgb * (uDayCol * day * (lam + caus * 2.4) * 0.85 + dock);
+            // 漏过树叶的阳光照进水里，在石头和沙上落成一片片光斑
+            vec3 pool = vec3(0.);
+            #ifdef CD_SHORE
+            if (vCdW.y > -30. && uSunMapK.x > 0.) {
+              vec3 w = cdSunWet(); float lit = max(dot(wn2, w), 0.);
+              if (lit > 0.) pool = uKeyLight * lit * cdSunPool(vCdW) * cdCloudShade(vCdW) * exp(-(uAbsorb * .9 + .012) * -vCdW.y / w.y) * vec3(.62, .95, .92) * (.85 + 1.9 * caus) * smoothstep(-30., -20., vCdW.y);
+              caus *= .35;
+            }
+            #endif
+            reflectedLight.indirectDiffuse += diffuseColor.rgb * (uDayCol * day * (lam + caus * 2.4) * 0.85 + pool + dock);
           }
           #ifndef CD_HAND
           if (uFlood > 0.0) reflectedLight.indirectDiffuse += diffuseColor.rgb * cdFloodL(normalize((vec4(normal, 0.0) * viewMatrix).xyz), vCdW);
@@ -831,13 +880,13 @@ class Post {
         tScene: { value: null }, tB1: { value: null }, tB2: { value: null }, tEye: { value: null }, uEyeOn: { value: 0 }, uWideBloom: { value: 1 },
         uTime: { value: 0 }, uExposure: { value: 1 }, uNarc: { value: 0 }, uCo2: { value: 0 }, uHalluc: { value: 0 },
         uTunnel: { value: 0 }, uHaloD: { value: 0 },
-        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 }, uMask: { value: 1 },
+        uFade: { value: 0 }, uDesat: { value: 0 }, uDamage: { value: 0 }, uBlur: { value: 0 }, uGrain: { value: 0.03 }, uMask: { value: 1 }, uLens: { value: 1 },
         uWatch: { value: new THREE.Vector3() }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1.7 }, uBloom: { value: 0.7 }, uRedOut: { value: 0 }, uVert: { value: 0 }, uSpin: { value: 1 },
       }, this.ov),
       fragmentShader: OVERLAY + /* glsl */`
         uniform sampler2D tScene, tB1, tB2, tEye;
         uniform float uEyeOn, uWideBloom;
-        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin, uMask;
+        uniform float uTime, uExposure, uNarc, uCo2, uHalluc, uTunnel, uHaloD, uFade, uDesat, uDamage, uBlur, uGrain, uAspect, uBloom, uRedOut, uVert, uSpin, uMask, uLens;
         uniform vec2 uRes;
         uniform vec3 uWatch;
         varying vec2 vUv;
@@ -876,7 +925,7 @@ class Post {
           wob += vec2(sin(uv.y * 5.2 + t * 0.75 + cos(uv.x * 3.1 - t * 0.4)), cos(uv.x * 4.4 - t * 0.62 + sin(uv.y * 3.5 + t * 0.5))) * (nPow * 0.0095 + uCo2 * 0.0055);
           wob += vec2(sin(uv.y * 70.0 + t * 3.0 + sin(uv.x * 23.0 + t * 1.7) * 2.0), cos(uv.x * 60.0 - t * 2.4 + sin(uv.y * 19.0) * 2.0)) * uHaloD * 0.011;
           uv = clamp(uv + wob, 0.002, 0.998);
-          float lens = uWatch.z > 0.0 ? smoothstep(uWatch.z, uWatch.z * 1.32, length((uv - uWatch.xy) * vec2(uAspect, 1.0))) : 1.0;
+          float lens = uWatch.z > 0.0 ? smoothstep(uWatch.z, uWatch.z * 1.32, length((uv - uWatch.xy) * vec2(uAspect, 1.0))) : 1.0; lens *= uLens;
           float ca = 0.0018 * lens + r2 * (0.011 * lens + uNarc * 0.018 + uCo2 * 0.012) + uNarc * 0.0065 + uHaloD * 0.004;
           vec3 col;
           col.r = texture2D(tScene, clamp(uv + c * ca, 0.001, 0.999)).r;
@@ -1103,12 +1152,15 @@ class Post {
     // 世界与第一人称装备分开写深度，装备只在可见时绘制。
     renderer.shadowMap.needsUpdate = flashShadowDue();
     cam.layers.set(0);
+    const optics = SEA ? SEA.optics : Pond, sea = optics.before(sc, cam);      // 露出水面时水面单独画在最后，才能折射、倒映别的东西
+    if (sea) renderer.setRenderTarget(this.rt.scene);
     renderer.render(sc, cam);
     renderer.autoClear = false;
+    if (sea) optics.after(this, cam);
     const ov = this.ov;
     ov.tDepth.value = this.rt.scene.depthTexture;
     // 装备那一遍会清掉深度：散射和泥沙要在它之前读世界的深度。
-    ov.uScatOn.value = cam.position.y <= 0 || this.warm ? 1 : 0;
+    ov.uScatOn.value = (SEA ? !SEA.air : cam.position.y <= 0 || airTier().rays && Pond.site) || this.warm ? 1 : 0;
     if (ov.uScatOn.value) {
       const su = this.mScat.uniforms;
       su.uInvVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);

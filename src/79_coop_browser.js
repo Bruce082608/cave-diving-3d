@@ -57,7 +57,7 @@ function browserRooms() {
             if (e.at===pingAt) latency=Math.round(performance.now()-pingAt);
             return;
           }
-          if (e.type==='error' && !connected) return fail(e.message,true);
+          if ((e.type==='error' && !connected) || e.type==='ended') return fail(e.message,true);     // 限时地图到点，不再尝试归队
           if (e.type==='room') {
             if (!connected) {
               clearTimeout(timer);
@@ -91,7 +91,7 @@ function browserRooms() {
     presenceStarted=true;
     clearTimeout(hubRetry);
     if (hub) return;
-    const ws=hub=new WebSocket(address());
+    const ws=hub=new WebSocket(address(currentRelay));     // 限时地图的玩家也计入同一个大厅的在线人数
     // 移动网络切换后旧连接可能仍报告 OPEN，主动确认大厅还能双向传输。
     function lost() {
       if (hub!==ws) return;
@@ -168,14 +168,27 @@ function browserRooms() {
     },
     onEvent(fn) { callback=fn; },
     create(meta={}) {
+      relayVersion=currentRelay;
       return connect({type:'create',witness:DiveProfile.witness(),title:SchoolRecord.title()||undefined,recover:true,name:meta.name||'',room:meta.room||'',public:meta.public===true,capacity:meta.capacity,world:meta.world});
     },
     join(code,name='') {
       code=code.normalize('NFKC').toUpperCase().replace(/[\s\u200b-\u200f\u2010-\u2015-]/g,'');
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) throw Error('请输入 8 位网页房间加入码');
+      relayVersion=code===LIMITED_MAP.id?LIMITED_MAP.relay:currentRelay;
       return connect({type:'join',witness:DiveProfile.witness(),title:SchoolRecord.title()||undefined,shared:1,recover:true,code,name});
     },
     browse,presence,legacyResults,
+    // 限时地图的开放状态。没有这项服务的站点当作没开放。
+    async limited() {
+      const r=await fetch(LIMITED_MAP.base+'event',{cache:'no-store',signal:AbortSignal.timeout(6000)});
+      const e=r.ok && await r.json();
+      return e?.open===true && Number.isFinite(e.until) && Number.isFinite(e.now) ? {...e,skew:e.now-Date.now()} : null;
+    },
+    async enter(ticket) {
+      const r=await fetch(LIMITED_MAP.base+'enter',{method:'POST',body:ticket,signal:AbortSignal.timeout(10000)});
+      if (!r.ok) throw Error('限时地图暂时进不去，请回到大厅重试');
+      return LIMITED_MAP.base+location.search;
+    },
     invite:()=>write({type:'invite'}),
     chat:text=>write({type:'chat',text}),
     result:(key,code,received=false)=>{
