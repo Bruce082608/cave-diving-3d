@@ -759,7 +759,11 @@ test('帕劳：独立的说明文件和范围，平时常开，关门时停止�
     return {ws,async read(type){ for(;;){ const m=got.find(m=>m.type===type); if(m) return m; await new Promise(r=>setTimeout(r,10)) } }}
   }
   const join={type:'join',code:'PALAUSEA',shared:1,recover:true}
-  assert.equal((await (await get('/palau/event')).json()).open,true)
+  const said=async()=>(await get('/palau/event')).json()
+  const steam=e=>e.open===true && e.until>e.now && e.until<4e12      // Steam 版认得出的范围，见它的 CoopLimited.cs
+  assert(steam(await said()),'常开时 Steam 版认不出')
+  fs.writeFileSync(eventFile,'{"until":"2099-12-31T23:59:59+08:00"}'); assert(steam(await said()),'日期写得太晚时 Steam 版认不出')
+  until(3600000); assert(Math.abs((await said()).until-Date.now()-3600000)<5000); until(0)
   assert.match((await (await dial({type:'create',recover:true})).read('error')).message,/只开放全服共探/)
   const a=await dial(join), {ticket,config}=await a.read('launch')
   assert.deepEqual([config.region,config.seed],['demo',7])

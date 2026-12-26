@@ -37,7 +37,7 @@ async function gate() {
   const s = await site(0), get = (u, h) => fetch(s.base + u, {redirect: 'manual', headers: h}), socks = [];
   const dial = async first => { const ws = new WebSocket(s.base.replace('http', 'ws') + '/coop?client=palau', {origin: s.base}); socks.push(ws); const got = []; ws.on('message', d => got.push(JSON.parse(d))); await once(ws, 'open'); ws.send(JSON.stringify(first)); ws.got = got; ws.need = async t => { for (let i = 0; i < 100; i++) { const m = got.find(m => m.type === t); if (m) return m; await wait(20); } throw Error('没有收到 ' + t + '：' + JSON.stringify(got).slice(0, 300)); }; return ws; };
   try {
-    let e = await (await get('/palau/event')).json(); assert(e.open && e.id === 'PALAUSEA' && e.count === 0 && Math.abs(e.now - Date.now()) < 5000 && !e.until);
+    let e = await (await get('/palau/event')).json(); assert(e.open && e.id === 'PALAUSEA' && e.count === 0 && Math.abs(e.now - Date.now()) < 5000 && e.until > e.now && e.until < 4e12);
     const pack = '/palau/pack/' + fs.readdirSync(path.join(root, 'ocean/out/event-test/pack'))[0];
     assert.deepEqual([(await get('/palau/')).status, (await get(pack)).status, (await fetch(s.base + '/palau/enter', {method: 'POST'})).status], [200, 200, 204], '常开时谁都能进');
     assert.match((await (await dial({type: 'create', recover: true, capacity: 2})).need('error')).message, /只开放全服共探/);
