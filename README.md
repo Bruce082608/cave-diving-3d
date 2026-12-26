@@ -115,6 +115,8 @@
 
 打开[在线试玩站](https://cavediving3d.com/)，等进度条走完。单人点「开始探索」或「继续探索」，多人按[好友远征](#好友远征)的步骤组队。
 
+**第二张图「帕劳」。** 点「开始探索」，在选图页选帕劳，就能从鲤鱼岛的栈桥独自下水，穿过礁湖、德国水道和大断层，再钻进礁石底下的溶洞。联机大厅里也有帕劳的全服共探。头一次进入要下载约 70 MB，之后存在浏览器里。单机版文件不带这张图，请在网页上玩。
+
 主菜单的「更新日志」可以按期号、标题、正文或日期查找往期内容。触屏设备有未读更新时会显示「新」，点开后选「目录」即可搜索。点「合上手记」或外侧空白可关闭。
 
 ### 🎓 从零开始：潜水学校
@@ -456,6 +458,11 @@ node build.js
 node --check .check.mjs
 ```
 
+第二张图「帕劳」的源码、模型和工具在 `ocean/`，构建时另外生成两样东西，都不进仓库：
+
+- `洞穴潜水-本地版.html`：带上帕劳和它的全部素材，一百多兆，双击就能离线玩。
+- `ocean/out/web/`：网站用的帕劳页面，素材单独存放。再运行 `node ocean/tools/event.cjs`（需要 `esbuild`）压缩到 `ocean/out/event/`，部署到网站的 `/palau/`，配置见 `server/event.nginx`。
+
 构建还会生成 `web/index.html` 和 `web/music/`。网页发布时把 `web/` 的内容一起部署到同一目录，保留音乐文件名和目录结构。音乐文件名带版本，可长期缓存。离线分发和桌面版继续使用根目录的 `洞穴潜水.html`。
 
 ### 全服共探
@@ -548,7 +555,10 @@ node build.js
 | `assets/menu/`、`tools/render_menu.py` | Blender 道具渲染图。常规构建直接内嵌 WebP。修改模型时，在装有 `bpy 4.5` 和 `Pillow` 的 Python 环境中运行 `python tools/render_menu.py`，也可在命令后加道具名（如 `computer braided eyelet marker cookie`）仅重绘指定道具，随后运行 `node build.js` |
 | `src/kit.css`、`tools/kit/` | 防水装备箱、装备槽、窄边文本框、按键、侧挂卡座和浮雕章。`frames.py`、`diver.py`、`seals.py` 用 `bpy 4.5` 渲染到 `data/kit`，再依次运行 `python tools/kit/pack.py`、`node tools/build_gear.cjs --station` 和 `node build.js`。人物网格由 `export_diver.cjs` 从游戏里取出，浮雕章底稿在 `seal_art.cjs` |
 | `src/74_career_vault.js`、`tools/test_career_sync.cjs` | 图鉴与成就的第二份存放处（IndexedDB）、换地址时携带生涯，以及单人、联机、存储写满、旧版改写后的同步测试 |
-| `src/07_region.js`、`src/79_region.js`、`src/region.css`、`tools/test_region.cjs` | 地图登记处与选图页（含第二张图「帕劳」的预告），以及桌面、手机横屏和中英文的界面测试 |
+| `src/07_region.js`、`src/79_region.js`、`src/region.css`、`tools/test_region.cjs` | 地图登记处与选图页，以及桌面、手机横屏和中英文的界面测试 |
+| `ocean/src/` | 第二张图「帕劳」：地形、海水与天空、珊瑚、生物、海图与测绘。全局名都以 sea 开头，和 `src/` 按编号拼在一起 |
+| `ocean/tools/` | 帕劳的建模脚本（说明见 `ocean/tools/MODELS.md`）、地形烘焙、打包和测试 |
+| `server/event.cjs`、`server/pace.cjs`、`server/event.nginx` | 帕劳的开关、下载配速和网站配置 |
 | `src/74_region_record.js` | 第二水域图鉴与成就的存取和合并 |
 | `tools/test_kit.cjs` | 侧挂位、装备音效和点亮提示测试 |
 | `tools/test_menu.cjs` | 用 Chrome 和 `puppeteer-core` 在临时用户目录测试菜单、存档与暂停流程。构建后运行 `node tools/test_menu.cjs`，可用 `CHROME_PATH` 指定浏览器 |
@@ -574,6 +584,8 @@ node build.js
 首次发现洞厅、天坑或极限窄洞时播放的低频重击来自 zazz.sound.design 的 [Deep Cinematic Impact 5](https://freesound.org/people/zazz.sound.design/sounds/754424/)（CC0）。[MP3 版本](https://overlaymotion.com/docs/sfx-library)保存在 `assets/music/hall.mp3`，由 `node tools/embed_music.js` 内嵌，可离线播放。
 
 原创配乐《无光带》包含主菜单《岸灯》、平静探索《沿绳而下》、危险时的《零能见度》、遇难曲《留在水下的名字》和自由观察曲《天坑来光》。设置里也可以换成程序合成音乐。已有 MP3 可直接运行 `node tools/embed_music.js` 和 `node build.js` 重新打包。
+
+帕劳的岛形取自 © [OpenStreetMap](https://www.openstreetmap.org/copyright) 贡献者的数据（ODbL），礁形据 [Sentinel-2 cloudless](https://s2maps.eu/)（EOX，含修改过的 Copernicus Sentinel 数据）描绘，存在 `ocean/tools/palau_outline.json`。帕劳的鲸声剪自 [NOAA Fisheries 水下录音库](https://www.fisheries.noaa.gov/national/science-data/sounds-ocean-mammals)，Northeast Fisheries Science Center, Passive Acoustics Branch, 2023（公有领域）。模型和贴图都是自己做的。
 
 ## ⚠️ 免责声明
 

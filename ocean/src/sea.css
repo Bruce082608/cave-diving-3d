@@ -1,0 +1,23 @@
+/* 第二水域专用样式 */
+/* 海图：左边一大张图，右边是潜点和说明 */
+#entryModal:has(.seaSheet){justify-content:center;background:#02101ab8}
+#entryModal #entryCard:has(.seaSheet){width:min(94vw,1360px,calc(92dvh*1.62));height:min(92dvh,860px)}
+#entryCard:has(.seaSheet)::before{display:none}
+#entryCard .seaSheet{inset:0;display:grid;grid-template-columns:minmax(0,1.86fr) minmax(0,1fr);overflow:hidden;background:#eceadd;border:1px solid #b9c4b8;border-radius:10px;box-shadow:0 18px 50px #000a}
+.seaSheet #seaChart{display:block;width:100%;height:100%;min-height:0;cursor:crosshair;touch-action:manipulation}
+.seaSide{display:flex;flex-direction:column;min-height:0;overflow:auto;padding:clamp(10px,1.9cqw,24px)}
+#entryCard .seaSide h2{margin:0 0 .15em;font-size:clamp(19px,2.3cqw,30px)}
+#entryCard .seaSide .entrySub{margin:0 0 .8em;font-size:clamp(12px,1.12cqw,15px)}
+#entryCard .seaSites{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 1em}
+#entryCard .seaSites button{margin:0;padding:.42em .3em;border:1px solid #1d4a5152;border-radius:5px;background:#ffffff78;color:#17424a;font:600 clamp(13px,1.32cqw,18px)/1.3 var(--f-pencil);letter-spacing:.04em;box-shadow:none;text-shadow:none;white-space:nowrap}
+#entryCard .seaSites button:enabled:is(:hover,:focus-visible){background:#fff}
+#entryCard .seaSites button[aria-pressed=true]{background:#1f5a61;border-color:#1f5a61;color:#fbf6e6}
+#entryCard .seaSites button:disabled{opacity:.42;cursor:default}
+#entryCard .seaNote{margin:0 0 .7em;font:clamp(12px,1.18cqw,16px)/1.65 var(--f-sans);color:#2f4c50}
+#entryCard .seaNote b{margin-right:.7em;color:#8f3a22;font-weight:700}
+#entryCard .seaNote.dim{color:#566c6b;font-size:clamp(12px,1.06cqw,14.5px)}
+#entryCard .seaSheet .btnRow{margin-top:auto;padding-top:8px}
+@media (max-height:480px){#entryCard .seaSites{gap:4px;margin-bottom:.4em}#entryCard .seaSites button{font-size:12.5px;padding:.2em}#entryCard .seaNote{line-height:1.45;margin-bottom:.35em}#entryCard .seaSide .entrySub{margin-bottom:.4em}#entryCard .seaSheet .btnRow{position:sticky;bottom:-10px;padding:6px 0;background:#eceadd}}
+#pcChart{white-space:nowrap}
+/* 白天的海面很亮，菜单文字那一侧压暗 */
+body.at-sea #menu::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#02121ed1 0,#02121e8a 24%,#02121e00 52%),linear-gradient(270deg,#02121e9c 0,#02121e00 40%)}

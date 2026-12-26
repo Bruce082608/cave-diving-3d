@@ -110,7 +110,7 @@ const CoopInvite = (() => {
     // 刷新前 pagehide 照常存档；水下的存档会记为下潜中断
     try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); } catch { return; }
     if (document.pointerLockElement) document.exitPointerLock();
-    location.reload();
+    CareerVault.reload();
   }
   // 刷新回到菜单后接着进房
   function resume() {

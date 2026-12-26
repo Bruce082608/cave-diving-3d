@@ -9,7 +9,6 @@ StateDirectoryMode=0700
 UMask=0077
 WorkingDirectory=/opt/cave-rooms
 Environment=CAVE_ORIGIN=https://cavediving3d.com
-Environment=CAVE_DOOR=/feedback/palau/
 ExecStart=/opt/cave-rooms/node /opt/cave-rooms/server/feedback.cjs
 Restart=on-failure
 RestartSec=3

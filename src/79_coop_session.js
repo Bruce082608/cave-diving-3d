@@ -236,19 +236,28 @@ const Coop = (() => {
     sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
     CoopVoice.close();
     if (!config.region) return CareerVault.reload();
-    net.enter(ticket).then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
+    PalauDoor.enter().then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
+  }
+  // 好友房用的是洞穴的存档。在帕劳里想建房，回洞穴那边打开大厅
+  const lobbyKey='cave.coop.lobby';
+  function toCave() {
+    writeSave(); reloadingForSlots=true;
+    try { sessionStorage.setItem(lobbyKey,'1'); localStorage.removeItem(REGION_KEY); } catch {}
+    CareerVault.reload();
   }
   const notice=text=>{ try { sessionStorage.setItem(noticeKey,text); } catch {} };
-  // 限时地图的网页离开队伍就没有别的用处。带上原因回首页，不再往下载入。
+  // 从洞穴那边的大厅来，却没能归队：带上原因回首页，不再往下载入帕劳。
   function goHome(text) { notice(text); CareerVault.reload(); return new Promise(()=>{}); }
   async function prepare() {
     if (!net) return;
+    let asked=false;
     try {
       const raw=sessionStorage.getItem(key); sessionStorage.removeItem(key);
       let cfg=raw && JSON.parse(raw), error=sessionStorage.getItem(noticeKey);
       sessionStorage.removeItem(noticeKey);
-      // 通行证失效时服务器把人送回首页，这里没有那张图，不能拿票据去占位。
-      if (cfg?.region && !SEA) { cfg=null; error||='限时地图暂时进不去，请回到大厅重试'; }
+      asked=!!cfg?.region;
+      // 服务没开时网站把人送回首页，这里没有那张图，不能拿票据去占位。
+      if (asked && !SEA) { cfg=null; error||=bi('帕劳暂时进不去，请稍后再试','Palau is unavailable right now. Please try again later'); }
       status={...await net.status(cfg),...(error?{error}:{})};
       if (!roomsReady()) return;
       net.onEvent(event);
@@ -263,9 +272,9 @@ const Coop = (() => {
           game.loadout=cfg.loadout; game.loadoutGrid=cfg.loadoutGrid; game.difficulty=cfg.difficulty;
         }
       }
-      if (SEA_EDITION==='event' && !trip) return goHome('请从联机大厅进入限时地图');
+      if (asked && !trip && SEA_EDITION==='web' && nextRegion()==='cave') return goHome(status.error||bi('没能进入共探，请回到大厅重试','Could not join the shared dive. Please try again from the lobby'));
     } catch(e) {
-      if (SEA_EDITION==='event') return goHome(e.message);
+      if (asked && SEA_EDITION==='web' && nextRegion()==='cave') return goHome(e.message);
       if (!net.web) { status={}; return; }
       status={...await net.status(),error:e.message};
       net.onEvent(event);
@@ -281,12 +290,13 @@ const Coop = (() => {
     // 网页版常驻在线：计入在线人数，接收全服邀请
     if (net.web) {
       CoopInvite.mount(api); net.presence();
-      if (!trip) { setTimeout(checkResults,800); setInterval(checkResults,8000); }
+      if (!trip && !SEA) { setTimeout(checkResults,800); setInterval(checkResults,8000); }      // 好友远征的测绘写进洞穴存档，在首页领
     }
     online=true;
     publishTitle();
     if (status.error) CoopUI.error(status.error);
     else if (!trip && net.web) CoopInvite.resume();
+    if (!trip && !SEA) try { if (sessionStorage.getItem(lobbyKey)) { sessionStorage.removeItem(lobbyKey); CoopUI.open(); } } catch {}
     if (trip) {
       game.diffChosen=true;
       // 同一种子生成固定补给，首个操作前各端使用相同的初始账本。
@@ -316,7 +326,7 @@ const Coop = (() => {
       net.catchup?.();
     }
     CoopChat.sync();
-    if (trip.region) toast(bi('全服共探 · 帕劳限时体验，语音仅附近可听','Palau, limited time. Voice carries only to divers nearby'));
+    if (trip.region) toast(bi('全服共探 · 帕劳，地图自动保存，语音仅附近可听','Shared dive · Palau. The map saves itself; voice carries only to divers nearby'));
     else if (trip.shared) toast('全服共探 · 地图自动保存，语音仅附近可听');
     else toast(`合作远征 · 窄洞请排队，面对队友按 ${K('interact')} 交接装备`);
     CoopChat.system(IS_TOUCH ? '远征开始。点左侧「聊天」打字或开麦' : `远征开始。按 ${CoopChat.keyLabel} 打字或开麦，Esc 收起`);
@@ -953,8 +963,8 @@ const Coop = (() => {
     browsing=on;
     try { net.browse(on)?.catch?.(e=>CoopUI.lobby({type:'lobby',rooms:[],error:e?.message||'无法搜索房间'})); } catch {}
   }
-  const limited=()=>net?.web && !SEA ? net.limited().catch(()=>null) : Promise.resolve(null);
-  const api={limited,decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
+  const palau=()=>net?.web ? PalauDoor.state().catch(()=>null) : Promise.resolve(null);
+  const api={palau,toCave,decorated,titleOf,honours,publishTitle,prepare,finishBoot,choice,selectMap,connect,leave,toggleReady,launch,invite,request,exchange,render,lineUpdate,cutLine,cutBlock,takeGlow,sign,takeSign,body,release,chat,browse,survey,saveMap,
     get owner(){return trip?.owner||null;},get web(){return !!net.web;},
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},

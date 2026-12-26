@@ -1,6 +1,6 @@
 // node build.js && node tools/test_region.cjs
-// 选图页：主菜单只留「开始探索」，先选地图再选难度；六个位置里第二张只有预告，后四张占位。
-// 公开版不能进入第二张图，也不能带出未公开的代码。
+// 选图页：主菜单只留「开始探索」，先选地图再选难度；六个位置里第二张在下载版只写去哪里玩，后四张占位。
+// 首页和下载版不带第二张图的代码。网站上怎么进去见 ocean/tools/test_event.cjs 的 solo。
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -11,7 +11,7 @@ const file = path.join(__dirname, '../洞穴潜水.html');
 (async () => {
   const html = fs.readFileSync(file, 'utf8');
   assert(html.includes('const SEA_EDITION = false;'));
-  assert(!/^(?:const|let|function|class) (?:SeaSave|SEA_DAYLIGHT_GLSL)\b/m.test(html), '公开版混入了第二张图的代码');
+  assert(!/^(?:const|let|function|class) (?:SeaSave|SEA_DAYLIGHT_GLSL)\b/m.test(html), '下载版混入了第二张图的代码');
 
   const browser = await puppeteer.launch({...(process.env.CHROME_PATH ? {executablePath: process.env.CHROME_PATH} : {channel: 'chrome'}),
     args: process.platform === 'win32' ? ['--use-angle=d3d11', '--force_high_performance_gpu', '--mute-audio'] : ['--mute-audio']});
@@ -52,9 +52,9 @@ const file = path.join(__dirname, '../洞穴潜水.html');
               cut: [...document.querySelectorAll('.regionMap')].filter(b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map(b => b.textContent),
               go: !!document.querySelector('#regionGo'), state: document.querySelector('.regionKick em').textContent, medals: document.querySelectorAll('.regionMedals .medal').length};
           });
-          assert.equal(r.go, map === 'cave', at + ' 只有第一张图能进入');
-          assert.equal(r.medals, map === 'cave' ? 0 : 8, at);
-          if (map === 'sea') assert.match(r.state, lang === 'zh' ? /将在 Steam 正式版推出/ : /Coming in the Steam release/, at);
+          assert.equal(r.go, map === 'cave', at + ' 下载版只有第一张图能进入');
+          assert.equal(r.medals, 0, at);
+          if (map === 'sea') { assert.match(r.state, lang === 'zh' ? /^在网页版开放$/ : /^Open on the website$/, at); assert.match(await text('.regionNote'), /cavediving3d\.com/); }
           assert(r.first.t >= r.title.b - 2 && r.last.b <= r.strip.t && r.strip.b <= height && r.strip.r <= width, at + ' 内容超出屏幕或互相重叠 ' + JSON.stringify(r));
           assert(r.kick.r <= r.back.l || r.kick.t >= r.back.b, at + ' 返回按钮被遮住');
           assert.deepEqual(r.cut, [], at + ' 地图卡片的字被截断');

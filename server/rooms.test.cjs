@@ -741,11 +741,11 @@ test('遗体回收：委托自动补足，先到者拖带，放下、断线、�
   assert.equal(room.squad.open,3); assert.equal(room.squad.snapshot().rescued.total,2)
 })
 
-test('限时地图：独立的说明文件、范围和开放时间，到点停止加入并请人离开', {timeout:8000},async t=>{
+test('帕劳：独立的说明文件和范围，平时常开，关门时停止加入并请人离开', {timeout:8000},async t=>{
   const fs=require('node:fs'),os=require('node:os'),path=require('node:path')
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cave-event-')), eventFile=path.join(dir,'event.json')
-  const until=ms=>fs.writeFileSync(eventFile,JSON.stringify({until:new Date(Date.now()+ms).toISOString()}))
-  until(3600000)
+  const until=ms=>fs.writeFileSync(eventFile,JSON.stringify(ms?{until:new Date(Date.now()+ms).toISOString()}:{}))
+  until(0)
   const map={id:'PALAUSEA',key:'demo',name:'示例',terrain:'demo-v1',seed:7,reach:1300,places:3,squeezes:1,tanks:[],sites:[[900,-20,5],[0,-20,5],[-900,-20,5]]}
   const server=start({port:0,map,eventFile,eventTick:30})
   await once(server,'listening')
@@ -763,39 +763,35 @@ test('限时地图：独立的说明文件、范围和开放时间，到点停�
   assert.match((await (await dial({type:'create',recover:true})).read('error')).message,/只开放全服共探/)
   const a=await dial(join), {ticket,config}=await a.read('launch')
   assert.deepEqual([config.region,config.seed],['demo',7])
-  assert.equal((await get('/palau/pass')).status,403)
-  assert.equal((await get('/palau/enter',{method:'POST',body:'nope'})).status,403)
-  const cookie=(await get('/palau/enter',{method:'POST',body:ticket})).headers.get('set-cookie').split(';')[0]
-  assert.equal((await get('/palau/pass',{headers:{cookie}})).status,204)
   const b=await dial({type:'resume',code:'PALAUSEA',ticket,recover:true})
   await b.read('room')
   until(-1000)
-  assert.match((await b.read('ended')).message,/已结束/)
-  assert.equal((await get('/palau/pass',{headers:{cookie}})).status,403)
-  assert.match((await (await dial(join)).read('error')).message,/已结束/)
+  assert.match((await b.read('ended')).message,/暂时关闭/)
+  assert.deepEqual(await (await get('/palau/event')).json(),{open:false})
+  assert.match((await (await dial(join)).read('error')).message,/暂时关闭/)
 })
 
-test('限时地图的下载按人数平分带宽，满员时请后来的稍后再进', {timeout:5000},async t=>{
-  const http=require('node:http'), {pace}=require('./pace.cjs')
-  const back=http.createServer((q,r)=>{ if (q.method==='POST') { let b=''; q.on('data',d=>b+=d); return q.on('end',()=>r.writeHead(b==='ok'?204:403,{'Set-Cookie':'cave_event=x; Path=/'}).end()) }
-    r.writeHead(/cave_event=p/.test(q.headers.cookie)?204:403).end() }).listen(0,'127.0.0.1')
-  await once(back,'listening')
+test('帕劳的下载按人数平分带宽，满员时请后来的稍后再进', {timeout:5000},async t=>{
+  const {pace}=require('./pace.cjs')
   let clock=1e6
-  const front=pace({port:0,target:back.address().port,budget:1200000,seats:2,now:()=>clock})
+  const front=pace({port:0,budget:1200000,seats:2,now:()=>clock})
   await once(front,'listening')
-  t.after(()=>{ for (const s of [front,back]) { s.closeAllConnections(); s.close() } })
+  t.after(()=>{ front.closeAllConnections(); front.close() })
   const url='http://127.0.0.1:'+front.address().port+'/palau/'
-  const pass=(id,uri='/palau/pack/a.bin')=>fetch(url+'pass',{headers:{cookie:'a=1; cave_event='+id,'x-original-uri':uri}}).then(r=>[r.status,r.headers.get('x-rate')])
-  const enter=body=>fetch(url+'enter',{method:'POST',body})
-  assert.deepEqual(await pass('no'),[403,null])
+  const pass=(ip,uri='/palau/pack/a.bin',more={})=>fetch(url+'pass',{headers:{'x-real-ip':ip,'x-original-uri':uri,...more}}).then(r=>[r.status,r.headers.get('x-rate')])
+  const enter=ip=>fetch(url+'enter',{method:'POST',headers:{'x-real-ip':ip}}).then(r=>r.status)
   assert.deepEqual(await pass('p1'),[204,'100000'])
   assert.deepEqual(await pass('p1'),[204,'100000'])
-  const ok=await enter('ok'); assert.equal(ok.status,204); assert.match(ok.headers.get('set-cookie'),/^cave_event=x/)
-  assert.equal((await enter('bad')).status,403)
+  assert.equal(await enter('p2'),204)
   assert.deepEqual(await pass('p2'),[204,'50000'])
-  assert.equal((await enter('ok')).status,503)
+  assert.equal(await enter('p3'),503)
+  assert.equal(await enter('p1'),204,'已经在下载的人不用排队')
   clock+=16000
   assert.deepEqual(await pass('p3','/palau/'),[204,'1200000'])
   clock+=16000
   assert.deepEqual(await pass('p1'),[204,'50000'],'网页还在下载的人要算在内')
+  clock+=200000
+  assert.deepEqual(await pass('p3','/palau/',{'if-none-match':'"x"'}),[204,'1200000'])
+  clock+=16000
+  assert.deepEqual(await pass('p1'),[204,'100000'],'网页没更新、不用下载的人不该占位')
 })

@@ -19,6 +19,7 @@
 #panel .regionText .regionWhere{margin:0 0 .7em;font:clamp(12px,min(1.02cqw,1.95cqh),21px)/1.6 var(--f-num);letter-spacing:.06em;color:#a9d3da}
 #panel .regionMedals small i{font-style:normal;white-space:nowrap}
 #panel .regionText .regionBased{margin:-.35em 0 1.1em;font-size:clamp(11px,min(.9cqw,1.7cqh),18px);line-height:1.6;color:#8fbcc6}
+.regionNote a{color:inherit}
 #panel .regionText>p:not(.regionKick,.regionWhere,.regionBased){margin:0 0 1em;font-size:clamp(13px,min(1.12cqw,2.15cqh),23px);line-height:1.75;color:#e6f2f2}
 .regionMedals{display:flex;flex-wrap:wrap;align-items:center;gap:.4em;font-size:clamp(12px,min(1.02cqw,1.95cqh),21px)}
 .regionMedals span{width:clamp(24px,min(2.7cqw,5.1cqh),54px);aspect-ratio:1;display:block}
@@ -27,6 +28,7 @@
 .regionSave{display:flex;flex-wrap:wrap;gap:.2em 1.5em;margin-top:.7em;font-size:clamp(12px,min(1.05cqw,2cqh),21px);color:#c3dfe3}
 .regionSave b{color:#f4cf7a;font-weight:600}.regionSave i{font-style:normal}
 .regionActs{display:flex;flex-wrap:wrap;align-items:center;gap:.9em;margin-top:.9em;font-size:clamp(14px,min(1.25cqw,2.4cqh),25px)}
+.regionErr{font-size:.85em;color:#ffd37a}
 #panel .regionActs button{font-size:1em;padding:.6em 1.5em;margin:0}
 .regionPlace{position:absolute;right:var(--edgeR);bottom:28cqh;margin:0;text-align:right;text-shadow:0 1px 8px #000c;max-width:36cqw}
 .regionPlace b{display:block;font:700 clamp(16px,min(1.8cqw,3.4cqh),36px)/1.3 var(--f-serif);letter-spacing:.08em}
@@ -58,6 +60,7 @@ html[lang="en"] :is(.regionKick,#panel .regionView h1){letter-spacing:.08em}
   #panel .regionText :is(.regionWhere,.regionBased),.regionPlace{display:none}
   #panel .regionText>p:not(.regionKick,.regionWhere,.regionBased){line-height:1.5;margin-bottom:.4em}
   .regionSave,.regionActs{margin-top:.4em}
-  #panel .regionActs button{min-height:36px;padding:.35em 1.2em}
+  .regionActs{flex-wrap:nowrap}.regionErr{font-size:11.5px;line-height:1.35}
+  #panel .regionActs button{flex:none;min-height:36px;padding:.35em 1.2em}
 }
 @media (prefers-reduced-motion:reduce){.regionShot{transition:none}}

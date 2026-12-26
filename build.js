@@ -1,8 +1,8 @@
 // 构建脚本：把 src/NN_*.html|js 按顺序拼接成单个 HTML 文件
 // 用法：node build.js [--local-only]
-// 公开版：洞穴潜水.html（仓库里供下载）和 web/index.html（网站），两者内容一致。
-// 本地版：洞穴潜水-本地版.html，多带 ocean/ 里尚未公开的第二水域。没有这个目录时不生成。
-// ocean/out/web 是本地版拆成的网页，素材单独存放。只放在服务器上需要核对身份的目录里，不公开。
+// 首页和下载版：web/index.html（网站）和 洞穴潜水.html（仓库里供下载），两者内容一致，不带第二水域「帕劳」。
+// 本地版：洞穴潜水-本地版.html，多带 ocean/ 里的帕劳和它的全部素材，一百多兆，不进仓库。没有这个目录时不生成。
+// ocean/out/web 是本地版拆成的网页，素材单独存放。再经 ocean/tools/event.cjs 压缩，就是网站的 /palau/。
 const fs = require('fs');
 const path = require('path');
 const dir = path.join(__dirname, 'src'), sea = path.join(__dirname, 'ocean');
@@ -76,19 +76,19 @@ if (fs.existsSync(path.join(sea, 'src'))) {
   if (!process.argv.includes('--local-only')) {
     const site = path.join(sea, 'out/web'), page = splitMusic(join(blocks(path.join(site, 'pack'))), '/');
     fs.writeFileSync(path.join(site, 'index.html'), page.replace('const SEA_EDITION = true;', "const SEA_EDITION = 'web';"));
-    console.log('网站上的完整版 ->', site, (Buffer.byteLength(page) / 1048576).toFixed(1) + ' MB，不含素材');
+    console.log('网站上的帕劳 ->', site, (Buffer.byteLength(page) / 1048576).toFixed(1) + ' MB，不含素材');
   }
 }
 if (process.argv.includes('--local-only')) process.exit();
 const out = bundle(false), target = path.join(__dirname, '洞穴潜水.html');
-// 公开版里不能出现第二水域的代码。文件名和全局名都以 sea / Sea 打头，漏进来就停下。
+// 首页和下载版里不带第二水域的代码，免得白白变大。文件名和全局名都以 sea / Sea 打头，漏进来就停下。
 if (fs.existsSync(path.join(sea, 'src'))) for (const [f, file] of list(path.join(sea, 'src'))) {
   const name = fs.readFileSync(file, 'utf8').match(/^(?:const|function|class|let) (\w+)/m)?.[1];
-  if (name && new RegExp('^(?:const|function|class|let) ' + name + '\\b', 'm').test(out)) throw Error('公开版混入了 ' + f);
+  if (name && new RegExp('^(?:const|function|class|let) ' + name + '\\b', 'm').test(out)) throw Error('首页混入了 ' + f);
 }
 fs.writeFileSync(target, out);
 fs.writeFileSync(path.join(__dirname, '.check.mjs'), script(out));
-console.log('公开版 ->', target, (out.length / 1024).toFixed(1) + ' KB');
+console.log('下载版 ->', target, (out.length / 1024).toFixed(1) + ' KB');
 
 const index = splitMusic(out, '');
 fs.writeFileSync(path.join(web,'index.html'),index);

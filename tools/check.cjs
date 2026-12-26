@@ -4,10 +4,10 @@
 //   node tools/check.cjs --list          只列出来不跑      node tools/check.cjs all   全跑（换大版本、改了世界生成时）
 // 没过的会单独重跑一次：几个浏览器抢显卡时偶尔会超时，重跑还不过才算失败。结果里会写明哪几项是重跑才过的。
 const { execSync, spawn } = require('node:child_process'), path = require('node:path'), fs = require('node:fs'), root = path.join(__dirname, '..');
-const has = fs.existsSync(path.join(root, 'ocean')), sh = (c, cwd = root) => execSync(c, { cwd, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
+const has = fs.existsSync(path.join(root, 'ocean')), sh = c => execSync(c, { cwd: root, encoding: 'utf8' }).split(/\r?\n/).filter(Boolean);
 const school = p => ['school ' + p, 'tools/test_school.cjs', p], web = n => [n, `tools/test_${n}.cjs`], sea = p => ['帕劳 ' + p, 'ocean/tools/test_sea.cjs', p], event = p => ['共探 ' + p, 'ocean/tools/test_event.cjs', p], chart = p => ['海图 ' + p, 'ocean/tools/test_chart.cjs', p];
 // 每次都跑：主菜单、存档、一节有突发的课、两人联机、真正要上线的帕劳网页
-const always = [web('menu'), web('saves'), school('ow2'), web('web_coop'), event('live')];
+const always = [web('menu'), web('saves'), school('ow2'), web('web_coop'), event('live'), event('solo'), event('both')];
 // 改了哪些文件，就加哪些
 const rules = [
   [/79_school_ow/, ['ow1', 'owx'].map(school)], [/79_school_overhead/, ['cavern1', 'intro1', 'intro2', 'cave1', 'cave2', 'cavex'].map(school)], [/79_school_mix/, ['mix', 'mixx'].map(school)],
@@ -16,7 +16,7 @@ const rules = [
   [/79_quickbar|79_pack|17_gear|kit\.css/, [web('kit'), school('keys')]],
   [/79_coop|79_remote|79_diver_wash|79_nameplates/, [web('web_recovery'), web('common_world'), school('coop'), event('play')]],
   [/79_coop_voice/, [web('web_voice')]], [/server\/(rooms|common-world|event)/, [web('coop_capacity'), web('common_world'), web('web_recovery'), event('play'), event('end')]],
-  [/79_rescue|server\/rescue|46_corpse/, [web('rescue')]], [/79_feedback|server\/feedback/, [web('feedback')]], [/78_signs/, [web('signs')]], [/79_census/, [web('controls')]],
+  [/79_rescue|server\/rescue|46_corpse/, [web('rescue')]], [/79_feedback|server\/feedback/, [web('feedback')]], [/server\/pace/, [event('gate'), event('solo')]], [/78_signs/, [web('signs')]], [/79_census/, [web('controls')]],
   [/7[45]_|79_logbook/, [web('career_sync'), web('profile')]], [/79_savefile|74_career_vault/, [web('career_sync')]],
   [/60_player|61_attitude|62_deco/, [web('ccr_pack'), web('floor'), web('resume')]], [/43_swim|41_diver|73_wrist/, [web('wrist'), web('surface')]],
   [/78_(dock|expedition|plan)|station\.css/, [web('station'), web('entry_cleanup')]], [/71_help|79_title|menu\.css|front\.css|00_head/, [web('front')]], [/79_region|region\.css/, [web('region')]],
@@ -25,8 +25,7 @@ const rules = [
 ];
 const extra = [...['decox', 'cavernx', 'introx', 'mixx', 'ccrdeepx', 'pace'].map(school), web('panel_cursor'), web('coop_capacity'), ...['teaser'].map(sea), ...['sail', 'report', 'cine', 'rope'].map(event), chart('phone')];
 const args = process.argv.slice(2), all = args.includes('all'), from = args.find(a => !/^(all|--list)$/.test(a)) || sh('git log -2 --format=%H -- updates').at(-1);
-// ocean 自己有仓库，没有上线记录，比最近一天的提交
-const changed = [...sh(`git -c core.quotepath=off diff --name-only ${from}`), ...(has ? [...sh('git diff --name-only HEAD', root + '/ocean'), ...sh('git log --since=1.day --name-only --format=', root + '/ocean')].map(f => 'ocean/' + f) : [])].filter(f => /^(ocean\/)?(src|server)\/|ocean\/tools\/event/.test(f));
+const changed = sh(`git -c core.quotepath=off diff --name-only ${from}`).filter(f => /^(ocean\/)?(src|server)\/|ocean\/tools\/event/.test(f));
 const picked = new Map(); for (const j of [...always, ...rules.filter(([re]) => all || changed.some(f => re.test(f))).flatMap(r => r[1]), ...(all ? extra : [])]) if (has || !j[1].startsWith('ocean')) picked.set(j[0], j);
 const total = new Set([...always, ...rules.flatMap(r => r[1]), ...extra].map(j => j[0])).size;
 console.log(`改了 ${changed.length} 个源码文件，跑 ${picked.size} 项（全套 ${total} 项）：${[...picked.keys()].join('、')}`);

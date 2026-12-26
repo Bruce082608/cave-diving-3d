@@ -122,9 +122,9 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
   const rooms = new Map(), watchers = new Set(), presence = new Set()
   const shared=require('./common-world.cjs').commonWorld(worldFile,token(),send,{...(rescueGap?{gap:rescueGap}:{}),...(map?{map}:{})})
   rooms.set(shared.id,shared)
-  // 限时地图单独一个进程，只有这一间常驻房，不建好友房。到点后不再放人进来，已在水下的玩家转为离线返程。
+  // 帕劳单独一个进程，只有这一间常驻房，不建好友房。关门后不再放人进来，已在水下的玩家转为离线返程。
   const event=eventFile && require('./event.cjs').event({file:eventFile})
-  const ENDED='限时体验已结束，感谢参与'
+  const ENDED='帕劳的共探暂时关闭，请稍后再来'
   // 凭证只下发给建房人。结算后短暂保留，成功写盘后客户端确认领取。
   const results = new Map()
   let resultBytes=0
@@ -154,9 +154,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       }
       return mailbox.handle(req,res)
     }
-    if (event && req.url.startsWith(event.base)) return event.handle(req,res,{
-      view:()=>({id:shared.id,name:shared.name,count:shared.players.length,rescue:shared.squad.open}),
-      holds:ticket=>!!ticket && shared.players.some(p=>p.ticket===ticket)})
+    if (event && req.url.startsWith(event.base)) return event.handle(req,res,()=>({id:shared.id,name:shared.name,count:shared.players.length,rescue:shared.squad.open}))
     const route=req.url.split('?')[0]
     if (!origin && !event && route==='/palau/event') return res.setHeader('Content-Type','application/json').end('{"open":false}')
     const track=/^\/music\/(?:menu|calm|tense|death|free)-[0-9a-f]{12}\.mp3$/.test(route)
@@ -263,7 +261,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     }
     function enter(m) {
       if (event && !event.open()) return fail(ENDED)
-      if (event && m.type === 'create') return fail('限时地图只开放全服共探')
+      if (event && m.type === 'create') return fail('帕劳只开放全服共探')
       const nick = clean(m.name, 12)
       if (m.type === 'create') {
         const capacity = m.capacity === undefined ? maxPlayers : m.capacity
@@ -522,12 +520,12 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       if (!player.ticket) remove(room, player, true)
     })
   })
-  // 结束前在聊天里提醒三次。每次只在跨过那个时刻时发。
+  // 关门前在聊天里提醒三次。每次只在跨过那个时刻时发。
   let left = Infinity
   const closing = event && setInterval(() => {
     const t = event.times(), now = Date.now(), rest = t ? t.until-now : -1
     for (const min of [30, 10, 2]) if (left > min*60000 && rest <= min*60000 && rest > 0 && left !== Infinity) {
-      const line = {id:++shared.seq, from:'station', name:'岸站', text:`限时体验还有 ${min} 分钟结束，请准备返程`, at:now}
+      const line = {id:++shared.seq, from:'station', name:'岸站', text:`帕劳的共探还有 ${min} 分钟关闭，请准备返程`, at:now}
       shared.chat.push(line)
       if (shared.chat.length > 40) shared.chat.shift()
       for (const p of shared.players) if (!p.ticket) send(p.socket,{type:'chat',msg:line})

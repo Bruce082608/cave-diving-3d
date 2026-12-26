@@ -10,16 +10,17 @@ const opt = Object.fromEntries(process.argv.slice(2).map(a => { const i = a.inde
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const [W, H] = (opt.size || '2048x1060').split('x').map(Number), OVER = +(opt.over || 30), root = path.join(__dirname, '..');
 const closers = [];
-// 本机搭一套线上的网站和房间：首页、限时帕劳、两个房间服务。存档只用副本
+// 本机搭一套线上的网站和房间：首页、帕劳、两个房间服务。存档只用副本
 async function lobby(world) {
   const http = require('http'), net = require('net'), { once } = require('events'), { start } = require('../server/rooms.cjs'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cave-hitch-site-')); process.on('exit', () => { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { } });
   for (const x of ['', '-wal']) if (fs.existsSync(world + x)) fs.copyFileSync(world + x, path.join(tmp, 'palau.sqlite' + x));
-  const eventFile = path.join(tmp, 'event.json'); fs.writeFileSync(eventFile, JSON.stringify({ from: new Date(Date.now() - 1000).toISOString(), until: new Date(Date.now() + 864e5).toISOString() }));
+  const eventFile = path.join(tmp, 'event.json'); fs.writeFileSync(eventFile, '{}');
   const cave = start({ port: 0, worldFile: path.join(tmp, 'cave.sqlite') }), sea = start({ port: 0, worldFile: path.join(tmp, 'palau.sqlite'), map: JSON.parse(fs.readFileSync(path.join(root, 'ocean/server/palau.json'))), eventFile }); await Promise.all([once(cave, 'listening'), once(sea, 'listening')]);
-  const send = (r, file, type, cache) => { r.setHeader('Content-Type', type); if (cache) r.setHeader('Cache-Control', 'private, max-age=86400'); fs.createReadStream(file).on('error', () => r.writeHead(404).end()).pipe(r); }, from = opt.base ? path.resolve(opt.base) : root, dir = path.join(from, 'ocean/out/web'), page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace("const SEA_EDITION = 'web';", "const SEA_EDITION = 'event';");      // 不压缩，函数名才看得懂
+  const send = (r, file, type, cache) => { r.setHeader('Content-Type', type); if (cache) r.setHeader('Cache-Control', 'private, max-age=86400'); fs.createReadStream(file).on('error', () => r.writeHead(404).end()).pipe(r); }, from = opt.base ? path.resolve(opt.base) : root, dir = path.join(from, 'ocean/out/web'), page = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');      // 不压缩，函数名才看得懂
   const front = http.createServer((q, r) => {
     const p = q.url.split('?')[0], to = port => q.pipe(http.request({ port, host: '127.0.0.1', path: q.url, method: q.method, headers: q.headers }, a => { r.writeHead(a.statusCode, a.headers); a.pipe(r); }));
-    if (p === '/palau/event' || p === '/palau/enter') return to(sea.address().port);
+    if (p === '/palau/event') return to(sea.address().port);
+    if (p === '/palau/enter') return r.writeHead(204).end();
     if (p === '/palau/') return r.setHeader('Content-Type', 'text/html; charset=utf-8'), r.end(page);
     if (p.startsWith('/palau/pack/')) return send(r, path.join(dir, 'pack', path.basename(p)), 'application/octet-stream', true);
     if (p.startsWith('/music/')) return send(r, path.join(from, 'web', p), 'audio/mpeg', true);
@@ -43,7 +44,7 @@ async function lobby(world) {
     }, (1 - Math.floor(1 + Math.random() * 900) * 1.2e-7).toFixed(9));
     await p.evaluateOnNewDocument(q => { localStorage.setItem('wuguang_cave_settings_v1', JSON.stringify({ quality: q, qualityAuto: false, qualityV2: true, adaptive: true, autoLevelV2: true })); localStorage.setItem('cave.updates.read', '9999'); }, opt.quality || 'extreme');
     const t0 = Date.now(); let site = null;
-    if (opt.event) { site = await lobby(opt.event); closers.push(site.close); await p.evaluateOnNewDocument(() => { const S = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { if (typeof d === 'string' && d.includes('"type":"pose"')) window.lastPose = d; return S.call(this, d); }; }); await p.goto(site.base + '/?debug'); await p.waitForFunction(() => window.__G && __G.state === 'menu' && document.querySelector('#loading').classList.contains('hidden'), { timeout: 150000 }); await p.evaluate(() => document.querySelector('#btnCoop').click()); await p.waitForSelector('.limitedWorld', { timeout: 15000 }); await p.evaluate(() => document.querySelector('.limitedWorld').click()); await p.waitForFunction(() => location.pathname === '/palau/', { timeout: 30000 }); }
+    if (opt.event) { site = await lobby(opt.event); closers.push(site.close); await p.evaluateOnNewDocument(() => { const S = WebSocket.prototype.send; WebSocket.prototype.send = function (d) { if (typeof d === 'string' && d.includes('"type":"pose"')) window.lastPose = d; return S.call(this, d); }; }); await p.goto(site.base + '/?debug'); await p.waitForFunction(() => window.__G && __G.state === 'menu' && document.querySelector('#loading').classList.contains('hidden'), { timeout: 150000 }); await p.evaluate(() => document.querySelector('#btnCoop').click()); await p.waitForSelector('.palauWorld', { timeout: 15000 }); await p.evaluate(() => document.querySelector('.palauWorld').click()); await p.waitForFunction(() => location.pathname === '/palau/', { timeout: 30000 }); }
     else { const u = pathToFileURL(path.resolve(opt.page || path.join(root, opt.sea ? '洞穴潜水-本地版.html' : '洞穴潜水.html'))); u.search = '?debug&seed=2617' + (opt.sea ? '&sea=1' : ''); await p.goto(u.href); }
     await p.waitForFunction(() => window.__dbg && document.querySelector('#loading').classList.contains('hidden'), { timeout: 150000 });
     if (site) await p.waitForFunction(() => __G.coop?.started, { timeout: 30000 });

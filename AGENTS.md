@@ -30,9 +30,10 @@
 - 游戏初始化后，核实并记录游戏画布实际使用的渲染器。在 `?debug` 模式下，可从 `window.__dbg.renderer.getContext()` 获取游戏的 WebGL 上下文，通过 `WEBGL_debug_renderer_info` 的 `UNMASKED_RENDERER_WEBGL` 读取渲染器名称。信息受限时结合浏览器 GPU 诊断信息核对。
 - 如果发现 SwiftShader、llvmpipe、WARP 等软件渲染器，先尝试切换到真实显卡。若只能回退到 CPU 或无法确认渲染器，在测试报告中说明，并将功能验证与真实显卡性能结论分开。
 
-## 公开版与本地版
+## 帕劳（`ocean/`）
 
-- 第二水域「帕劳」尚未公开。它的源码、模型和测试都在 `ocean/`，被 `.gitignore` 忽略，自己有一个没有远端的本地 git 仓库。不要用 `git add -f` 把它加进本仓库，也不要把里面的内容复制到 `src/`。
-- `node build.js` 生成两份：公开版 `洞穴潜水.html` 和 `web/index.html` 只带预告页；本地版 `洞穴潜水-本地版.html` 带完整的第二水域，同样被忽略。网站和仓库只用公开版。没有 `ocean/` 目录时只生成公开版。
-- 公开源码里和第二水域有关的分支都写成 `if (SEA) …`，公开版里 `SEA` 恒为 `null`。被单元测试用 `vm` 单独执行的文件改用 `game.sea`。
-- 清理工作树前，先确认其中的 `ocean/` 已经复制到别处。
+- 第二水域「帕劳」已在 2026-12-26 公开：网站上独自下潜和全服共探都长期开放，源码、模型和测试都在本仓库的 `ocean/`。
+- `node build.js` 生成三样：首页和下载版 `洞穴潜水.html`、`web/index.html` 不带帕劳，免得太大；本地版 `洞穴潜水-本地版.html` 带帕劳的全部素材，超过 GitHub 的单文件上限，被忽略；`ocean/out/web` 是网站的帕劳页面，经 `ocean/tools/event.cjs` 压缩后放在 `/palau/`。
+- `src/` 里和帕劳有关的分支都写成 `if (SEA) …`，首页和下载版里 `SEA` 恒为 `null`。被单元测试用 `vm` 单独执行的文件改用 `game.sea`。
+- 刷新后进哪张图由 `nextRegion()` 决定，跳转统一走 `CareerVault.reload()`，不要直接 `location.reload()`，否则会在帕劳的页面里跑起洞穴。
+- 上线用 `ocean/tools/ship_all.sh`，服务器地址用环境变量 `CAVE_HOST` 传入，不要写进文件。密钥、服务器登录信息和线上存档不进仓库。

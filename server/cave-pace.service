@@ -1,5 +1,5 @@
 [Unit]
-Description=Cave Dive limited-time map download pacing
+Description=Cave Dive Palau download pacing
 After=network.target
 
 [Service]

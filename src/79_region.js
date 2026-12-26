@@ -1,7 +1,7 @@
 // =====================================================================
 //  选图页：主菜单点「开始探索」先到这里，选好地图再选难度。
-//  六个位置，前两张有名字，后四张占位。第二张「帕劳」在公开版里是锁定的，只有预告；
-//  带有它的版本（SEA_EDITION）集齐第一张图的八枚主成就后可以进入。
+//  六个位置，前两张有名字，后四张占位。第二张「帕劳」在网站上是单独的页面，谁都可以进；
+//  下载版里没有它，只告诉玩家去网站玩。Steam 正式版要集齐第一张图的八枚主成就才开放。
 //  画面都截自游戏：region-dark 是标题镜头，其余六张见 ocean/tools/teaser.cjs。
 // =====================================================================
 const RegionBoard = (() => {
@@ -30,20 +30,20 @@ const RegionBoard = (() => {
     'M30-10c14 34-12 52 8 82s-6 34 2 50M66-10c10 30-10 54 10 80s-2 36 6 52M104-10c6 30-8 50 12 78s0 36 8 54M144-10c4 28-6 48 12 74s2 38 8 58M184-10c2 26-4 46 10 70s4 40 6 62',
   ];
   const LOCK = '<svg class="regionLock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.6c.8 0 1.4.6 1.4 1.4v7.2c0 .8-.6 1.4-1.4 1.4H6.4c-.8 0-1.4-.6-1.4-1.4v-7.2c0-.8.6-1.4 1.4-1.4zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>';
-  let at = 0, scene = 0, timer = 0, door = '';
+  let at = 0, scene = 0, timer = 0, door = false, saved = false, going = false;
+  const home = location.hostname === 'cavediving3d.com';
   const here = () => SEA ? 'sea' : 'cave';
   const open8 = () => hasAllAchievements(game.achievements);
   // Steam 正式版只认八枚成就
-  const early = () => SEA_EDITION && !(DesktopBridge.isDesktop && DesktopBridge.steam.available);
-  const canGo = id => id === 'cave' || id === 'sea' && (!!door || SEA_EDITION && (open8() || early()));
+  const gated = () => SEA_EDITION && !SEA && DesktopBridge.isDesktop && DesktopBridge.steam.available && !open8();
+  const canGo = id => id === 'cave' || id === 'sea' && !gated() && !!(SEA_EDITION || door);
   const flag = v => { try { if (v) sessionStorage.setItem(NEXT, v); else sessionStorage.removeItem(NEXT); } catch (e) {} };
 
   function status(m) {
     if (!m.id) return ['', bi('敬请期待', 'To be charted')];
     if (m.id === here()) return ['open', bi('当前地图', 'Current map')];
-    if (m.id === 'cave') return ['open', bi('可以下潜', 'Open')];
-    if (door) return ['open', bi('可以下潜', 'Open')];
-    return !SEA_EDITION ? ['soon', LOCK + bi('将在 Steam 正式版推出', 'Coming in the Steam release')] : open8() ? ['open', bi('已开放', 'Unlocked')] : ['', bi('集齐八枚成就后开放', 'Needs all eight medals')];
+    if (canGo(m.id)) return ['open', bi('可以下潜', 'Open')];
+    return gated() ? ['soon', LOCK + bi('集齐八枚成就后开放', 'Needs all eight medals')] : ['soon', home ? bi('暂时关闭', 'Closed for now') : bi('在网页版开放', 'Open on the website')];
   }
   // 当前存档位在这张图里走到了哪一步
   function progress(id) {
@@ -52,17 +52,15 @@ const RegionBoard = (() => {
     return `<b>${no}</b><span>${bi('难度 ', 'Difficulty: ')}<i>${(DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name}</i></span><span>${bi('下潜 ' + s.dives + ' 次', s.dives + (s.dives > 1 ? ' dives' : ' dive'))}</span><span>${bi('已探索 ', 'Explored ')}${((s.exploreFrac || 0) * 100).toFixed(1)}%</span>`;
   }
   function info(m) {
-    const [cls, state] = status(m), go = canGo(m.id), n = mainAchievementCount(game.achievements);
-    const locked = m.id === 'sea' && !open8() && !SEA && !door;     // 已经能进时不再提解锁条件
-    const wait = m.id === 'sea' && !SEA_EDITION && !door;
-    const button = locked ? bi('提前进入', 'Enter early') : bi('选择这张地图', 'Dive this map');
+    const [cls, state] = status(m), go = canGo(m.id);
     return `<p class="regionKick">${bi(...m.order)}<em class="${cls}">${state}</em></p>
       <h2>${bi(...m.name)}</h2>
       ${m.where ? `<p class="regionWhere">${bi(...m.where)}</p>` : ''}
       <p>${bi(...m.text)}</p>
       ${m.based ? `<p class="regionBased">${bi(...m.based)}</p>` : ''}
-      ${locked || wait ? `<div class="regionMedals">${ACHIEVEMENT_IDS.map(id => `<span title="${ACHIEVEMENTS[id].name}">${medalArt(id, !game.achievements.has(id))}</span>`).join('')}<small>${wait ? bi('Steam 正式版推出后，集齐「无光之域」的八枚成就即可进入', 'With the Steam release, all eight medals of the Lightless Realm will open it') : bi('集齐「无光之域」的八枚成就后开放', 'Opens once you collect all eight medals of the Lightless Realm')}　<i>${n} / 8</i></small></div>` : ''}
-      ${go ? `<div class="regionSave">${progress(m.id)}</div><div class="regionActs"><button type="button" class="primary" id="regionGo">${button}</button><button type="button" id="regionSlots">${bi('更换存档', 'Change save')}</button></div>` : ''}`;
+      ${go ? '' : gated() ? `<div class="regionMedals">${ACHIEVEMENT_IDS.map(id => `<span title="${ACHIEVEMENTS[id].name}">${medalArt(id, !game.achievements.has(id))}</span>`).join('')}<small>${bi('集齐「无光之域」的八枚成就后开放', 'Opens once you collect all eight medals of the Lightless Realm')}　<i>${mainAchievementCount(game.achievements)} / 8</i></small></div>`
+        : `<p class="regionNote">${home ? bi('正在维护，请稍后再来', 'Down for maintenance. Please come back later') : bi('这张图不在下载版里，请到 ', 'This map is not in the downloaded game. Play it at ') + `<a href="https://cavediving3d.com/" target="_blank" rel="noopener">cavediving3d.com</a>${bi(' 游玩', '')}`}</p>`}
+      ${go ? `<div class="regionSave">${progress(m.id)}${m.id === 'sea' && !SEA_EDITION && !saved ? `<span>${bi(`首次进入约下载 ${PALAU.size} MB`, `First visit downloads about ${PALAU.size} MB`)}</span>` : ''}</div><div class="regionActs"><button type="button" class="primary" id="regionGo">${bi('选择这张地图', 'Dive this map')}</button><button type="button" id="regionSlots">${bi('更换存档', 'Change save')}</button><span class="regionErr" role="alert"></span></div>` : ''}`;
   }
   function shot(i, user) {
     const list = MAPS[at].shots, root = $('panelCard').querySelector('.regionView');
@@ -104,34 +102,42 @@ const RegionBoard = (() => {
       b.onclick = () => { if (at === i) return; audio.gear('page'); pick(i); };
       b.ondblclick = () => $('regionGo')?.click();
     });
+    if (!door) ask();
     pick(Math.max(0, MAPS.findIndex(m => m.id === id)));
     ($('regionGo') || $('panelCard').querySelector(`[data-map="${MAPS[at].id}"]`)).focus({ preventScroll: true });
   }
-  function enter(id) {
-    clearInterval(timer);
-    if (id === here()) { $('panel').classList.add('hidden'); startExpedition(() => open(id)); return; }
-    writeSave(); flag('go');
-    const to = id === 'sea' ? !SEA_EDITION && door : SEA_EDITION === 'web' && '/';
+  async function enter(id) {
+    if (going) return;
+    if (id === here()) { clearInterval(timer); $('panel').classList.add('hidden'); startExpedition(() => open(id)); return; }
+    let to = SEA_EDITION === 'web' ? '/' : '';
+    if (id === 'sea' && !SEA_EDITION) {
+      const say = t => { const el = $('panelCard').querySelector('.regionErr'); if (el) el.textContent = t; };
+      going = true; $('regionGo').disabled = true; say('');
+      try { to = await PalauDoor.enter(); } catch (e) { say(e.message); return; } finally { going = false; if ($('regionGo')) $('regionGo').disabled = false; }
+      if ($('panel').classList.contains('hidden')) return;      // 等的时候玩家关掉了选图页
+    }
+    clearInterval(timer); writeSave(); flag('go');
     try { if (id === 'sea') localStorage.setItem(REGION_KEY, 'sea'); else localStorage.removeItem(REGION_KEY); } catch (e) {}
     if (QS.has('sea')) { QS.delete('sea'); history.replaceState(null, '', location.pathname + (QS.size ? '?' + QS : '')); }
-    CareerVault.reload(to && to + location.search);
+    CareerVault.reload(to);
   }
-  // 服务器给出入口时，第二张图从锁定变成可以进入；收回时恢复锁定
-  function unlock(path) {
-    if (door === (door = path || '') || $('panel').classList.contains('hidden')) return;
-    const card = $('panelCard').querySelector('.regionMap[data-map=sea] small'); if (!card) return;
+  // 首页问一次网站有没有开帕劳。选图页已经打开时当场更新
+  async function ask() {
+    if (SEA_EDITION) return;
+    [door, saved] = await Promise.all([PalauDoor.state().then(e => !!e, () => false), PalauPack.saved()]);
+    const card = $('panelCard').querySelector('.regionMap[data-map=sea] small'); if (!card || $('panel').classList.contains('hidden')) return;
     [card.className, card.innerHTML] = status(MAPS[1]); if (MAPS[at].id === 'sea') pick(at);
   }
   // 换图或换存档刷新页面以后接着原来的步骤
   function arrive() {
     let next = null; try { next = sessionStorage.getItem(NEXT); } catch (e) {}
-    flag(null);
+    flag(null); ask();
     if (next === 'go') startExpedition(() => open());
     else if (next === 'maps') open();
   }
-  // 集齐八枚主成就的那一刻
+  // 集齐八枚主成就的那一刻。只有 Steam 正式版的帕劳是这时才开放的
   function opened() {
-    achievementNotice(SEA_EDITION ? bi('第二张图「帕劳」已开放', 'The second map, Palau, is now open') : bi('八枚成就集齐 · 「帕劳」将在 Steam 正式版推出', 'All eight medals · Palau arrives with the Steam release'));
+    if (SEA_EDITION && !SEA && DesktopBridge.isDesktop && DesktopBridge.steam.available) achievementNotice(bi('第二张图「帕劳」已开放', 'The second map, Palau, is now open'));
   }
-  return { open, enter, arrive, opened, unlock, back: () => flag('maps'), MAPS };
+  return { open, enter, arrive, opened, back: () => flag('maps'), MAPS };
 })();
