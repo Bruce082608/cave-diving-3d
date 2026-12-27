@@ -104,7 +104,7 @@ const CCR = {
   dryP(depth) { return Math.max(.001,ambP(depth)-.0627); },
   capacity(depth,l=null) { return Math.max(.05,this.bagL-(l?.waterL||0))*this.dryP(depth); },
   total(l) { const x=l.contents; return x[0]+x[1]+x[2]+x[3]; },
-  create(key,sp=0,depth=0){
+  create(key,sp=0,depth=0,cns=0){
     const dil=Object.hasOwn(this.presets,key)?key:'air';
     const l={name:'CCR 氧气',short:'氧',back:true,loop:true,gas:dil,L:this.volume,bar:this.pressure,
       dilBar:this.pressure,scrub:this.lifetime,depth,minutes:0,leak:false,flood:false,
@@ -113,6 +113,7 @@ const CCR = {
       waterL:0,breathPhase:0,tidalL:0,counterlungL:this.bagL,delivery:1,resistance:0,
       actuator:0,solenoidFault:'',adv:0,sensorFaults:['','',''],sensorQuorum:true,
       beds:Array.from({length:3},()=>({left:this.lifetime/3,heat:.45,wet:.12}))};
+    if(cns) this.adapt(l,cns,depth);
     const g=this.presets[dil], p=this.dryP(depth), f=Math.max(g.oxygen,this.target(l,depth)/p);
     const heShare=g.helium/(1-g.oxygen), cap=this.capacity(depth,l);
     l.contents=[cap*f,cap*(1-f)*(1-heShare),cap*(1-f)*heShare,0];
@@ -131,6 +132,14 @@ const CCR = {
   adapt(l,cns,depth) {
     if (depth>15) l.deep=true;
     l.cut=cns>=80 || (l.cut>1 && cns>=70)?2:cns>=60 || (l.cut && cns>=50)?1:0;
+  },
+  // 各种推演共用：累计这一小步的 CNS，再按它调整自动目标，和真正下潜时的顺序一样。
+  // cns 为 null 表示调用方不跟踪氧暴露，目标保持不变。
+  track(l,cns,g,depth,min) {
+    if(cns===null) return null;
+    cns=cnsStep(cns,g.po2,min*g.delivery);
+    this.adapt(l,cns,depth);
+    return cns;
   },
   spText(sp) { return sp===this.AUTO?'自动':(sp || this.defaultSP).toFixed(2); },
   copy(l) {
@@ -363,7 +372,10 @@ const CCR = {
     return {oxygen:a.oxygen-oxygen,diluent:a.diluent-diluent,scrub:(a.captured-captured)/.8};
   },
   cells(l) { return l.readings.slice(); },
-  cellFault(l,i) { return !!l.sensorFaults[i] || (i===2&&l.sensor); },
+  // 仪表上的氧分压是三枚探头的中值，也就是控制器依据的读数，不是模拟器里的真值。
+  sensed(l) { const [a,b,c]=l.readings;return Math.max(Math.min(a,b),Math.min(Math.max(a,b),c)); },
+  // 只比较读数：和中值差得多的一枚标为可疑。完全拟真不替玩家标，要自己比对三个数。
+  cellOdd(l,i) { return !(typeof DIFF==='function' && DIFF().id==='real') && Math.abs(l.readings[i]-this.sensed(l))>.16; },
   failure(l,depth=l.depth) {
     return l.flood?'回路进水':l.injectionFault||l.solenoidFault==='closed'?'自动供氧故障':
       l.solenoidFault==='open'?'供氧阀卡滞':!l.sensorQuorum?'氧探头表决失效':!l.scrub?'吸收剂耗尽':l.starved?'回路无法补气':
@@ -374,11 +386,12 @@ const CCR = {
     return fault==='供氧中断'?'氧气':fault==='吸收剂耗尽'||fault==='回路二氧化碳积聚'?'吸收剂':fault==='回路无法补气'||fault==='呼吸流量不足'?'稀释气':'';
   },
   // 预测不许忽略供气/控制/吸收的故障或超出游戏可用范围；返回原因而非假设气体正常。
-  predictionFault(l,g=null) {
+  // spike 表示氧分压只是短暂冲高，这一项先不算故障，其余检查照做。
+  predictionFault(l,g=null,spike=false) {
     const fault=this.failure(l);
     if(fault)return fault;
     g=g||this.mix(l);
-    return g.delivery<.5?'呼吸流量不足':g.po2<.16||g.po2>1.6?'回路氧分压异常':g.pco2>.045?'回路二氧化碳积聚':'';
+    return g.delivery<.5?'呼吸流量不足':g.po2<.16||(g.po2>1.6&&!spike)?'回路氧分压异常':g.pco2>.045?'回路二氧化碳积聚':'';
   }
 };
 // ---------- 高压神经综合征（HPNS）----------
@@ -634,7 +647,7 @@ const Deco = {
     do {r=job.next();} while(!r.done);
     return r.value;
   },
-  *ndlSteps(T0,depth,mix,cap=999) {
+  *ndlSteps(T0,depth,mix,cap=999,cns=null) {
     if(!mix.loop)return this.ndl(T0,depth,mix);
     const T=Float64Array.from(T0),loop=CCR.copy(mix.loop);
     if(loop.depth!==depth)CCR.consume(loop,depth,0,0);
@@ -645,7 +658,7 @@ const Deco = {
     while(t<cap) {
       CCR.consume(loop,depth,Math.min(.25,cap-t),.7,(g,d,min)=>{
         if(CCR.predictionFault(loop,g))return false;
-        this.step(T,d,min,g);t+=min;last=g;
+        this.step(T,d,min,g);t+=min;last=g;cns=CCR.track(loop,cns,g,d,min);
         if(this.ceilGF(T,GF_HI)>0){limit=t;return false;}
       });
       if(limit!==null)return limit;
@@ -660,8 +673,8 @@ const Deco = {
     }
     return cap;
   },
-  ndl(T, depth, mix = GASES.air) {
-    if(mix.loop)return this.run(this.ndlSteps(T,depth,mix));
+  ndl(T, depth, mix = GASES.air, cns = null) {
+    if(mix.loop)return this.run(this.ndlSteps(T,depth,mix,999,cns));
     const {pn,ph}=this.inspired(depth,mix);
     let best = 999;
     for (let i = 0; i < 16; i++) {
@@ -689,7 +702,7 @@ const Deco = {
     return best;
   },
   // 同一动态预测内核既可同步运行（岸站/测试），也可逐片段执行（水下帧循环）。
-  *planSteps(T0,depth,anchor,mix=GASES.air) {
+  *planSteps(T0,depth,anchor,mix=GASES.air,cns=null) {
     const T=Float64Array.from(T0),loop=mix.loop?CCR.copy(mix.loop):null;
     if(loop && loop.depth!==depth)CCR.consume(loop,depth,0,0);
     let d=depth,time=0,firstStop=0,firstTime=0,a=anchor,invalid='';
@@ -708,7 +721,7 @@ const Deco = {
       for(let i=1;i<=n;i++){
         CCR.consume(loop,start+(nd-start)*i/n,min/n,.7,(g,at,dt)=>{
           if((invalid=CCR.predictionFault(loop,g)))return false;
-          this.step(T,at,dt,g);
+          this.step(T,at,dt,g);cns=CCR.track(loop,cns,g,at,dt);
         });
         if(invalid)return;
         yield;
@@ -734,14 +747,15 @@ const Deco = {
     }
     return finish();
   },
-  plan(T,depth,anchor,mix=GASES.air) {
-    return this.run(this.planSteps(T,depth,anchor,mix));
+  plan(T,depth,anchor,mix=GASES.air,cns=null) {
+    return this.run(this.planSteps(T,depth,anchor,mix,cns));
   },
 
 };
+const CNS_LIMITS = [[0.6, 720], [0.7, 570], [0.8, 450], [0.9, 360], [1.0, 300], [1.1, 240], [1.2, 210], [1.3, 180], [1.4, 150], [1.5, 120], [1.6, 45]];
 const cnsLimit = (po2) => {
   if (po2 <= 0.6) return Infinity;
-  const tab = [[0.6, 720], [0.7, 570], [0.8, 450], [0.9, 360], [1.0, 300], [1.1, 240], [1.2, 210], [1.3, 180], [1.4, 150], [1.5, 120], [1.6, 45]];
+  const tab = CNS_LIMITS;
   if (po2 >= 1.6) return 45 * Math.exp(-(po2 - 1.6) * 1.45);   // 1.6 以上按指数外推（兼顾百米+极深区可玩性与致命紧迫感）：100m 约 16 分钟，130m 约 6.4 分钟
   for (let i = 0; i < tab.length - 1; i++) if (po2 < tab[i + 1][0]) return lerp(tab[i][1], tab[i + 1][1], (po2 - tab[i][0]) / 0.1);
   return 45;
@@ -863,7 +877,7 @@ class Diver {
       this.planTimer-=dt;
       if(force||changed||this.planTimer<=0){
         const T=this.T.slice(),snapshot={loop:CCR.copy(l)};
-        this.prediction={depth,signature,plan:Deco.planSteps(T,depth,this.anchor,snapshot),ndl:Deco.ndlSteps(T,depth,snapshot,99)};
+        this.prediction={depth,signature,plan:Deco.planSteps(T,depth,this.anchor,snapshot,this.cns),ndl:Deco.ndlSteps(T,depth,snapshot,99,this.cns)};
         const stale=invalidated||!this.predictionMeta||(this.plan.invalid&&!this.plan.short);
         this.predictionMeta={depth,signature};this.planTimer=.5;
         if(stale){
@@ -908,11 +922,13 @@ class Diver {
   // 露出水面后吐掉咬嘴，直接呼吸空气。循环呼吸器的回路继续工作。
   get airAbove() { return this.headOut && !this.ccrOn; }
   get gasDef() { return this.airAbove ? GASES.air : this.ccrOn ? CCR.mix(this.loop,this.depth) : GASES[this.tanks[this.active].gas] || GASES.air; }
+  // 表盘和警报用的氧分压：循环时读探头，开放式按气体配比算。
+  get gaugePo2() { return this.ccrOn ? CCR.sensed(this.loop) : this.po2; }
   get loopAlarm() {
     if (!this.ccrOn) return '';
     const l=this.loop;
-    return CCR.predictionFault(l,this.gasDef) || (l.leak?'回路漏气':this.depth>CCR.diluent(l).max?'稀释气超深':
-      l.scrub<9?'吸收剂临界':CCR.diluentBar(l)<15?'稀释气不足':this.bar<15?'氧气不足':l.sensorFaults.some(Boolean)||l.sensor?'氧传感器偏差':'');
+    return CCR.predictionFault(l,{...this.gasDef,po2:CCR.sensed(l)}) || (l.leak?'回路漏气':this.depth>CCR.diluent(l).max?'稀释气超深':
+      l.scrub<9?'吸收剂临界':CCR.diluentBar(l)<15?'稀释气不足':this.bar<15?'氧气不足':[0,1,2].some(i=>CCR.cellOdd(l,i))?'氧传感器偏差':'');
   }
   // 只接管供气口，不切换咬嘴。开放式期间保留接法，但不消耗回路气体。
   connectLoop(port,idx) {

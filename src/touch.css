@@ -249,3 +249,140 @@ body.tEdit :is(#tStick,#tCtx,#tDock,#tSys,#tAct,#tUp,#tBoost,#tDown,#tInf,#tDef,
   #touchUI #tCtx .chip{height:calc(27px * var(--tk))}
 }
 @media(prefers-reduced-motion:reduce){#touchUI .tl,body.touch :is(#tDock,#tSys){transition:none!important}}
+/* 手机横屏的背包：一屏放下，不滚动。标题一行，正文用满箱体宽度，循环呼吸器单独一页。平板够高，两页同时显示。 */
+.packTabs{display:none}
+@media (max-height:540px){
+  body.touch .packModal{--case-width:min(95vw,240dvh);height:93.5dvh}
+  body.touch .packModal .kitTray{inset:6.6% 4.4% 6.4%;padding:3px 8px 2px}
+  /* 标题栏 */
+  body.touch .packModal .packTop{position:relative;flex-wrap:nowrap;gap:8px;height:36px;margin:0 0 6px;padding:0 0 4px}
+  body.touch .packModal .packTitle{flex:0 1 auto;display:flex;align-items:baseline;gap:12px;min-width:0;font-size:16px;letter-spacing:.06em;white-space:nowrap}
+  body.touch .packModal .packTitle small{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+  body.touch .packModal[data-tab] .packTitle{order:1}
+  body.touch .packModal[data-tab] .packTitle>span{display:none}
+  body.touch .packModal .packTabs{display:flex;gap:4px}
+  body.touch .packModal .packTabs button{min-width:74px;height:32px;margin:0;padding:0 12px;border:1px solid transparent;border-radius:0;background:none;border-image:var(--prop-kit-btn) 44 fill / 7px;font:600 14px/1 var(--f-sans);letter-spacing:.04em;color:#b6c4c9}
+  body.touch .packModal .packTabs button[aria-pressed=true]{border-image-source:var(--prop-kit-btnhot);color:#fff6da;text-shadow:0 1px 2px #000}
+  body.touch .packModal .packTabs b{margin-left:4px;font:600 15px/1 var(--f-num);color:#84ecc7}
+  body.touch .packModal .packTabs [aria-pressed=true] b:not(.loopDanger,.loopCaution){color:#fff}
+  body.touch .packModal .packTop .tintNext{order:3;height:32px;padding:0 10px;gap:6px;font-size:12px;letter-spacing:0}
+  body.touch .packModal .packTop .tintNext:first-of-type,body.touch .packModal .packTitle+.tintNext{margin-left:auto}
+  body.touch .packModal .packTop .packClose{order:4;flex:none;display:grid;place-items:center;width:40px;height:32px;padding:0;font:22px/1 sans-serif;letter-spacing:0}
+  body.touch .packModal .packTitle~.packClose{margin-left:0}
+  /* 丢弃区平时不占地方，拿起东西时整条标题栏都能接 */
+  body.touch .packModal .packTop .packDiscard{display:none}
+  body.touch .packModal:has(:is(.packItem,.bay).dragging) .packTop>:not(.packDiscard){visibility:hidden}
+  body.touch .packModal:has(:is(.packItem,.bay).dragging) .packDiscard{position:absolute;inset:0 0 4px;display:grid;place-items:center;margin:0;padding:0;font-size:14px}
+  body.touch .packModal .packTop .packDiscard.over{filter:none;border-image-source:var(--prop-kit-btnhot);color:#fff6da}
+  /* 正文 */
+  body.touch .packModal .packBody{overflow:clip}
+  body.touch .packModal[data-tab=gear] .kitTray .loopFeeds,body.touch .packModal[data-tab=loop] .kitTray :is(.packLayout,.quickEditor){display:none}
+  body.touch .packModal .packLayout,body.touch .packModal .loopFeeds+.packLayout{display:flex;align-items:stretch;gap:12px;width:100%;max-width:none;height:100cqh;min-height:0;margin:0}
+  body.touch .packModal .diverRig{flex:1 1 0;min-width:0;width:auto;height:100%;aspect-ratio:auto}
+  body.touch .packModal .packGridCol{flex:none;width:calc(100cqh - 20px);gap:4px}
+  body.touch .packModal .packHead{font-size:12px;line-height:16px;letter-spacing:.04em}
+  body.touch .packModal .packHead b{font-size:13px}
+  /* 引导绳 */
+  body.touch .packModal .ropeRack{flex:none;width:64px;gap:2px;padding:0}
+  body.touch .packModal .ropeName{font-size:12px;line-height:16px;letter-spacing:.04em;white-space:nowrap}
+  body.touch .packModal .ropeName small{display:none}
+  body.touch .packModal .hook span{width:34px;height:32px}
+  body.touch .packModal .hook svg{height:28px}
+  /* 人物与三组设备：图标够认，去掉小标题，字放大 */
+  body.touch .packModal .rigFigure{left:50%;top:-3%;width:auto;height:108%;transform:translateX(-50%)}
+  body.touch .packModal .diverRig .rigSlot:not(.rigSide){width:96px;padding:6px 8px;gap:4px;border-image-width:8px}
+  body.touch .packModal .diverRig .rigMask{left:0;top:0;height:15%}
+  body.touch .packModal .diverRig .rigBack{left:0;top:16.5%;height:35%}
+  body.touch .packModal .diverRig .rigLight{right:0;top:0;height:26%}
+  body.touch .packModal .diverRig .rigMotor{right:0;top:27.5%;height:25%}
+  body.touch .packModal :is(.rigMask,.rigLight,.rigMotor)>.rigName{display:none}
+  body.touch .packModal .rigMask .rigLine{justify-content:center;font-size:12.5px;font-weight:600}
+  body.touch .packModal .rigMask .rigLine svg{display:none}
+  body.touch .packModal .rigBack .rigName{justify-content:center;font-size:12px;letter-spacing:0;color:#b6c4c9}
+  body.touch .packModal .rigBack .rigName span{display:none}
+  body.touch .packModal .rigBack .mainGas{gap:0}
+  body.touch .packModal .rigBack .mainCylinders{flex:1;min-height:0;height:auto}
+  body.touch .packModal .rigBack .mainCylinders svg{width:34px;height:100%}
+  body.touch .packModal .rigBack .mainGas strong{font:600 16px/1.1 var(--f-num)}
+  body.touch .packModal .rigBack .mainGas small{display:none}
+  body.touch .packModal .rigLine{gap:6px}
+  body.touch .packModal :is(.rigLight,.rigMotor) .rigLine svg{width:28px;height:22px}
+  body.touch .packModal :is(.rigLight,.rigMotor) .rigLine strong{font:600 14px/1 var(--f-num)}
+  body.touch .packModal :is(.rigLight,.rigMotor) .rigMeter{display:none}
+  body.touch .packModal .rigAux{gap:4px}
+  body.touch .packModal .diverRig .rigAux button{padding:0;height:22px;font-size:11px;letter-spacing:0;border-image-width:5px}
+  body.touch .packModal .rigAux .backupBtn span{display:none}
+  /* 侧挂位：上面气体，中间瓶身，下面余压和适用深度，互不压字 */
+  body.touch .packModal .diverRig .rigSide{height:46%;gap:3px}
+  body.touch .packModal .rigSide>.rigName{font-size:12px;line-height:14px;letter-spacing:.08em;gap:8px}
+  body.touch .packModal .bays{gap:6px}
+  body.touch .packModal .diverRig .bay{touch-action:none}
+  body.touch .packModal .diverRig .bay:not(.empty){display:grid;grid-template:1fr auto auto 1fr auto/38% minmax(0,1fr);justify-items:center;padding:6px 4px}
+  body.touch .packModal .bay:not(.empty)>:is(.bayName,.bayClamps){display:none}
+  body.touch .packModal .diverRig .bay .gearArt{position:static;display:block;grid-area:1/1/5/2;width:100%;height:100%;min-height:0;margin:0}
+  body.touch .packModal .bay .bayGas{display:block;grid-area:2/2;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;line-height:1.15}
+  body.touch .packModal .diverRig .bay strong{grid-area:3/2;font:600 13px/1.2 var(--f-num);letter-spacing:-.02em}
+  body.touch .packModal .bay .bayFit,body.touch .packModal .bay .bayFit:not(.bad){display:block;grid-area:5/1/6/3;font-size:10.5px;line-height:1.2;letter-spacing:-.02em}
+  body.touch .packModal .bay .bayName{font-size:11px;letter-spacing:.04em}
+  body.touch .packModal .bay .bayFree{font-size:12px;letter-spacing:.08em}
+  /* 背包格 */
+  body.touch .packModal .packItem .piBadge{left:50%;top:-1px;font-size:10px;padding:0 5px}
+  body.touch .packModal .packItem .piLabel{font-size:11px;letter-spacing:0}
+  body.touch .packModal .packItem .piSub{font-size:11px;letter-spacing:-.02em}
+  body.touch .packModal .packItem[data-w="1"]{padding:3px 2px}
+  body.touch .packModal .packItem[data-w="1"][data-h="1"] svg.gearArt{height:auto;max-height:none}
+  /* 快捷栏：横排，图标在左，名称和余量在右 */
+  body.touch .packModal .quickEditor{margin:5px 0 0;padding:5px 0 0}
+  body.touch .packModal .quickBar{width:100%;gap:6px}
+  body.touch .packModal .quickBar .quickSlot{height:38px;flex-direction:row;justify-content:center;gap:5px;padding:3px 7px;font-size:12px}
+  body.touch .packModal .quickBar .quickModel{flex:none;width:30px;height:26px}
+  body.touch .packModal .quickBar .quickModel svg{left:0;width:23px}
+  body.touch .packModal .quickBar .quickTrack{right:0;width:3px;height:22px}
+  body.touch .packModal .quickBar .quickSlot>span{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+  body.touch .packModal .quickBar .quickCount{position:static;padding:0;background:none;font-size:12px;color:#84ecc7}
+  body.touch .packModal .quickSlot:has(.quickCount:not(:empty)) .quickModel{width:23px}
+  /* 回路页：左边读数，右边供气、目标和冲洗 */
+  body.touch .packModal .loopFeeds{box-sizing:border-box;display:grid;grid-template:minmax(0,1fr) auto auto / minmax(170px,.42fr) minmax(0,1fr);gap:8px 22px;height:100cqh;margin:0;padding:10px 14px 8px;font-size:13px}
+  body.touch .packModal .loopMonitor{grid-area:1/1/2/2;align-content:center;justify-content:space-between;gap:10px 6px}
+  body.touch .packModal .loopMonitor>div{padding:0;border:0}
+  body.touch .packModal .loopMonitor span{font-size:12px;white-space:nowrap}
+  body.touch .packModal .loopMonitor>div:first-child{flex:1 0 100%}
+  body.touch .packModal .loopMonitor>div:first-child strong{font-size:48px;line-height:1.05}
+  body.touch .packModal .loopMonitor strong{font-size:22px}
+  body.touch .packModal .loopPorts{grid-area:1/2/2/3;align-content:center;gap:8px;padding:0;border:0}
+  body.touch .packModal .loopPorts [role=group]{flex-wrap:wrap;gap:4px 6px;width:auto;min-width:0}
+  body.touch .packModal .loopPorts [role=group]>span{flex:1 0 100%;flex-direction:row;justify-content:flex-start;align-items:baseline;width:auto;min-width:0;margin:0;gap:10px;color:#b6c4c9}
+  body.touch .packModal .loopPorts strong{font-size:14px}
+  body.touch .packModal .loopActions{grid-area:2/1/3/3;display:grid;grid-template-columns:minmax(0,1fr) auto;justify-content:stretch;align-items:center;gap:8px 22px;border:0;padding:0}
+  body.touch .packModal .loopFeeds button{min-height:34px;padding:0 10px;font-size:13px;border-image-width:7px}
+  body.touch .packModal #loopControl{display:grid;grid-template-columns:auto repeat(6,minmax(0,1fr));justify-content:stretch;gap:5px;font-size:12px;color:#b6c4c9}
+  body.touch .packModal #loopControl button{padding:0;font-size:13px}
+  body.touch .packModal .loopActions>div:last-child{flex-wrap:nowrap;gap:12px;white-space:nowrap}
+  body.touch .packModal #loopControl button[aria-pressed=true]{box-shadow:none}
+  body.touch .packModal #loopFlush{min-width:104px}
+  body.touch .packModal .loopInfo{grid-area:3/1/4/3;display:flex;justify-content:space-between;gap:12px;border-top:1px solid #39454b;padding-top:7px;font-size:12px;color:#a4c7cd;white-space:nowrap}
+  body.touch .packModal .loopInfo [data-live=bailout]{color:#ffd68c}
+  /* 上课要点的东西在另一页时，圈出对应的标签 */
+  body.touch .packModal[data-tab=gear]:has(.loopFeeds .schoolHere) [data-pack-tab=loop],
+  body.touch .packModal[data-tab=loop]:has(:is(.packLayout,.quickEditor) .schoolHere) [data-pack-tab=gear]{outline:3px solid #ffd166;outline-offset:2px;animation:schoolHere 1s ease-in-out infinite}
+}
+/* 更矮的手机：瓶身放左边，字放右边 */
+@media (max-height:385px){
+  body.touch .packModal .packTop{height:33px;margin-bottom:4px;padding-bottom:3px}
+  body.touch .packModal .packTop :is(.tintNext,.packClose),body.touch .packModal .packTabs button{height:29px}
+  body.touch .packModal .quickEditor{margin-top:3px;padding-top:4px}
+  body.touch .packModal .quickBar .quickSlot{height:34px;padding:2px 4px;gap:4px;font-size:11.5px}
+  body.touch .packModal .diverRig .rigSlot:not(.rigSide){padding:3px 7px;gap:2px;border-image-width:6px}
+  body.touch .packModal .rigBack .mainCylinders svg{width:26px}
+  body.touch .packModal .diverRig .rigAux button{height:20px}
+  body.touch .packModal .diverRig .rigSide{height:45%}
+  body.touch .packModal .diverRig .bay:not(.empty){padding:5px 3px}
+  body.touch .packModal .diverRig .bay strong{font-size:12px}
+  body.touch .packModal .bay .bayFit,body.touch .packModal .bay .bayFit:not(.bad){font-size:9.5px}
+  body.touch .packModal .loopFeeds{padding:6px 12px;gap:5px 16px}
+  body.touch .packModal .loopFeeds button{min-height:30px}
+  body.touch .packModal .loopMonitor>div:first-child strong{font-size:38px}
+}
+/* 平板：两页同时显示，回路明细排在面板底部 */
+body.touch .packModal .loopInfo{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;color:#a4c7cd}
+body.touch .packModal .packTop .packClose{display:grid;place-items:center;padding:0;line-height:1}

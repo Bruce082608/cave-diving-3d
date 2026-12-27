@@ -240,7 +240,7 @@ const Dock = (() => {
     const depth=Number($('planDepth').value),minutes=Number($('planTime').value),mix=$('planMix').value;
     $('planMeters').textContent=depth+' m';$('planMinutes').textContent=minutes+' min';
     const input={type:'quick',depth,minutes,mix,game:{difficulty:game.difficulty,
-      loadout:{...game.loadout},diver:{T:Array.from(game.diver.T)}}};
+      loadout:{...game.loadout},diver:{T:Array.from(game.diver.T),cns:game.diver.cns}}};
     if(casualDive()) {
       const el=$('planInputs');
       el.querySelector('small').textContent='休闲　/　定深用气估算';

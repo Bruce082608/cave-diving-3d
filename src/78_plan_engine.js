@@ -1,7 +1,25 @@
 // Shared pure profile engine. UI and worker use exactly the same game simulation.
+// 存瓶落在路线的哪一处：5 m 以内才算在路线上，返回沿程和深度。
+function tankOnRoute(route, np) {
+  let best = null, bd = 5;
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i-1], b = route[i], dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z;
+    const f = clamp(((np.x-a.x)*dx + (np.y-a.y)*dy + (np.z-a.z)*dz) / (dx*dx+dy*dy+dz*dz || 1), 0, 1);
+    const d = Math.hypot(a.x+f*dx-np.x, a.y+f*dy-np.y, a.z+f*dz-np.z);
+    if (d < bd) { bd = d; best = {s:lerp(a.s,b.s,f), depth:lerp(a.depth,b.depth,f)}; }
+  }
+  return best;
+}
+// 规划能用的自配气：带着的，加上存在这条路线上的。只能作稀释气的不算。
+const planMixes = (game, route) => [...new Set([...(game.loadout?.mixes || []), ...(game.staged || []).filter(t => route && tankOnRoute(route, t.np)).map(t => t.gas)])]
+  .filter(id => GASES[id]?.custom && GASES[id].range !== DILUENT_ONLY);
+const gasLabel = g => GASES[g].custom ? GASES[g].mix : GASES[g].short;
 function createPlanEngine(S, game, st) {
   const STAGE_LITERS = STAGE_L * STAGE_BAR, BACK_LITERS = TANK_L * START_BAR;
-  const BANDS = ['air', 'tx', 'deep'], GAS_ORDER = [...BANDS, 'ean', 'o2'];
+  const BANDS = ['air', 'tx', 'deep'];
+  let MIXES, GAS_ORDER;
+  const useRoute = route => { MIXES = S.mix ? planMixes(game, route) : []; GAS_ORDER = [...BANDS, ...MIXES, 'ean', 'o2']; };
+  useRoute(null);
   const L = v => Math.round(v).toLocaleString('zh-CN') + ' L';
   const byGas = fn => Object.fromEntries(GAS_ORDER.map(g => [g, fn(g)]));
   const bandGas = (depth) => depth < 30 ? 'air' : depth < 100 ? 'tx' : 'deep';
@@ -30,6 +48,7 @@ function createPlanEngine(S, game, st) {
       reserve: adv && S.reserve === 'half' ? 0.5 : 1 / 3,
       stress: adv ? (S.stress || 1) : 1,
       ccr: !!S.ccr, ean: !casualDive() && !plain && !!S.ean, o2: !casualDive() && !plain && !!S.o2,
+      mixes: MIXES.filter(g => !GASES[g].deco || (!casualDive() && !plain)),
       sacAuto, restAuto, vAuto, statN: st.n,
     };
     p.vdesc = Math.min(p.vh, dpv ? 24 : 14);
@@ -47,15 +66,32 @@ function createPlanEngine(S, game, st) {
     const T = Float64Array.from(T0);
     const casual=casualDive();
     const initial = casual ? {anchor:0,c:0} : Deco.ceiling(T, bailout?.anchor||0), low = casual ? 0 : Deco.ceilGF(T, GF_LO);
-    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, ox = 0, oxMax = 0, airL = 0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
+    let anchor = initial.anchor, cns = cns0, cnsMax = cns0, ox = bailout?.ox||0, oxMax = ox, airL = 0, t = 0, depth = bailout?.depth||0, ceil = initial.c, gas = loop?'ccr':bandGas(depth), decoMin = 0;
     let ticks = 0, violation = Math.max(0,ceil-depth);
     const hs = { hpns: 0, hpnsAcute: 0, hpnsDepth: 0 };
     let hpnsMax = 0, peakDensity=0, loopFault='', highO2=0;
     const use = {}, inPos = {};
     for (const g of GAS_ORDER) { use[g] = { in: 0, bottom: 0, out: 0, deco: 0 }; inPos[g] = []; }
+    // 自配气适用时优先于同深度的标准气：去程用最贴合当前深度的一种，用上了就尽量不换；上升和减压用含氧最高的。
+    // 空气够用的深度只换含氧更高的自配气，免得白白多带瓶。高氧自配气和减压专气一样只在上升时用。
+    const pickGas = (nd, phase) => {
+      const mid = (depth + nd) / 2, rising = phase === 'out' || phase === 'deco' || (through && nd < depth);
+      let g = bandGas(mid);
+      if (BANDS.includes(gas)) {
+        if (BANDS.indexOf(g) < BANDS.indexOf(gas) && !rising && bandGas(mid + 3) === gas) g = gas;
+        if (BANDS.indexOf(g) > BANDS.indexOf(gas) && rising && bandGas(mid - 3) === gas) g = gas;
+      }
+      const up = phase === 'deco' || (rising && nd < depth), fits = k => gasSuits(k, depth) && gasSuits(k, nd);
+      const mixes = (p.mixes || []).filter(k => fits(k) && (g !== 'air' || GASES[k].fO2 > .21) && (up || !GASES[k].deco));
+      if (!up && mixes.includes(gas)) g = gas;
+      else if (mixes.length) g = mixes.reduce((a, b) => (up ? GASES[b].fO2 > GASES[a].fO2 : GASES[b].max < GASES[a].max) ? b : a);
+      if (up) for (const k of ['o2', 'ean']) if (p[k] && fits(k) && GASES[k].fO2 > GASES[g].fO2) return k;
+      return g;
+    };
+    if (!loop) gas = pickGas(depth, 'in');
     const prof = [[0, depth, ceil, gas]], wps = [{ t: 0, depth, text: '入水', gas }];
     // 采样各段位置、最深处和目标停留结束。保留当时的组织、GF 锚点和氧暴露。
-    const checkpoint=s=>checks.push({T:T.slice(),s,depth,anchor,cns,t,motor,loop:loop && CCR.copy(loop),
+    const checkpoint=s=>checks.push({T:T.slice(),s,depth,anchor,cns,ox,t,motor,loop:loop && CCR.copy(loop),
       prefix:loop?null:byGas(g=>inPos[g].length)});
     let nextSample=0;
     const deepest=sampling ? route.reduce((a,b)=>b.depth>a.depth?b:a) : null;
@@ -64,36 +100,33 @@ function createPlanEngine(S, game, st) {
     // 仅在返程 / 穿越的上升段和减压等待用专气。两端都在范围内才换，重新下沉时回到原深度分段。
     const selectGas = (nd, phase) => {
       if (loop) return;
-      const mid = (depth + nd) / 2, back = phase === 'out' || phase === 'deco' || (through && nd < depth);
-      let g = bandGas(mid);
-      if (BANDS.includes(gas)) {
-        if (BANDS.indexOf(g) < BANDS.indexOf(gas) && !back && bandGas(mid + 3) === gas) g = gas;
-        if (BANDS.indexOf(g) > BANDS.indexOf(gas) && back && bandGas(mid - 3) === gas) g = gas;
-      }
-      if (phase === 'deco' || (back && nd < depth)) {
-        for (const k of ['o2', 'ean']) {
-          if (p[k] && gasSuits(k, depth) && gasSuits(k, nd)) { g = k; break; }
-        }
-      }
+      const g = pickGas(nd, phase);
       if (g !== gas) {
         if (prof.at(-1)[0] < t) prof.push([t, depth, ceil, gas]);
         gas = g; stop = null;
-        wps.push({ t, depth, text: `换${GASES[g].short}（${GASES[g].mix}）`, gas });
+        wps.push({ t, depth, text: GASES[g].custom ? '换 '+GASES[g].mix : `换${GASES[g].short}（${GASES[g].mix}）`, gas });
       }
     };
     const back = phase => phase === 'out' || phase === 'deco';
+    // 穿越没有返程段：从全程最后一次升到换气深度以浅算起，途中的浅段不换。
+    let airFrom = Infinity;
+    if (through && p.airAt) {
+      const i = route.findLastIndex(r => r.depth > p.airAt), a = route[i], b = route[i+1];
+      airFrom = !a ? 0 : b ? lerp(a.s, b.s, (a.depth-p.airAt)/(a.depth-b.depth)) : Infinity;
+    }
     const step = (dt, nd, phase, s, rest = phase === 'bottom' || phase === 'deco') => {
       if (++ticks > 20000 || decoMin >= 2000) throw new Error('行程或减压等待超出模拟上限，请缩短路线。');
       if (!rest && p.dpv) motor+=dt;
       selectGas(nd, phase);
-      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, airRest = p.airAt && back(phase) && Math.max(depth,nd) <= p.airAt + .01;
+      const mid = (depth + nd) / 2, P = ambP(mid), g = gas, airRest = p.airAt && (through ? s>=airFrom-1e-6 : back(phase)) && Math.max(depth,nd) <= p.airAt + .01;
       if (loop) CCR.adapt(loop,cns,mid);
       const exposure=(gd,at,min)=>{
         Deco.step(T,at,min,gd);
         if(gd.loop && !loopFault) {
           // 推进器快速下潜时氧分压会短暂冲高，控制器很快压回。只有持续偏高才算计划故障，CNS 仍照常累计。
-          const spike=gd.po2>1.6 && gd.po2<=1.8 && (highO2+=min)<=.5;
-          if(!spike) loopFault=CCR.predictionFault(loop,gd);
+          // 每次冲高单独计时，恢复正常就清零；其他故障不受这段宽限影响。
+          highO2=gd.po2>1.6?highO2+min:0;
+          loopFault=CCR.predictionFault(loop,gd,gd.po2<=1.8 && highO2<=.5);
         }
         peakDensity=Math.max(peakDensity,densityAt(gd,at));
         const po2=gd.loop?gd.po2:gd.fO2*ambP(at), exposureMin=min*(gd.loop?gd.delivery:1);
@@ -200,13 +233,7 @@ function createPlanEngine(S, game, st) {
   function caveSupply(route) {
     const out = byGas(() => []);
     for (const st of game.staged) {
-      let best = null, bd = 5;
-      for (let i = 1; i < route.length; i++) {
-        const a = route[i-1], b = route[i], dx = b.x-a.x, dy = b.y-a.y, dz = b.z-a.z;
-        const f = clamp(((st.np.x-a.x)*dx + (st.np.y-a.y)*dy + (st.np.z-a.z)*dz) / (dx*dx+dy*dy+dz*dz || 1), 0, 1);
-        const d = Math.hypot(a.x+f*dx-st.np.x, a.y+f*dy-st.np.y, a.z+f*dz-st.np.z);
-        if (d < bd) { bd = d; best = {s:lerp(a.s,b.s,f), depth:lerp(a.depth,b.depth,f)}; }
-      }
+      const best = tankOnRoute(route, st.np);
       if (best && out[st.gas]) out[st.gas].push({ s: best.s, depth: best.depth, L: st.L * Math.max(0, st.bar) });
     }
     return out;
@@ -264,7 +291,8 @@ function createPlanEngine(S, game, st) {
   }
   // 把气存在首次使用前的绳段上。穿越时也从入水端往返，不把出水口当作备气目的地。
   function dropRoute(route, g) {
-    const depth = ({air: 6, tx: 29, deep: 99, ean: 21, o2: 6})[g];
+    const own = GASES[g].custom && GASES[g];
+    const depth = own ? (own.deco ? Math.floor(own.max) : own.fO2 > .21 ? 6 : Math.max(29, own.min)) : ({air: 6, tx: 29, deep: 99, ean: 21, o2: 6})[g];
     const i = route.findIndex(r => r.depth >= depth);
     // 水面到井底是虚拟连接，井段上未必有绳；浅层存瓶改在井底绳端。
     if (i <= 1) return route.slice(0, 2);
@@ -273,7 +301,7 @@ function createPlanEngine(S, game, st) {
     for (const k of ['x','y','z','s']) at[k] = lerp(a[k], b[k], f);
     return [...route.slice(0,i), at];
   }
-  const maxFor = g => PACK_ITEMS[GAS_TANK_ITEM[g]].max;
+  const maxFor = g => PACK_ITEMS[tankItemOf(g)].max;
   // 备气潜水自带往返用气，洞内余气及新送的满瓶只计给目标潜，避免多次抵扣同一瓶。
   function evaluate(route, body, cave, plain, cargo = 0, openDelivery=false) {
     const tried = new Set();
@@ -287,7 +315,7 @@ function createPlanEngine(S, game, st) {
       const batsNeed = batteriesFor(sim, p, true), bats = Math.min(batsNeed, PACK_ITEMS.bat.max), cap = maxTanks(p, bats);
       const carry = {}, pre = {};
       let free = cap, preTotal = 0;
-      for (const g of ['deep','tx','air','ean','o2']) {
+      for (const g of ['deep','tx',...MIXES,'air','ean','o2']) {
         carry[g] = Math.min(rows[g].stages, maxFor(g), free);
         free -= carry[g];
         pre[g] = rows[g].stages - carry[g]; preTotal += pre[g];
@@ -318,7 +346,7 @@ function createPlanEngine(S, game, st) {
     const { sim, p } = ev, cave = byGas(g => ev.cave[g].slice());
     for (const k of steps) cave[k.g].push({s:k.at.s, L:k.n * STAGE_LITERS});
     const rows = budget(sim, cave, p);
-    for (const g of GAS_ORDER) if (rows[g].stages > ev.carry[g]) return `到达${GASES[g].short}补给点前气量不足。`;
+    for (const g of GAS_ORDER) if (rows[g].stages > ev.carry[g]) return `到达${gasLabel(g)}补给点前气量不足。`;
     if (sim.exits?.length) {
       for (const exit of sim.exits) {
         const error=segmentLimit(exit,exitSupply(exit,cave),p,rows,exit.length);
@@ -352,10 +380,10 @@ function createPlanEngine(S, game, st) {
     let ev = evaluate(route, body, cave, plain), error = '';
     // 每批后用继承的组织、CNS 复算目标潜，运送次数由实际缺口决定。
     while (GAS_ORDER.some(g => sent[g] < ev.pre[g])) {
-      for (const g of ['air','o2','ean','tx','deep']) {
+      for (const g of ['air','o2','ean',...MIXES,'tx','deep']) {
         while (sent[g] < ev.pre[g]) {
           const k = delivery(route, g, ev.pre[g] - sent[g], body, plain);
-          if (!k || k.n <= 0) { error = `运送${GASES[g].short}时装不下自用气和备气瓶。`; break; }
+          if (!k || k.n <= 0) { error = `运送${gasLabel(g)}时装不下自用气和备气瓶。`; break; }
           steps.push(k); sent[g] += k.n;
           body = restedBody(k.own.sim.T, k.own.sim.cns, interval);
         }
@@ -374,6 +402,7 @@ function createPlanEngine(S, game, st) {
 
   function solve(route) {
     try {
+      useRoute(route);
       const body = {T:Float64Array.from(game.diver.T), cns:game.diver.cns}, cave = caveSupply(route);
       const now = sequence(route, body, cave);
       const compare = (extra, plain = false) => {
@@ -413,7 +442,7 @@ function createPlanEngine(S, game, st) {
       if (s.cnsMax<75) break;
     }
     if (best && best.s.cnsMax<ev.sim.cnsMax-5)
-      tips.push('返程到 '+best.at+' m 以浅改吸开放式空气：'+peak(best.s)+'，需空气约 '+L(best.s.airL)+'（'+Math.ceil(best.s.airL/STAGE_LITERS)+' 个侧挂瓶）。');
+      tips.push((ev.sim.through?'最后上升到 ':'返程到 ')+best.at+' m 以浅改吸开放式空气：'+peak(best.s)+'，需空气约 '+L(best.s.airL)+'（'+Math.ceil(best.s.airL/STAGE_LITERS)+' 个侧挂瓶）。');
     return tips;
   }
   function retreat(c,p) {
@@ -454,7 +483,7 @@ function createPlanEngine(S, game, st) {
         for (const g of GAS_ORDER) {
           litres+=x.total[g];
           const lack=rows[g].carryL-rows[g].backL-ev.carry[g]*STAGE_LITERS;
-          if (lack>.01) { short+=lack; failures.push(GASES[g].short+'缺 '+Math.ceil(lack)+' L'); }
+          if (lack>.01) { short+=lack; failures.push(gasLabel(g)+'缺 '+Math.ceil(lack)+' L'); }
         }
       }
       return {start:x.start,depth:x.fromDepth,speed,time:x.t,elapsed,light,motor,
@@ -512,7 +541,7 @@ function createPlanEngine(S, game, st) {
     for (const x of r.scenarios||[]) if (x.failures.length) warn.push(x.name+' · '+x.failures.join('，'));
     if (r.oxygen?.length) warn.push(...r.oxygen.map(t=>'降低 CNS · '+t));
     const n = r.support?.steps.length || 0;
-    if (n || GAS_ORDER.some(g => r.ev.rows[g].stages < Math.ceil((r.ev.rows[g].need-r.ev.rows[g].backL)/STAGE_LITERS))) {
+    if (n || Object.keys(r.ev.rows).some(g => r.ev.rows[g].stages < Math.ceil((r.ev.rows[g].need-r.ev.rows[g].backL)/STAGE_LITERS))) {
       warn.push('依赖沿途存气，需确认绳上挂点和取瓶时的空位。');
     }
     const cls = bad.length ? 'bad' : warn.length ? 'warn' : 'ok';
@@ -532,19 +561,19 @@ function createPlanEngine(S, game, st) {
 // 岸站定深估算也由后台运行，滑块变化不会同步积分整个剖面。
 function computeQuickEstimate({game,depth,minutes,mix}) {
   const lo=game.loadout,gas=mix==='ccr'
-    ?CCR.mix(CCR.create(lo.ccr?lo.diluent:CCR.recommend(depth),lo.setpoint,depth),depth)
+    ?CCR.mix(CCR.create(lo.ccr?lo.diluent:CCR.recommend(depth),lo.setpoint,depth,game.diver.cns),depth)
     :GASES[mix];
   const T=Float64Array.from(game.diver.T);
-  const casual=casualDive(),ndl=casual?null:Deco.ndl(T,depth,gas);
-  let fault='',usage=null;
+  let fault='',usage=null,cns=game.diver.cns||0;
+  const casual=casualDive(),ndl=casual?null:Deco.ndl(T,depth,gas,cns);
   if(gas.loop)usage=CCR.consume(gas.loop,depth,minutes,.7,(g,d,dt)=>{
     fault=CCR.predictionFault(gas.loop,g);
     if(fault)return false;
-    if(!casual)Deco.step(T,d,dt,g);
+    if(!casual){Deco.step(T,d,dt,g);cns=CCR.track(gas.loop,cns,g,d,dt);}
   });
   else if(!casual)Deco.step(T,depth,minutes,gas);
   const sample=gas.loop&&!casual?CCR.mix(gas.loop,depth):gas;
-  const plan=casual?null:fault?{invalid:fault}:Deco.plan(T,depth,0,sample);
+  const plan=casual?null:fault?{invalid:fault}:Deco.plan(T,depth,0,sample,cns);
   const packed=gas.loop?lo.ccr:(!lo.ccr&&gas.id==='air')||Object.keys(TANK_ITEM_GAS).some(k=>TANK_ITEM_GAS[k]===gas.id&&k!=='stageMix'&&lo[k])||!!lo.mixes?.includes(gas.id);
   return {casual,ccr:!!gas.loop,ndl,plan,fault,usage,
     liters:gas.loop?null:13*ambP(depth)*minutes,density:densityAt(sample,depth),packed,

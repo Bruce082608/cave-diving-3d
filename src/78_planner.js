@@ -5,9 +5,9 @@
 // =====================================================================
 const DivePlanner = (() => {
   const STAGE_LITERS = STAGE_L * STAGE_BAR, BACK_LITERS = TANK_L * START_BAR;
-  const BANDS = ['air', 'tx', 'deep'], GAS_ORDER = [...BANDS, 'ean', 'o2'];
+  const STD = ['air', 'tx', 'deep', 'ean', 'o2'];
   const bandGas = (depth) => depth < 30 ? 'air' : depth < 100 ? 'tx' : 'deep';
-  const DEF = { cen: 0, target: null, bottom: 5, dual: false, dpv: false, ccr: false, ean: false, o2: false, sac: 0, sacRest: 0, vh: 0, descDeep: 10, hold: 4, asc: 9, reserve: 'third', stress: 1 };
+  const DEF = { cen: 0, target: null, bottom: 5, dual: false, dpv: false, ccr: false, ean: false, o2: false, mix: true, sac: 0, sacRest: 0, vh: 0, descDeep: 10, hold: 4, asc: 9, reserve: 'third', stress: 1 };
   let S = Object.assign({}, DEF);   // 规划参数，存进存档
   let active = null;                // 按计划配好装备的那一潜：下潜后日志里叠加计划剖面
   let entryPin = null;              // 日志会先取走计划，导航稍后才读取这一潜的备气点
@@ -22,7 +22,7 @@ const DivePlanner = (() => {
   function planInput(r) {
     return {S:{...S,target:S.target&&{...S.target}},route:r.route.map(p=>({...p})),stats:{...DiveRecords.stats()},
       game:{difficulty:game.difficulty,restMinutes:game.restMinutes,
-        loadout:{setpoint:game.loadout.setpoint},
+        loadout:{setpoint:game.loadout.setpoint,mixes:[...(game.loadout.mixes || [])]},
         diver:{T:Array.from(game.diver.T),cns:game.diver.cns},
         staged:game.staged.map(t=>({gas:t.gas,L:t.L,bar:t.bar,np:{x:t.np.x,y:t.np.y,z:t.np.z}})),
         world:{cenotes:game.world.cenotes.map(c=>({id:c.id,name:c.name}))}}};
@@ -203,7 +203,10 @@ const DivePlanner = (() => {
   }
 
   // ---------- 界面 ----------
-  const gasCol = g=>g==='ccr'?'#82e1bc':GASES[g].color, gasShort = g=>g==='ccr'?'CCR':GASES[g].short;
+  // 几种自配气同时出现时各用一种颜色，剖面图上才分得开。
+  const MIX_COLORS = ['#c5a5ff','#f3a5d4','#9db6ff','#d9b38c','#b5d48a'];
+  const gasCol = g => g==='ccr' ? '#82e1bc' : GASES[g].custom ? MIX_COLORS[Math.max(0,(last?.r.ev?.p.mixes || []).indexOf(g)) % MIX_COLORS.length] : GASES[g].color;
+  const gasShort = g => g==='ccr' ? 'CCR' : gasLabel(g);
   const mm = (min) => Math.round(min) + '′';
   const realM = (min) => (min / TS).toFixed(min / TS < 10 ? 1 : 0);
   const L = (v) => Math.round(v).toLocaleString('zh-CN') + ' L';
@@ -223,7 +226,7 @@ const DivePlanner = (() => {
   }
   const gasKey = g => `<i style="background:${gasCol(g)}"></i>${gasShort(g)}`;
   function gasTable(ev) {
-    const gases = GAS_ORDER.filter(g => ev.rows[g].total > 0 || ev.rows[g].caveL > 0);
+    const gases = Object.keys(ev.rows).filter(g => ev.rows[g].total > 0 || ev.rows[g].caveL > 0);
     const headers = ['气体', ev.p.ccr?'应急消耗':'预计消耗', '含储备', '随身携带', '沿途已存', '余缺'];
     const rows = gases.map(g => {
       const r = ev.rows[g], short = r.carryL - r.backL - ev.carry[g] * STAGE_LITERS;
@@ -252,7 +255,7 @@ const DivePlanner = (() => {
 
   function loadoutLine(carry, p, bats) {
     const parts = [];
-    for (const g of GAS_ORDER) if (carry[g]) parts.push(`${carry[g]} 瓶${gasShort(g)}`);
+    for (const g of ['air','tx','deep',...p.mixes,'ean','o2']) if (carry[g]) parts.push(`${carry[g]} 瓶${gasShort(g)}`);
     if (p.dpv) parts.push('推进器');
     if (p.ccr) parts.push('CCR'); else parts.unshift('开放式双背瓶');
     parts.push(`${bats} 块备用电池`);
@@ -355,9 +358,14 @@ const DivePlanner = (() => {
     return `<div class="plRateTitle">估算基准 <span>${p.statN ? '参考最近 ' + p.statN + ' 潜' : '默认值'}</span></div>
       <dl>${reading('游动耗气', p.sac.toFixed(1), 'L/min')}${reading('停留耗气', p.sacRest.toFixed(1), 'L/min')}${reading('游速', p.vh.toFixed(1), 'm/min')}</dl>`;
   }
+  const toggle = (k, label) => `<label class="plToggle">${packItemSVG(k === 'mix' ? 'stageMix' : GAS_TANK_ITEM[k] || k)}<span>${label}</span><input type="checkbox" data-pl="${k}" ${S[k] ? 'checked' : ''}></label>`;
+  // 列出这条路线用得上的自配气，换目的地后跟着变；没有就不显示。
+  function mixToggle(r) {
+    const mixes = planMixes(game, r.route);
+    return mixes.length ? toggle('mix', '自配气 · '+mixes.map(gasLabel).join('、')) : '';
+  }
   function formHTML(r) {
     const cenOpts = discoveredCenotes().map(c => `<option value="${c.id}" ${c.id === r.cenId ? 'selected' : ''}>${cenoteOptionLabel(c)}</option>`).join('');
-    const toggle = (k, label) => `<label class="plToggle">${packItemSVG(GAS_TANK_ITEM[k] || k)}<span>${label}</span><input type="checkbox" data-pl="${k}" ${S[k] ? 'checked' : ''}></label>`;
     return `<div class="plForm">
       <label><span>${game.sea ? '入水潜点' : '入水天坑'}</span><select data-pl="cen">${cenOpts}</select></label>
       <label><span>目的地</span><select data-pl="target">${targets(r)}</select></label>
@@ -365,6 +373,7 @@ const DivePlanner = (() => {
       <div class="plTools">${toggle('dpv', '水下推进器')}${toggle('ccr', 'CCR 循环呼吸')}</div>
       ${!casualDive()&&!real()?`<label class="plToggle"><span>同时携带时推演双故障</span><input type="checkbox" data-pl="dual" ${S.dual?'checked':''}></label>`:''}
       ${casualDive()?'<p class="plCasual">休闲 · 无需减压停留。按路线备气，水下自行换瓶。</p>':`<div class="plTools">${toggle('ean', '高氧减压 · 21 m')}${toggle('o2', '纯氧减压 · 6 m')}</div>`}
+      <div class="plMix">${mixToggle(r)}</div>
       <div class="plRates">${rates(r.ev?.p || params())}</div>
     </div>`;
   }
@@ -437,7 +446,7 @@ const DivePlanner = (() => {
   function timelineHTML(sim) {
     return `<h3>深度剖面 <small>潜水 ${mm(sim.t)}　·　现实约 ${realM(sim.t)} 分钟</small></h3>
       <div class="plScroll">${profileSVG(sim)}</div>
-      <div class="plLegend"><span class="plReading">${IS_TOUCH ? '轻触' : '悬停'}查看读数</span>${(sim.loop?['ccr']:GAS_ORDER.filter(g => sim.total[g] > 0)).map(g => `<span>${gasKey(g)}</span>`).join('')}
+      <div class="plLegend"><span class="plReading">${IS_TOUCH ? '轻触' : '悬停'}查看读数</span>${(sim.loop?['ccr']:Object.keys(sim.total).filter(g => sim.total[g] > 0)).map(g => `<span>${gasKey(g)}</span>`).join('')}
       ${sim.prof.some(p => p[2] > .05) ? '<span class="ceiling">减压天花板</span>' : ''}</div>
       <h3>运行表</h3>${runtimeTable(sim)}`;
   }
@@ -490,6 +499,8 @@ const DivePlanner = (() => {
     root.querySelector('[data-pl=target]').innerHTML = targets(r);
     const stay = root.querySelector('[data-pl=bottom]');
     stay.disabled = r.through; stay.value = r.through ? '0' : String(S.bottom);
+    const mix = root.querySelector('.plMix'), names = mixToggle(r);
+    if (mix.textContent !== names.replace(/<[^>]*>/g, '')) mix.innerHTML = names;
     paintRates(root,r.ev?.p || params());
     paintResult(root,r);
     if (persist) writeSave();
@@ -566,8 +577,9 @@ const DivePlanner = (() => {
     const carry = Object.assign({}, step ? step.ownCarry : ev.carry);
     if (step) carry[step.g] += Math.min(step.n, step.perDive);
     const lo = Object.assign({}, game.loadout);
-    for (const g of GAS_ORDER) lo[GAS_TANK_ITEM[g]] = carry[g];
-    lo.stageMix = 0;   // 规划只核算标准气，自配瓶不混进计划配装
+    for (const g of STD) lo[GAS_TANK_ITEM[g]] = carry[g];
+    lo.mixes = ev.p.mixes.flatMap(g => Array(carry[g] || 0).fill(g));
+    lo.stageMix = lo.mixes.length;
     lo.dpv = ev.p.dpv ? 1 : 0; lo.ccr = ev.p.ccr ? 1 : 0; lo.bat = ev.bats; lo.reel = Math.max(1, lo.reel || 1);
     while (packUsed(lo) > PACK_CAP && lo.glow > 0) lo.glow--;
     while (packUsed(lo) > PACK_CAP && lo.reel > 1) lo.reel--;

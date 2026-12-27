@@ -2,7 +2,7 @@
 (() => {
   const { key, deep, m1, depth, ask, bench, dive, examJump, toShaft, descend, inPack, way, follow, travel, home, go, panic, lamp, stops, rate, examUp, need } = SchoolKit;
   const near = n => () => ({ near: n }), loop = () => game.diver.loop;
-  const po2 = c => c.d.ccrOn ? bi('回路氧分压 ', 'Loop PO₂ ') + c.d.po2.toFixed(2) : bi('开放式　', 'Open circuit　') + c.d.gasDef.mix + ' ' + Math.round(c.d.bar) + ' bar';
+  const po2 = c => c.d.ccrOn ? bi('回路氧分压 ', 'Loop PO₂ ') + c.d.gaugePo2.toFixed(2) : bi('开放式　', 'Open circuit　') + c.d.gasDef.mix + ' ' + Math.round(c.d.bar) + ' bar';
   // 撤离：离开回路，改吸应急瓶。开放式的气还得适合这个深度。
   const off = c => !c.d.ccrOn && !c.d.outOfGas && c.d.bar > 5 && c.d.gasDef.min <= c.d.depth + 1 && c.d.gasDef.max >= c.d.depth - 3;
   const bail = (t, s, start, more) => ({ act: 'bail', alarm: true, t, s, hold: 1.5, coach: near(2.6), check: off, live: po2, ...more, start });

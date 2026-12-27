@@ -13,14 +13,15 @@ const rules = [
   [/79_school_ow/, ['ow1', 'owx'].map(school)], [/79_school_overhead/, ['cavern1', 'intro1', 'intro2', 'cave1', 'cave2', 'cavex'].map(school)], [/79_school_mix/, ['mix', 'mixx'].map(school)],
   [/79_school_tech/, ['deco1', 'deco2', 'deep1', 'deep2', 'deepx'].map(school)], [/79_school_rebreather/, ['ccr1', 'ccr2', 'ccrx', 'ccrdeep1', 'ccrdeep2'].map(school)],
   [/79_school(_events|_coach|_hose|_kit|_board)?\.js|26_school|school\.css|74_school/, ['gate', 'keys', 'intro2', 'owx'].map(school)],
-  [/79_quickbar|79_pack|17_gear|kit\.css/, [web('kit'), school('keys')]],
+  [/79_quickbar|79_pack|79_tank_kits|17_gear|kit\.css/, [web('kit'), school('keys')]],
   [/79_coop|79_remote|79_diver_wash|79_nameplates/, [web('web_recovery'), web('common_world'), school('coop'), event('play')]],
   [/79_coop_voice/, [web('web_voice')]], [/server\/(rooms|common-world|event)/, [web('coop_capacity'), web('common_world'), web('web_recovery'), event('play'), event('end')]],
   [/79_rescue|server\/rescue|46_corpse/, [web('rescue')]], [/79_feedback|server\/feedback/, [web('feedback')]], [/server\/pace/, [event('gate'), event('solo')]], [/78_signs/, [web('signs')]], [/79_census/, [web('controls')]],
   [/7[45]_|79_logbook/, [web('career_sync'), web('profile')]], [/79_savefile|74_career_vault/, [web('career_sync')]],
+  [/60_player|73_wrist|77_nav|78_(plan|dock)/, [web('plan_rules')]],
   [/60_player|61_attitude|62_deco/, [web('ccr_pack'), web('floor'), web('resume')]], [/43_swim|41_diver|73_wrist/, [web('wrist'), web('surface')]],
   [/78_(dock|expedition|plan)|station\.css/, [web('station'), web('entry_cleanup')]], [/71_help|79_title|menu\.css|front\.css|00_head/, [web('front')]], [/79_region|region\.css/, [web('region')]],
-  [/79_touch|touch\.css/, [web('controls'), school('touch')]], [/79_panel_cursor/, [web('panel_cursor')]], [/7[02]_|79_coop_map|77_/, [web('survey')]], [/79_quality|10_boot|40_render/, [web('quality')]], [/49_sound_bank|50_audio|74_photo_lab|75_/, [web('profile'), web('menu')]],
+  [/79_touch|79_pack|touch\.css|kit\.css/, [web('pack_phone')]], [/79_touch|touch\.css/, [web('controls'), school('touch')]], [/79_panel_cursor/, [web('panel_cursor')]], [/7[02]_|79_coop_map|77_/, [web('survey')]], [/79_quality|10_boot|40_render/, [web('quality')]], [/49_sound_bank|50_audio|74_photo_lab|75_/, [web('profile'), web('menu')]],
   [/ocean\/src\/7[01]_/, [chart('desk')]], [/ocean\/src\/(2|3|42_|43_ground|47)/, [sea('life'), sea('sites')]], [/ocean\/src\/(43|44|48)_/, [sea('life'), event('wild')]], [/ocean\/src\/(10|75|79)/, [sea('gate'), sea('english')]], [/ocean\/tools\/event|ocean\/server/, [event('gate'), event('play'), event('end')]], [/12_sea_core|07_region/, [event('again')]],
 ];
 const extra = [...['decox', 'cavernx', 'introx', 'mixx', 'ccrdeepx', 'pace'].map(school), web('panel_cursor'), web('coop_capacity'), ...['teaser'].map(sea), ...['sail', 'report', 'cine', 'rope'].map(event), chart('phone')];

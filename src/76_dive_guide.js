@@ -221,7 +221,7 @@ const DiveGuide = {
       }
       rows = game.diver.ccrOn && face==='pressure' ? [
         ['回路 PO₂ 和目标 SP','中间的大数字是当前氧分压，下方是控制器目标。',[35,12,32,29]],
-        ['三枚氧探头','C1、C2、C3 是各自的读数。示例中第三枚出现偏差，标黄并显示叹号。',[1,42,98,14]],
+        ['三枚氧探头','C1、C2、C3 是各自的读数。示例中第三枚偏高，另外两枚一致，应当相信多数。',[1,42,98,14]],
         ['两路瓶压','绿色和蓝色分别标出氧气和稀释气。底部显示报警和吸收罐累计时间。',[1,73,73,26]]
       ] : [sample[this.step]];
       note = IS_TOUCH ? '按住「看表」查看实际读数。' : '按住鼠标左键查看实际读数。';
@@ -258,7 +258,7 @@ const DiveGuide = {
         CCR.consume(loop,sample.depth,.1,.7);
         const gas=CCR.mix(loop,sample.depth);
         drawWristFace(ctx,{computer:{...sample,ccrOn:true,gas,po2:gas.po2},
-          pressure:{loop,bar:loop.bar,alarm:loop.sensor?'氧传感器偏差':'',bailout:true,bailoutL:1800}},false);
+          pressure:{loop,bar:loop.bar,alarm:'',bailout:true,bailoutL:1800}},false);
       } else {
         drawWristFace(ctx,{computer:sample,pressure:{bar:180,startBar:START_BAR,turn:START_BAR*2/3,remainMin:38,name:'主背瓶'}},false);
       }

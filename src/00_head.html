@@ -358,6 +358,7 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 .plForm .plToggle:has([data-pl=dual]){grid-template-columns:1fr auto}
 .motorAlert{padding:6px;color:#ffd080;background:#41351f;font-size:13px}
 .plToggle svg{width:27px;height:27px}
+.plForm .plMix:empty{display:none}
 .planner .plForm .plToggle input:checked{background:#72cabc}
 .planner .plForm .plToggle input:checked::before{background:#09232b}
 .plRates{border-top:1px solid var(--hair);padding-top:12px}
@@ -1646,6 +1647,16 @@ body.touch #dockUse::before{display:none}
 .loopSetup b{color:#90e3c3;letter-spacing:.1em}
 .loopSetup small{color:#eac784}
 .mixEditor{grid-column:1/-1;margin:0 0 7px}
+/* 气瓶方案：标题栏中段，放不下时横向滑动 */
+.tankKits{flex:1;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;font-size:13px}
+.tankKits:empty{display:none}
+.tankKits b{flex:none;color:#ff9a52;font-weight:600}
+.tankKitList{display:flex;gap:8px;min-width:0;overflow-x:auto;scrollbar-width:none;touch-action:pan-x}
+.tankKitList:empty{display:none}
+.tankKit{flex:none;display:inline-flex}
+.tankKits button{flex:none;margin:0;white-space:nowrap}
+.tankKits button[aria-pressed=true]{color:#90e3c3}
+.kitTray .tankKits button.sm[data-tank-kit-del]{margin-left:-3px;padding-inline:7px;color:#9fb0b6}
 .mixEditor .loopSetup{margin:0 0 4px;padding:3px 9px}
 .mixEditor b{color:#c5a5ff;letter-spacing:0}
 .mixEditor input{font:inherit;width:4.2em;background:#12272b;color:#c2eee1;padding:4px;border:1px solid #395a5b;border-radius:5px;text-align:right}

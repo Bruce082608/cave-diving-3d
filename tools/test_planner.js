@@ -170,7 +170,7 @@ const longCruise=calc('exit:1',fast);
 assert.ok(longCruise.ev.sim.cnsMax>100 && longCruise.ev.sim.oxMax<1);
 assert(planner.verdict(longCruise).items.some(t=>t.includes('累积抽搐风险')));
 // 同时给出能照做的办法：从哪一站开始改吸空气，CNS 降到多少、要带多少。
-assert(longCruise.oxygen.some(t=>/返程到 \d+ m 以浅改吸开放式空气：CNS 峰值约 \d+%.*个侧挂瓶/.test(t)),longCruise.oxygen.join());
+assert(longCruise.oxygen.some(t=>/最后上升到 \d+ m 以浅改吸开放式空气：CNS 峰值约 \d+%.*个侧挂瓶/.test(t)),longCruise.oxygen.join());
 if (process.env.SHOW) console.log(longCruise.oxygen);
 assert.equal(planner.apply('support:0'),true);
 game.diver.cns=90;

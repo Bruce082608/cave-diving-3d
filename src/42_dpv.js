@@ -592,7 +592,7 @@ function updateDpvRig(dt, d, lightDir, wantDpv, cine, bubblesSys, beamPower) {
       ndl: d.ndl,
       ceil: d.ceil,
       bat: d.dpvBat,
-      po2: d.po2,
+      po2: d.gaugePo2,
     });
   }
   if (dpvRig.userData.leftCompass.group.visible) {

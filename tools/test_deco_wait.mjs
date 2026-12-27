@@ -174,7 +174,9 @@ console.log('PASS: CCR metabolism, diluent, bailout, log, scrubber, supply inter
   const d=game.diver=atDepth(new Diver(kit),10);
   breathe(d,5,2.4);
   assert(d.loop.sensor && !d.loop.injectionFault);
-  assert(CCR.cellFault(d.loop,2) && CCR.cells(d.loop)[2]>CCR.cells(d.loop)[0]+.2);
+  // 完全拟真不标出坏探头，只能从读数上看出来；换成正常难度才标。
+  assert(!CCR.cellOdd(d.loop,2) && CCR.cells(d.loop)[2]>CCR.cells(d.loop)[0]+.2);
+  game.difficulty='normal'; assert(CCR.cellOdd(d.loop,2) && !CCR.cellOdd(d.loop,0)); game.difficulty='real';
   breathe(d,1,2.4); assert(d.loop.injectionFault && d.loop.bar>0);
   assert(d.switchTank() && !d.switchToTank(0));
   game.difficulty='normal';

@@ -279,7 +279,7 @@ const Nav = {
   // 不计地上的瓶、队友资源或推测中的捷径，也不改变实际呼吸气源。
   returnSnapshot(d) {
     return {dist:d.dist,realTime:d.realTime,stages:d.stages,driveGear:{speed:d.driveGear?.speed},
-      dpvHeld:d.dpvHeld,motorMinutes:d.motorMinutes,ccrOn:d.ccrOn,loop:d.ccrOn?CCR.copy(d.loop):null,
+      dpvHeld:d.dpvHeld,motorMinutes:d.motorMinutes,ccrOn:d.ccrOn,loop:d.ccrOn?CCR.copy(d.loop):null,cns:d.cns,
       tanks:d.tanks.filter(b=>!b.loop).map(b=>({...b})),depth:d.depth,stress:d.stress,sac:d.sac};
   },
   returnEstimate(d,pts,finsOnly=false) {
@@ -293,7 +293,7 @@ const Nav = {
     const rate=Math.max(fin*.8,Math.min(fin,speed*60/TS));
     const loop=d.ccrOn ? CCR.copy(d.loop) : null;
     const bottles=d.tanks.filter(b=>!b.loop && b.bar>0);
-    let time=0, margin=Infinity,loopFault=false,maxDepth=d.depth;
+    let time=0, margin=Infinity,loopFault=false,maxDepth=d.depth,cns=d.cns ?? null;
     const legs=[];
     for(let i=1;i<pts.length;i++){
       const a=pts[i-1],b=pts[i],n=Math.max(1,Math.ceil(Math.abs(a.y-b.y)/2));
@@ -312,7 +312,9 @@ const Nav = {
               for(let j=1;j<=n;j++){
                 const at=start+delta*j/n;
                 CCR.tick(loop,at,dt,work);
-                if(CCR.predictionFault(loop,CCR.mix(loop,at))){loopFault=true;break;}
+                const g=CCR.mix(loop,at);
+                if(CCR.predictionFault(loop,g)){loopFault=true;break;}
+                cns=CCR.track(loop,cns,g,at,dt);
                 if(j%8===0)yield;
               }
             }

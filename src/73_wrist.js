@@ -49,9 +49,9 @@ function drawWristFace(g, { computer: d, pressure: p, tanks }, blink, warp = fal
   text('最深 ' + d.maxDepth.toFixed(1) + ' m', 112, sub, 23, dim, mid, 196);
   text((d.ascRate < 0 ? '↓ ' : '↑ ') + Math.abs(d.ascRate).toFixed(1) + ' m/min', 522, sub, 23, d.ascRate > 12 || (d.depth > 100 && d.ascRate < -14) ? red : dim, mid, 182);
   if (l) {
-    // 三路模拟探头独立显示。第三路的偏差来自游戏故障状态。
-    CCR.cells(l,d.po2).forEach((v,i)=>{
-      const x=8+i*204, fault=CCR.cellFault(l,i);
+    // 三路模拟探头独立显示。只按读数标出不合群的一枚，完全拟真不标。
+    CCR.cells(l).forEach((v,i)=>{
+      const x=8+i*204, fault=CCR.cellOdd(l,i);
       bar(x,161,200,54,fault?'#47301a':'#0d282e');
       text('C'+(i+1),x+12,196,25,fault?gold:dim);
       text(v.toFixed(2),x+112,204,44,fault?gold:poColor===mint?white:poColor,mid,118);
