@@ -167,8 +167,12 @@ const Signs = (() => {
     return true;
   }
   function take(s) {
+    if (!list.includes(s) || game.coop?.collect?.('unsign',s,keep)) return;
     game.coop?.takeSign(s);
     remove(s);
+    keep();
+  }
+  function keep() {
     const kept=stow(game.diver);
     audio.gear('lift');
     UI.toast(kept?'已收回告示牌':'告示牌已拆下，背包放不下');

@@ -4,7 +4,6 @@
 //  所有全局名以 sea / Sea / SEA 开头，build.js 据此检查首页和下载版没有混入。
 // =====================================================================
 const SEA_SEED = 7170419;               // 固定地图。洞穴种子是 10000000 以上的八位数，不会相同
-const SEA_SAVE_KEY = 'wuguang_cave_ocean_v2';     // v2：照现实重做的新图。旧图的存档留在 v1 里，不读也不删
 
 // 直接打开 /palau/ 网址的，也算选了这张图，之后换存档、回菜单都留在这里。
 try { if (SEA_EDITION === 'web' && !['coop.departure.v1', 'coop.invite.v1', 'cave.school'].some(k => sessionStorage.getItem(k))) localStorage.setItem(REGION_KEY, 'sea'); } catch (e) {}
@@ -65,7 +64,12 @@ const SeaPack = {
   // 进图时把要下载的排成一队，同时取 12 个；先用到的由 bytes 插队
   async queue(tell) {
     this.tag(''); const all = [...this.tags.values()].filter(el => el.dataset.src), list = [...all]; if (!all.length) return;
-    const shelf = await (this.shelf ||= PalauPack.open()), kept = async () => new Set(shelf ? (await shelf.keys()).map(r => r.url.split('/').pop()) : []), have = await kept();
+    const shelf = await (this.shelf ||= PalauPack.open());
+    const kept = async () => {
+      try { return new Set(shelf ? (await shelf.keys()).map(r => r.url.split('/').pop()) : []); }
+      catch { return new Set(); }
+    };
+    const have = await kept();
     this.total = all.reduce((n, el) => n + (have.has(this.file(el)) ? 0 : +el.dataset.n), 0); this.onpull = () => tell(this.size, this.total); this.onpull();
     PalauPack.note({ at: Date.now(), full: PalauPack.last?.full });
     const next = async () => { for (let el; (el = list.shift());) if (this.tags.has(el.dataset.sea)) await this.pull(el).catch(() => {}); };
@@ -74,7 +78,7 @@ const SeaPack = {
     // 存齐了：清掉旧版本留下的文件，再请浏览器别在空间紧张时先删它。火狐会为此弹窗问玩家，就不问了
     await Promise.all(this.puts); const want = new Set(all.map(this.file)), now = await kept(), full = [...want].every(f => now.has(f));
     PalauPack.note({ at: Date.now(), full });
-    if (full) for (const f of now) if (!want.has(f)) shelf.delete(this.place(f));
+    if (full) for (const f of now) if (!want.has(f)) shelf.delete(this.place(f)).catch(() => {});
     if (full && !/Firefox/.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {});
   },
   async blob(name) {

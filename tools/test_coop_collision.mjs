@@ -12,13 +12,15 @@ const game = {coop, state:'diving', clockMinutes:0, keys:{}};
 const sh = {origin:v(), u:v(1,0,0), v:v(0,0,1), front:-5.28, jumpV:-.28, stand:v(0,2,0), yaw:0, cen:{id:0}};
 const WF = {field:() => 10};
 const noop = () => {};
-const {sweep, Diver, Dock} = vm.runInNewContext([
+const {sweep, Diver, Dock, CoopRules, CoopTrade} = vm.runInNewContext([
   src('10_boot').match(/const clamp = [\s\S]+?(?=const nextFrame)/)[0],
   src('60_player'), src('61_attitude'), src('78_dock'), src('79_coop_collision'),
-  '({sweep:CoopCollision.sweep, Diver, Dock})'
+  src('79_coop_rules'), src('79_coop_trade'),
+  '({sweep:CoopCollision.sweep, Diver, Dock, CoopRules, CoopTrade})'
 ].join('\n'), {
   THREE, game, WF, SETTINGS:{autoLevel:false}, Colliders:{resolve:() => null}, performance:{now:() => 4000},
   DIFF:() => ({id:game.difficulty||'normal'}), buoyReal:() => false, Coop:coop, shores:[sh],
+  traceField:(_o,_r,len)=>len, UI:{toast:noop},
   $:() => ({add:noop, animate:noop, style:{}, dataset:{}, _minute:0, firstElementChild:{}}), Option:class {},
   applyDesktopLook:noop, prepareDiveView:noop, resetDesktopLook:noop, lockPointer:noop,
   camera:{position:v(),rotation:new THREE.Euler()}, touch:{f:0,s:0}, K:noop, IS_TOUCH:false
@@ -111,3 +113,22 @@ for (const state of ['entering','exiting','surface']) {
   assert(!swim(z(4),z(-4)).hit && !sweep(z(4),z(-4)));
 }
 console.log('OK: capsule sweeps, sliding, overlap, peer lifecycle, Diver.update, Dock.update, transitions');
+
+// 瞬时断流不能沿过期坐标拉人或允许交接。恢复后可以继续，超时、上岸或断线则松手。
+game.state='diving';
+const lead=peer([0,-5,2],[0,0,-1],{at:3100,towTo:'me',towLead:true,dpv:true,jet:true});
+peers.set('a',lead);
+d.pos.set(0,-5,0); d.vel.setScalar(0);
+const follow=()=>{ d.tow={id:'a',lead:false,active:false,until:18000}; };
+follow();
+assert(!CoopRules.fresh(lead,4000));
+CoopTrade.pull(.1); assert.equal(d.tow?.active,false); close(d.vel.length(),0);
+lead.at=3990; CoopTrade.pull(.1);
+assert(d.tow?.active); close(d.vel.length(),0);
+lead.p[2]=3; CoopTrade.pull(.1); assert(d.vel.z>0);
+lead.at=3000; d.vel.setScalar(0);
+CoopTrade.pull(.1); assert(d.tow?.active); close(d.vel.length(),0);
+lead.at=2200; CoopTrade.pull(.1); assert.equal(d.tow,null);
+follow(); lead.at=3100; lead.state='shore'; CoopTrade.pull(.1); assert.equal(d.tow,null);
+follow(); lead.state='diving'; coop.detached=true; CoopTrade.pull(.1); assert.equal(d.tow,null);
+console.log('OK: brief pose gap, no stale tow force, recovery, timeout and disconnect');

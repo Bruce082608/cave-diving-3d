@@ -21,6 +21,8 @@ function pace({port=18745,budget=1.5e6,seats=6,now=Date.now}={}) {
     if (route==='/palau/enter' && req.method==='POST') {
       req.resume()
       const full=count()>=seats && !active.has(key)
+      // 检查通过到浏览器真正请求页面之间有一次往返。先短暂占位，避免同时进来的几人都拿到最后一席。
+      if (!full) count(key,now()+15000)
       return res.writeHead(full?503:204,{'Cache-Control':'no-store',...(full?{'Retry-After':'30'}:{})}).end()
     }
     if (route!=='/palau/pass' || req.method!=='GET') return res.writeHead(404).end()

@@ -60,7 +60,16 @@ const nextFrame = () => new Promise(r => setTimeout(r, 0));
 
 // ---------- 设置（本地保存） ----------
 const SETTINGS_KEY = 'wuguang_cave_settings_v1';
-const SAVED_SETTINGS = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+const SAVED_SETTINGS = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      delete raw.__proto__;
+      return raw;
+    }
+  } catch { /* 存储被禁用或旧设置损坏时，用默认设置启动。 */ }
+  return null;
+})();
 const SETTINGS = Object.assign({
   quality: 'high',        // low / medium / high / ultra / extreme
   qualityAuto: true,      // 玩家没有亲自选过画质时，每次启动按硬件推荐
@@ -101,7 +110,14 @@ if (SAVED_SETTINGS && !SAVED_SETTINGS.qualityV2) {
 if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
 if (!SETTINGS.touchPos || typeof SETTINGS.touchPos !== 'object') SETTINGS.touchPos = {};
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
-function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
+if (!SETTINGS.rollTipSeen || typeof SETTINGS.rollTipSeen !== 'object') SETTINGS.rollTipSeen = {};
+for (const [key, min, max, fallback] of [['fov',60,95,75],['sens',.3,2.5,1],['master',0,1,.9],['sfx',0,1,1],['music',0,1,.45]]) {
+  if (!Number.isFinite(SETTINGS[key]) || SETTINGS[key] < min || SETTINGS[key] > max) SETTINGS[key] = fallback;
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); return true; }
+  catch { return false; }
+}
 
 // ---------- 难度：三档用同一个洞、同一套物理与耗气，按难度调整风险与辅助（每个存档位单独记录） ----------
 const DIFFICULTIES = {

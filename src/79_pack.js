@@ -68,7 +68,8 @@ function ropeHTML(hooks) {
     if (!free) return `<div class="hook blocked" data-tip="与相邻气瓶距离过近"><span>×</span></div>`;
     return `<div class="hook dropZone" data-hook="${i}" data-drop="stage" data-accepts="${Object.keys(TANK_ITEM_GAS)}" data-tip="将侧挂瓶拖到此处存放"><span>+</span></div>`;
   });
-  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>已存 ${game.staged.length} 瓶</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
+  const here = hooks.filter(h => h.st).length;
+  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>${bi('此处 ' + here + ' 瓶', here + ' here')}</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
 }
 
 function bindRope(ov, hooks) {

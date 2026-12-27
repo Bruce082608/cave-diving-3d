@@ -1,3 +1,24 @@
+// 测绘轨迹每隔几米才记一点，短暂触底可能刚好落在两次采样之间。复盘只补个人最深点，
+// 不往远征队伍的测绘里写，也不改变完全拟真难度的存图规则。
+function reviewPoints(path, peak) {
+  if (!path?.length) return [];
+  let deepest=0;
+  for (let i=1; i<path.length; i++) if (path[i][1]<path[deepest][1]) deepest=i;
+  if (peak && peak.y<path[deepest][1]) {
+    path=path.slice();
+    deepest=Math.min(peak.index,path.length);
+    path.splice(deepest,0,[peak.x,peak.y,peak.z]);
+  }
+  const end=path.length-1, n=Math.min(end,1199), pts=[];
+  // 长潜水最多 1200 点。首尾保留，离峰值最近的一个内点留给峰值本身。
+  const keep=deepest>0 && deepest<end ? Math.max(1,Math.min(n-1,Math.round(deepest*n/end))) : -1;
+  for (let i=0; i<=n; i++) {
+    const [x,y,z]=path[i===keep ? deepest : Math.round(i*end/(n||1))];
+    pts.push(Math.round(x*10),Math.round(Number(y.toFixed(1))*10),Math.round(z*10));
+  }
+  return pts;
+}
+
 // 出水复盘只读本人轨迹。两幅图按同一采样点联动，不再构建第二个三维场景。
 function showRouteReview() {
   const dialog=$('routeReview'), cv=$('reviewMap'), slider=$('reviewStep');

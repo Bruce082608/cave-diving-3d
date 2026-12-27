@@ -28,7 +28,20 @@ async function main(){
     await p.evaluateOnNewDocument(nick=>{
       localStorage.setItem('wuguang_cave_settings_v1',JSON.stringify({quality:'low',qualityV2:true,qualityAuto:false}))
       localStorage.setItem('wuguang_coop_name_v1',nick)
-      window.WebSocket=class extends WebSocket{ send(s){ if (/^\{"type":"(join|resume|reconnect)"/.test(s)) window.roomSocket=this; super.send(s) } }
+      window.WebSocket=class extends WebSocket {
+        constructor(...args) {
+          super(...args)
+          // 在游戏装上 onmessage 之前拦一次确认，模拟删除已经成功但回复中断。
+          this.addEventListener('message',e=>{
+            if (!window.pickAcks || this!==window.roomSocket || !e.data.includes('pickupAck')) return
+            const m=JSON.parse(e.data)
+            if (m.type!=='pickupAck') return
+            pickAcks.push(m)
+            if (pickAcks.length===1) e.stopImmediatePropagation()
+          })
+        }
+        send(s){ if (/^\{"type":"(join|resume|reconnect)"/.test(s)) window.roomSocket=this; super.send(s) }
+      }
     },nick)
     await p.goto(origin+'/?debug&seed=3061',{waitUntil:'domcontentloaded'})
     console.log(nick,await loaded(p))
@@ -156,8 +169,25 @@ async function main(){
     await b.evaluate(()=>{ dive(); const s=__dbg.Signs.list[0]; __dbg.tp(s.pos.x+s.facing.x*1.5,s.pos.y,s.pos.z+s.facing.z*1.5,Math.atan2(s.facing.x,s.facing.z),0) })
     await new Promise(r=>setTimeout(r,600))
     await shot(b,'sign')
-    await b.evaluate(()=>__dbg.Signs.take(__dbg.Signs.list[0]))
-    await until(a,()=>!__dbg.Signs.list.length)
+    const before=await b.evaluate(()=>{
+      const {Signs}=__dbg, d=__G.diver;
+      window.pickAcks=[];
+      const n=Signs.count(d), s=Signs.list[0];
+      Signs.take(s); Signs.take(s);
+      if (!Signs.list.includes(s) || Signs.count(d)!==n) throw Error('服务器确认前已经移除告示牌或增加了背包数量');
+      return n;
+    })
+    try {
+      await until(a,()=>!__dbg.Signs.list.length)
+      await until(b,()=>pickAcks.length>=2 && !__dbg.Signs.list.length)
+    } catch(e) {
+      console.error(await b.evaluate(()=>({acks:pickAcks.map(({seq,result})=>[seq,result]),state:__G.state,
+        inWater:__dbg.Signs.list.length,inPack:__dbg.Signs.count(__G.diver),connected:!__G.coop.detached && !__G.coop.reconnecting})))
+      throw e
+    }
+    assert.deepEqual(await b.evaluate(()=>[pickAcks[0].result,pickAcks[1].result,
+      pickAcks[0].seq===pickAcks[1].seq,__dbg.Signs.count(__G.diver)]),['ok','ok',true,before+1])
+    console.log('PASS lost pickup reply retried with one sign in the pack')
     await b.evaluate(()=>__dbg.toggleMap(true)); await new Promise(r=>setTimeout(r,400)); await shot(b,'map')
     // 离开页面时正拖着人：遗体留在最后的位置
     assert.deepEqual(errors,[])

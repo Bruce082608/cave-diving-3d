@@ -185,6 +185,7 @@ async function main() {
   const loaded = async p => {
     await p.waitForFunction(() => window.__dbg?.renderer);
     const gpu = await p.evaluate(() => { const gl = __dbg.renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return e && gl.getParameter(e.UNMASKED_RENDERER_WEBGL); });
+    console.log('WebGL:',gpu);
     assert(gpu && !/swiftshader|llvmpipe|warp|microsoft basic render/i.test(gpu), '没有确认硬件渲染：' + gpu);
     await p.waitForSelector('#loading.hidden');
     return gpu;
@@ -323,6 +324,33 @@ async function main() {
     console.log('教练速度通过', JSON.stringify(r));
   }
   // 没有上一张证书时，课可以上，考试不能考
+  async function checkBoard(p) {
+    const problems = await p.evaluate(() => {
+      const rect = el => el.getBoundingClientRect(), route = document.querySelector('.schoolRoute');
+      const limits = rect(route), cards = [...route.querySelectorAll('[data-cert]')], bad = [];
+      if (cards.length !== 9) bad.push('缺证书');
+      for (const [i,b] of cards.entries()) {
+        const r = rect(b);
+        if (r.left < limits.left-1 || r.right > limits.right+1 || r.top < limits.top-1 || r.bottom > limits.bottom+1 ||
+            !b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) bad.push('点不到 '+b.dataset.cert);
+        if (cards.slice(i+1).some(q => {
+          const t=rect(q);
+          return r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top;
+        })) bad.push('卡片互相遮挡 '+b.dataset.cert);
+      }
+      for (const el of document.querySelectorAll('.schoolRoute button,.schoolRoute span,.schoolSteps,.schoolTile,.schoolIntro,.schoolTray')) {
+        if (el.scrollWidth>el.clientWidth+2) bad.push('横向截断 '+el.innerText.slice(0,30));
+      }
+      for (const el of document.querySelectorAll('.schoolTile,.schoolRoute button')) {
+        const b=rect(el), text=rect(el.querySelector('span'));
+        if (text.top<b.top-1 || text.bottom>b.bottom+1) bad.push('文字越过按钮 '+el.innerText.slice(0,30));
+      }
+      const go=document.querySelector('#schoolGo'), r=rect(go);
+      if (!go.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))) bad.push('上课入口被挡住');
+      return bad;
+    });
+    assert.deepEqual(problems, [], p.viewport().width+' 课表 '+problems.join('、'));
+  }
   async function gate() {
     const p = await open(false, { done: ['deep.1', 'deep.2', 'deep.3'], certs: {} });
     await click(p, '#btnSchool'); await click(p, '[data-cert="deep"]');
@@ -333,6 +361,7 @@ async function main() {
     for (const [w, h] of [[2560, 1440], [1366, 768], [1024, 700]]) {
       await p.setViewport({ width: w, height: h }); await new Promise(r => setTimeout(r, 400));
       await shot(p, 'board-' + w);
+      await checkBoard(p);
       const box = await p.evaluate(() => ['.schoolSteps', '.schoolIntro'].map(s => { const e = document.querySelector(s); return [s, e.scrollHeight - e.clientHeight, parseFloat(getComputedStyle(e).fontSize)]; }));
       assert(box.every(b => b[1] <= 2), `${w} 宽度下内容放不下 ` + JSON.stringify(box));
       assert(box[0][2] >= Math.min(24, w / 80), `${w} 宽度下字太小 ` + JSON.stringify(box));
@@ -367,6 +396,20 @@ async function main() {
   async function touch() {
     const p = await open(true, { done: ['ow.1', 'deep.1', 'deep.2'], certs: {} });
     await click(p, '#btnSchool'); if (shots) await new Promise(r => setTimeout(r, 700)); await shot(p, 'touch-board');
+    const checkTouch = async lang => {
+      for (const [width,height] of [[568,320],[667,375],[740,360],[844,390]]) {
+        await p.setViewport({width,height,hasTouch:true,isMobile:true});
+        await new Promise(r=>setTimeout(r,300));
+        await checkBoard(p);
+        if (width===568) await shot(p,'school-small-'+lang);
+      }
+      for (const id of ['cavern','intro','mix','ccr','cave','deco','deep','ccrdeep','ow']) {
+        await p.tap('[data-cert="'+id+'"]');
+        await p.waitForSelector('[data-cert="'+id+'"][aria-pressed=true]',{timeout:5000});
+        await checkBoard(p);
+      }
+    };
+    await checkTouch('zh');
     assert(await p.$eval('#schoolGo', b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), '手机上点不到开始按钮');
     await click(p, '#setClose');
     // 深洞第 3 课的第一步是岸上朗读
@@ -386,6 +429,7 @@ async function main() {
     await p.evaluate(() => { __dbg.I18N.setPreference('en'); __dbg.SchoolBoard.open(); });
     await new Promise(r => setTimeout(r, 900));
     await shot(p, 'touch-en');
+    await checkTouch('en');
     const zh = await p.evaluate(() => { let a = ''; for (const k of Object.keys(__dbg.SCHOOL_COURSES)) { __dbg.SchoolBoard.open(k); a += document.querySelector('#panelCard').innerText; __dbg.SchoolBoard.brief('1'); a += document.querySelector('#panelCard').innerText; __dbg.SchoolBoard.quizStart(); a += document.querySelector('#panelCard').innerText; const c = __dbg.SCHOOL_COURSES[k]; for (const s of [...c.lessons.flatMap(l => l.steps()), ...c.exam(Object.keys(c.items))]) { a += [s.t, s.s].map(v => Array.isArray(v) ? v[1] : v).join(' ').replace(/<kbd>.*?<\/kbd>/g, ''); } } return a + document.querySelector('#panelCard').innerText; });
     assert(!/[\u4e00-\u9fff]/.test(zh), '英文界面里有中文：' + zh);
     console.log('触屏通过');

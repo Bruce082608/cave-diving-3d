@@ -28,6 +28,8 @@ async function main() {
           end:{kind:'surface',title:'始源'},liters:1900,sac:20,avg:11,dist:120,disc:1,cns0:0,cns1:3}]},
         plan:{S:{cen:0,bottom:9,reserve:'half'}},loadout:{stage:1,stageMix:1,mixes:['m18-45'],bat:1,reel:2,glow:1,sign:3}}]))
       localStorage.setItem('wuguang_cave_profile_v1',JSON.stringify({career:1,seconds:3600,active:300,dives:9,distance:4000,depth:52,achievements:['homeWater'],atlas:[{id:'cat',depth:24}]}))
+      localStorage.setItem('wuguang_cave_ocean_v2',JSON.stringify([{v:2,seed:7170419,home:2617,dives:7,
+        difficulty:'casual',zones:['pot','gate'],lastCenote:2,discovered:[0,2,8,81],discSq:[0,12],cells:[345,678],plan:{S:{cen:2}}}]))
     })
     async function boot(slot='') {
       await p.goto(url+slot,{waitUntil:'domcontentloaded',timeout:90000})
@@ -44,15 +46,25 @@ async function main() {
 
     const note=()=>p.$eval('.leafNote',e=>e.textContent)
     await p.evaluate(()=>__dbg.openSlotsPanel())
-    for (const [w,h,name] of [[844,390,'phone'],[740,360,'small'],[1280,800,'desktop']]) {
+    for (const [w,h,name] of [[844,390,'phone'],[740,360,'small'],[568,320,'compact'],[1280,800,'desktop']]) {
       await p.setViewport({width:w,height:h})
-      const fits=await p.evaluate(()=>{
+      const fits=()=>p.evaluate(()=>{
         const leaf=document.querySelector('.logLeaf').getBoundingClientRect(), r=e=>e.getBoundingClientRect()
-        return [...document.querySelectorAll('.logLeaf footer button,.leafFiles button')].every(b=>r(b).bottom<=leaf.bottom+2 && r(b).right<=leaf.right+2 && r(b).height>=20) &&
+        return [...document.querySelectorAll('.logLeaf footer button,.leafFiles button,[data-record-map]')].every(b=>r(b).bottom<=leaf.bottom+2 && r(b).right<=leaf.right+2 && r(b).height>=20) &&
+          document.querySelector('.logLeaf').scrollWidth<=leaf.width+2 &&
           r(document.querySelector('.leafFiles')).top>=r(document.querySelector('.logLeaf footer')).bottom-1 && r(document.querySelector('.logLeaf footer')).top>=r(document.querySelector('.logLeaf dl')).bottom-1
       })
+      assert(await fits(),name+' 洞穴存档页按钮放得下')
       if (shots) await p.screenshot({path:shots+'saves-'+name+'.png'})
-      assert(fits,name+' 存档页的按钮放得下')
+      await p.click('[data-record-map=sea]')
+      await p.waitForSelector('[data-record-map=sea][aria-pressed=true]')
+      assert.equal(await p.$eval('.logLeaf em',e=>e.textContent),'休闲')
+      assert.equal(await p.$eval('.logLeaf dl div:nth-child(3) dd',e=>e.textContent),'7')
+      assert(await fits(),name+' 帕劳存档页按钮放得下')
+      if (shots) await p.screenshot({path:shots+'saves-sea-'+name+'.png'})
+      await p.click('[data-record-map=cave]')
+      assert.equal(await p.$eval('.logLeaf dl div:nth-child(3) dd',e=>e.textContent),'3')
+      assert(await p.evaluate(()=>!__G.world.sea && __G.slot===0 && __G.difficulty==='normal'))
     }
 
     await p.click('[data-slot-out="0"]')
@@ -62,6 +74,19 @@ async function main() {
     assert.match(file,/^洞潜存档1-洞穴2617-\d{8}-\d{4}\.json$/)
     const raw=fs.readFileSync(path.join(dir,file),'utf8'), data=JSON.parse(raw)
     assert.equal(data.kind,'cave-diving-save'); assert.equal(data.slot.seed,2617); assert.equal(data.career.dives,9)
+    assert.equal(data.sea.dives,7)
+    const packed=await p.evaluate(s=>{
+      const {PackGrid,SaveFile}=__dbg
+      const loadout={reel:6,glow:4,bat:4,sign:2,stage:4,stageMix:1,mixes:['m18-45']}
+      const grid=PackGrid.toLayout(PackGrid.fromLoadout(loadout))
+      const items=grid.filter(i=>i.x!==-1), tanks=grid.filter(i=>i.x===-1)
+      for (const t of tanks) t.y=4-t.y
+      const layout=[...items,...tanks]
+      const clean=SaveFile.clean({...s,loadout,loadoutGrid:layout})
+      return {length:clean.loadoutGrid.length, original:layout, restored:PackGrid.toLayout(PackGrid.fromLoadout(clean.loadout,clean.loadoutGrid))}
+    },data.slot)
+    assert.equal(packed.length,21)
+    assert.deepEqual(packed.restored,packed.original,'满背包时也要恢复自定义挂位和配气')
 
     // 坏文件：说明原因，不弹确认，不改动任何存档位
     async function feed(name,body,index) {
@@ -71,14 +96,44 @@ async function main() {
       await chooser.accept([f])
     }
     const slots=()=>p.evaluate(()=>localStorage.getItem('wuguang_cave_slots_v3'))
+    const regions=()=>p.evaluate(()=>localStorage.getItem('wuguang_cave_ocean_v2'))
     const before=await slots()
-    for (const [name,body] of [['a.json','not json'],['b.json','{"slot":{"seed":5}}'],['c.json',JSON.stringify({...data,version:9})],['d.json',JSON.stringify({...data,slot:{seed:'2617'}})]]) {
+    const beforeSea=await regions()
+    for (const [name,body] of [['a.json','not json'],['b.json','{"slot":{"seed":5}}'],['c.json',JSON.stringify({...data,version:9})],['d.json',JSON.stringify({...data,slot:{seed:'2617'}})],
+      ['sea-wrong.json',JSON.stringify({...data,sea:{...data.sea,home:12345}})],['sea-new.json',JSON.stringify({...data,sea:{v:3}})]]) {
       await feed(name,body,1)
       await p.waitForSelector('.leafNote.bad',{timeout:5000})
       assert((await note()).length>5)
       assert(!await p.$('#stationConfirm[open]'))
     }
     assert.equal(await slots(),before,'坏文件不改动存档')
+    assert.equal(await regions(),beforeSea)
+
+    // 首页没带海域模型，也要能还原两张图。先取消，再让第二次写入失败，两份原档都应留下。
+    await feed('cancel.json',raw,1)
+    await p.waitForSelector('#stationConfirm[open]')
+    assert.match(await p.$eval('#confirmDetail',e=>e.textContent),/帕劳.*7 次/)
+    await p.click('#confirmNo')
+    assert.equal(await slots(),before)
+    assert.equal(await regions(),beforeSea)
+    await feed('quota.json',raw,1)
+    await p.waitForSelector('#stationConfirm[open]')
+    await p.evaluate(()=>{
+      const orig=Storage.prototype.setItem
+      window.slotWrites=0
+      Storage.prototype.setItem=function(k,v){
+        if (/^wuguang_cave_(slots_v3|ocean_v2)$/.test(k) && ++window.slotWrites===2) {
+          Storage.prototype.setItem=orig
+          throw new DOMException('No space','QuotaExceededError')
+        }
+        return orig.call(this,k,v)
+      }
+    })
+    await p.click('#confirmYes')
+    await p.waitForSelector('.leafNote.bad')
+    assert.equal(await p.evaluate(()=>window.slotWrites),2)
+    assert.equal(await slots(),before,'写入失败还原洞穴')
+    assert.equal(await regions(),beforeSea,'写入失败还原帕劳')
 
     // 夹带代码、越界编号和超大数值：危险部分去掉，其余照常导入
     const bad=structuredClone(data)
@@ -89,6 +144,7 @@ async function main() {
     bad.slot.loadout.reel=1e9; bad.slot.history.push({num:'x'}); bad.slot.gen=[{p:['a'],n:1}]
     bad.slot.trails.push([1,2],['a','b','c','d','e','f']); bad.slot['__proto__x']=1
     bad.career.achievements.push('<b>'); bad.career.dives=40
+    bad.sea.zones.push('unknown','pot'); bad.sea.discovered.push(82); bad.sea.discSq.push(13)
     await feed('evil.json',JSON.stringify(bad),2)
     await p.waitForSelector('#stationConfirm[open]',{timeout:8000})
     assert.match(await p.$eval('#confirmDetail',e=>e.textContent),/洞穴 #2617 · 正常 · .*下潜 3 次/)
@@ -108,6 +164,18 @@ async function main() {
     assert.equal(got[2].loadoutGrid.find(i=>i.type==='stageMix').gas,'m18-45')
     assert(!/[<>]/.test(JSON.stringify(got[2].divelog)))
     assert.equal(JSON.stringify(got[0]).length>100,true)
+    const sea=JSON.parse(await regions())[2]
+    assert.equal(sea.home,2617); assert.equal(sea.dives,7); assert.equal(sea.lastCenote,2)
+    assert.deepEqual(sea.zones,['pot','gate']); assert.deepEqual(sea.cells,[345,678])
+    assert.deepEqual(sea.discovered,[0,2,8,81]); assert.deepEqual(sea.discSq,[0,12]); assert.equal(sea.plan.S.cen,2)
+    // 用不带帕劳的同种子存档覆盖：明确提示，并且不会复活这张图上一次的进度。
+    await feed('cave-only.json',JSON.stringify({...data,career:null,sea:undefined}),2)
+    await p.waitForSelector('#stationConfirm[open]')
+    assert.match(await p.$eval('#confirmDetail',e=>e.textContent),/帕劳.*清除/)
+    await p.click('#confirmYes')
+    await p.waitForFunction(()=>document.querySelector('.leafNote').textContent.startsWith('已导入'))
+    assert.equal(JSON.parse(await regions())[2],null)
+    assert.equal(JSON.parse(await regions())[0].dives,7)
 
     // 切到导入的存档能正常进游戏，内容一致
     await boot('&slot=3')
@@ -132,7 +200,7 @@ async function main() {
     assert.deepEqual(await p.evaluate(()=>[__G.dives,JSON.parse(localStorage.getItem('wuguang_cave_profile_v1')).dives,[...__G.achievements]]),[12,40,['homeWater']])
     assert.deepEqual(errors,[])
     await p.goto('about:blank')
-    console.log('PASS: export, bad files refused, hostile content stripped, import to other and current slots, career merge')
+    console.log('PASS: export, both maps, cancel, quota rollback, bad files refused, other/current slots, career merge')
   } finally { await browser.close(); fs.rmSync(dir,{recursive:true,force:true}) }
 }
 main().catch(e=>{ console.error(e); process.exit(1) })

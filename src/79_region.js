@@ -30,7 +30,7 @@ const RegionBoard = (() => {
     'M30-10c14 34-12 52 8 82s-6 34 2 50M66-10c10 30-10 54 10 80s-2 36 6 52M104-10c6 30-8 50 12 78s0 36 8 54M144-10c4 28-6 48 12 74s2 38 8 58M184-10c2 26-4 46 10 70s4 40 6 62',
   ];
   const LOCK = '<svg class="regionLock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.6c.8 0 1.4.6 1.4 1.4v7.2c0 .8-.6 1.4-1.4 1.4H6.4c-.8 0-1.4-.6-1.4-1.4v-7.2c0-.8.6-1.4 1.4-1.4zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>';
-  let at = 0, scene = 0, timer = 0, door = false, saved = false, going = false;
+  let at = 0, scene = 0, timer = 0, door = false, saved = false;
   const home = location.hostname === 'cavediving3d.com';
   const here = () => SEA ? 'sea' : 'cave';
   const open8 = () => hasAllAchievements(game.achievements);
@@ -107,16 +107,22 @@ const RegionBoard = (() => {
     ($('regionGo') || $('panelCard').querySelector(`[data-map="${MAPS[at].id}"]`)).focus({ preventScroll: true });
   }
   async function enter(id) {
-    if (going) return;
+    const button = $('regionGo');
+    if (!button || button.disabled || !canGo(id)) return;
+    // 每次改选、重新打开或去更换存档都会换掉按钮。迟到的回复只能更新发出请求的那一页。
+    const current = () => button === $('regionGo') && !$('panel').classList.contains('hidden') && MAPS[at].id === id;
     if (id === here()) { clearInterval(timer); $('panel').classList.add('hidden'); startExpedition(() => open(id)); return; }
     let to = SEA_EDITION === 'web' ? '/' : '';
     if (id === 'sea' && !SEA_EDITION) {
-      const say = t => { const el = $('panelCard').querySelector('.regionErr'); if (el) el.textContent = t; };
-      going = true; $('regionGo').disabled = true; say('');
-      try { to = await PalauDoor.enter(); } catch (e) { say(e.message); return; } finally { going = false; if ($('regionGo')) $('regionGo').disabled = false; }
-      if ($('panel').classList.contains('hidden')) return;      // 等的时候玩家关掉了选图页
+      const note = $('panelCard').querySelector('.regionErr'), label = button.textContent;
+      button.disabled = true; button.textContent = bi('正在连接…','Connecting…'); note.textContent = '';
+      try { to = await PalauDoor.enter(); }
+      catch (e) { if (current()) note.textContent = e.message; return; }
+      finally { button.disabled = false; button.textContent = label; }
+      if (!current()) return;
     }
-    clearInterval(timer); writeSave(); flag('go');
+    if (writeSave() === false && (!await confirmUnsavedReload() || !current())) return;
+    clearInterval(timer); flag('go');
     try { if (id === 'sea') localStorage.setItem(REGION_KEY, 'sea'); else localStorage.removeItem(REGION_KEY); } catch (e) {}
     if (QS.has('sea')) { QS.delete('sea'); history.replaceState(null, '', location.pathname + (QS.size ? '?' + QS : '')); }
     CareerVault.reload(to);
@@ -126,7 +132,7 @@ const RegionBoard = (() => {
     if (SEA_EDITION) return;
     [door, saved] = await Promise.all([PalauDoor.state().then(e => !!e, () => false), PalauPack.saved()]);
     const card = $('panelCard').querySelector('.regionMap[data-map=sea] small'); if (!card || $('panel').classList.contains('hidden')) return;
-    [card.className, card.innerHTML] = status(MAPS[1]); if (MAPS[at].id === 'sea') pick(at);
+    [card.className, card.innerHTML] = status(MAPS[1]); if (MAPS[at].id === 'sea' && !$('regionGo')?.disabled) pick(at);
   }
   // 换图或换存档刷新页面以后接着原来的步骤
   function arrive() {

@@ -59,7 +59,8 @@ async function check(browser,touch) {
 
   await p.evaluate(at=>{ __dbg.tp(...at); hold(at,40) },spots.floor)
   if (touch) await p.evaluate(()=>document.querySelector('#quickHud [data-slot="2"]').click())
-  else await p.evaluate(()=>dispatchEvent(new KeyboardEvent('keydown',{code:'KeyP'})))
+  else await p.keyboard.press('p')
+  assert.equal(await p.$eval('#signText',e=>e.value),'','立牌快捷键不能变成第一个字')
   assert(await p.evaluate(()=>__dbg.Signs.editing && document.querySelector('#signOk').disabled && __G.stagePickerOpen))
   if (touch) { await p.tap('#signPhrases button:nth-child(4)'); assert.equal(await p.$eval('#signText',e=>e.value),'前方很窄，先摘瓶') }
   // 打字时按到的游戏快捷键不能生效

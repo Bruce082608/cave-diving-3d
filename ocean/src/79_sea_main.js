@@ -4,27 +4,34 @@
 // =====================================================================
 // 存档与洞穴存档位一一对应，但另存一份。home 记下所属洞穴的种子，存档位被重随或删除后这份就作废。
 const SeaSave = {
-  all() { try { const a = JSON.parse(localStorage.getItem(SEA_SAVE_KEY) || 'null'); return Array.isArray(a) ? a.slice(0, MAX_SLOTS) : []; } catch (e) { return []; } },
-  home() { return loadAllSlots()[game.slot]?.seed || 0; },
   load() {
     const slots = loadAllSlots(); game.slot = getActiveSlotIndex(slots);
-    const r = this.all()[game.slot];
-    return r && r.home === (slots[game.slot]?.seed || 0) ? r : null;
+    // 新设备可能直接打开 /palau/。先给它一个可导出的存档位，兼容旧版未绑定洞穴的进度。
+    this.cave = slots[game.slot] || {seed: genUniqueSeed(slots), updatedAt: Date.now()};
+    let r;
+    try {
+      r = loadRegionSlots()[game.slot];
+      if (!slots[game.slot]) {
+        slots[game.slot] = this.cave;
+        r = r?.v === 2 && r.home === 0 ? {...r, home: this.cave.seed} : null;
+        replaceSlot(slots, game.slot, r, game.slot);
+      }
+    } catch (e) { saveFailed(e); }
+    this.revision = slotRevision(r);
+    return r?.v === 2 && r.home === this.cave.seed ? r : null;
   },
-  // 从文件导入：固定地图的节点编号不变，按同一套规则核对
-  clean(raw, home) {
-    if (!raw || typeof raw !== 'object' || raw.v !== 2) return null;      // 旧图的进度对不上新图的编号
-    const zones = Array.isArray(raw.zones) ? raw.zones.filter(id => SEA_ZONES.some(z => z.id === id)) : [];
-    return { v: 2, home, zones, ...SaveFile.clean({ ...raw, seed: SEA_SEED, gen: undefined }, seaWorld(() => -20)) };
-  },
-  put(index, r) { const a = this.all(); while (a.length < MAX_SLOTS) a.push(null); a[index] = r; localStorage.setItem(SEA_SAVE_KEY, JSON.stringify(a)); },
+  snapshot() { return { v: 2, home: this.cave.seed, zones: [...SEA.zones], ...slotData() }; },
   write() {
     if (game.coop || game.observer || !game.world || !game.explore) return;
     try {
-      const a = this.all(); while (a.length < MAX_SLOTS) a.push(null);
-      a[game.slot] = { v: 2, home: this.home(), zones: [...SEA.zones], ...slotData() };
-      localStorage.setItem(SEA_SAVE_KEY, JSON.stringify(a));
-    } catch (e) { saveFailed(e); }
+      const cave = loadAllSlots()[game.slot], a = loadRegionSlots();
+      if (slotReadError) throw slotReadError;
+      if (cave?.seed !== this.cave.seed || slotRevision(a[game.slot]) !== this.revision) return saveFailed(null, true);
+      a[game.slot] = this.snapshot();
+      localStorage.setItem(REGION_SAVE_KEY, StoredSlots.encode(a));
+      this.revision = slotRevision(a[game.slot]);
+      return saveSucceeded();
+    } catch (e) { return saveFailed(e); }
   },
 };
 // 每组洞穴单独布主绳：洞口当作出口，箭头永远指向最近的开阔水域
@@ -80,7 +87,8 @@ function seaRay(o, dir, maxD) {
 }
 if (SEA) Object.assign(SEA, {
   optics: SeaOptics, airKey: .33, zones: new Set(), props: [], fog: .024, shoal: 0, inside: 0, flow: new THREE.Vector3(), sun: new THREE.Vector3(), sky: new THREE.Vector3(),
-  save() { SeaSave.write(); },
+  save() { return SeaSave.write(); },
+  exportSave() { return { slot: SeaSave.cave, sea: SeaSave.snapshot() }; },
   async boot(career, carried) {
     game.sea = SEA;
     SEA_LEAN.start();

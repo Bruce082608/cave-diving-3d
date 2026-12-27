@@ -36,6 +36,30 @@ const html = path.resolve(process.argv[2] || path.join(__dirname, '../洞穴潜�
       assert.equal(r.quality, q); assert.equal(r.h, q === 'low' ? 432 : 720); assert.equal(r.shadow, q !== 'low');
       assert.equal(r.pending, 0); assert.equal(r.focus, 'setQ');
     }
+    const adaptive = await p.evaluate(() => {
+      const {adaptive:a, post, settings, flashlight} = __dbg;
+      const record = () => [a.level,post.samples,flashlight.castShadow];
+      const initial = record();
+      for (let n=0;n<80;n++) a.sample(1/60,60);
+      a.sample(.8,60); a.sample(1/60,60);
+      const isolated = record();
+      for (let n=0;n<4;n++) a.sample(.8,60);
+      const slow = record();
+      for (let n=0;n<9;n++) a.sample(.8,60);
+      const stalled = record();
+      for (let n=0;n<3700;n++) a.sample(1/60,60);
+      const recovered = record();
+      settings.aa='msaa'; a.apply(6); const manual = record();
+      settings.aa='auto'; a.apply(0);
+      return {initial, isolated, slow, stalled, recovered, manual, quality:settings.quality};
+    });
+    console.log('自适应', adaptive);
+    assert.deepEqual(adaptive.isolated,adaptive.initial);
+    assert.equal(adaptive.slow[0],3);
+    assert.deepEqual(adaptive.stalled,[6,0,true]);
+    assert.deepEqual(adaptive.recovered,adaptive.initial);
+    assert.deepEqual(adaptive.manual,[6,adaptive.initial[1],true]);
+    assert.equal(adaptive.quality,'extreme');
     assert.deepEqual(errors, []);
     console.log('画质切换通过');
   } finally { await browser.close(); }

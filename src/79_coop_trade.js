@@ -135,9 +135,15 @@ const CoopTrade=(()=>{
   // 双方都在快照中点名对方才牵引。只对本地速度施力，仍由正常碰撞求解位置。
   function pull(dt) {
     const d=game.diver,t=d.tow,p=Coop.peers.get(t.id),now=performance.now();
-    if (!Coop.started || Coop.detached || !CoopRules.fresh(p,now) || d.dead || d.onLine ||
-        (t.lead && (!powered(d) || !d.dpvOn)) || (!t.active && now>t.until) ||
-        !clear(d.pos.toArray(),p.p)) return releaseTow();
+    if (!Coop.started || Coop.detached || p?.state!=='diving' || d.dead || d.onLine ||
+        (t.lead && (!powered(d) || !d.dpvOn)) || (!t.active && now>t.until)) return releaseTow();
+    // 短暂停顿时保留已发出的邀请或连接，但不沿旧坐标牵引，也不凭它确认拖带。
+    // 恢复后仍须重新检查岩壁、距离和双方意愿。交接物品的时限保持不变。
+    if (!CoopRules.fresh(p,now)) {
+      if (now-p.at<1500) return;
+      return releaseTow();
+    }
+    if (!clear(d.pos.toArray(),p.p)) return releaseTow();
     const delta=ray.fromArray(p.p).sub(d.pos),dist=delta.length();
     if (dist>(t.active?5:2.5)) return releaseTow();
     if (p.towTo!==Coop.room.me || !!p.towLead===t.lead) {

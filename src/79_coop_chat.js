@@ -118,17 +118,33 @@ const CoopChat = (() => {
     e.preventDefault(); e.stopImmediatePropagation();
     open();
   }
+  // 有草稿时 placeholder 完全看不见。直接在发送键上倒计时，保留输入，计时结束不代发。
+  let sendTimer;
+  function readyToSend() {
+    clearTimeout(sendTimer);
+    const button=form.querySelector('button');
+    button.disabled=false; button.textContent=bi('发送','Send');
+  }
+  function waitToSend(ms, offline=false) {
+    clearTimeout(sendTimer);
+    const button=form.querySelector('button'), until=performance.now()+ms;
+    const tick=()=>{
+      const left=until-performance.now();
+      if (left<=0) return readyToSend();
+      button.disabled=true;
+      button.textContent=offline ? bi('未连接','Offline') : Math.ceil(left/1000)+bi(' 秒',' s');
+      sendTimer=setTimeout(tick,Math.min(500,left+1));
+    };
+    tick();
+  }
   function submit() {
     const text=clean(input.value,120);
     if (!text) { if (mode==='game') close(); return; }
     const now=performance.now();
     said=said.filter(t=>now-t<5000);
-    if (said.length>=5 || now-(said.at(-1)||-1e9)<400) {
-      input.placeholder='发得太快了，稍等一下…';
-      setTimeout(()=>{ input.placeholder='说点什么…'; },1500);
-      return;
-    }
-    if (!api.chat(text)) return;
+    const retry=Math.max(said.length>=5 ? said[0]+5000 : 0,(said.at(-1)??-1e9)+400)-now;
+    if (retry>0) return waitToSend(retry);
+    if (!api.chat(text)) return waitToSend(1200,true);
     said.push(now);
     input.value='';
     if (mode==='game') close();
@@ -201,7 +217,7 @@ const CoopChat = (() => {
     root.classList.remove('typing');
     input.blur();
     sync();
-    if (mode==='game' && game.state==='diving' && !covered()) lockPointer();
+    if (mode==='game' && (game.state==='diving' || Dock.walking()) && !covered()) lockPointer();
     updateClickHint();
   }
   // 远征中避开左上角地点字幕和左下角潜水电脑
@@ -263,7 +279,12 @@ const CoopChat = (() => {
   }
   return {
     mount,add,system,hear,sync,open,close,clean,
-    clear() { lines.length=0; seen.clear(); heard.clear(); unread=0; if (log) log.replaceChildren(); if (pill) badge(); },
+    clear() {
+      lines.length=said.length=0; seen.clear(); heard.clear(); unread=0;
+      if (input) { input.value=''; readyToSend(); }
+      if (log) log.replaceChildren();
+      if (pill) badge();
+    },
     load(list) { if (Array.isArray(list)) list.slice(-80).forEach(add); },
     dump:()=>lines.slice(-40),
     recent:n=>lines.filter(l=>!l.sys).slice(-n),

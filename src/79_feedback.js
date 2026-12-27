@@ -12,6 +12,7 @@ function mountFeedback() {
   // target 是待回复的留言列表，单条回复和统一回复共用。picked 按编号记住勾选的留言。
   let author=false, busy=false, dropped=false, target=null, draft='', events, rev=-1, cursor, shown=0, request=0;
   const picked=new Map();
+  const batchLimit=100;  // 与信箱服务的一次统一回复上限相同
   let voter=pref('voter'), voted;
   if (!/^[a-f0-9]{32}$/.test(voter||'')) {
     voter=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -106,8 +107,9 @@ function mountFeedback() {
         const paint=()=>{ choose.textContent=picked.has(p.id)?'已选':'选中'; choose.setAttribute('aria-pressed',String(picked.has(p.id))); };
         reply.onclick=()=>{ if (!busy) compose([p]); };
         choose.className='mailPick';
-        choose.onclick=()=>{ if (picked.has(p.id)) picked.delete(p.id); else picked.set(p.id,p); paint(); batch(); };
-        if (picked.has(p.id)) picked.set(p.id,p);
+        choose.onclick=()=>{ if (picked.has(p.id)) picked.delete(p.id); else pick(p); paint(); batch(); };
+        // 别处已经改过这条留言，不要默默替旧勾选换成新版本。
+        if (picked.has(p.id) && picked.get(p.id).changed!==p.changed) picked.delete(p.id);
         paint();
         post.append(reply,choose);
       }
@@ -149,8 +151,18 @@ function mountFeedback() {
     paint();
     return el;
   }
+  function pick(p) {
+    if (picked.has(p.id)) return true;
+    if (picked.size>=batchLimit) {
+      state.textContent=bi('一次最多选 100 条','Select up to 100 at a time');
+      return false;
+    }
+    picked.set(p.id,p);
+    return true;
+  }
   function batch() {
     $('mailPicked').textContent=picked.size?'已选 '+picked.size+' 条':'';
+    $('mailPicked').hidden=!picked.size;
     $('mailUnify').disabled=!picked.size;
   }
   let visible=new Map();
@@ -248,11 +260,16 @@ function mountFeedback() {
       showWriting(false);
     });
   };
-  $('mailAll').onclick=()=>{
-    for (const p of visible.values()) if (!p.reply && !p.status) picked.set(p.id,p);
+  function repaintPicks() {
     const notice=feed.querySelector('.mailNotice');
     feed.replaceChildren(...(notice?[notice]:[]),...[...visible.values()].map(card));
     batch();
+  }
+  $('mailPicked').onclick=()=>{ picked.clear(); repaintPicks(); };
+  $('mailAll').onclick=()=>{
+    // 旧公告也会出现在时间线里，但公告不能回复，带上一条就会让整批提交失败。
+    for (const p of visible.values()) if (p.kind!=='notice' && !p.reply && !p.status && !pick(p)) break;
+    repaintPicks();
   };
   $('mailUnify').onclick=()=>{ if (!busy && picked.size) compose([...picked.values()]); };
   auth.onclick=()=>{

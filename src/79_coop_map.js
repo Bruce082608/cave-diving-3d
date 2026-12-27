@@ -179,7 +179,10 @@ const CoopMap = (() => {
   function settle(owner,m) {
     const slots=loadAllSlots(), s=slots[owner.slot];
     if (!s || s.seed!==owner.seed || game.coop) return false;
-    const live=owner.slot===game.slot && game.world.seed===s.seed;
+    // 同一个种子也可能已经由别的标签页另存过。补交的测绘可以并入磁盘上的新档，
+    // 但不能让旧页面因此重新获得整份存档的写入权。
+    const onScreen=owner.slot===game.slot && game.world.seed===s.seed;
+    const live=onScreen && slotRevision(s)===openRevision;
     const w=live?game.world:generateWorld(s.seed,WORLD_CODE(),s.gen||false);
     const ex=live?game.explore:new Explore();
     if (!live) ex.initSamples(w);
@@ -253,6 +256,8 @@ const CoopMap = (() => {
       refreshMaps();
     }
     saveAllSlots(slots);
+    if (live) openRevision = slotRevision(s);
+    else if (onScreen) saveFailed(null,true);
     return true;
   }
   function refreshMaps() {
@@ -267,6 +272,8 @@ const CoopMap = (() => {
     try {
       const slots = loadAllSlots(), s = slots[owner.slot];
       if (!s || s.seed !== owner.seed) return false;
+      const trip=game.coop.trip;
+      if (trip.ownerRevision!=null && trip.ownerRevision!==slotRevision(s)) return false;
       if (!base) base = { trails: Array.isArray(s.trails) ? s.trails : [] };
       const cells = new Set(s.cells || []);
       for (const k of game.explore.cells.keys()) cells.add(k);
@@ -281,6 +288,7 @@ const CoopMap = (() => {
       s.laidColors = laidColors();
       s.signs = Signs.save();
       saveAllSlots(slots);
+      trip.ownerRevision=slotRevision(s);
       return true;
     } catch (e) {
       console.warn('房主存档写入失败：', e);

@@ -174,7 +174,7 @@ const QuickBar = (() => {
     own[index] = key;
     if (own === slots) {
       SETTINGS.quickSlots = slots.slice();
-      try { saveSettings(); } catch { UI.toast('快捷栏仅在本次游戏中生效', 'warn'); }
+      if (!saveSettings()) UI.toast('快捷栏仅在本次游戏中生效', 'warn');
     }
     update(bar, bar.diver);
     audio.gear('place',.7);

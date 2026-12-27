@@ -119,13 +119,17 @@ async function test() {
     await b.waitForSelector('#mailPosts article.mailNotice:first-child')
     // 同一地址 20 秒内只收一条，另外两位玩家的留言直接写进测试库。
     const db=new DatabaseSync(join(feedbackDir,'feedback.sqlite'))
+    db.prepare("INSERT INTO posts(kind,body,created,changed) SELECT 'notice',?,?,max(changed)+1 FROM posts").run('新公告置顶，旧公告仍可阅读',Date.now())
     for (const text of ['希望能收回布错的绳','手机按键可以再大一点吗'])
       db.prepare("INSERT INTO posts(kind,body,created,changed) SELECT 'idea',?,?,max(changed)+1 FROM posts").run(text,Date.now())
     db.close()
     await a.click('#mailRefresh')
-    await a.waitForFunction(()=>document.querySelectorAll('#mailPosts article').length===4)
+    await a.waitForFunction(()=>document.querySelectorAll('#mailPosts article').length===5)
     await a.click('#mailAll')
-    assert.equal(await a.$eval('#mailPicked',e=>e.textContent),'已选 2 条')
+    assert.equal(await a.$eval('#mailPicked',e=>e.textContent),'已选 2 条','旧公告不是待回复的留言')
+    await a.click('#mailPicked')
+    assert(await a.$eval('#mailUnify',e=>e.disabled))
+    await a.click('#mailAll')
     await shot(a,'batch')
     await a.click('#mailUnify')
     await a.type('#mailBody','两个都做好了，谢谢！')
@@ -160,7 +164,7 @@ async function test() {
     await b.setViewport({width:844,height:390,hasTouch:true})
     await b.tap('#btnFeedback')
     await b.waitForSelector('#feedbackDialog[open]')
-    for (let n=4;n;n--) {
+    for (let n=5;n;n--) {
       await a.waitForFunction(n=>document.querySelectorAll('#mailPosts article').length===n && !document.querySelector('#mailUnify').matches('[data-busy]'),{},n)
       await a.click('#mailPosts article button:last-of-type')
       await a.click('#confirmYes')

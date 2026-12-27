@@ -92,6 +92,21 @@ async function main(){
     assert(await mobile.$eval('#coopFace',el=>el.scrollTop>0 && el.scrollWidth<=el.clientWidth),'联机大厅可滚动且无横向溢出')
     await shot(mobile,'touch-bottom')
     console.log('Touch swipe on cards and dialog verified')
+    // 搜索全角数字，确认只留下目标房间。发送过快要能看到等待时间，未发出的草稿不应带进下一间。
+    await host.type('#lobbyFilter','夜潜小队 ３')
+    assert.equal(await host.$$eval('#lobbyList button',a=>a.length),1)
+    await host.click('#lobbyList button')
+    await host.waitForSelector('#chatInput',{visible:true})
+    assert.deepEqual(await host.evaluate(()=>{
+      const form=document.getElementById('chatForm'), input=document.getElementById('chatInput')
+      for (const v of ['出发前集合','仅在这个房间保留']) { input.value=v; form.requestSubmit() }
+      return [input.value,form.querySelector('button').disabled,form.querySelector('button').textContent]
+    }),['仅在这个房间保留',true,'1 秒'])
+    await host.waitForSelector('#chatForm button:enabled')
+    await host.click('#coopBack')
+    await host.waitForSelector('#coopHome',{visible:true})
+    assert.equal(await host.$eval('#chatInput',e=>e.value),'')
+    await host.$eval('#lobbyFilter',e=>{e.value='';e.dispatchEvent(new Event('input'))})
     for (const b of bots) b.close()
     await host.type('#coopRoomName','接力潜水')
     assert(await host.$eval('#coopSourceLabel',e=>e.textContent.includes('当前') && e.textContent.includes('#2617')))

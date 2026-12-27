@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='3' width='32' height='26' rx='4' fill='%23bf402e'/%3E%3Cpath d='M1 5L31 27' stroke='%23fff9e7' stroke-width='5'/%3E%3C/svg%3E">
 <meta name="apple-mobile-web-app-title" content="我来负责惊慌失措">
 <meta name="application-name" content="我来负责惊慌失措">
 <title>我来负责惊慌失措 · 洞穴潜水</title>
@@ -528,7 +529,7 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 @media(max-width:1000px){
   body:not(.touch) .achievementNotice{font-size:12px}
 }
-body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
+body.guide-open #achievementNotices,body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
 #stagePicker,#signEditor{z-index:29;background:rgba(2,8,10,.35)}
 #signEditor .card{width:min(470px,94vw);padding:18px 20px}
 #signEditor h2{margin:0 0 10px;font-size:19px}
@@ -1582,6 +1583,11 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-acti
 #dockExit:hover{opacity:1}
 #dockUse{bottom:8%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:17px;font-weight:500;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;isolation:isolate}
 #dockUse:disabled{display:none}
+#dockGuide{top:calc(max(12px,env(safe-area-inset-top)) + 50px);left:50%;transform:translateX(-50%);padding:6px 13px;max-width:72vw;
+  width:max-content;text-align:center;text-wrap:balance;border-radius:16px;background:#07191ee0;color:#fff9e7;font-size:14px;line-height:1.55}
+#dockGuide kbd{color:#f6d683;border-color:#f6d68370;font:600 1em var(--f-sans)}
+#dockUse[data-target="jump"] + #dockGuide{display:none}
+body.touch #dockGuide{font-size:12px;padding:4px 10px;max-width:62vw}
 #dockMap{top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);height:46px;padding:0 14px;white-space:nowrap;font-size:15px;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;opacity:.85}
 #dockMap:hover{opacity:1}
 #dockMap kbd{background:#fff7dc;border:none;color:#15201d;font:600 14px/1.65 var(--f-num);text-shadow:none;margin-right:8px;box-shadow:0 2px 4px #0007}
@@ -2523,7 +2529,8 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 #feedbackDialog #mailLogin .primary{background:#ffd98f;color:#142b27;font-weight:600}
 #feedbackDialog #mailLogin button{padding:.45em 1.3em;font-size:.95em}
 #mailBatch{margin-top:.5em;padding:.35em .5em;border-radius:5px;background:#ffd98f1f}
-#mailPicked{flex:1;text-align:center;font-size:.85em;color:#ffd598}
+#feedbackDialog #mailPicked{flex:1;text-align:center;font-size:.85em;color:#ffd598;padding:3px;border:0;background:none;box-shadow:none}
+#mailPicked::after{content:' ×'}
 #mailBatch button:disabled{opacity:.45}
 #mailScroll i{font-style:normal;font-size:.76em;line-height:1.6;padding:0 .6em;border-radius:99px;margin-right:auto;color:#0d2c2a;background:#9fd3c4}
 #mailScroll i[data-status=done]{background:#ffd98f}
@@ -2592,12 +2599,21 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu .mbtns button{letter-spacing:.15em;min-height:clamp(42px,6.35dvh,92px);font-size:clamp(18px,min(1.55vw,2.84dvh),38px)}
 #menu #btnContinue{font-size:clamp(21px,min(1.98vw,3.67dvh),46px);font-weight:bold;min-height:clamp(48px,7.8dvh,112px)}
 #menu #btnCoop svg{display:none}
+#menu #saveProblem{position:absolute;z-index:4;top:max(1.5dvh,env(safe-area-inset-top));right:max(3vw,env(safe-area-inset-right));
+  width:max-content;box-sizing:border-box;max-width:48vw;display:flex;align-items:center;gap:12px;background:#111b1ef5;border:1px solid #f3c47a99;
+  color:#ffe0a6;border-radius:12px;padding:2px 12px;font-size:clamp(12px,1.6dvh,16px);line-height:1.25}
+#menu #saveRescue{color:#fff3d7;text-decoration:underline;text-underline-offset:3px;min-height:32px;font-size:inherit;white-space:nowrap}
+#menu.survey #saveProblem{display:none}
+@media(max-height:650px) and (orientation:landscape){
+  #menu #saveProblem:not(.hidden) ~ #menuMap .holoHead{display:none}
+}
 .mbtns small,#diveTotals,#censusTotal,#menu .warnline{font:400 clamp(12px,1vw,21px)/1.6 var(--f-sans);letter-spacing:.055em;color:#aec9c6}
 .mbtns small{margin-left:1.4em}
 #newSite{max-width:min(40em,46vw);margin:1.1em 0 0;font:400 clamp(12px,1vw,21px)/1.65 var(--f-sans);letter-spacing:.04em;color:#dcebe6;text-shadow:0 1px 4px #000,0 0 10px #001316}
 #newSite a{color:#f4cf7a;font-weight:600;text-underline-offset:.2em}
 #newSite a:hover{color:#ffe4a6}
 #newSite small{display:block;margin:0;font-size:.92em;color:#aec9c6}
+#newSite.fileSite small{display:inline-block;margin-left:1em;letter-spacing:0}
 #censusTotal{margin-top:.5em}
 #censusTotal b{color:#f0cf95;font-weight:600}
 #diveTotals,#menu .warnline{max-width:37vw;margin-top:1.2em}
@@ -2680,6 +2696,32 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
   #btnSurvey{word-spacing:normal}
   #menu #titleFoot button{letter-spacing:0}
   #menu #titleFoot #btnFeedback{margin-left:0;--mail-size:56px}
+}
+@media(max-height:410px) and (orientation:landscape){
+  #menu #titleFoot #btnFeedback{--mail-size:clamp(50px,7vw,62px);margin-top:0;gap:1px}
+  #menu .mbtns small{letter-spacing:0;margin-left:.75em}
+  #menu #newSite.fileSite{white-space:nowrap}
+  #menu #newSite.fileSite small{font-size:11px;margin-left:.8em}
+}
+/* 最窄的横屏让存档百分比和英文按钮分行，给地图按钮留出完整的触控区域。 */
+@media(max-width:780px) and (orientation:landscape){
+  #menu:not(.survey) .holoBar{left:auto;min-width:100%;right:0}
+  #menu:not(.survey) #titleFoot{flex-wrap:nowrap;column-gap:clamp(7px,1.5vw,10px)}
+  html[lang="en"] #menu:not(.survey) #titleFoot button{letter-spacing:0}
+  #menu #titleFoot #btnSurvey{white-space:normal;text-wrap:balance;max-width:6.25em;line-height:1.25}
+  html[lang="en"] #menu #titleFoot #btnUpdates{width:4.1em;line-height:1.1;text-align:center}
+  html[lang="en"] #menu #titleFoot #btnFeedback{width:5.2em;text-align:center;line-height:1.1;--mail-size:50px}
+}
+@media(max-width:620px) and (orientation:landscape){
+  #menu:not(.survey) #titleFoot{column-gap:7px}
+  html[lang="en"] #menu #titleFoot button{font-size:11px}
+  #menu #titleFoot #btnSurvey{max-width:6em}
+  html[lang="en"] #menu #titleFoot #btnUpdates.unread::after{top:.25em;right:0}
+  #menu #titleFoot #btnFeedback{margin-left:0}
+  html[lang="en"] #menu #btnCarry small{font-size:11px}
+}
+@media(max-height:370px) and (orientation:landscape){
+  html[lang="en"] #menu .mcol h1{font-size:clamp(20px,3.8vw,24px);max-width:54vw;line-height:1;margin-bottom:5px}
 }
 
 
@@ -2835,6 +2877,17 @@ body.touch :is(#stationConfirm,#stagePicker,#signEditor,#corpseModal,#surfaceCar
 .bookIndex nav strong{margin-left:auto;font:600 clamp(15px,1.62cqw,24px) var(--f-num)}
 .bookIndex nav small,.leafDate{font:500 clamp(12px,1.05cqw,15px)/1.38 var(--f-num);letter-spacing:.04em;color:#475c58}
 .bookIndex nav small{display:block}
+.leafDate.withMaps{display:flex;gap:.5em;align-items:center;flex:none;white-space:nowrap}
+.leafDate.withMaps time{margin-left:auto}
+#panelCard .leafDate.withMaps button{border:1px solid #25635c78;border-radius:5px;background:transparent;color:#204b48;
+  padding:.25em .8em;margin:0;font:600 1em/1.45 var(--f-sans);letter-spacing:.02em;min-height:28px}
+#panelCard .leafDate.withMaps button[aria-pressed=true]{background:#225953;color:#fff9e5;border-color:#225953}
+#panelCard .leafDate.withMaps button:focus-visible{outline:2px solid #a85222;outline-offset:1px}
+@media(max-width:860px),(max-height:490px){
+  .leafDate.withMaps{gap:.4em;letter-spacing:0}
+  #panelCard .leafDate.withMaps button{padding:2px 8px;min-height:25px}
+  .leafDate.withMaps span+time{display:none}
+}
 .bookIndex em,.logLeaf em{color:var(--red);border:1.5px solid currentColor;border-radius:2px;display:inline-block;transform:rotate(-5deg);
   font:600 12px/1.25 var(--f-serif);letter-spacing:.06em;padding:1px 4px;vertical-align:middle}
 .logLeaf{position:absolute;inset:11.7% 10.7% 10% 54.3%;display:flex;flex-direction:column;color:var(--ink);
@@ -3165,6 +3218,8 @@ body dialog#qualitySwitch[open]{display:flex;align-items:center;gap:22px;animati
   background:var(--prop-kit-diver-oc) center/100% 100% no-repeat;filter:brightness(1.32) drop-shadow(0 6px 10px #000a);
   -webkit-mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%);mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%)}
 .rigFigure.ccr{background-image:var(--prop-kit-diver-ccr)}
+/* 人物提亮与蒙版合成走固定的图层，避免第一次在水下显示时临时编译滤镜。 */
+#packOverlay .rigFigure{will-change:filter}
 .figTank{position:absolute;background:center/100% 100% no-repeat;filter:drop-shadow(0 4px 5px #000b)}
 .figTank b{position:absolute;inset:0;mix-blend-mode:multiply;opacity:.92;-webkit-mask:center/100% 100% no-repeat;mask:center/100% 100% no-repeat}
 .figTank.l1{left:12.36%;top:30.77%;width:22.64%;height:59.07%;background-image:var(--prop-kit-side-l1)}
@@ -3284,6 +3339,8 @@ body dialog#qualitySwitch[open]{display:flex;align-items:center;gap:22px;animati
 .ropeRack{border-right:0}
 .hook span{border:0;border-radius:0;background:var(--prop-kit-step) center/100% 100% no-repeat;color:#e8eef0}
 .hook,button.hook{border-radius:0}
+/* 旋转的小挂钩已有描边，额外的模糊阴影会在不同挂点高度现场生成遮罩。 */
+#packOverlay .hook:before{box-shadow:none}
 
 /* ---------- 文本框 ---------- */
 #packTip,.medalTip,#rollTip,#wristHint,#diveGuide:not(.instrument),#decoCard,#inviteCard,#steamInviteBar{
@@ -3436,17 +3493,18 @@ body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-
 .schoolBoard{flex:1;min-height:0;display:flex;flex-direction:column;gap:.8em}
 
 /* 深度剖面：九张证书挂在同一根下潜的引导绳上 */
-.schoolRoute{position:relative;flex:0 0 38%;min-height:10em;border-radius:.4em;overflow:hidden;
+.schoolRoute{position:relative;flex:0 0 38%;min-height:10em;border-radius:.4em;overflow:hidden;box-sizing:border-box;container-type:inline-size;
   background:radial-gradient(ellipse 60% 90% at 8% -30%,#9be7e055,transparent 70%),linear-gradient(#1b6a70,#0f3f49 26%,#08222b 58%,#03090d)}
 .schoolRoute svg{position:absolute;inset:0;width:100%;height:100%}
 .schoolRoute path{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .schoolRoute .rope{stroke:#e8d9ad66;stroke-width:2;stroke-dasharray:7 6}
 .schoolRoute .done{stroke:#f4cf7a;stroke-width:3.5}
-#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;gap:.55em;margin:0;padding:.25em .65em .25em .3em;transform:translate(-1.35em,-50%);white-space:nowrap;
-  color:#d5e3e4;background:#051a20c4;border:1px solid #6f96985e;border-radius:99px;font-size:.86em;text-align:left}
+#panelCard .schoolRoute button{position:absolute;display:flex;align-items:center;justify-content:center;gap:.3em;margin:0;padding:.3em .2em;
+  width:10.55%;min-width:0;box-sizing:border-box;transform:translate(-50%,-50%);white-space:normal;text-wrap:balance;
+  color:#d5e3e4;background:#051a20ed;border:1px solid #6f96985e;border-radius:1.6em;font-size:clamp(12px,1.48cqw,.86em);text-align:left}
 #panelCard .schoolRoute button:hover{border-color:#f4cf7a}
-.schoolRoute i{display:grid;place-items:center;width:1.9em;height:1.9em;border-radius:50%;border:1.5px solid #9fbdbd;font:600 1em/1 var(--f-num);color:#e8f1f1}
-.schoolRoute span{font-weight:600;line-height:1.2}
+.schoolRoute i{display:grid;place-items:center;flex:none;width:1.65em;height:1.65em;box-sizing:border-box;border-radius:50%;border:1.5px solid #9fbdbd;font:600 1em/1 var(--f-num);color:#e8f1f1}
+.schoolRoute span{min-width:0;font-weight:600;line-height:1.15;overflow-wrap:anywhere}
 .schoolRoute small{display:block;font:500 .84em/1.2 var(--f-num);color:#a9c6c6}
 .schoolRoute .got i{background:#f4cf7a;border-color:#f4cf7a;color:#142a2c}
 #panelCard .schoolRoute [aria-pressed=true]{color:#fff;background:#d9550f;border-color:#ffb27c;box-shadow:0 .3em 1em #0008}
@@ -3467,13 +3525,13 @@ body.touch :is(#status,.toast,#prompt,#warn,#returnGuide,#decoCard,#decoCard.ds-
 #panelCard .schoolTray .primary:hover{filter:brightness(1.12)}
 #panelCard .schoolTray .primary:disabled{opacity:.5;filter:grayscale(.7)}
 #panelCard .schoolIntro .sm{margin:0;font-size:.9em}
-.schoolSteps{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(3.6em,auto);align-content:stretch;gap:.55em;min-height:0;overflow:auto}
-#panelCard .schoolTile{display:flex;align-items:center;gap:.85em;margin:0;padding:.45em 1em;text-align:left;color:#f1f6f6;background:#0c1417;border:1px solid #3a4c52;border-radius:.35em;font-size:1em}
+.schoolSteps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(3.6em,auto);align-content:stretch;gap:.55em;min-height:0;min-width:0;overflow:auto}
+#panelCard .schoolTile{display:flex;align-items:center;gap:.85em;margin:0;padding:.45em 1em;text-align:left;color:#f1f6f6;background:#0c1417;border:1px solid #3a4c52;border-radius:.35em;font-size:1em;min-width:0;white-space:normal}
 #panelCard .schoolTile:hover:not(:disabled){border-color:#ff9a52;background:#152127}
 #panelCard .schoolTile:disabled{opacity:.62}
 .schoolTile.wide{grid-column:1/-1}
 .schoolTile i{display:grid;place-items:center;flex:none;width:2em;height:2em;border:1.5px solid #6b7f86;border-radius:50%;font:600 1.05em/1 var(--f-num);color:#dfe9ea}
-.schoolTile span{font-weight:600;font-size:1.08em;line-height:1.35}
+.schoolTile span{min-width:0;overflow-wrap:anywhere;font-weight:600;font-size:1.08em;line-height:1.35}
 .schoolTile small{display:block;font-weight:400;font-size:.8em;color:#a7b9be}
 .schoolTile.done i{background:#86e3b4;border-color:#86e3b4;color:#08211b}
 #panelCard .schoolTile.next{border-color:#ff9a52;background:#22190f}
@@ -3590,13 +3648,39 @@ body.school-bench:has(:is(#panel,#packOverlay):not(.hidden)) #schoolText{margin-
 #namePlates b{font-size:14px;font-weight:600;color:var(--c)}
 #namePlates small{font-size:12px;letter-spacing:.05em;color:#f0e6c8}
 #coopTeam .nm em.cert{color:#9fe0cf}
+/* 短屏上的九张卡分两行，仍按第一到第九门课的顺序读。给英文课名和下方的课题说明留出换行空间。 */
+@media(max-height:610px),(max-width:1000px){
+  .schoolTray:has(.schoolBoard){font-size:clamp(12px,min(1.75cqw,3.5dvh),16px);gap:.4em}
+  .schoolRoute{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));grid-template-rows:1fr 1fr;gap:4px;padding:4px 5px;
+    flex-basis:30%;min-height:max(80px,6.4em)}
+  .schoolRoute svg{display:none}
+  #panelCard .schoolRoute button{position:static;transform:none;grid-column:span 2;width:100%;padding:0 .18em;
+    font-size:clamp(10.5px,2cqw,1em);gap:.4em;border-radius:8px}
+  #panelCard .schoolRoute [data-cert=cave]{grid-column:2/span 2}
+  .schoolRoute small{line-height:1.05}
+  .schoolDetail{gap:1em}
+  .schoolIntro{gap:.35em}.schoolIntro p{display:none}.schoolIntro dl{gap:1em;margin:0}
+  #panelCard .schoolIntro .primary{min-width:0;max-width:100%;padding:.55em 1.1em;white-space:normal}
+  .schoolSteps{grid-auto-rows:minmax(min-content,1fr);gap:.4em}
+  #panelCard .schoolTile{padding:.25em .55em;gap:.55em}
+  .schoolTile small{line-height:1.22;text-wrap:balance}
+}
+@media(max-width:690px),(max-height:355px){
+  .schoolTray:has(.schoolBoard) .schoolHead{gap:.65em;padding-bottom:.35em}
+  .station .card .schoolTray:has(.schoolBoard) .schoolHead h2{font-size:1.4em;white-space:nowrap}
+  #panelCard .schoolTray:has(.schoolBoard) .schoolHead #setClose{padding-inline:.7em;white-space:nowrap}
+  .schoolBoard,.schoolDetail{gap:.5em}
+  .station .card .schoolIntro h3{font-size:1.25em}
+  .schoolIntro dl{gap:.7em}
+  .schoolIntro dd{font-size:1.45em}
+  #panelCard .schoolIntro .primary{font-size:1em;padding:.5em .8em}
+  #panelCard .schoolTile{padding:.25em .35em;gap:.35em}
+  .schoolTile i{font-size:.9em}
+  .schoolTile span{font-size:1em;line-height:1.22}
+  .schoolTile small{font-size:10px}
+}
 @media(max-height:540px),(max-width:820px){
   .schoolTray{font-size:clamp(12px,min(1.75cqw,3.5dvh),16px);gap:.4em}
-  .schoolRoute{flex-basis:30%;min-height:6.6em}.schoolDetail{gap:1em}
-  #panelCard .schoolRoute button{font-size:.88em}
-  .schoolIntro{gap:.35em}.schoolIntro p{display:none}.schoolIntro dl{gap:1em;margin:0}
-  .schoolSteps{grid-auto-rows:minmax(3.1em,auto)}
-  .schoolTile span{min-width:0}.schoolTile small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .schoolBrief{gap:.6em}.schoolBrief p{line-height:1.45}#schoolWhy{min-height:2.4em}
   .diveCard{min-height:0;padding:.9em 1.2em}
 }
@@ -4226,6 +4310,7 @@ body.touch .packModal .packTop .packClose{display:grid;place-items:center;paddin
 </div>
 
 <div id="menu" class="ov hidden">
+  <div id="saveProblem" class="hidden" role="alert"><span></span><button id="saveRescue">导出本页进度</button></div>
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
     <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span><span id="census" hidden></span></div>
@@ -4286,7 +4371,7 @@ body.touch .packModal .packTop .packClose{display:grid;place-items:center;paddin
         <select id="mailSort" aria-label="排序"><option value="new">最新动态</option><option value="hot">最多支持</option></select>
         <span id="mailState" role="status"></span><button id="mailRefresh">刷新</button>
       </div>
-      <div id="mailBatch" class="mailTools" hidden><button id="mailAll">选中本页待处理</button><span id="mailPicked"></span><button id="mailUnify">统一回复</button></div>
+      <div id="mailBatch" class="mailTools" hidden><button id="mailAll">选中本页待处理</button><button id="mailPicked" hidden title="清空选择" aria-label="清空选择"></button><button id="mailUnify">统一回复</button></div>
       <div id="mailScroll"><div id="mailPosts"></div><button id="mailMore" hidden>更早的留言</button></div>
     </section>
     <aside>
@@ -4316,6 +4401,7 @@ body.touch .packModal .packTop .packClose{display:grid;place-items:center;paddin
   <button id="dockMap"><kbd></kbd>地图</button>
   <button id="dockExit" aria-label="返回菜单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   <button id="dockUse" disabled></button>
+  <div id="dockGuide" hidden></div>
 </div>
 <div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
   <div id="lcd">
@@ -4515,11 +4601,15 @@ const PalauDoor = {
 const PalauPack = {
   name: 'palau-pack', key: 'cave.palau.pack',
   // 本地打开的网页和不加密的网址没有这个仓库，返回 null，照旧每次去取
-  open() { return typeof caches === 'undefined' ? Promise.resolve(null) : caches.open(this.name).catch(() => null); },
+  async open() { try { return await caches.open(this.name); } catch { return null; } },
   note(v) { try { if (v) localStorage.setItem(this.key, JSON.stringify(v)); else localStorage.removeItem(this.key); } catch (e) {} },
   get last() { try { return JSON.parse(localStorage.getItem(this.key)) || null; } catch (e) { return null; } },
-  async saved() { return !!this.last?.full && typeof caches !== 'undefined' && await caches.has(this.name).catch(() => false); },
-  async tidy() { if (this.last && Date.now() - this.last.at > 30 * 86400000) { this.note(null); await caches.delete(this.name).catch(() => {}); } },
+  async saved() { try { return !!this.last?.full && await caches.has(this.name); } catch { return false; } },
+  async tidy() {
+    if (!this.last || Date.now() - this.last.at <= 30 * 86400000) return;
+    this.note(null);
+    try { await caches.delete(this.name); } catch { /* 未提供缓存接口时也能正常进入首页。 */ }
+  },
 };
 let SEA = null;     // 本次进入的是第二水域时，指向它的全部接口
 const regionGLSL = (part, glsl) => SEA ? SEA.glsl(part, glsl) : glsl;
@@ -4540,6 +4630,7 @@ const DesktopBridge = (() => {
     'wuguang_coop_name_v1',
     'wuguang_coop_public_v1',
     'cave.chart.players',
+    'cave.chart.labels',
     'wuguang_cave_lang_v1',
   ]);
   const syncedAchievements = new Set();
@@ -4644,6 +4735,9 @@ const I18N = (() => {
   // 第 50 期：存档文件、告示牌、遗体回收
   Object.assign(EXACT, {
     "导出存档": "Export", "导入存档": "Import", "导入": "Import", "替换并导入": "Replace & import",
+    "导出本页进度": "Export this session",
+    "清空选择": "Clear selection",
+    "单人进度用存档文件转移": "Transfer solo saves by file",
     "同时合并生涯档案（勋章、图鉴、累计记录）": "Also merge career (medals, atlas, totals)",
     "去网页版联机": "Play co-op online",
     "图鉴与成就一起带过去": "Your atlas and medals come along",
@@ -5400,7 +5494,16 @@ const nextFrame = () => new Promise(r => setTimeout(r, 0));
 
 // ---------- 设置（本地保存） ----------
 const SETTINGS_KEY = 'wuguang_cave_settings_v1';
-const SAVED_SETTINGS = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+const SAVED_SETTINGS = (() => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      delete raw.__proto__;
+      return raw;
+    }
+  } catch { /* 存储被禁用或旧设置损坏时，用默认设置启动。 */ }
+  return null;
+})();
 const SETTINGS = Object.assign({
   quality: 'high',        // low / medium / high / ultra / extreme
   qualityAuto: true,      // 玩家没有亲自选过画质时，每次启动按硬件推荐
@@ -5441,7 +5544,14 @@ if (SAVED_SETTINGS && !SAVED_SETTINGS.qualityV2) {
 if (!SETTINGS.autoLevelV2) { SETTINGS.autoLevel = false; SETTINGS.autoLevelV2 = true; }
 if (!SETTINGS.touchPos || typeof SETTINGS.touchPos !== 'object') SETTINGS.touchPos = {};
 if (!SETTINGS.keymap || typeof SETTINGS.keymap !== 'object') SETTINGS.keymap = {};
-function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); }
+if (!SETTINGS.rollTipSeen || typeof SETTINGS.rollTipSeen !== 'object') SETTINGS.rollTipSeen = {};
+for (const [key, min, max, fallback] of [['fov',60,95,75],['sens',.3,2.5,1],['master',0,1,.9],['sfx',0,1,1],['music',0,1,.45]]) {
+  if (!Number.isFinite(SETTINGS[key]) || SETTINGS[key] < min || SETTINGS[key] > max) SETTINGS[key] = fallback;
+}
+function saveSettings() {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(SETTINGS)); return true; }
+  catch { return false; }
+}
 
 // ---------- 难度：三档用同一个洞、同一套物理与耗气，按难度调整风险与辅助（每个存档位单独记录） ----------
 const DIFFICULTIES = {
@@ -5649,6 +5759,8 @@ const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Mouse[12]|Space|Tab|Enter|
 
 const Keys = (() => {
   const byId = Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a]));
+  SETTINGS.keymap = Object.fromEntries(Object.entries(SETTINGS.keymap).filter(([id, bind]) =>
+    Object.hasOwn(byId, id) && typeof bind === 'string' && KEY_BINDABLE.test(bind.replace(/^Shift\+/, ''))));
   const held = new Set(), touchHeld = {};
   const norm = c => c === 'ShiftRight' ? 'ShiftLeft' : c;
   const get = id => (SETTINGS.keymap && SETTINGS.keymap[id]) || byId[id].def;
@@ -7358,6 +7470,28 @@ function shaftLimits(pts) {
 }
 
 // ---------- 永久引导绳网络：连接所有天坑、大厅与重要深层垂直干道 ----------
+// 抽稀绳路和把绳结移到岩钉上时，都要检查相邻系点之间的净空。
+function guidelineSpanClear(a, b, minF, minStep = 0.28, uniform = false) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  const L = Math.hypot(dx, dy, dz);
+  if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
+  if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
+  if (L > minStep * 2.5) {
+    if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
+    if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
+  }
+  const inv = 1 / L;
+  // 洞厅和窄缝交界处，岩面起伏会突然改变。最终定线时不要依赖单点的净空来扩大步长。
+  if (uniform) minStep = L / Math.ceil(L / minStep);
+  for (let d = minStep; d < L; ) {
+    const t = d * inv;
+    const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
+    if (f < minF) return false;
+    d += uniform ? minStep : Math.max(minStep, (f - minF) * 0.52);
+  }
+  return true;
+}
+
 // 所有交汇节点先确定唯一锚点并锁定端点，保证分支严格相连（零断连）；
 // 每条边沿洞底或竖井单侧岩壁平滑布设，按通视与净空拆分为紧绷的系点跨段，并附带真实岩面锚点。
 function buildGuidelines(world) {
@@ -7426,24 +7560,6 @@ function buildGuidelines(world) {
     }
     return WF.field(p.x, p.y, p.z) >= minF;
   };
-  const segClear = (a, b, minF, minStep = 0.28) => {
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const L = Math.hypot(dx, dy, dz);
-    if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
-    if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
-    if (L > minStep * 2.5) {
-      if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
-      if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
-    }
-    const inv = 1 / L;
-    for (let d = minStep; d < L; ) {
-      const t = d * inv;
-      const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
-      if (f < minF) return false;
-      d += Math.max(minStep, (f - minF) * 0.52);
-    }
-    return true;
-  };
   const RING8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
   const RING6D = Array.from({ length: 6 }, (_, k) => [Math.cos(k * Math.PI / 3) * 0.71, -0.704, Math.sin(k * Math.PI / 3) * 0.71]);
   const RING4U = Array.from({ length: 4 }, (_, k) => [Math.cos(k * Math.PI / 2) * 0.76, 0.65, Math.sin(k * Math.PI / 2) * 0.76]);
@@ -7484,13 +7600,39 @@ function buildGuidelines(world) {
     }
     return best ? { hit: finishHit(best), dir: new V3(bestDx, 0, bestDz) } : null;
   };
+  // 洞厅与竖井叠在一起时，固定绳结可能比隧道中线低十几米。沿中线反复二分会把
+  // 绳子带回上层，最后一跨仍可能穿过岩棚。就地找一个能同时看见两端的系点。
+  const bypassRock = (a, b, clearance) => {
+    const axis = b.clone().sub(a), count = Math.ceil(axis.length() / .10);
+    if (count < 2) return null;
+    const q = new V3(), p = new V3();
+    let worst = clearance;
+    for (let i = 1; i < count; i++) {
+      q.lerpVectors(a, b, i/count);
+      const f = WF.field(q.x, q.y, q.z);
+      if (f < worst) { worst = f; p.copy(q); }
+    }
+    if (worst >= clearance) return null;
+    WF.grad(p.x, p.y, p.z, g3, .2);
+    const out = new V3(...g3).projectOnPlane(axis.normalize());
+    if (out.lengthSq() < 1e-6) return null;
+    const side = new V3().crossVectors(axis, out.normalize());
+    for (let r = clearance - worst + .15; r <= 2.6; r += .2) {
+      for (const [x,y] of RING8) {
+        q.copy(p).addScaledVector(out, r*x).addScaledVector(side, r*y);
+        if (WF.field(q.x,q.y,q.z) >= clearance + .08 &&
+            guidelineSpanClear(a,q,clearance,.10,true) && guidelineSpanClear(q,b,clearance,.10,true)) return q;
+      }
+    }
+    return null;
+  };
   const ensureClearPath = (raw, cPts, minClear = 0.30) => {
     const n = raw.length;
     // 先将未锁定的端点逐级收回到安全的隧道中心线，绕开岩棚与石柱
     const shifted = new Uint8Array(n);
     shifted[0] = 5; shifted[n - 1] = 5;
     for (let i = 1; i < n; i++) {
-      if (segClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
+      if (guidelineSpanClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
       if (shifted[i - 1] >= 5 && shifted[i] >= 5) continue;
       for (const j of [i - 1, i]) {
         if (shifted[j] < 5) {
@@ -7507,7 +7649,7 @@ function buildGuidelines(world) {
     for (let i = n - 2; i >= 0; i--) stack.push([raw[i], raw[i + 1], cPts[i], cPts[i + 1], 0]);
     while (stack.length) {
       const [a, b, ca, cb, depth] = stack.pop();
-      if (segClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
+      if (guidelineSpanClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
         out.push(b);
         continue;
       }
@@ -7591,6 +7733,17 @@ function buildGuidelines(world) {
       } else {
         p = base.clone();
       }
+    }
+    // 竖井壁上可能有很薄的岩棚。粗略探底若落到岩棚背面，所有入射绳都会穿岩。
+    // 在各分支共用这个系点之前，沿洞厅中心到岩钉的方向退到第一片岩棚前。
+    const steps = Math.ceil(p.distanceTo(base) / .08);
+    const along = new V3();
+    let lastClear = 0;
+    for (let i = 1; i < steps; i++) {
+      along.lerpVectors(base,p,i/steps);
+      const water = WF.field(along.x,along.y,along.z);
+      if (water >= .42) lastClear = i;
+      if (water < .14) { p = base.clone().lerp(p,lastClear/steps); break; }
     }
     const rock = findNearestRock(p, 3.2, bias);
     lineNodes.set(nid, { nodeId: nid, pos: p, base: base.clone(), rock, deg: inc.length });
@@ -7699,7 +7852,17 @@ function buildGuidelines(world) {
           const isSteep = tun.style === 'shaft' || Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01) > 0.55;
           if (WF.field((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5) > (isSteep ? 1.8 : 1.55)) continue;
         }
-        if (segClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+        if (guidelineSpanClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+      }
+      // 抽稀时较长的候选跨都已验过通视，但保底选中的相邻两点还未经检查。
+      if (chosen === i + 1 && !guidelineSpanClear(raw[i],raw[chosen],.20,.18)) {
+        const back = raw[i+2];
+        if (back && raw[i].distanceTo(back) < .35 && guidelineSpanClear(raw[i],back,.30,.14)) {
+          chosen++;   // 两段原地折返，直接连到出口侧的那个点。
+        } else {
+          const knot = bypassRock(raw[i],raw[chosen],.30);
+          if (knot) W.push(knot);
+        }
       }
       W.push(raw[chosen].clone());
       i = chosen;
@@ -7719,7 +7882,7 @@ function buildGuidelines(world) {
         for (const frac of [0.9, 0.5]) {
           const cand = p.clone().lerp(goal, frac);
           if (WF.field(cand.x, cand.y, cand.z) < 0.38) continue;
-          if (segClear(prevP, cand, 0.30, 0.28) && segClear(cand, nextP, 0.30, 0.28)) {
+          if (guidelineSpanClear(prevP, cand, 0.30, 0.28) && guidelineSpanClear(cand, nextP, 0.30, 0.28)) {
             p.copy(cand);
             rk = findNearestRock(p, 2.9, bias) || rk;
             break;
@@ -7727,6 +7890,17 @@ function buildGuidelines(world) {
         }
       }
       tieRocks[k] = (rk && rk.dist <= 2.8) ? rk : null;
+    }
+
+    // 只对最后留下的跨段加密采样。极薄的岩脊可能落在两个自适应采样点之间。
+    for (let k = 1; k < W.length; k++) {
+      const a = W[k-1], b = W[k];
+      if (guidelineSpanClear(a,b,.14,.10,true)) continue;
+      const knot = bypassRock(a,b,.22);
+      if (!knot) continue;
+      W.splice(k,0,knot);
+      tieRocks.splice(k,0,findNearestRock(knot,2.8,null));
+      k++;
     }
 
     // 细分跨段并加入极轻的自然悬链线下垂（保证紧绷感，同时避免生硬尖角）
@@ -9578,7 +9752,9 @@ class Post {
   }
   setSize(w, h) {
     const aa = aaMode();
-    const samples = aa === 'msaa' ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
+    // 到最后一档才临时省去自动的多重采样。手选的抗锯齿不动，恢复时沿用原来那套着色器。
+    const skipSamples = adaptive.level === 6 && SETTINGS.aa === 'auto';
+    const samples = aa === 'msaa' && !skipSamples ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
     const low = SETTINGS.quality === 'low';
     if (w === this.w && h === this.h && samples === this.samples && low === this.low && aa === this.aa) return;
     for (const target of Object.values(this.rt)) { target.depthTexture?.dispose(); target.dispose(); }
@@ -9711,11 +9887,16 @@ class Post {
 const post = new Post();
 // 按实际提交游戏帧的时间判断，排除切后台、暂停和单次长卡顿。恢复比降级慢，避免临界帧率抖动。
 const adaptive = {
-  level:0, seconds:0, frames:0, good:0, cooldown:0,
+  level:0, seconds:0, frames:0, good:0, cooldown:0, slow:0,
   get detail(){ return this.level>=6 ? .62 : 1; },
   sample(dt,fps) {
-    if(!SETTINGS.adaptive || !dt || dt>.5) return;
-    if(this.cooldown>0) { this.cooldown-=dt; return; }
+    if(!SETTINGS.adaptive || !dt) { this.slow=0; return; }
+    if(this.cooldown>0) { this.cooldown-=Math.min(dt,.25); return; }
+    // 单次卡住仍然忽略。连续四帧都慢于 10 帧/秒时直接降分辨率，
+    // 否则每一帧都超过半秒的机器会一直被当成偶发卡顿，连统计窗口都攒不满。
+    this.slow=dt>.1 ? this.slow+1 : 0;
+    if(this.slow>=4 && this.level<6) return this.apply(this.level<3 ? 3 : 6);
+    if(dt>.5) return;
     this.seconds+=dt;
     this.frames++;
     if(this.seconds<2) return;
@@ -9730,7 +9911,7 @@ const adaptive = {
   },
   apply(level) {
     this.level=level;
-    this.seconds=this.frames=this.good=0;
+    this.seconds=this.frames=this.good=this.slow=0;
     this.cooldown=1;
     const size=Q().shadow;
     flashlight.castShadow=renderer.shadowMap.enabled=!!size;      // 第 4 档起停画阴影，见 flashShadowDue
@@ -14244,7 +14425,14 @@ function splitAndSmoothLine(pts, breakSet, radius, sStart = 0, sagLaid = false) 
 function segMeshClear(a, b, meshes) {
   const d = b.clone().sub(a), L = d.length();
   if (L <= 0.24) return true;
+  // 粗网格可能把内凹的岩棚抹平。探测可见三角形之外，也按潜水员碰撞使用的场核对整跨。
+  if (!guidelineSpanClear(a,b,.10,.10,true)) return false;
   d.multiplyScalar(1 / L);
+  // 绳结附近的岩棱有时窄到只有几厘米。着重检查两端，不把长跨段也逐厘米扫描一遍。
+  for (let t=.02; t<.18 && 2*t<L; t+=.02) {
+    if (WF.field(a.x+t*d.x,a.y+t*d.y,a.z+t*d.z)<.06 ||
+        WF.field(b.x-t*d.x,b.y-t*d.y,b.z-t*d.z)<.06) return false;
+  }
   return !rayChunkMeshes(a, d, L - 0.12, meshes);
 }
 // 将永久主线的系点尽量贴低到实际渲染的岩面上（约 0.18 m），消除“高脚晾衣绳”感；
@@ -14275,8 +14463,9 @@ function seatGuidelinesOnMesh(world, perm, meshes) {
     const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
     const goal = hit.pos.clone().addScaledVector(upDir, 0.20);
     const nbrs = incFirst.get(hub.nodeId) || [];
-    for (const frac of [1.0, 0.72, 0.45]) {
-      const cand = hub.pos.clone().lerp(goal, frac);
+    // 先尽量靠近真实岩面，受阻时逐小步退回。只尝试几个大步会让本来可以贴底的绳悬在半空。
+    for (let step = 8; step > 0; step--) {
+      const cand = hub.pos.clone().lerp(goal, step/8);
       if (WF.field(cand.x, cand.y, cand.z) < 0.09) continue;
       if (!segMeshClear(hub.pos, cand, meshes)) continue;
       if (nbrs.some(nb => !segMeshClear(cand, nb, meshes))) continue;
@@ -14314,12 +14503,10 @@ function seatGuidelinesOnMesh(world, perm, meshes) {
       dir.multiplyScalar(1 / curD);
       const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
       const goal = hit.pos.clone().addScaledVector(upDir, 0.18);
-      for (const frac of [1.0, 0.72, 0.45]) {
-        const cand = p.clone().lerp(goal, frac);
+      for (let step = 8; step > 0; step--) {
+        const cand = p.clone().lerp(goal, step/8);
         if (WF.field(cand.x, cand.y, cand.z) < 0.10) continue;
         if (!segMeshClear(prevP, cand, meshes) || !segMeshClear(cand, nextP, meshes)) continue;
-        const m1 = prevP.clone().lerp(cand, 0.5), m2 = cand.clone().lerp(nextP, 0.5);
-        if (WF.field(m1.x, m1.y, m1.z) < 0.08 || WF.field(m2.x, m2.y, m2.z) < 0.08) continue;
         p.copy(cand);
         break;
       }
@@ -23366,6 +23553,28 @@ function createHoloMap(fig, plan = null) {
     requestDraw();
   });
   for (const b of fig.querySelectorAll('[data-holo]')) b.addEventListener('click', () => preset(b.dataset.holo));
+  // 刚拖动完地图就点工具栏时，部分触屏浏览器只派发 touchend，不会合成 click。
+  // 仅接管从同一按钮开始、没有拖出按钮的单指轻点，阻止浏览器再点击一次。
+  let tapButton=null;
+  fig.addEventListener('touchstart',e=>{
+    const button=e.target.closest('.holoBtns button'), t=e.touches[0];
+    tapButton=e.touches.length===1 && button && !button.disabled ?
+      {button,id:t.identifier,x:t.clientX,y:t.clientY} : null;
+  },{passive:true});
+  fig.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if (tapButton && (e.touches.length!==1 || Math.hypot(t.clientX-tapButton.x,t.clientY-tapButton.y)>10)) tapButton=null;
+  },{passive:true});
+  fig.addEventListener('touchcancel',()=>{ tapButton=null; },{passive:true});
+  fig.addEventListener('touchend',e=>{
+    const tap=tapButton, t=e.changedTouches[0];
+    tapButton=null;
+    if (!tap || !e.cancelable || e.touches.length || t?.identifier!==tap.id ||
+        Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10 ||
+        !tap.button.contains(document.elementFromPoint(t.clientX,t.clientY))) return;
+    e.preventDefault();
+    tap.button.click();
+  },{passive:false});
 
   // ---------- 对外 ----------
   return {
@@ -24575,16 +24784,62 @@ const PhotoLab = (() => {
   }
   return { take };
 })();
+const REGION_LAYOUT = {"seed":7170419,"places":82,"named":61,"sites":9,"squeezes":13,"zones":["lagoon","gate","garden","cliff","ridge","atoll","pot","whaleway","dunes","meadow","peaks","forest","guixu","shaft"]};
 // 第二水域的图鉴与成就，跟着个人生涯保存。这里只管存取与合并，不认识条目内容：
 // 网页版没有第二水域，也要把别处带来的记录原样留着，不能在写回时丢掉。
 // 第二水域每个存档位另存一份，home 是所属洞穴的种子。这里只回答某个存档位有没有这份进度。
 const REGION_SAVE_KEY = 'wuguang_cave_ocean_v2';
-function regionProgress(index) {
-  try {
-    const r = JSON.parse(localStorage.getItem(REGION_SAVE_KEY) || 'null')?.[index];
-    return r && r.dives > 0 && r.home === loadAllSlots()[index]?.seed ? r : null;
-  } catch (e) { return null; }
+// JSON 能解析也可能有损坏的记录，例如 cells 变成了对象，进游戏时没法遍历。
+// 把有问题的一格单独留存。其余位置照常读写，原件只供玩家导出。
+const StoredSlots = (() => {
+  const damaged = new WeakMap();
+  const arrays = ['cells','discovered','discSq','trails','laid','staged','corpses','zones'];
+  const numbers = ['maxDepthEver','dives','lastCenote','totalDist','exploreFrac','updatedAt'];
+  function usable(s) {
+    return Number.isSafeInteger(s.seed) && s.seed!==0 &&
+      arrays.every(k=>s[k]==null || Array.isArray(s[k])) &&
+      numbers.every(k=>s[k]==null || Number.isFinite(s[k])) &&
+      (!s.trails || s.trails.every(Array.isArray)) && (!s.laid || s.laid.every(Array.isArray)) &&
+      (!s.staged || s.staged.every(t=>t && typeof t==='object' && (t.d==null || Array.isArray(t.d)))) &&
+      (!s.gen || Array.isArray(s.gen) && s.gen.every(g=>!g || Array.isArray(g.p)));
+  }
+  function decode(text) {
+    const raw=JSON.parse(text);
+    if (!Array.isArray(raw)) throw Error('无法读取存档');
+    const slots=raw.slice(0,MAX_SLOTS);
+    slots.forEach((s,i)=>{
+      if (s==null || usable(s)) return;
+      if (!damaged.has(slots)) damaged.set(slots,new Map());
+      damaged.get(slots).set(i,s);
+      slots[i]=null;
+    });
+    return slots;
+  }
+  function encode(slots,removeEmpty=false) {
+    const copy=slots.slice(0,MAX_SLOTS);
+    for (const [i,s] of damaged.get(slots)||[]) {
+      if (copy[i]!=null) throw Error('不能覆盖无法读取的存档');
+      copy[i]=s;
+    }
+    return removeEmpty && copy.every(s=>s==null) ? null : JSON.stringify(copy);
+  }
+  const broken=(slots,i)=>!!damaged.get(slots)?.has(i);
+  const original=(slots,i)=>damaged.get(slots)?.get(i) ?? slots[i];
+  return {decode,encode,broken,original,usable};
+})();
+function loadRegionSlots() {
+  const text = localStorage.getItem(REGION_SAVE_KEY);
+  if (text == null) return [];
+  return StoredSlots.decode(text);
 }
+function matchingRegions(slots) {
+  try {
+    const saved = loadRegionSlots();
+    for (let i=0; i<saved.length; i++) if (!slots[i] || saved[i]?.v!==2 || saved[i].home!==slots[i].seed) saved[i]=null;
+    return saved;
+  } catch { return []; }
+}
+function regionProgress(index) { return matchingRegions(loadAllSlots())[index] || null; }
 const RegionRecord = (() => {
   const ID = /^[A-Za-z]\w{0,31}$/, PHOTO = /^data:image\/(webp|jpeg);base64,[a-zA-Z0-9+/=]+$/;
   const date = v => Number.isFinite(v) && v > 0 && v < 8640000000000000 ? v : null;
@@ -24617,6 +24872,27 @@ const RegionRecord = (() => {
     photo(id, photo) { const r = data.atlas.get(id); if (r && !r.photo && photo) { r.photo = photo; DiveProfile.touch(); } },
   };
 })();
+// 测绘轨迹每隔几米才记一点，短暂触底可能刚好落在两次采样之间。复盘只补个人最深点，
+// 不往远征队伍的测绘里写，也不改变完全拟真难度的存图规则。
+function reviewPoints(path, peak) {
+  if (!path?.length) return [];
+  let deepest=0;
+  for (let i=1; i<path.length; i++) if (path[i][1]<path[deepest][1]) deepest=i;
+  if (peak && peak.y<path[deepest][1]) {
+    path=path.slice();
+    deepest=Math.min(peak.index,path.length);
+    path.splice(deepest,0,[peak.x,peak.y,peak.z]);
+  }
+  const end=path.length-1, n=Math.min(end,1199), pts=[];
+  // 长潜水最多 1200 点。首尾保留，离峰值最近的一个内点留给峰值本身。
+  const keep=deepest>0 && deepest<end ? Math.max(1,Math.min(n-1,Math.round(deepest*n/end))) : -1;
+  for (let i=0; i<=n; i++) {
+    const [x,y,z]=path[i===keep ? deepest : Math.round(i*end/(n||1))];
+    pts.push(Math.round(x*10),Math.round(Number(y.toFixed(1))*10),Math.round(z*10));
+  }
+  return pts;
+}
+
 // 出水复盘只读本人轨迹。两幅图按同一采样点联动，不再构建第二个三维场景。
 function showRouteReview() {
   const dialog=$('routeReview'), cv=$('reviewMap'), slider=$('reviewStep');
@@ -25099,6 +25375,16 @@ function medalArt(id,locked=false){
 function achievementNotice(text,id,entries=[]){
   if(typeof document==='undefined') return;
   const atlas=id==='atlas';
+  // 首潜提示卡和图鉴横幅原本共用左上角。先照常记入档案，完成或跳过引导后再展示。
+  if (game.state==='diving' && DiveGuide.step>=0) {
+    const pending=DiveGuide.notices;
+    if (atlas && pending.has(id)) {
+      entries=[...new Set([...pending.get(id)[2],...entries])];
+      text=entries.slice(0,2).map(k=>ATLAS_BY_ID.get(k).name).join('、')+(entries.length>2?' +'+(entries.length-2):'');
+    }
+    pending.set(id || text,[text,id,entries]);
+    return;
+  }
   // 同一次出水可能获得多枚勋章，仅敲响一次。
   const now=performance.now();
   if(atlas) audio.collection('fieldnote');
@@ -25526,9 +25812,10 @@ function placeMark(marker, target, panel, label) {
 }
 
 const DiveGuide = {
-  seen: localStorage.getItem(DIVE_GUIDE_KEY) === '1',
+  seen: (() => { try { return localStorage.getItem(DIVE_GUIDE_KEY) === '1'; } catch { return false; } })(),
   step: -1,
   active: false,
+  notices: new Map(),
   target: new THREE.Vector3(),
 
   prepare(enabled) {
@@ -25543,7 +25830,7 @@ const DiveGuide = {
   begin(cen) {
     if (this.step < 0) return;
     const node = game.world.nodes[cen.id];
-    const line = game.lines.find(l => l.permanent && (l.edge.a === node.id || l.edge.b === node.id));
+    const line = game.lines.find(l => l.permanent && l.edge && (l.edge.a === node.id || l.edge.b === node.id));
     if (line) this.target.copy(line.pts[line.edge.a === node.id ? 0 : line.pts.length - 1]);
     this.hasTarget = !!line;
     this.swimDist = 0;
@@ -25576,6 +25863,8 @@ const DiveGuide = {
     this.step = -1;
     this.readout = null;
     this.sync();
+    if (game.state !== 'dying') for (const args of this.notices.values()) achievementNotice(...args);
+    this.notices.clear();
   },
   get practice() { return !this.readoutsOnly && this.step >= 0; },
   get needsGrip() { return this.practice && this.step === 1 && this.inReach; },
@@ -25598,10 +25887,12 @@ const DiveGuide = {
       $('guideInstrument').scrollTop += e.code === 'ArrowUp' ? -36 : 36;
       return true;
     }
-    if (!['Enter', 'Backspace', 'ArrowLeft'].includes(e.code)) return false;
+    // 实操页要把回车、退格等自定义操作交还给玩家，只有真的显示翻页按钮时才拦截。
+    if (e.code !== this.skipCode && !(e.code === 'Enter' && !this.action) &&
+        !(e.code === 'ArrowLeft' && this.readoutsOnly)) return false;
     e.preventDefault();
     if (!e.repeat) {
-      if (e.code === 'Backspace') this.finish();
+      if (e.code === this.skipCode) this.finish();
       else if (e.code === 'ArrowLeft') this.previous();
       else if (!this.action) this.next();
     }
@@ -25612,11 +25903,13 @@ const DiveGuide = {
     const key = (pc, touch) => '<kbd>' + (IS_TOUCH ? touch : pc) + '</kbd>';
     const interact = key(K('interact'), '抓绳');
     switch (this.step) {
-      case 0: return ['向前游 1 米', key('W', '左摇杆 ↑') + (IS_TOUCH ? ' 向前推，右侧滑动看方向' : ' 按住前进，移动鼠标转向'), true];
+      case 0: return ['向前游 1 米', IS_TOUCH
+        ? key('', bi('摇杆 ↑', 'Stick ↑')) + bi(' 向前推，滑动空白处转向', ' Push forward. Swipe empty space to look around')
+        : key(K('fwd')) + ' 按住前进，移动鼠标转向', true];
       case 1:
-        if (this.inReach) return ['抓住引导绳', IS_TOUCH ? '点右下角发亮的 ' + interact : '现在按 ' + interact + ' 抓绳', true];
-        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', IS_TOUCH ? '按住右下角 <kbd>上浮</kbd> / <kbd>下潜</kbd> 调整深度'
-          : key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
+        if (this.inReach) return ['抓住引导绳', IS_TOUCH ? bi('点发亮的 ', 'Tap the highlighted button ') + interact : '现在按 ' + interact + ' 抓绳', true];
+        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', IS_TOUCH ? bi('按住 <kbd>上浮</kbd> / <kbd>下潜</kbd> 调整深度', 'Hold <kbd>Up</kbd> / <kbd>Down</kbd> to adjust depth')
+          : key(K('down')) + ' 下潜　' + key(K('up')) + ' 上浮', true];
       case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
@@ -25650,7 +25943,8 @@ const DiveGuide = {
     $('guideNext').classList.toggle('hidden', this.action);
     $('guideNext').innerHTML = (last ? (readout ? '返回潜水' : '开始探索') : '下一步') + (IS_TOUCH ? '' : ' <kbd>回车</kbd>');
     $('guideSkip').classList.toggle('hidden', last);
-    $('guideSkip').innerHTML = (readout ? '关闭' : '跳过教程') + (IS_TOUCH ? '' : ' <kbd>退格</kbd>');
+    this.skipCode = Keys.actions.some(a => Keys.get(a.id).endsWith('Backspace')) ? 'Delete' : 'Backspace';
+    $('guideSkip').innerHTML = (readout ? '关闭' : '跳过教程') + (IS_TOUCH ? '' : ' <kbd>' + (this.skipCode === 'Delete' ? 'Del' : '退格') + '</kbd>');
     $('guideInstrument').classList.toggle('hidden', !readout);
     if (readout) this.renderReadout(readout);
     this.sync();
@@ -26664,6 +26958,20 @@ const Dock = (() => {
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel && !game.paused && !game.mapOpen;
+  function guideText() {
+    const boat = !!game.sea?.pin;
+    if (IS_TOUCH) return boat ? bi('向前推摇杆走到黄框，点「登艇出海」', 'Push the stick forward to the yellow box, then tap Board the boat')
+      : bi('向前推摇杆走到黄框，点「跳水」', 'Push the stick forward to the yellow box, then tap Dive');
+    const forward = '<kbd>' + K('fwd') + '</kbd>', jump = '<kbd>' + K('interact') + '</kbd>';
+    return bi('按住 ' + forward + ' 走到黄框，再按 ' + jump + (boat ? ' 登艇出海' : ' 跳水'),
+      'Hold ' + forward + ' to walk to the yellow box, then press ' + jump + (boat ? ' to board the boat' : ' to dive'));
+  }
+  function updateGuide() {
+    // 初次从帕劳开始的玩家也需要找到起跳点。海里没有洞穴的抓绳课程。
+    const show = guide && !game.school && !game.coop && !wristMode() && (!game.sea || game.dives===0);
+    $('dockGuide').hidden = !show;
+    if (show) $('dockGuide').innerHTML = guideText();
+  }
 
   // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
   function teamStart(d) {
@@ -26687,6 +26995,7 @@ const Dock = (() => {
     if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
+    updateGuide();
     $('fade').style.opacity = 0;
     resetDesktopLook(45);
     update(0);
@@ -26810,6 +27119,7 @@ const Dock = (() => {
     $('pcRoute').replaceChildren(); $('pcRecords').replaceChildren();
     // 电脑里换过跳水点，合上后从对应平台出发。
     if (game.lastCenote !== sh.cen.id) { enter(game.lastCenote,guide); return; }
+    updateGuide();
     updateClickHint(); resetDesktopLook(45); lockPointer();
   }
   function use() {
@@ -26974,7 +27284,7 @@ const Dock = (() => {
     game.sea.openChart(id => { moveTo(id); DivePlanner.start(id); }, () => { $('laptop').classList.remove('hidden'); sites(); $('pcChart').focus({preventScroll:true}); });
   };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
-  return {enter, update, walking, target, key, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
+  return {enter, update, walking, target, key, guideText, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
 })();
 // 远征时钟：单位为游戏分钟，跨日累加。预览、暂停、自由观察不改存档时间。
 const CLOCK_START = 8*60;
@@ -28280,13 +28590,13 @@ const DivePlanner = (() => {
   }
   function save() { return { S, active }; }
   // 从存档文件读入的规划参数：类型与默认值一致才采用，目的地要有坐标。
-  function restore(o, w) {
+  function restore(o, siteCount) {
     const s = {}, from = o && o.S;
     const place = t => t && typeof t.key === 'string' && /^[\w:.,-]{1,60}$/.test(t.key) && [t.x, t.y, t.z].every(Number.isFinite) ? { key: t.key, x: t.x, y: t.y, z: t.z } : null;
     if (from && typeof from === 'object') for (const k of Object.keys(DEF))
       if (k === 'target') s.target = place(from.target);
       else if (typeof from[k] === typeof DEF[k] && (typeof DEF[k] !== 'number' || (from[k] >= 0 && from[k] < 1000)) && (typeof DEF[k] !== 'string' || from[k] === 'half')) s[k] = from[k];
-    if (!(Number.isInteger(s.cen) && s.cen < w.cenotes.length)) { s.cen = 0; s.target = null; }
+    if (!(Number.isInteger(s.cen) && s.cen < siteCount)) { s.cen = 0; s.target = null; }
     return { S: s, active: null };
   }
   function load(o) { jobs?.close(true); S = Object.assign({}, DEF, o && o.S); active = o && o.active || null; G = last = entryPin = null; }
@@ -28752,10 +29062,13 @@ const LineRetrieve = (() => {
     return true;
   }
   function finish(l) {
-    const d=game.diver, meters=length(l);
+    const meters=length(l);
+    if (game.coop?.collect?.('unrope',l,()=>keepLine(meters))) return;
     game.coop?.cutLine(l);
-    drop(l);
-    const back=stow(d,meters);
+    if (drop(l)) keepLine(meters);
+  }
+  function keepLine(meters) {
+    const back=stow(game.diver,meters);
     audio.click(.16);
     UI.toast('已收回 '+Math.round(meters)+' m 引导绳'+(meters-back>1?'，线轴只装得下 '+Math.round(back)+' m':''),'',4500);
     if (game.packOpen) renderDivePack();
@@ -28763,9 +29076,13 @@ const LineRetrieve = (() => {
   }
   function pick(g) {
     if (g.text) return Signs.take(g);
-    const d=game.diver;
+    if (game.coop?.collect?.('unglow',g,keepGlow)) return;
     game.coop?.takeGlow(g);
     removeGlow(g);
+    keepGlow();
+  }
+  function keepGlow() {
+    const d=game.diver;
     const kept=pocket(d);
     audio.click(.08);
     UI.toast(kept?'已收回荧光棒，共 '+d.glows+' 支':'荧光棒已收走，背包放不下');
@@ -28973,8 +29290,12 @@ const Signs = (() => {
     return true;
   }
   function take(s) {
+    if (!list.includes(s) || game.coop?.collect?.('unsign',s,keep)) return;
     game.coop?.takeSign(s);
     remove(s);
+    keep();
+  }
+  function keep() {
     const kept=stow(game.diver);
     audio.gear('lift');
     UI.toast(kept?'已收回告示牌':'告示牌已拆下，背包放不下');
@@ -29163,7 +29484,9 @@ function browserRooms() {
     const pose=message.data?.type==='pose' && !message.data.p?.bye;
     if (socket?.bufferedAmount>8192 && (pose || message.data?.type==='voice')) return;
     if (pose && room?.fastPose) message.data.p=CoopMotion.pack(message.data.p);
-    if (connected && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    if (!connected || socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(message));
+    return true;
   }
   function ping() { pingAt=performance.now(); write({type:'ping',at:pingAt}); }
   function connect(request,key,run) {
@@ -29193,12 +29516,18 @@ function browserRooms() {
           if (room) { room=null; callback?.({type:'closed',reason:message}); }
           else reject(Error(message));
         }
-        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify({...request,fastPose:1})); };
+        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify({...request,fastPose:1,poseBatch:1})); };
         ws.onclose=()=>fail('房间服务连接中断，请检查网络后重试');
         ws.onmessage=({data})=>{
           if (socket!==ws) return;
           last=Date.now(); missed=0;
           const e=JSON.parse(data);
+          // 新版共探可能把附近几名玩家的动作一起送到。逐人交给原来的校验、插值和碰撞逻辑。
+          if (e.type==='poses' && room?.shared && Array.isArray(e.list)) {
+            for (const pair of e.list) if (Array.isArray(pair) && pair[1]?.type==='pose')
+              callback?.({type:'packet',from:pair[0],data:pair[1]});
+            return;
+          }
           if (e.type==='pong') {
             if (e.at===pingAt) latency=Math.round(performance.now()-pingAt);
             return;
@@ -29462,17 +29791,33 @@ const CoopChat = (() => {
     e.preventDefault(); e.stopImmediatePropagation();
     open();
   }
+  // 有草稿时 placeholder 完全看不见。直接在发送键上倒计时，保留输入，计时结束不代发。
+  let sendTimer;
+  function readyToSend() {
+    clearTimeout(sendTimer);
+    const button=form.querySelector('button');
+    button.disabled=false; button.textContent=bi('发送','Send');
+  }
+  function waitToSend(ms, offline=false) {
+    clearTimeout(sendTimer);
+    const button=form.querySelector('button'), until=performance.now()+ms;
+    const tick=()=>{
+      const left=until-performance.now();
+      if (left<=0) return readyToSend();
+      button.disabled=true;
+      button.textContent=offline ? bi('未连接','Offline') : Math.ceil(left/1000)+bi(' 秒',' s');
+      sendTimer=setTimeout(tick,Math.min(500,left+1));
+    };
+    tick();
+  }
   function submit() {
     const text=clean(input.value,120);
     if (!text) { if (mode==='game') close(); return; }
     const now=performance.now();
     said=said.filter(t=>now-t<5000);
-    if (said.length>=5 || now-(said.at(-1)||-1e9)<400) {
-      input.placeholder='发得太快了，稍等一下…';
-      setTimeout(()=>{ input.placeholder='说点什么…'; },1500);
-      return;
-    }
-    if (!api.chat(text)) return;
+    const retry=Math.max(said.length>=5 ? said[0]+5000 : 0,(said.at(-1)??-1e9)+400)-now;
+    if (retry>0) return waitToSend(retry);
+    if (!api.chat(text)) return waitToSend(1200,true);
     said.push(now);
     input.value='';
     if (mode==='game') close();
@@ -29545,7 +29890,7 @@ const CoopChat = (() => {
     root.classList.remove('typing');
     input.blur();
     sync();
-    if (mode==='game' && game.state==='diving' && !covered()) lockPointer();
+    if (mode==='game' && (game.state==='diving' || Dock.walking()) && !covered()) lockPointer();
     updateClickHint();
   }
   // 远征中避开左上角地点字幕和左下角潜水电脑
@@ -29607,7 +29952,12 @@ const CoopChat = (() => {
   }
   return {
     mount,add,system,hear,sync,open,close,clean,
-    clear() { lines.length=0; seen.clear(); heard.clear(); unread=0; if (log) log.replaceChildren(); if (pill) badge(); },
+    clear() {
+      lines.length=said.length=0; seen.clear(); heard.clear(); unread=0;
+      if (input) { input.value=''; readyToSend(); }
+      if (log) log.replaceChildren();
+      if (pill) badge();
+    },
     load(list) { if (Array.isArray(list)) list.slice(-80).forEach(add); },
     dump:()=>lines.slice(-40),
     recent:n=>lines.filter(l=>!l.sys).slice(-n),
@@ -29798,10 +30148,18 @@ const CoopInvite = (() => {
     if (!shown || blocked()) return;
     const id=shown.id;
     if (game.state==='diving' && !game.observer && !confirming) { confirming=true; render(); return; }
+    const direct=game.state==='menu' && !game.observer;
+    if (!direct && writeSave()===false) {
+      const warn=card.querySelector('.warn');
+      warn.hidden=false;
+      warn.textContent=bi('未能保存本页进度，已取消跳转。请先回主菜单导出。','Could not save. Staying here so you can export progress from the menu.');
+      return;
+    }
     shown=null; queue=[]; confirming=false; card.hidden=true;
-    if (game.state==='menu' && !game.observer) return CoopUI.join(id);
-    // 刷新前 pagehide 照常存档；水下的存档会记为下潜中断
-    try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); } catch { return; }
+    if (direct) return CoopUI.join(id);
+    // 水下的存档会记为下潜中断。
+    try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); }
+    catch { UI.showToast(bi('无法保存邀请，请检查浏览器存储权限','Could not save the invitation. Check browser storage.'),'bad',5000); return; }
     if (document.pointerLockElement) document.exitPointerLock();
     CareerVault.reload();
   }
@@ -29994,7 +30352,10 @@ const CoopMap = (() => {
   function settle(owner,m) {
     const slots=loadAllSlots(), s=slots[owner.slot];
     if (!s || s.seed!==owner.seed || game.coop) return false;
-    const live=owner.slot===game.slot && game.world.seed===s.seed;
+    // 同一个种子也可能已经由别的标签页另存过。补交的测绘可以并入磁盘上的新档，
+    // 但不能让旧页面因此重新获得整份存档的写入权。
+    const onScreen=owner.slot===game.slot && game.world.seed===s.seed;
+    const live=onScreen && slotRevision(s)===openRevision;
     const w=live?game.world:generateWorld(s.seed,WORLD_CODE(),s.gen||false);
     const ex=live?game.explore:new Explore();
     if (!live) ex.initSamples(w);
@@ -30068,6 +30429,8 @@ const CoopMap = (() => {
       refreshMaps();
     }
     saveAllSlots(slots);
+    if (live) openRevision = slotRevision(s);
+    else if (onScreen) saveFailed(null,true);
     return true;
   }
   function refreshMaps() {
@@ -30082,6 +30445,8 @@ const CoopMap = (() => {
     try {
       const slots = loadAllSlots(), s = slots[owner.slot];
       if (!s || s.seed !== owner.seed) return false;
+      const trip=game.coop.trip;
+      if (trip.ownerRevision!=null && trip.ownerRevision!==slotRevision(s)) return false;
       if (!base) base = { trails: Array.isArray(s.trails) ? s.trails : [] };
       const cells = new Set(s.cells || []);
       for (const k of game.explore.cells.keys()) cells.add(k);
@@ -30096,6 +30461,7 @@ const CoopMap = (() => {
       s.laidColors = laidColors();
       s.signs = Signs.save();
       saveAllSlots(slots);
+      trip.ownerRevision=slotRevision(s);
       return true;
     } catch (e) {
       console.warn('房主存档写入失败：', e);
@@ -30462,8 +30828,8 @@ const Coop = (() => {
     ready.clear();
     let r;
     if (code===undefined) {
-      const plan=choice(), world=hostMap(plan);
-      selected=plan;
+      const plan=choice(), {world,revision}=hostMap(plan);
+      selected={...plan,revision};
       const meta=CoopUI.roomMeta();
       r=await roomCall('create',{...meta,world});
       if (r && r.capacity!==meta.capacity) {
@@ -30502,10 +30868,15 @@ const Coop = (() => {
     const {slot,seed,difficulty,setup}=plan, current=slot===game.slot;
     const s=loadAllSlots()[slot];
     if (s?.seed!==seed || (current && game.world.seed!==seed)) throw Error('该存档已更换，请重新选择地图');
+    if (current && slotRevision(s)!==openRevision) {
+      saveFailed(null,true);
+      throw Error(bi('其他页面已更改此存档，请先导出本页进度，再重新载入。','Save changed in another tab. Export this session and reload before hosting.'));
+    }
     const gen=current?game.world.gen:s.gen||generateWorld(seed,WORLD_CODE()).gen;
     const map=CoopMap.pack(current?null:s);
     if (!gen || !map) throw Error('存档地图过大或不完整，未创建房间，原存档已保留');
-    return {seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked};
+    // 版本号只留在建房设备，接任的房主不负责写回这个存档。
+    return {revision:slotRevision(s),world:{seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked}};
   }
   // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
   // 分开存放，避免仍开着的旧版标签页把新房的凭证交给旧进程并误删。
@@ -30562,20 +30933,45 @@ const Coop = (() => {
       const {seed,gen,map,markers,setup}=room.plan;
       config={...config,seed,gen,map,markers,setup,difficulty:room.diff};
     }
-    flushSave(); reloadingForSlots=true;
+    const me=room.me;
+    // 等下载名额期间仍可退队。不要提前留下票据，否则失败或取消后刷新又会被送进原房间。
+    const current=()=>room?.me===me && !leaving && !trip && !reloadingForSlots;
+    const cancel=async text=>{
+      if (!current()) return;
+      await leave();
+      CoopUI.error(text);
+    };
     // 房主记下出发时的存档位，远征中把全队地图写回这里
     const plan=choice();
     const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
-    CoopVoice.close();
-    if (!config.region) return CareerVault.reload();
-    PalauDoor.enter().then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
+    const travel=async to=>{
+      if (!current()) return;
+      const saved=flushSave();
+      const ownerRevision=owner ? (owner.slot===game.slot ? openRevision : plan.revision) : undefined;
+      if (owner && slotRevision(loadAllSlots()[owner.slot])!==ownerRevision)
+        return cancel(bi('建房时选用的存档已变化，请重新载入后再建房。','The selected save changed. Reload before hosting again.'));
+      if (saved===false && !await confirmUnsavedReload())
+        return cancel(bi('已取消出发，可以回主菜单导出本页进度。','Departure cancelled. You can export progress from the main menu.'));
+      if (!current()) return;
+      try {
+        sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner,ownerRevision}));
+      } catch {
+        return cancel(bi('浏览器无法保存出发信息，请检查存储权限和剩余空间', 'Could not save the departure. Check browser storage permissions and free space.'));
+      }
+      reloadingForSlots=true;
+      CoopVoice.close();
+      CareerVault.reload(to);
+    };
+    if (!config.region) return travel();
+    PalauDoor.enter().then(travel,e=>cancel(e.message));
   }
   // 好友房用的是洞穴的存档。在帕劳里想建房，回洞穴那边打开大厅
   const lobbyKey='cave.coop.lobby';
-  function toCave() {
-    writeSave(); reloadingForSlots=true;
-    try { sessionStorage.setItem(lobbyKey,'1'); localStorage.removeItem(REGION_KEY); } catch {}
+  async function toCave() {
+    if (writeSave()===false && !await confirmUnsavedReload()) return;
+    try { localStorage.removeItem(REGION_KEY); sessionStorage.setItem(lobbyKey,'1'); }
+    catch { return CoopUI.error(bi('无法切换到洞穴，请检查浏览器存储权限','Could not switch to the cave. Check browser storage permissions.')); }
+    reloadingForSlots=true;
     CareerVault.reload();
   }
   const notice=text=>{ try { sessionStorage.setItem(noticeKey,text); } catch {} };
@@ -30826,7 +31222,35 @@ const Coop = (() => {
   function cutBlock(line) {
     if (!trip || detached) return '';
     if (reconnecting) return '网络中断，重新连接后再收';
+    if (picking) return bi('正在确认收回','Confirming pickup');
     return line && now()-line.grew<8000 ? '队友正在布这条绳，稍后再收' : '';
+  }
+  // 全服共探在服务器确认后才增加背包数量。好友房和旧服务器沿用逐条通知。
+  // 一个请求只带一件物品，未收到回执时沿用序号重发，避免收两次。
+  let picking=null, pickupSeq=0;
+  function collect(type,target,putAway) {
+    if (!started || !trip?.shared || room?.pickupAck!==1 || detached) return false;
+    const key=type==='unrope' ? lineKey(target) : target.id;
+    if (!key || key.startsWith('own:')) return false;
+    if (picking || reconnecting || leaving) return true;
+    const msg={type,pickup:++pickupSeq,...(type==='unrope'?{key}:{id:key})};
+    picking={key,msg,putAway,dive:game.dives,sent:now(),tries:1};
+    // 刚入水或刚刚恢复帧率时，服务器可能还只知道上一处坐标。
+    broadcast({type:'pose',p:sample()});
+    broadcast(msg);
+    return true;
+  }
+  function finishPickup(e) {
+    if (!picking || picking.msg.pickup!==e.seq) return;
+    const {key,msg,putAway,dive}=picking;
+    picking=null;
+    if (e.result==='far') return toast(bi('还没收回，请靠近后再试','Move closer and try again'));
+    if (e.result!=='ok' && e.result!=='gone') return;
+    if (msg.type==='unrope') heardCut(key,true);
+    else if (msg.type==='unglow') heardTake(key);
+    else heardUnsign(key);
+    if (e.result==='gone') return toast(bi('已经被收走了','Already picked up'));
+    if (game.state==='diving' && game.dives===dive && !game.diver.dead) putAway();
   }
   function cutLine(line) {
     const key=trip && started && !detached && lineKey(line);
@@ -30835,7 +31259,7 @@ const Coop = (() => {
     broadcast({type:'unrope',id:line.netId,key});
     scheduleMapUpdate();
   }
-  function heardCut(key) {
+  function heardCut(key,picked=false) {
     if (typeof key!=='string' || !/^(?:base|[a-f0-9]{12}):\d{1,12}$/.test(key)) return;
     cutKeys.add(key);
     const line=lines.get(key)||game.lines.find(l=>lineKey(l)===key), d=game.diver;
@@ -30846,7 +31270,7 @@ const Coop = (() => {
     LineRetrieve.drop(line,false);
     rebuildSoon(); scheduleMapUpdate();
     if (laying) UI.toast('正在布的绳被队友收走了，请重新系线','warn',5000);
-    else if (held) UI.toast('手中的引导绳被队友收走了','warn',5000);
+    else if (held && !picked) UI.toast('手中的引导绳被队友收走了','warn',5000);
   }
   function takeGlow(g) {
     if (!trip || !started || detached || !g.id) return;
@@ -30885,6 +31309,7 @@ const Coop = (() => {
   function sign(s) {
     if (!trip || !started || detached) return null;
     const id=room.me+':'+(++signSeq), by=nameOf(room,room.me);
+    if (trip.shared) broadcast({type:'pose',p:sample()});
     broadcast(signPacket({...s,id,by}));
     s.sent=!reconnecting;
     return {id,by};
@@ -31057,6 +31482,7 @@ const Coop = (() => {
       return;
     }
     if (e.type==='world' && trip?.shared && trip.run===e.run) return worldUpdate(e);
+    if (e.type==='pickupAck' && trip?.shared && trip.run===e.run) return finishPickup(e);
     if (e.type==='surveyAck' && trip?.run===e.run) {
       if (outbox[0]?.seq===e.seq) outbox.shift();
       return;
@@ -31176,6 +31602,15 @@ const Coop = (() => {
     if (mud.length && p.state==='diving') p.mud=mud;
     peers.set(room.me,p); broadcast({type:'pose',p});
     if (trip.shared && !detached) {
+      if (picking && time-picking.sent>2000) {
+        if (picking.tries>=4) {
+          picking=null;
+          toast(bi('未收到收回确认，请稍后重试','Pickup unconfirmed. Try again later.'));
+        } else {
+          picking.sent=time; picking.tries++;
+          broadcast(picking.msg);
+        }
+      }
       const on=UI.showPlayers && (game.mapOpen || Dock.computer);
       if (on!==chartOn) {
         chartOn=on;
@@ -31283,7 +31718,7 @@ const Coop = (() => {
   let chatSerial=Date.now();
   function chat(text) {
     if (!roomsReady() || !room || leaving || detached || reconnecting) return false;
-    if (net.web) { net.chat(text); return true; }
+    if (net.web) return net.chat(text);
     const id=++chatSerial;
     CoopChat.add({id:room.me+':'+id,from:room.me,name:nameOf(room,room.me),text,at:Date.now()});
     for (const m of room.members) send(m.id,{type:'chat',id,text});
@@ -31302,7 +31737,7 @@ const Coop = (() => {
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},
     get latency(){return net.latency||0;},
-    glow,
+    glow,collect,
     nameOf:id=>names.get(id)||nameOf(room,id),get links(){return links;},get gone(){return gone;},
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},
@@ -31616,9 +32051,15 @@ const CoopTrade=(()=>{
   // 双方都在快照中点名对方才牵引。只对本地速度施力，仍由正常碰撞求解位置。
   function pull(dt) {
     const d=game.diver,t=d.tow,p=Coop.peers.get(t.id),now=performance.now();
-    if (!Coop.started || Coop.detached || !CoopRules.fresh(p,now) || d.dead || d.onLine ||
-        (t.lead && (!powered(d) || !d.dpvOn)) || (!t.active && now>t.until) ||
-        !clear(d.pos.toArray(),p.p)) return releaseTow();
+    if (!Coop.started || Coop.detached || p?.state!=='diving' || d.dead || d.onLine ||
+        (t.lead && (!powered(d) || !d.dpvOn)) || (!t.active && now>t.until)) return releaseTow();
+    // 短暂停顿时保留已发出的邀请或连接，但不沿旧坐标牵引，也不凭它确认拖带。
+    // 恢复后仍须重新检查岩壁、距离和双方意愿。交接物品的时限保持不变。
+    if (!CoopRules.fresh(p,now)) {
+      if (now-p.at<1500) return;
+      return releaseTow();
+    }
+    if (!clear(d.pos.toArray(),p.p)) return releaseTow();
     const delta=ray.fromArray(p.p).sub(d.pos),dist=delta.length();
     if (dist>(t.active?5:2.5)) return releaseTow();
     if (p.towTo!==Coop.room.me || !!p.towLead===t.lead) {
@@ -31709,7 +32150,7 @@ const CoopTrade=(()=>{
 // 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
 // 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
-  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true, palau=null, palauTimer=0;
+  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true, palau=null, palauTimer=0, askingPalau=false;
   // 网页版：服务器上的在线人数（含自己），以及本房间全服邀请的冷却
   let online=null, inviteUntil=0, inviteRoom='', inviteTimer=0, inviteState='';
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
@@ -32139,6 +32580,7 @@ const CoopUI = (() => {
     CoopChat.sync();
     if (!r) {
       $('coopTitle').textContent='联机模式'; $('coopCount').textContent=status.web?'':'2–4 人';
+      if (status.web && !palauTimer && !askingPalau) askPalau();
       renderLobby();
       return;
     }
@@ -32226,11 +32668,17 @@ const CoopUI = (() => {
   // 帕劳的常驻房由单独的服务开着，大厅打开时每隔几秒问一次。没有这项服务就没有这张卡片。
   async function askPalau() {
     clearTimeout(palauTimer); palauTimer=0;
-    if (!modal?.open || api.room || !roomsReady() || !status.web) return;
-    palau=await api.palau();
-    if (palau) palau.saved=await PalauPack.saved();
-    renderLobby();
-    if (modal.open && !palauTimer) palauTimer=setTimeout(askPalau,8000);
+    if (askingPalau || !modal?.open || api.room || !roomsReady() || !status.web) return;
+    askingPalau=true;
+    try {
+      const result=await api.palau();
+      if (result) result.saved=await PalauPack.saved();
+      palau=result;
+      renderLobby();
+    } finally {
+      askingPalau=false;
+      if (modal.open && !api.room) palauTimer=setTimeout(askPalau,8000);
+    }
   }
   function palauCard() {
     const li=document.createElement('li'), b=document.createElement('button');
@@ -32245,10 +32693,12 @@ const CoopUI = (() => {
   }
   function renderLobby() {
     if (!modal?.open || api.room || !roomsReady()) return;
-    const q=$('lobbyFilter').value.trim().toLowerCase();
-    const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host} ${r.id}`.toLowerCase().includes(q));
+    const norm=text=>text.normalize('NFKC').trim().toLowerCase();
+    const q=norm($('lobbyFilter').value);
+    const match=lobbyRooms.filter(r=>!q || norm([r.name,r.host,r.id,r.shared?'全服共探 常驻 无光之域 洞穴 shared dive cave lightless realm':''].filter(Boolean).join(' ')).includes(q));
+    const showSea=palau && (!q || norm('全服共探 帕劳 shared dive Palau '+palau.id).includes(q));
     const canJoin=r=>r.state==='open' || r.state==='refill';
-    const joinable=match.filter(canJoin).length+(palau?1:0);
+    const joinable=match.filter(canJoin).length+(showSea?1:0);
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
     const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.title,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared,palau && [palau.count,palau.rescue,palau.saved]]);
@@ -32268,17 +32718,23 @@ const CoopUI = (() => {
       if (r.shared) {
         b.className='sharedWorld';
         b.querySelector('.rName').textContent='全服共探 · 常驻';
-        b.querySelector('.rMeta').textContent='正常 · '+(Census.shared?Census.text(Census.shared):'服务器自动存档')+(r.rescue>0?' · '+r.rescue+' 人待搜寻':'');
-        b.querySelector('.rSeats').textContent=r.count+' 人在此 · 随时加入';
+        const rescue=r.rescue>0 ? bi(r.rescue+' 人待搜寻 · ',r.rescue+' missing · ') : '';
+        b.querySelector('.rMeta').textContent=bi('正常 · ','Normal · ')+rescue+bi('服务器自动存档','Auto-save');
+        const counts=Census.shared;
+        b.querySelector('.rSeats').textContent=bi(r.count+' 人在此 · ',r.count+' here · ')+
+          (counts?.dives ? bi('累计 '+counts.dives+' 潜 · '+counts.deaths+' 人没回来',counts.dives+' dives · '+counts.deaths+' lost') : bi('随时加入','Join anytime'));
+        if (counts?.dives) b.title=Census.text(counts);
         b.querySelector('.rAct').textContent='进入';
-        b.setAttribute('aria-label',`全服共探，常驻地图，正常难度，${r.count} 人在此，进入`);
+        b.setAttribute('aria-label',bi(`全服共探，常驻地图，正常难度，${rescue}${r.count} 人在此，进入`,`Shared dive, permanent map, normal, ${rescue}${r.count} here, enter`));
       }
       li.append(b); return li;
     });
-    if (palau) rows.splice(match[0]?.shared?1:0,0,palauCard());
+    if (showSea) rows.splice(match[0]?.shared?1:0,0,palauCard());
     const note=text=>{ const li=document.createElement('li'); li.className='note'; li.textContent=text; return li; };
-    if (!match.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
-    $('lobbyList').replaceChildren(...rows);
+    if (!rows.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
+    const list=$('lobbyList'), focused=list.contains(document.activeElement) && document.activeElement.dataset.code;
+    list.replaceChildren(...rows);
+    if (focused) [...list.querySelectorAll('button')].find(b=>b.dataset.code===focused)?.focus({preventScroll:true});
   }
   function open() {
     if (api.waiting && roomsReady()) return refresh();
@@ -33274,6 +33730,7 @@ function mountFeedback() {
   // target 是待回复的留言列表，单条回复和统一回复共用。picked 按编号记住勾选的留言。
   let author=false, busy=false, dropped=false, target=null, draft='', events, rev=-1, cursor, shown=0, request=0;
   const picked=new Map();
+  const batchLimit=100;  // 与信箱服务的一次统一回复上限相同
   let voter=pref('voter'), voted;
   if (!/^[a-f0-9]{32}$/.test(voter||'')) {
     voter=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -33368,8 +33825,9 @@ function mountFeedback() {
         const paint=()=>{ choose.textContent=picked.has(p.id)?'已选':'选中'; choose.setAttribute('aria-pressed',String(picked.has(p.id))); };
         reply.onclick=()=>{ if (!busy) compose([p]); };
         choose.className='mailPick';
-        choose.onclick=()=>{ if (picked.has(p.id)) picked.delete(p.id); else picked.set(p.id,p); paint(); batch(); };
-        if (picked.has(p.id)) picked.set(p.id,p);
+        choose.onclick=()=>{ if (picked.has(p.id)) picked.delete(p.id); else pick(p); paint(); batch(); };
+        // 别处已经改过这条留言，不要默默替旧勾选换成新版本。
+        if (picked.has(p.id) && picked.get(p.id).changed!==p.changed) picked.delete(p.id);
         paint();
         post.append(reply,choose);
       }
@@ -33411,8 +33869,18 @@ function mountFeedback() {
     paint();
     return el;
   }
+  function pick(p) {
+    if (picked.has(p.id)) return true;
+    if (picked.size>=batchLimit) {
+      state.textContent=bi('一次最多选 100 条','Select up to 100 at a time');
+      return false;
+    }
+    picked.set(p.id,p);
+    return true;
+  }
   function batch() {
     $('mailPicked').textContent=picked.size?'已选 '+picked.size+' 条':'';
+    $('mailPicked').hidden=!picked.size;
     $('mailUnify').disabled=!picked.size;
   }
   let visible=new Map();
@@ -33510,11 +33978,16 @@ function mountFeedback() {
       showWriting(false);
     });
   };
-  $('mailAll').onclick=()=>{
-    for (const p of visible.values()) if (!p.reply && !p.status) picked.set(p.id,p);
+  function repaintPicks() {
     const notice=feed.querySelector('.mailNotice');
     feed.replaceChildren(...(notice?[notice]:[]),...[...visible.values()].map(card));
     batch();
+  }
+  $('mailPicked').onclick=()=>{ picked.clear(); repaintPicks(); };
+  $('mailAll').onclick=()=>{
+    // 旧公告也会出现在时间线里，但公告不能回复，带上一条就会让整批提交失败。
+    for (const p of visible.values()) if (p.kind!=='notice' && !p.reply && !p.status && !pick(p)) break;
+    repaintPicks();
   };
   $('mailUnify').onclick=()=>{ if (!busy && picked.size) compose([...picked.values()]); };
   auth.onclick=()=>{
@@ -33595,13 +34068,14 @@ const packItemSVG = (() => {
 function tankSVG(gasId) { return packItemSVG(tankItemOf(gasId)); }
 // 实际轨迹的深度剖面，横轴按最近一次有记录的下潜的采样顺序排列。
 function logSketch(save) {
-  const trail = save?.trails?.findLast(t => t.length >= 6);
+  const own = save?.lastRoute?.num === save?.dives && save?.lastRoute?.pts;
+  const trail = own?.length >= 6 ? own : save?.trails?.findLast(t => t.length >= 6);
   if (trail) {
     const count = Math.floor(trail.length / 3);
-    const depth = i => Math.max(0, -trail[i * 3 + 1]);
+    const depth = i => Math.max(0, -trail[i * 3 + 1] / (trail === own ? 10 : 1));
     let max = 1;
     for (let i = 0; i < count; i++) max = Math.max(max, depth(i));
-    const n = Math.min(count, 500);
+    const n = Math.min(count, trail === own ? 1200 : 500);
     const profile = Array.from({ length:n }, (_,i) => {
       const f = i/(n-1);
       return `${(38+f*336).toFixed(1)},${(26+depth(Math.round(f*(count-1)))*84/max).toFixed(1)}`;
@@ -33611,7 +34085,7 @@ function logSketch(save) {
       <path stroke="currentColor" fill="none" opacity=".55" d="M38 18 V110 H380 M38 26H380 M38 68H380" stroke-dasharray="4 3"/>
       <polyline points="${profile}" fill="none" stroke="currentColor" stroke-width="2"/>
       <g fill="currentColor" font-size="12"><text x="38" y="15">最近下潜　/　深度剖面</text>
-      <text x="6" y="30">0 m</text><text x="5" y="112">${Math.round(max)} m</text></g></svg>`;
+      <text x="6" y="30">0 m</text><text x="0" y="112">${max.toFixed(1)} m</text></g></svg>`;
   }
   // 尚未记录轨迹时印在页上的洞潜插画。
   return `<svg class="sketch" viewBox="0 0 390 144" aria-hidden="true">
@@ -33632,14 +34106,30 @@ function logSketch(save) {
   </svg>`;
 }
 
-function logbookHTML(slots, selected) {
+function logDifficulty(s) {
+  if (!s) return '未建档';
+  if (!s.difficulty && !s.dives) return bi('待选','Not set');
+  return (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name;
+}
+function logbookHTML(slots, selected, regions, sea) {
   const number = i => String(i+1).padStart(2,'0');
+  const broken = i => StoredSlots.broken(slots,i) || StoredSlots.broken(regions,i);
+  const damaged = bi('读取异常','Unreadable');
   const percent = s => ((s.exploreFrac || 0)*100).toFixed(1)+'%';
-  const s = slots[selected];
-  const index = slots.map((record,i) => `<button data-leaf="${i}" aria-pressed="${selected === i}" aria-label="存档位 ${i+1}${record ? '，探索 '+percent(record) : '，空'}">
+  const region = regions[selected], s = sea ? region : slots[selected];
+  const index = slots.map((slot,i) => {
+    const record = sea && regions[i] || slot;
+    const title = broken(i) ? damaged : !record ? '未建档' : record === regions[i] ? bi('帕劳','Palau') : '洞穴 #'+Number(slot.seed);
+    return `<button data-leaf="${i}" aria-pressed="${selected === i}" aria-label="存档位 ${i+1}${broken(i) ? '，'+damaged : record ? '，探索 '+percent(record) : '，空'}">
     <i>${number(i)}</i><span>存档位 ${i+1} ${i === game.slot && record ? '<em>当前</em>' : ''}
-    <small>${record ? '洞穴 #'+Number(record.seed) : '未建档'}</small></span>
-    <strong>${record ? percent(record) : '＋'}</strong></button>`).join('');
+    <small>${title}</small></span>
+    <strong>${broken(i) ? '!' : record ? percent(record) : '＋'}</strong></button>`;
+  }).join('');
+  const date = region ? `<div class="leafDate withMaps" role="group" aria-label="${bi('查看地图记录','View map records')}">
+    <button type="button" data-record-map="cave" aria-pressed="${!sea}">${bi('洞穴','Cave')}</button>
+    <button type="button" data-record-map="sea" aria-pressed="${sea}">${bi('帕劳','Palau')}</button>
+    ${sea ? '' : `<span>#${Number(s.seed)}</span>`}<time>${fmtSaveTime(s.updatedAt)}</time></div>` :
+    `<div class="leafDate">${s ? `洞穴 #${Number(s.seed)}　 /　 ${fmtSaveTime(s.updatedAt)}` : '尚无潜水记录'}</div>`;
   const stats = s ? [
     ['探索进度',percent(s)], ['已到地点',s.namedTotal ? `${s.discoveredNamed || 1} / ${s.namedTotal}` : (s.discovered || [0]).length],
     ['下潜次数',s.dives || 0], ['最大深度',s.maxDepthEver ? s.maxDepthEver.toFixed(1)+' m' : '—'],
@@ -33650,11 +34140,14 @@ function logbookHTML(slots, selected) {
     <button id="setClose" class="sm">返回</button></div>
   <article class="logLeaf" aria-live="polite">
     <header><span class="stationCode">DIVE LOG　 /　 ${number(selected)}</span>
-    <em>${s ? (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name : '未建档'}</em></header>
+    <em>${broken(selected) ? damaged : logDifficulty(s)}</em></header>
     <h2>存档位 ${selected+1}</h2>
-    <div class="leafDate">${s ? `洞穴 #${Number(s.seed)}　 /　 ${fmtSaveTime(s.updatedAt)}` : '尚无潜水记录'}</div>
+    ${broken(selected) ? '' : date}
     ${logSketch(s)}
-    ${s ? `<dl>${stats.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${broken(selected) ? `<p>${bi('这个位置有部分数据无法读取，原件已保留。可以导出原文件，再尝试导入其他空位。',
+      'Some data could not be read. The original is intact. Export it and try importing into an empty slot.')}</p>
+    <footer><button data-slot-backup>${bi('导出原文件','Export original')}</button><span class="leafNote" role="status"></span></footer>`
+    : s ? `<dl>${stats.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <footer>${selected === game.slot ? '<strong>✓ 当前使用</strong>' : `<button class="primary" data-slot-load="${selected}">切换载入</button>`}
     <button data-slot-reset="${selected}">重随新图</button><button class="danger" data-slot-del="${selected}">删除</button></footer>
     <div class="leafFiles"><button data-slot-out="${selected}">导出存档</button><button data-slot-in="${selected}">导入存档</button><span class="leafNote" role="status"></span></div>` :
@@ -33789,7 +34282,8 @@ function ropeHTML(hooks) {
     if (!free) return `<div class="hook blocked" data-tip="与相邻气瓶距离过近"><span>×</span></div>`;
     return `<div class="hook dropZone" data-hook="${i}" data-drop="stage" data-accepts="${Object.keys(TANK_ITEM_GAS)}" data-tip="将侧挂瓶拖到此处存放"><span>+</span></div>`;
   });
-  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>已存 ${game.staged.length} 瓶</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
+  const here = hooks.filter(h => h.st).length;
+  return `<section class="ropeRack"><div class="ropeName">引导绳 <small>${bi('此处 ' + here + ' 瓶', here + ' here')}</small></div><div class="ropeSlots">${slots.join('')}</div></section>`;
 }
 
 function bindRope(ov, hooks) {
@@ -34382,7 +34876,7 @@ const QuickBar = (() => {
     own[index] = key;
     if (own === slots) {
       SETTINGS.quickSlots = slots.slice();
-      try { saveSettings(); } catch { UI.toast('快捷栏仅在本次游戏中生效', 'warn'); }
+      if (!saveSettings()) UI.toast('快捷栏仅在本次游戏中生效', 'warn');
     }
     update(bar, bar.diver);
     audio.gear('place',.7);
@@ -34421,7 +34915,7 @@ const RegionBoard = (() => {
     'M30-10c14 34-12 52 8 82s-6 34 2 50M66-10c10 30-10 54 10 80s-2 36 6 52M104-10c6 30-8 50 12 78s0 36 8 54M144-10c4 28-6 48 12 74s2 38 8 58M184-10c2 26-4 46 10 70s4 40 6 62',
   ];
   const LOCK = '<svg class="regionLock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.6c.8 0 1.4.6 1.4 1.4v7.2c0 .8-.6 1.4-1.4 1.4H6.4c-.8 0-1.4-.6-1.4-1.4v-7.2c0-.8.6-1.4 1.4-1.4zm2 0h6V7.5a3 3 0 0 0-6 0z"/></svg>';
-  let at = 0, scene = 0, timer = 0, door = false, saved = false, going = false;
+  let at = 0, scene = 0, timer = 0, door = false, saved = false;
   const home = location.hostname === 'cavediving3d.com';
   const here = () => SEA ? 'sea' : 'cave';
   const open8 = () => hasAllAchievements(game.achievements);
@@ -34498,16 +34992,22 @@ const RegionBoard = (() => {
     ($('regionGo') || $('panelCard').querySelector(`[data-map="${MAPS[at].id}"]`)).focus({ preventScroll: true });
   }
   async function enter(id) {
-    if (going) return;
+    const button = $('regionGo');
+    if (!button || button.disabled || !canGo(id)) return;
+    // 每次改选、重新打开或去更换存档都会换掉按钮。迟到的回复只能更新发出请求的那一页。
+    const current = () => button === $('regionGo') && !$('panel').classList.contains('hidden') && MAPS[at].id === id;
     if (id === here()) { clearInterval(timer); $('panel').classList.add('hidden'); startExpedition(() => open(id)); return; }
     let to = SEA_EDITION === 'web' ? '/' : '';
     if (id === 'sea' && !SEA_EDITION) {
-      const say = t => { const el = $('panelCard').querySelector('.regionErr'); if (el) el.textContent = t; };
-      going = true; $('regionGo').disabled = true; say('');
-      try { to = await PalauDoor.enter(); } catch (e) { say(e.message); return; } finally { going = false; if ($('regionGo')) $('regionGo').disabled = false; }
-      if ($('panel').classList.contains('hidden')) return;      // 等的时候玩家关掉了选图页
+      const note = $('panelCard').querySelector('.regionErr'), label = button.textContent;
+      button.disabled = true; button.textContent = bi('正在连接…','Connecting…'); note.textContent = '';
+      try { to = await PalauDoor.enter(); }
+      catch (e) { if (current()) note.textContent = e.message; return; }
+      finally { button.disabled = false; button.textContent = label; }
+      if (!current()) return;
     }
-    clearInterval(timer); writeSave(); flag('go');
+    if (writeSave() === false && (!await confirmUnsavedReload() || !current())) return;
+    clearInterval(timer); flag('go');
     try { if (id === 'sea') localStorage.setItem(REGION_KEY, 'sea'); else localStorage.removeItem(REGION_KEY); } catch (e) {}
     if (QS.has('sea')) { QS.delete('sea'); history.replaceState(null, '', location.pathname + (QS.size ? '?' + QS : '')); }
     CareerVault.reload(to);
@@ -34517,7 +35017,7 @@ const RegionBoard = (() => {
     if (SEA_EDITION) return;
     [door, saved] = await Promise.all([PalauDoor.state().then(e => !!e, () => false), PalauPack.saved()]);
     const card = $('panelCard').querySelector('.regionMap[data-map=sea] small'); if (!card || $('panel').classList.contains('hidden')) return;
-    [card.className, card.innerHTML] = status(MAPS[1]); if (MAPS[at].id === 'sea') pick(at);
+    [card.className, card.innerHTML] = status(MAPS[1]); if (MAPS[at].id === 'sea' && !$('regionGo')?.disabled) pick(at);
   }
   // 换图或换存档刷新页面以后接着原来的步骤
   function arrive() {
@@ -35243,24 +35743,25 @@ const SaveFile = (() => {
     if (!Object.hasOwn(DIFFICULTIES,out.mode)) out.mode='normal';
     return out;
   }
-  // world 给出时按那张固定地图核对，否则先按种子生成一遍洞穴
-  function clean(s, world=null) {
+  // 固定地图只需要核对编号范围。随机洞穴要先按种子生成，窄洞编号可能不连续。
+  function clean(s, region=null) {
     if (!s || typeof s!=='object' || !Number.isSafeInteger(s.seed) || !s.seed) throw Error('文件里没有可用的存档');
     const gen=Array.isArray(s.gen) && s.gen.length<=8 && s.gen.every(g=>g===null || (g && Array.isArray(g.p) && g.p.length<=512 &&
       g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n))) ? s.gen.map(g=>g && {p:[...g.p],n:g.n}) : undefined;
     // 先生成一遍这座洞穴。编号对不上的地点和窄洞不带进来，免得进游戏后才出错。
-    let w=world;
-    if (!w) try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
+    let w;
+    if (!region) try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
     const int=max=>v=>Number.isSafeInteger(v) && v>=0 && v<max;
+    const sites=region ? region.sites : w.cenotes.length;
     const difficulty=Object.hasOwn(DIFFICULTIES,s.difficulty)?s.difficulty:undefined;
     const out={
-      seed:s.seed, gen:gen||w.gen, updatedAt:num(s.updatedAt,Date.now(),1,864e13), difficulty,
-      discovered:[...new Set(list(s.discovered,4096,int(w.nodes.length)))],
+      seed:s.seed, gen:gen||w?.gen, updatedAt:num(s.updatedAt,Date.now(),1,864e13), difficulty,
+      discovered:[...new Set(list(s.discovered,4096,int(region ? region.places : w.nodes.length)))],
       cells:list(s.cells,400000,k=>Number.isSafeInteger(k) && k>=-16777216 && k<33554432),
-      discSq:list(s.discSq,4096,i=>w.squeezes.some(q=>q.id===i)),
-      exploreFrac:num(s.exploreFrac,0,0,1), discoveredNamed:count(s.discoveredNamed,0,4096), namedTotal:w.nodes.filter(n=>n.name).length,
+      discSq:list(s.discSq,4096,region ? int(region.squeezes) : i=>w.squeezes.some(q=>q.id===i)),
+      exploreFrac:num(s.exploreFrac,0,0,1), discoveredNamed:count(s.discoveredNamed,0,4096), namedTotal:region ? region.named : w.nodes.filter(n=>n.name).length,
       trails:list(s.trails,60,a=>xyz(a,60000)).map(a=>[...a]), laid:list(s.laid,2000,a=>xyz(a,60000)).map(a=>[...a]), laidColors:cleanLaidColors(s.laidColors),
-      lastCenote:int(w.cenotes.length)(s.lastCenote)?s.lastCenote:0,
+      lastCenote:int(sites)(s.lastCenote)?s.lastCenote:0,
       dives:count(s.dives), maxDepthEver:num(s.maxDepthEver,0,0,400), totalDist:num(s.totalDist,0,0,1e9),
       cns:num(s.cns,0,0,1000), restMinutes:count(s.restMinutes,720,1440), inWater:s.inWater===true, supplyInstalled:s.supplyInstalled===true,
       pendingRest:['rescue','rest','interrupted'].includes(s.pendingRest)?s.pendingRest:'',
@@ -35287,14 +35788,15 @@ const SaveFile = (() => {
       out.loadout.mixes=list(s.loadout.mixes,STAGE_MAX,isGas);
       if (Object.hasOwn(CCR.presets,s.loadout.diluent)) out.loadout.diluent=s.loadout.diluent;
       if (CCR.setpoints.includes(s.loadout.setpoint)) out.loadout.setpoint=s.loadout.setpoint;
-      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y,gas})=>({type,x,y,...(type==='stageMix' && isGas(gas)?{gas}:{})}));
+      // 五个侧挂位不占背包格，装满时布局里最多有 21 件。
+      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP+STAGE_MAX,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y,gas})=>({type,x,y,...(type==='stageMix' && isGas(gas)?{gas}:{})}));
     }
     if (s.divelog && typeof s.divelog==='object') {
       out.divelog={v:1,list:list(s.divelog.list,80,r=>r).map(dive).filter(Boolean)};
       const open=dive(s.divelog.open);
       if (open) out.divelog.open=open;
     }
-    out.plan=DivePlanner.restore(s.plan,w);
+    out.plan=DivePlanner.restore(s.plan,sites);
     return out;
   }
   function read(raw) {
@@ -35302,9 +35804,15 @@ const SaveFile = (() => {
     try { data=JSON.parse(raw); } catch { throw Error('这不是本游戏导出的存档文件'); }
     if (data?.kind!==KIND) throw Error('这不是本游戏导出的存档文件');
     if (!(data.version<=VERSION)) throw Error('存档来自更新的游戏版本，请先更新游戏');
-    // 第二水域的进度只有带着那张地图的版本才能核对
-    const sea=data.sea && typeof SeaSave!=='undefined' ? SeaSave.clean(data.sea,data.slot?.seed) : null;
-    return {slot:clean(data.slot),sea,career:data.career && typeof data.career==='object'?data.career:null};
+    const slot=clean(data.slot), rawSea=data.sea;
+    let sea=null;
+    if (rawSea != null) {
+      if (!REGION_LAYOUT || rawSea.v!==2 || (rawSea.home != null && rawSea.home!==slot.seed))
+        throw Error(bi('帕劳进度与这个存档不匹配，未导入', 'Palau progress does not match this save. Nothing was imported.'));
+      const zones=[...new Set(list(rawSea.zones,200,id=>REGION_LAYOUT.zones.includes(id)))];
+      sea={v:2,home:slot.seed,zones,...clean({...rawSea,seed:REGION_LAYOUT.seed,gen:undefined},REGION_LAYOUT)};
+    }
+    return {slot,sea,career:data.career && typeof data.career==='object'?data.career:null};
   }
   function pack(slot,career,sea=null) {
     return JSON.stringify({kind:KIND,version:VERSION,exportedAt:new Date().toISOString(),slot,career,...(sea?{sea}:{})});
@@ -35327,11 +35835,27 @@ const SaveFile = (() => {
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     return true;
   }
+  async function backup(index) {
+    const caves=loadAllSlots(), regions=loadRegionSlots();
+    if (!StoredSlots.broken(caves,index) && !StoredSlots.broken(regions,index))
+      throw Error(bi('存档已变化，请重新打开','Save changed. Reopen the archive.'));
+    const slot=StoredSlots.original(caves,index), sea=StoredSlots.original(regions,index);
+    return deliver('洞潜存档'+(index+1)+'-待恢复.json',pack(slot,DiveProfile.dump(),sea));
+  }
   async function save(index) {
-    if (index===game.slot) writeSave(); else DiveProfile.save();
-    const slot=loadAllSlots()[index];
+    const failed=index===game.slot && writeSave()===false;
+    if (index!==game.slot) DiveProfile.save();
+    // 浏览器额度用完或标签页有冲突时，仍然能从内存中带走这次潜水。
+    let slot=loadAllSlots()[index], sea=regionProgress(index);
+    if (failed) {
+      if (SEA) ({slot,sea}=SEA.exportSave());
+      else {
+        if (slot?.seed!==game.world.seed) sea=null;
+        slot=slotData();
+      }
+    }
     if (!slot) throw Error('这个存档位是空的');
-    return deliver(filename(slot,index),pack(slot,DiveProfile.dump(),regionProgress(index)));
+    return deliver(filename(slot,index),pack(slot,DiveProfile.dump(),sea));
   }
   function choose() {
     return new Promise(resolve=>{
@@ -35344,26 +35868,30 @@ const SaveFile = (() => {
       document.body.append(input); input.click();
     });
   }
-  // 返回 true 表示已写入。写入一次完成，存储不足时原存档保持不变。
+  // 导入总是替换整个存档位。即使洞穴种子相同，也不拼上旧档里的帕劳地图。
   async function load(index) {
     const file=await choose();
     if (!file) return false;
     if (file.size>MAX_BYTES) throw Error('文件过大，不是本游戏的存档');
     const {slot,career,sea}=read(await file.text()), old=loadAllSlots()[index];
-    const about=`洞穴 #${slot.seed} · ${(DIFFICULTIES[slot.difficulty]||DIFFICULTIES.normal).name} · 探索 ${(slot.exploreFrac*100).toFixed(1)}% · 下潜 ${slot.dives} 次 · 保存于 ${fmtSaveTime(slot.updatedAt)}`;
-    const answer=await stationConfirm(`导入到存档位 ${index+1}`,about+'\n'+(old?`存档位 ${index+1} 里的洞穴 #${Number(old.seed)} 会被替换，无法撤销。`:'这个存档位目前是空的。'),
+    const about=`洞穴 #${slot.seed} · ${logDifficulty(slot)} · 探索 ${(slot.exploreFrac*100).toFixed(1)}% · 下潜 ${slot.dives} 次 · 保存于 ${fmtSaveTime(slot.updatedAt)}`;
+    const oldSea=regionProgress(index);
+    const regionNote=sea ? bi(`\n同时导入帕劳 · 下潜 ${sea.dives} 次`, `\nIncludes Palau · ${sea.dives} dives`)
+      : oldSea ? bi('\n文件不含帕劳，原有帕劳进度会被清除。','\nThis file has no Palau save. Existing Palau progress will be cleared.') : '';
+    const answer=await stationConfirm(`导入到存档位 ${index+1}`,about+regionNote+'\n'+(old?`存档位 ${index+1} 里的洞穴 #${Number(old.seed)} 会被替换，无法撤销。`:'这个存档位目前是空的。'),
       old?'替换并导入':'导入',career?'同时合并生涯档案（勋章、图鉴、累计记录）':'');
     if (!answer) return false;
     const slots=loadAllSlots();
-    slots[index]=slot;
-    try { saveAllSlots(slots); }
-    catch { throw Error('浏览器存储空间不足，原存档没有改动'); }
-    if (sea) SeaSave.put(index,sea);
+    if (slotRevision(slots[index])!==slotRevision(old) || slotRevision(regionProgress(index))!==slotRevision(oldSea))
+      throw Error(bi('确认期间存档已变化，请重新选择', 'This save changed. Please select it again.'));
+    slots[index]={...slot, updatedAt:Date.now()};
+    try { replaceSlot(slots,index,sea && {...sea,updatedAt:Date.now()}); }
+    catch { throw Error(bi('写入失败，原存档未更改。请检查浏览器存储空间。','Import failed. Original save kept. Check browser storage.')); }
     if (career && answer.checked) DiveProfile.absorb(career);
     if (index===game.slot) reloadForSlots();
     return true;
   }
-  return {save,load,read,pack,clean,filename};
+  return {save,backup,load,read,pack,clean,filename};
 })();
 // =====================================================================
 //  潜水学校：选课、训练水域里的带练、实操考试、笔试和发证。
@@ -35413,8 +35941,8 @@ const School = (() => {
       }
     } finally { for (const o of parts) o.frustumCulled = true; SchoolHose.update(null); }
   }
-  function enter(cert, go) {
-    writeSave();
+  async function enter(cert, go) {
+    if (writeSave() === false && !await confirmUnsavedReload()) return;
     try { sessionStorage.setItem(KEY, JSON.stringify({ cert, go })); }
     catch { UI.showToast(bi('浏览器禁止保存数据，无法进入训练水域', 'The browser blocks storage, so training cannot start'), 'bad', 6000); return; }
     depart(bi('正在前往训练水域…', 'Heading to the training site…'));
@@ -35804,7 +36332,7 @@ const SchoolBoard = (() => {
   // 九张证书排成一条潜水剖面，越往右越难。引导绳从水面一直连到百米。
   const LEVEL = [20, 36, 52, 68, 34, 50, 64, 78, 81];
   function route() {
-    const x = i => 3.6 + i * 10.3, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
+    const x = i => (i + .5) * 100 / SCHOOL_CERTS.length, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
     const line = n => `M0 2 ${SCHOOL_CERTS.slice(0, n).map((_, i) => `L${x(i).toFixed(1)} ${LEVEL[i]}`).join(' ')}`;
     return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(SCHOOL_CERTS.length)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
       ${SCHOOL_CERTS.map((c, i) => { const got = SchoolRecord.cert(c.id);
@@ -37075,7 +37603,7 @@ const TankKits = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function store(kits) {
     SETTINGS.tankKits = kits;
-    try { saveSettings(); } catch { UI.toast('气瓶方案仅在本次游戏中保留', 'warn'); }
+    if (!saveSettings()) UI.toast('气瓶方案仅在本次游戏中保留', 'warn');
   }
   function name(kit) {
     const count = new Map();
@@ -37475,7 +38003,7 @@ const TouchLayout = (() => {
   }
   return {wake,greet,apply,flip,edit,done,stick,scale,get editing(){return editing;}};
 })();
-const UPDATE_ARCHIVE = [{"id":"74","at":"2026-12-27T19:43:46+08:00","title":"手机背包重新排版，规划更准","items":[["手机背包","水下背包在手机上重新排过，一屏就能看全，不用再上下滚动。带循环呼吸器时分成「装备」和「回路」两页，「回路」标签上一直显示当前氧分压。想丢东西，拖到最上面那一条就行。"],["规划和腕表","撤离推演会接着算已经积下的氧中毒风险，不再把危险的计划当成安全。SP 设为自动时，腕表的减压时间和岸上的定深估算都会算上 CNS 升高后的降档，时间比以前长一些，但更可信。穿越路线建议改吸空气时，最后上升那一段的用气也算进去了。"],["自配气进规划","潜水规划现在认得你带着的自配气，也认得存在这条路线上的。它会算每种要带几瓶、什么深度换，按计划配装时一起装好。不想用就取消勾选。"],["气瓶方案","在「背包与装备」的标题栏里，可以把当前挂着的气瓶连同配比存成方案，下次点一下就换上。最多存六套，各个存档位通用。"],["探头要自己看","CCR 的氧分压和警告现在都来自三枚探头的读数。休闲和正常会标出读数不合群的一枚。完全拟真不再替你标，三个数里两个一致，就相信那两个。"]]},{"id":"73","at":"2026-12-26T14:46:40+08:00","title":"帕劳长期开放，可以独自下潜","items":[["独自去帕劳","点「开始探索」，在选图页直接选帕劳就能一个人下水，不用先集齐成就。进度记在同一个存档位里，和洞穴的进度分开算。"],["共探不再限时","全服共探的帕劳长期开放，随时进出，大家一起探出来的地图照常保留。"],["两张图来回走","帕劳的主菜单里也能打开联机大厅，去帕劳或洞穴的全服共探都行。想回洞穴，在选图页换回去就好。"]]},{"id":"72","at":"2026-12-26T04:41:24+08:00","title":"帕劳的素材只下载一次","items":[["不再反复下载","帕劳的素材约 65 MB，以前放在浏览器的临时缓存里，空间一紧张就会被清掉，手机上更常见，下次进来又要重下。现在下载一次就长期保存，更新时只下载有变动的部分。"],["进度看得明白","以前从本机读取素材时也显示「下载」，看着像每次都在重下。现在只有真的在下载才会显示进度，大厅的帕劳卡片也会写明素材已经下载。"],["进入更省流量","帕劳的网页没有更新时不再重下，每次进入再省约 8 MB。一个月没去帕劳，存下的素材会自动清掉，不占地方。"]]},{"id":"71","at":"2026-12-26T03:26:54+08:00","title":"跳水和潜水时不再突然卡住","items":[["突然停一下","头一次打开背包、海图或暂停页，队友进出房间，发现新的鱼，以前画面都可能停一下，每次更新后的第一次甚至要停好几秒。原因是浏览器临时准备这些画面。现在载入时就准备好，潜水时不再等。"],["起跳更顺","按下起跳的那一刻要临时合成一批声音，画面会顿一下。现在提前在后台做好。"],["掉帧时不再雪上加霜","电脑忙不过来时，游戏会自动降低画面负担。以前降到一定程度会重新准备全部材质，反而卡住几秒，现在不会了。"],["全服共探更轻快","共探图里存着上千个气瓶和荧光棒，以前不管离你多远，每一帧都要算一遍。现在只算你身边看得见的。帕劳的洞里也省掉了一批重复计算。"],["图鉴照片","发现新生物时拍的照片改在后台处理，拍照不再影响画面。"]]},{"id":"70","at":"2026-12-26T01:24:13+08:00","title":"课上按数字键就能换气瓶","items":[["课上换瓶","潜水学校里，课程发的气瓶会自动放进屏幕下方的快捷格，按格子上的数字就能换。以前没在装备台配过快捷格的话，按 3、4、5 出来的是备用灯、线轴和荧光棒。只在课上生效，你自己配好的快捷格不会变。"],["滚轮调浮力","在水下向上滚动鼠标滚轮，给 BCD 充气；向下滚，放气。滚一格只动一点点，适合微调。不想用可以在设置里关掉。"],["自配气算给你看","装备台的自配气瓶下面多了「目标深度」。填上打算去的深度，每瓶都会写出那里的氧分压，还有氮醉相当于空气的多少米，不能吸时会变红。氦气现在能填到 100%，纯氦只能接到 CCR 的稀释口；联机时最多 95%。"],["分段远征怎么算","挂好侧挂瓶以后，会告诉你离入水点多少米、够不够 80 米。算的是直线距离，瓶里要有余气。"],["看得更明白","地图上的极限窄洞写成「宽 62 cm」，不会再被当成深度。帕劳海图左上角的潜点名字不再被裁掉。有些课用不到背包，按背包键会说一声。"]]},{"id":"69","at":"2026-12-24T16:17:45+08:00","title":"海图点哪里，小艇就送到哪里","items":[["自选入水点","帕劳的海图改成了一整张大图。在主菜单选潜点时，或者在岸上电脑里点「海图选点」，点一下任意一处海面，再到跳水口登艇，小艇就会送你到那里下水。太浅的地方小艇过不去。浮出水面后，小艇照样来接你回去。"],["给海床测绘","在帕劳的开放水域游过，身边一带的海床就会画进海图，没去过的地方蒙着一层纸色。蓝角、大断层、德国水道等片区各有自己的完成度，测完一片会提示你。以前游过的地方已经自动补上，共探时大家测到的算在一起。"],["平板不再闪退","手机和平板进入帕劳时，图片占用的内存降到原来的四分之一左右，载入到最后闪退的问题应该不会再出现。如果设备内存还是不够，下次进入会自动换成更小的贴图。"],["鱼游得自然了","波纹唇鱼不再像抽搐一样抖动，转弯会慢慢兜过去，胸鳍划水也不再变形。其他礁鱼和鱼群一起修好了。"],["课程更紧凑","潜水学校每节课都缩短了一点：少了重复的收尾和等待，安全停留走得更快，洞穴课出洞时走完大半段路就算完成。考试内容和标准没有变。"]]},{"id":"68","at":"2026-12-24T03:09:12+08:00","title":"鲸更大了，也开口唱歌了，海图上有了地名","items":[["真正的大鲸","抹香鲸照成年公鲸重新做了模型，领头的约十六米，母鲸约十一米。座头鲸约十四到十六米，鲸鲨九到十二米。"],["鲨鱼长成了大个体","鼬鲨有四到五米，长鳍真鲨、双髻鲨、白边鳍真鲨和灰礁鲨也都换成了成年的大个子。遇见时别忘了面向它们，慢慢退开。"],["听见鲸歌","座头鲸的歌和抹香鲸的嗒声换成了真实的水下录音。歌声传得很远，没看见鲸时也可能先听到。"],["深海更干净","在深处抬头，不再看到远处那条明显的线，水面的亮光会随深度慢慢化开。岛底下的灰影和远处礁石方正的断口也没有了。"],["地名回来了","帕劳的岸上电脑和潜水草图之前看不到地名，现在都标上了，方位和水深刻度也一起恢复。潜水时，屏幕上会写着你正在哪片海域。路线规划和导航里通往洞厅的路也修好了。"]]},{"id":"67","at":"2026-12-24T00:56:11+08:00","title":"帕劳照着真实的海重做了","items":[["真实的礁","整片礁换成了恩格梅利斯礁的真实轮廓。蓝洞到蓝角按原尺寸，其余平面压缩到约四分之一，深度都照真实的来。大断层从水面下一两米直落二百七十米。"],["真正的蓝洞","礁盘顶上四个洞口，通进同一座四十米深的大洞室，从崖壁大门游出去就是外海。北端有一道窄口通往末日神殿，出口在头顶上方，进去前先系好引导绳。"],["新的潜点","蓝角、德国水道的蝠鲼清洁站、新断层、西亚斯隧道和吊灯洞都能潜了。其中西亚斯隧道、吊灯洞和佩莱利乌角离得远，方位照实，距离压缩过。"],["原来的洞都还在","以前的五十多处洞厅全部保留，搬到了新的位置。旧的蓝洞改叫潟湖竖井。"],["海流会换向","蓝角和佩莱利乌角有潮流，每二十分钟换一次方向，流急时贴着崖壁走更省力。"],["旧进度","地形全变了，帕劳里以前的引绳、气瓶和探索进度不再适用，会从头开始。图鉴和勋章都保留。"]]},{"id":"66","at":"2026-12-24T00:38:41+08:00","title":"帕劳的海热闹起来了，深水也暗下来了","items":[["深处会变暗","以前潜到一百米还亮得像浅水。现在照真实海水来：一百米左右是昏暗的深蓝，两百米平看几乎全黑，只有抬头还能见到一片蓝光。往深处去记得带灯。"],["鲨鱼有了脾气","新来了灰礁鲨、白边鳍真鲨、长鳍真鲨和鼬鲨。灰礁鲨弓背压鳍是在警告你，面向它慢慢退开就没事。另外三种会绕着落单的人试探，背对着它猛逃最容易挨咬。被咬会流血，再挨一口就可能丧命；休闲难度只会被撞一下。其余鲨鱼见人就躲。"],["鲸和别的大家伙","大断层外的深水里能遇到抹香鲸，有时几头竖着悬在水里睡觉。外礁有成群的隆头鹦嘴鱼，一百米以下的陡坡上住着帕劳鹦鹉螺。海豚、蝠鲼、鹰鳐、海龟也更常见了。"],["鱼多了很多","礁盘、沙地、断崖和外海各有各的鱼群，游到哪里身边都有鱼。还修好了一个老毛病：成队的鱼每次出现都要从很远的地方赶过来，好几秒才到。"],["图鉴添了七页","海洋图鉴多了七种动物，共五十七枚章。联机时，大家在同一处看到的大型动物和鱼群是一样的。"]]},{"id":"65","at":"2026-12-23T23:19:32+08:00","title":"手机上画面更清爽，按键重新设计","items":[["按键一眼能分清","上浮和下潜是一对拨杆，冲刺是方键，充气、放气、稳呼吸连成一条贴在潜水电脑下面，交互键只在够得着东西时亮起并写出动作。右手按键之间留了更大的间隔。"],["按键换了材质","所有触屏按键改用磨砂质感，去掉了硬边框，按下去会微微下沉。罗盘也去掉了底板，刻度直接浮在水里。"],["提示不再挡画面","文字提醒去掉了厚边框，一次只留一行，读完就收。图鉴和成就改成压力表下方的一枚小章加名字，减压提示压成一条。"],["底部工具栏更轻","草图、背包和快捷装备去掉了整块托盘，几秒不碰就变淡，碰一下恢复。"],["按键名称","刚入水、教学时和按键亮起时会显示名称。想一直看到，可以在设置里打开「一直显示按键名称」。"]]},{"id":"64","at":"2026-12-23T23:16:00+08:00","title":"潜水课程跳水后直接跟教练游过去，不再瞬移卡住","items":[["加回赶路","每节课都从平台跳水开始，跟着教练游到上课的地方。以前是一下子被送到洞里，画面会定住好几秒，看起来像卡死。"],["教练游得更快","教练比你冲刺还快三成，用推进器时也跟得上。你落后了他会等，你抢到前面他会追上来，不用停下来等他。天坑里的课十几秒就到，洞里的课冲刺大约二十到五十秒。"],["载入有提示","进出训练水域时马上出现载入画面和进度条。水下的画面都在这时准备好，开始上课后不再突然顿住。"]]},{"id":"63","at":"2026-12-23T23:15:00+08:00","title":"荧光棒和引导绳能选颜色，切换画质不再干等","items":[["荧光棒和引导绳选颜色","装备台和水下背包里都能选颜色，荧光棒和引导绳各有六种。联机时队友看到的颜色一样，全服共探里也能分清是谁布的。以前布的绳仍是黄色。"],["切换画质有提示，也快多了","在设置里换画质，会马上弹出「正在切换」的转圈和进度条，切好自动消失。准备画面的工作改到后台进行，测试电脑上水下第一次切到「低」从十几秒缩短到两秒左右。"],["自配气可以不含氧","自配气瓶的氧含量现在能一直调到 0，用来给 CCR 配稀释气。这种气不能直接吸，装备台会写明，吸错了会很快缺氧昏迷。"],["上岸后不再卡死","选休息时间或看救援提示时连按 Esc，或在手机上连按返回键，弹窗会消失，人却一直动不了，也转不了视角。现在没选完会重新弹出，确认后照常行动。感谢信箱 23 号和 45 号留言。"],["学校里打得开背包","减压潜水员和深洞三混的课程、考试里可以打开背包换气瓶了，电脑和手机都一样。感谢信箱 57 号和 59 号留言。"],["气瓶图例","岸站规划图下方“存气瓶”的图例改回黄色菱形，和地图上的标记一致。感谢信箱 54 号留言。"]]},{"id":"62","at":"2026-12-23T23:08:12+08:00","title":"修好帕劳跳水、出水时卡住的问题","items":[["跳水和出水不再卡住","在帕劳入水、出水的瞬间，画面会停住不动，要点一下鼠标或退出全屏才恢复。现在跳水、浮出和爬梯都连贯了。"],["引导绳完整显示","在帕劳水下抬头看，引导绳背对海面的那一段会消失，上浮以后才出现。现在整条绳从头到尾都看得见。"]]},{"id":"61","at":"2026-12-23T21:49:20+08:00","title":"全服共探限时开放帕劳","items":[["限时体验","联机大厅多了一张「全服共探 · 帕劳」，开放到 1 月 13 日 24:00。不用集齐成就，点进入就能和所有在线玩家一起下水。首次进入约下载 70 MB，之后再进会快很多。"],["大家共用一片海","一起探明的海域、布下的引导绳、荧光棒、告示牌和存放的气瓶，都会留给后来的人。洞里也有失联的潜水员等着被带回岸上。"],["上岸有小艇","在外海浮出水面，小艇会来接你。游到其他潜点出过水后，所有人都能从那里下水。"],["到点之后","结束前会在聊天里提醒。到点时还在水下的人可以独自返程。原来的全服共探照常开放，进度不受影响；单人模式的帕劳仍将在 Steam 正式版推出。"]]},{"id":"60","at":"2026-12-23T21:23:39+08:00","title":"出水结算改成横版","items":[["横着看的记录板","出水后的结算页铺满宽屏：横版记录板在左，下一潜的选择和按钮在右，不再挤成中间窄窄一列。单人下潜时，按钮排在记录板下方一行。"],["名单不再顶走按钮","全服共探人再多，也只滚动队员名单，返回岸上的按钮一直在原位。手机横屏也一样。"]]},{"id":"59","at":"2026-12-23T18:04:30+08:00","title":"潜水学校重排，补上配气和 CCR","items":[["CCR 从装机教起","新增 CCR 证书，四节课：背上主机、设好目标氧分压、配齐应急瓶，用面罩在循环和开放式之间切换，再学冲洗回路和外接供气。吸收剂耗尽、供氧阀卡开、回路进水都会遇到。"],["自己动手配气","新增混合气证书。在装备台亲手配一瓶高氧、一瓶三混，算出限深，再下水验证。深处吸错气瓶时，几秒内要换回来。"],["一百米的最后一张","新增 CCR 深洞证书。带着三混稀释气去一百米，回路在井底进水，灯也灭了，靠应急瓶一路换气回到水面。"],["前期更紧凑","开放水域从五节课合成四节，直接教面镜排水、换气瓶、浮力和断气。后面的课大多直接从水下开始，不再反复跳水、赶路。"],["越往后越难","完全洞穴以后的险情会叠在一起来，提示要等十秒才出现，考试限时也收紧了。完全洞穴新增推进器课，动力会在洞里耗尽。"],["装备台上有指引","上课时，装备台和背包里会圈出要点的按钮，教练的说明显示在顶上。"]]},{"id":"58","at":"2026-12-23T02:46:34+08:00","title":"下水之前，先选一张地图","items":[["选择地图","点“开始探索”后先选地图，再选难度。一共六个位置：第一张是现在的洞穴“无光之域”，后四张还在绘制。选图页会显示当前存档的进度，也可以在这里更换存档。"],["第二张图「帕劳」预告","洞穴之外是西太平洋的帕劳：鲤鱼岛、恩格梅利斯礁、大断层、蓝洞、吊灯洞，还有海床裂开的帕劳海沟。地名都来自真实海图。在选图页可以先看六处实景画面，海岸那张换成了重做海面、云层和岩岛之后的样子。这张图将在 Steam 正式版推出，现在选图页上还是锁定的。"],["八枚成就的新用处","Steam 正式版推出帕劳后，集齐“无光之域”的八枚成就即可进入，现在就可以开始攒。"],["天坑水面以上全部重做","天上是有厚度的积云，飘过时整座井会暗一暗。水面映得出井壁、树和栈桥，也看得清水下的石头。树冠、垂藤、蕨和气根重新画过，阳光从叶缝漏下来，在栈桥和水底落成光斑。入夜后，栈桥灯在水里拉出一道道暖光。"],["从水下抬头看","水面上的圆窗里现在是真实的井口：树冠、云和天都在原来的方位，随水波晃动。跳水、浮出和划水都会荡开涟漪。"],["岸上不戴面镜","站在栈桥上视野完整，跳水时才扣上面镜。入水那一刻的明暗变化也更柔和。"],["难度不再被跳过","修正了新存档没选难度就关掉页面，再打开时直接按“正常”难度开始的问题。"],["入水更顺","起跳时的片头字幕、刚入水时的仪表，还有第一次点亮图鉴或勋章的横幅，出现时会顿一下。现在加载时就准备好。滚转提示也等字幕淡完再出现，不再叠在一起。"],["小屏手机的主菜单","屏幕特别矮的手机上，主菜单底部的反馈信箱和更新手记会被切掉一截，现在能完整显示。"]]},{"id":"57","at":"2026-12-22T22:09:38+08:00","title":"教练游快了，贴着洞底走也不再心慌","items":[["教练跟得上了","课上教练赶路时和你冲刺一样快，你落后时他会放慢等你，近处也不会再挡在前面。上升时他仍按安全升速走。"],["看得见的备用二级头","教练胸前多了一只黄色的备用二级头。断气时接过来，就能看见黄色长管一头连着他背上的气瓶，一头咬在你嘴里：靠近时软管会垂下来，离得太远就绷直，再远就会脱口。"],["贴底不再发慌","蹭到洞底、贴着底游、自己扬起泥沙，都不再让人惊慌，也不会突然响起紧张的音乐。握着引导绳时，狭窄的洞道也不会让你越来越慌。真正卡人的窄缝、灯灭、丢绳和断气照旧。"],["地图上的告示牌单独开关","地图上原来的“标签”按钮改名“告示牌”，只收起或显示牌子上的字。玩家的名字和位置由旁边的“玩家”按钮单独控制，好友房间里也能用。"]]},{"id":"56","at":"2026-12-22T19:44:17+08:00","title":"潜水学校开课：六张证书，从第一口气到一百米","items":[["潜水学校","主菜单新增“潜水学校”。完全没玩过也不要紧，教练会在专用的训练洞穴里手把手带你学。训练不影响探索存档，也不计入成就和图鉴。"],["六张证书","开放水域、洞口、初级洞穴、完全洞穴、减压、深洞三混，训练深度从 18 米一直到 100 米，共 21 节课。课程随时能上，考试要先取得上一张证书。"],["课上就会出事","走散、漏气、充气阀卡死、面镜被踢歪、灯一支接一支熄灭、丢了主绳、被绳缠住、断气、减压气失效……突发状况不会提前通知。慌了就停下来，按住稳呼吸。"],["实操考试","考官随行，全程不提示操作。没通过的项目可以单独补考，已通过的保留。"],["笔试","实操通过后还有一份笔试，抽 5 道情景题，答对 4 题过关。答对答错都会讲解原因，重考会换题。"],["证书和联机头衔","两场考试都通过就颁发证书。联机时它显示在你的名字后面和头顶，也可以在证书页关掉。"],["头顶名牌","联机时走近队友，能看到对方头顶的名字和证书。隔着岩壁、泥沙太浓或太暗看不见人时不显示，完全拟真难度的水下也不显示。"]]},{"id":"55","at":"2026-12-22T17:56:43+08:00","title":"岸上的鼓声，水下的险情","items":[["主菜单的低鼓","《岸灯》的第一声鼓和后续重拍换成了管弦大鼓和定音鼓，减轻了刺耳的沙响，保留低沉的余音。默认音乐音量从 35% 调到 45%，已保存的音量不变。"],["险情发生时","正在用的气瓶低于 80 bar，即使备用瓶是满的，也能听到《零能见度》。遇到回路报警、岩缝受阻或泥沙遮挡视线，鼓点也会更快响起。脱险后多留几秒，再慢慢回到《沿绳而下》。"]]},{"id":"54","at":"2026-12-22T17:43:07+08:00","title":"低氧气体在浅水会真正缺氧，CCR 余量不足也能快进减压","items":[["浅水吸深混","深潜三混在 13 米以浅含氧不足。以前在 5 到 12 米一带吸它只有轻微反应，也不会昏迷。现在视野会逐渐变暗，正常和完全拟真难度下，大约 8 米以浅不换气最终会昏迷，越浅越快。标准三混在 2 米以浅同样如此。及时换回合适的气体，几秒就能缓过来。休闲难度只有症状，不会昏迷。"],["换气提示","13 到 100 米之间，深潜三混的含氧足够呼吸，但会拖长减压。没有更合适的气瓶时，换气提示会直接说明这一点。"],["CCR 快进减压","氧气或吸收剂撑不完全部减压时，以前整段都不让快进，也不说原因。现在能照常快进眼前这一站，并提醒缺的是哪一样，仪表上也会写出来。真的快用完时才停下。感谢信箱 34 号留言。"],["稀释气写明配比","在背包里给 CCR 外接稀释气时，按钮上直接写出瓶里的配比，例如“自配瓶1 · TX 18/45”，不用再猜是哪一瓶。"],["可以不用手划水","设置的“操作”里新增“游泳时用手划水”。关掉后只踢蹼，双手不再划水，队友看到的你也一样。游泳速度不变。"],["旧网址开不了麦","浏览器不允许在旧网址使用麦克风。现在旧网址的语音栏会直接说明，换到 cavediving3d.com 进入同一房间就能开麦。"]]},{"id":"53","at":"2026-12-22T12:45:52+08:00","title":"洞壁长满彩色海绵，浮出水面看风景，岸上挂满侧挂瓶","items":[["铺满岩壁的海绵","洞厅里的海绵不再是孤零零的一团。蓝紫、天蓝和青绿色的肉瓣沿着岩壁连成几米宽的一整片，中间夹着红褐藻壳、橙色海绵、黄色丝藻和成堆的贝壳。"],["成丛的水螅","羽状水螅改成一丛一丛生长，每丛二十来枝，有冰蓝、珊瑚粉、琥珀和丁香紫四种颜色，三五丛聚在一起随水流摇动。"],["探出水面","靠近天坑水面后继续上浮，头会露出水面，能看到水上的风景，按下潜键重新入水。露出水面时直接呼吸空气，不消耗气瓶。联机时能看到岸上的队友，岸上的人也能看到你浮在水面。"],["遗体模型重做","遗体换成和玩家一样的高精度潜水员模型，俯卧在洞底，身上落着一层淤泥。余留的侧挂瓶、推进器、线轴、电池和荧光棒逐件显示，取走一件少一件。"],["洞里的石头","清掉了浮在水里、和洞壁不相连的石块。石笋、钟乳石、石柱和落石会按坡度埋进岩面，立不稳的位置不再生长。水洼和化石只出现在平整的地方。"],["石笋和石柱重做","以前像棋子、像叠盘子的石笋和石柱换成了自然的滴水石形状，石柱上下都接到岩面，落石也有了棱面。石头上的岩纹不再被拉成竖条。"],["岸上挂满侧挂瓶","侧挂瓶挂在身上，不再占背包格。背包塞满时，也能在装备台把五个侧挂位全部挂满，不用再到水下布线存瓶。气瓶可以拖到指定的侧挂位，也能拖到别的位置调整左右配平。"],["岸上随时看地图","站在平台上按 M 或点上方的“地图”就能打开，不用走到电脑前。完全拟真在岸上也能看。"],["地图标签开关","地图上方新增“标签”按钮，快捷键 L。关掉后隐藏玩家名字和告示牌文字，位置标记还在。岸站电脑的地图也有这个按钮，选择会记住。"],["地图按钮重新排列","上方只放 2D、3D 和标签、玩家开关。关闭、缩放、回到我和视角按钮集中在地图右侧，切换 2D 和 3D 时位置不变。"],["发现洞厅的提示","发现新洞厅、新地点时的提示去掉了外框，恢复成原来的无框大字。"],["正式域名","游戏已有正式域名 cavediving3d.com。旧地址和下载版的主菜单会提示新玩家前往新域名。存档不互通，可以手动导入旧存档，联机互通。"]]},{"id":"52","at":"2026-12-22T09:53:09+08:00","title":"背包和界面换成潜水装备质感，图鉴和成就不再丢失","items":[["背包与侧挂位","背包换成黑色防水装备箱，人物改用真实模型。左肋、右肋、左髋、右髋和尾挂五个侧挂位单独显示，挂上几瓶，人物身上就能看到几瓶。侧挂瓶仍占两格，容量规则不变。"],["提示框和按键","提示框、说明框、状态条、确认框、地图、暂停、联机大厅和岸站电脑统一成细边深色面板，当前选中的装备用橙色标出。"],["图鉴与成就点亮","24 项图鉴和 16 枚成就换成浮雕章，点亮时渐显渐隐。一次点亮多项，音效只播放一次。"],["装备音效","挂瓶、取瓶、放置、丢弃、换气、开关灯和开合背包都有了各自的低沉音效，图鉴和成就的点亮声也一起重做。"],["图鉴与成就统一保存","单人、联机和所有存档位共用同一份图鉴与成就，并多存一份备份。浏览器存储写满，或同时开着旧版页面时，已点亮的条目也会在下次进入时补齐。"],["带着进度去联机","下载版主菜单新增“去网页版联机”，会把图鉴和成就一起带到网页版，确认后合并，原有进度不变。"]]},{"id":"51","at":"2026-12-22T08:41:27+08:00","title":"CCR 回路真实循环，气瓶可以自配混合气","items":[["CCR 动态回路","回路里的氧、氮、氦和二氧化碳分别变化，补气、排气、冲洗和漏气都会影响读数。换接稀释瓶后，要等新气进入回路才会改变配比。感谢 DslsDZC 贡献。"],["自配混合气","装备里新增自配气瓶，每瓶可选 EAN32、TX 21/35、Heliox 21/79 等常用配比，也能自己填氧和氦的比例。适用深度、减压和氧暴露都按这瓶气计算。导出和导入存档时，配比会一起保留。"],["规划不再卡顿","岸站规划改在后台计算，水下返程估算分多帧完成。遇到回路异常时，仪表会直接显示预测不可用。"]]},{"id":"50","at":"2026-12-22T08:27:32+08:00","title":"把失联的人带回岸上 · 告示牌 · 存档可以带走了","items":[["全服共探：遗体回收","在全服共探里遇难，遗体会留在水下，等人来找。岸站也会定期发布新的搜寻委托，被带回后会补上新的。打开岸站电脑的「遗体回收」看名单，地图上的橙色圆圈是搜寻范围，人在圈里的某处。找到后按 F 系上拖带绳，带到任意一座天坑的水面。拖着人游得慢，也更费气。谁把谁带了回来，会记在名录里。"],["新装备：告示牌","占背包 1×1 格，从补给里拿。按 P 写几句话，面前是岩壁就钉在壁上，否则立在洞底。牌子会一直留在存档里，也会标在地图上。联机时所有人都能看到，全服共探里会留给后来的人。不想要了，松开绳子按住 Z 就能收回。手机可以把告示牌拖进快捷格使用。"],["存档导入与导出","主菜单的「存档管理」可以把一个存档位存成文件，里面有地图、布线、装备、日志和个人生涯。换电脑、换浏览器，或者想留个备份时，再选一个存档位导入。导入前会显示这份存档的内容，确认后才会替换。生涯只合并，已有的勋章和图鉴不会丢。"]]},{"id":"49","at":"2026-12-22T00:50:55+08:00","title":"抬手时，光也跟着走 · 表镜上的细痕","items":[["光束跟着手走","主灯握在左手。抬腕看表时，光束会从灯头射出并转向右前方，照亮侧面的洞壁，正前方会暗下来。放下手，光又回到前方。拿着推进器时也一样。"],["队友的灯也会转","联机时，队友抬手看表，你能看到光束扫向一侧，和对方自己看到的方向一致。"],["表镜有了使用痕迹","潜水电脑的玻璃上多了细微划痕。转动手腕时，划痕会顺着反光一闪而过。读数仍然清晰，关灯后划痕几乎看不见。"]]},{"id":"48","at":"2026-12-21T20:57:58+08:00","title":"岸上直接换跳水点 · 一起收拾洞里的绳和荧光棒","items":[["跳水点随时换","岸站笔记本左上角新增「跳水点」，单人和联机都能选任意一座已发现的天坑，合上电脑就站到那边的平台。潜水规划会跟着换起点，联机时每人各选各的。"],["谁布的都能收","联机时，握住任何人布的引导绳，按住 Z 就能收回线轴，包括房主存档里的旧绳和全服共探里的旧绳。收走后不会再出现。队友刚布的绳要等约 8 秒。"],["荧光棒也能收回","松开绳子靠近荧光棒，按住 Z 逐根收回背包，单人和联机都可以。手机靠近时会出现「收荧光棒」按钮。背包放不下时，荧光棒也会从洞里清掉。"],["岸上有音乐了","修复上岸整备时没有背景音乐的问题。出水、遇难重来和联机出发后，《岸灯》都会在平台上响起，跳水后换成水下的曲子。"]]},{"id":"47","at":"2026-12-21T16:59:32+08:00","title":"潜水员生涯 · 带着勋章与图鉴去下一座洞穴","items":[["一份永久个人档案","五个存档、单人潜水和联机远征共用成就、图鉴与生涯统计。旧图鉴会自动合并，换图或删档也能保留首见记录。"],["八枚主章，八个秘密","从首次归航到探索三座大厅，集齐主章即可开启自由观察。老玩家已经解锁的观察权限继续有效。翻到第二页寻找隐藏勋章，悬停或点按查看线索。"],["听见回响","新勋章伴随鼓声和金光，图鉴收录时响起短促的铃音。集齐全部勋章与 24 项图鉴，可获得「无光带的见证者」称号。"]]},{"id":"46","at":"2026-12-21T14:16:11+08:00","title":"支持英文界面，桌面版接入 Steam 联机、云存档与成就","items":[["中英文切换","新增完整英文本地化（I'll Handle the Panicking），默认自动跟随系统或 Steam 客户端语言，也可在主菜单右下角或设置页随时实时切换中英文。"],["Steam 桌面版准备","桌面版重新接入 Steamworks：支持 Steam 好友与公开大厅联机、Steam 好友邀请、Steam 成就自动同步和独立 JSON 云存档目录；主菜单与暂停腕表新增退出游戏按钮，设置页补充重启入口并配备全新游戏图标。"]]},{"id":"45","at":"2026-12-21T14:15:40+08:00","title":"收得回的绳，听你手的按键","items":[["CNS 不再一到 100% 就遇难","正常和完全拟真模式里，CNS 超过 100% 后，肌肉会先抽动，视野变窄。吸的氧分压越高，抽搐来得越快。换吸空气歇一段，风险和 CNS 都会往回落。CNS 高时，警告会直接告诉你换什么气、调到多少。"],["CCR 自动调氧","目标 SP 新增「自动」档，浅水 0.7，下潜后 1.28，CNS 偏高时自己往下降。正常模式在水下也能调 SP。"],["减压气体和快进","只要当前气体在这里含氧合适，就能减压和快进，不再要求刚好在推荐深度。有氧中毒风险时会先提醒，再按一次 T 才开始。"],["规划更会照顾你","长潜的 CNS 太高时，潜水规划会告诉你从多少米开始改吸空气，CNS 能降到多少，要多带几瓶。"],["布错的绳能收回了","握住自己布的绳，按住 Z，绳子就回到线轴里。绳上系着气瓶时要先取瓶。联机时只能收自己这次布的绳，队友那边会一起消失。手机上握绳时会出现「按住收绳」。"],["地图找得到自己","「居中」改名「回到我」，按钮移到地图边上，也可以按 R。自己在画面外时，边缘的红色「我」会指方向，点它就回来。岸上规划好的路线，在 2D 和 3D 草图里都用虚线画出来。"],["关灯没那么可怕","握着引导绳，或者身边有荧光棒，关灯后紧张会慢很多。两样都有，就能安心待在黑暗里。"],["手机按键随你摆","设置里可以调按键大小和不透明度，左右手互换，还能把每个按键拖到顺手的位置。"],["联机难度单独选","建房时可以给这次远征选别的难度，存档原来的难度不变。比存档简单时，测绘和布线不写回存档。"],["全服下水人数","主菜单会显示今天有多少次下水，多少人没回来。全服共探单独统计。只记次数，不记名字、位置和原因。"],["反馈信箱","可以给别人的留言点支持，按支持数排序。留言会标出「已采纳」「已上线」，作者公告固定在最上面。写信时要先选是游戏问题还是意见建议。"]]},{"id":"44","at":"2026-12-20T19:51:32+08:00","title":"信封回来了，抬腕操作更清楚","items":[["主菜单","点开带火漆印的信封，就能直接向作者留言。原来的「好友远征」入口改名为「联机模式」，全服共探和组队房间都从这里进入。"],["暂停菜单","腕表上的按键加上了边框和图标。金色按钮用来继续，放弃潜水的按钮单独放在下方，点开后仍需确认。"]]},{"id":"43","at":"2026-12-20T19:39:02+08:00","title":"全图会合，出水复盘","items":[["全服共探","常驻地图默认标出全图玩家，远处的位置也会更新。在水下地图或岸上电脑点「玩家」即可关闭，本机会记住选择。"],["个人轨迹","出水报告和岸站电脑的潜水日志可以回看最近一次带回的路线。拖动滑块，对照俯视图和深度剖面查看沿途位置。"],["完全拟真","安全出水或到达另一座天坑时，才会保存此前的测绘。遇难、放弃或中断时，尚未确认的部分作废。已布的绳和存放的装备仍留在洞里。"],["换气和减压","手机换气键固定在右手操作区。开放式气瓶余量不够整站也能快进，吸空时快进自动停止，需要手动换气。"],["深井窄口","修整了深处极限窄洞中央的尖锐凸起，顺着窄缝前进或倒退时更容易摆脱岩棱，仍要调整姿态通过。"],["好友远征","网络切换后大厅会主动检查连接。加入码支持全角字符和带分隔符的粘贴，发送邀请后可以看到回执或重试提示。"]]},{"id":"42","at":"2026-12-20T18:29:31+08:00","title":"岸站整备，开箱出发","items":[["出发前","三块金属挂牌并排对照难度。打开防水箱可查看配装，线轴、侧挂瓶和推进器换了新模型。选择天坑时，测绘夹板旁保留真实的入水点预览。"],["潜水档案","五个存档位收进岸站档案箱，点抽屉查看对应记录。图鉴换上调查手册，勋章陈列在收藏盒里。"],["设备与通讯","远征大厅和设置台换上新外壳，更新手记和反馈信箱的光线更柔和。删除或重置存档、首次丢弃装备时，会在游戏里再次确认。"]]},{"id":"41","at":"2026-12-20T16:32:59+08:00","title":"循着绳，望向天光","items":[["从洞口出发","主菜单换成水下动态镜头。存档、成就、图鉴和自由观察收进「潜水档案」，右侧全息地图可直接旋转、缩放，点展开按钮或底部测绘进度可以查看大图。更新手记有新内容时会亮起圆点。"],["整装与集合","载入时，绳标显示地图准备进度。读档时能看到测绘手记，好友远征时能看到队伍气瓶和每位队员的准备状态。手机仅支持横屏游玩。"],["抬腕看表","水下按 Esc 或点暂停，在潜水电脑上查看深度、余压和已潜时长。单人放弃潜水前会再确认一次。联机打开个人菜单时，队友仍可行动。"]]},{"id":"40","at":"2026-12-20T16:03:53+08:00","title":"《无光带》五首原创配乐","items":[["从岸边到深处","在《岸灯》中整装，入水后跟着《沿绳而下》探路。扬泥、卡洞或余气告急时，《零能见度》渐渐响起。低鼓停顿的间隙，还能听见自己的呼吸。"],["水下的回声","遇难后，《留在水下的名字》只响一次。自由观察时，可以伴着《天坑来光》慢慢游过洞厅。五首曲目都能在主菜单的「音乐与署名」里找到。"]]},{"id":"39","at":"2026-12-20T14:29:32+08:00","title":"全服共探，一张一直在的地图","items":[["一个人也能出发","网页版联机大厅置顶了「全服共探」。点一下就能从岸站出发，难度为正常，不用等房主或队友准备。这里没有四人组队限制。"],["把路留给后来的人","大家一起点亮同一张草图。服务器会保存探索进度、引导绳、荧光棒和挂在绳上的气瓶。即使所有人都离开，回来也能接着探索。其他潜水员可以取走气瓶，荧光棒在这里会一直亮着。"],["在洞里相遇","文字聊天面向整张地图，语音和潜水员动作只在附近同步。常驻图里大家可以互相穿过，岸站和窄洞不会被人群堵住。个人存档和自建房间规则不变。"]]},{"id":"38","at":"2026-12-20T13:53:41+08:00","title":"聊天时仪表不再误关","items":[["水下聊天","点开麦或静音后可以接着打字。聊天框开着时，即使光标移到了按钮上，按键也不会再误关仪表、打开地图或让潜水员游动。"],["返回潜水","按 Esc 收起聊天，不会同时暂停游戏。聊天收起后，仍可用 H 键隐藏或恢复界面。"]]},{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
+const UPDATE_ARCHIVE = [{"id":"75","at":"2026-12-27T23:48:09+08:00","title":"第一潜更顺手，两张图一起存","items":[["从栈桥开始","勾选新手引导，站上栈桥就能看到怎么走到黄框、怎么跳水。从帕劳开始也有提示。改过键位，提示会跟着换。图鉴和勋章会等你完成或跳过引导再弹出。"],["主绳绕开岩棚","部分竖井和洞厅交界处，两只绳结都在水里，中间的绳子却穿进了石头。现在会检查整段绳路，遇到凸出的岩棚就绕开。原来的地图和地点编号不变。"],["潜水学校","横屏手机上的九门课分两行排，深洞三混和 CCR 深洞各有自己的位置。课名和说明也能换行。"],["触屏地图","刚拖动三维地图就点「俯视」或「复位」时，有时需要再点一次。现在松手就能切换视角。下载版也收短了联机说明，小屏幕能看全底部的信箱和语言按钮。"],["带走两张地图","存档管理里可以分别查看洞穴和帕劳的潜水记录。从首页导入也能带回帕劳进度。覆盖前会说明文件里有没有帕劳，空间不够时保留原档。背包装满时也能还原五个侧挂位的安排。"],["进度没写进去时","浏览器不让保存、空间不足或另一个标签页改过存档时，主菜单会提醒你。关闭前点「导出本页进度」，就能把刚玩的这一份存成文件。去上课、换图或加入共探前，也能取消跳转。"],["恢复受损的存档位","如果只有一格的记录格式不对，其他存档仍能正常使用。在存档管理里选中「读取异常」的位置，点「导出原文件」，再试着导入空位。无法辨认的部分可能救不回来，原件会留在原位。"],["水下装备和复盘","减少头一次打开背包时的停顿。绳边的瓶数只算眼前的挂点。写告示牌不会多出一个 p。出水复盘会留下最深的那个点，游得很远也一样。"],["换图和组队","等帕劳连接时改选别的地图，迟到的回复不会把你带走。中途取消共探会腾出位置。大厅搜索也能找到帕劳，退房时会清空聊天草稿。拖带时短暂收不到队友的位置会暂停牵引，恢复后再继续。"],["多人共探","两人同时收同一块告示牌、荧光棒或绳子时，新版服务会先确认归谁，再装进背包。附近有四名以上队友时，同时到达的动作会一起发送，语音和装备交接仍然单独发送。"],["画质和信箱","画面连续卡住时，自适应画质会更快减轻显卡负担，流畅后逐步恢复。信箱里可以一键清空勾选，统一回复会跳过旧公告。"]]},{"id":"74","at":"2026-12-27T19:43:46+08:00","title":"手机背包重新排版，规划更准","items":[["手机背包","水下背包在手机上重新排过，一屏就能看全，不用再上下滚动。带循环呼吸器时分成「装备」和「回路」两页，「回路」标签上一直显示当前氧分压。想丢东西，拖到最上面那一条就行。"],["规划和腕表","撤离推演会接着算已经积下的氧中毒风险，不再把危险的计划当成安全。SP 设为自动时，腕表的减压时间和岸上的定深估算都会算上 CNS 升高后的降档，时间比以前长一些，但更可信。穿越路线建议改吸空气时，最后上升那一段的用气也算进去了。"],["自配气进规划","潜水规划现在认得你带着的自配气，也认得存在这条路线上的。它会算每种要带几瓶、什么深度换，按计划配装时一起装好。不想用就取消勾选。"],["气瓶方案","在「背包与装备」的标题栏里，可以把当前挂着的气瓶连同配比存成方案，下次点一下就换上。最多存六套，各个存档位通用。"],["探头要自己看","CCR 的氧分压和警告现在都来自三枚探头的读数。休闲和正常会标出读数不合群的一枚。完全拟真不再替你标，三个数里两个一致，就相信那两个。"]]},{"id":"73","at":"2026-12-26T14:46:40+08:00","title":"帕劳长期开放，可以独自下潜","items":[["独自去帕劳","点「开始探索」，在选图页直接选帕劳就能一个人下水，不用先集齐成就。进度记在同一个存档位里，和洞穴的进度分开算。"],["共探不再限时","全服共探的帕劳长期开放，随时进出，大家一起探出来的地图照常保留。"],["两张图来回走","帕劳的主菜单里也能打开联机大厅，去帕劳或洞穴的全服共探都行。想回洞穴，在选图页换回去就好。"]]},{"id":"72","at":"2026-12-26T04:41:24+08:00","title":"帕劳的素材只下载一次","items":[["不再反复下载","帕劳的素材约 65 MB，以前放在浏览器的临时缓存里，空间一紧张就会被清掉，手机上更常见，下次进来又要重下。现在下载一次就长期保存，更新时只下载有变动的部分。"],["进度看得明白","以前从本机读取素材时也显示「下载」，看着像每次都在重下。现在只有真的在下载才会显示进度，大厅的帕劳卡片也会写明素材已经下载。"],["进入更省流量","帕劳的网页没有更新时不再重下，每次进入再省约 8 MB。一个月没去帕劳，存下的素材会自动清掉，不占地方。"]]},{"id":"71","at":"2026-12-26T03:26:54+08:00","title":"跳水和潜水时不再突然卡住","items":[["突然停一下","头一次打开背包、海图或暂停页，队友进出房间，发现新的鱼，以前画面都可能停一下，每次更新后的第一次甚至要停好几秒。原因是浏览器临时准备这些画面。现在载入时就准备好，潜水时不再等。"],["起跳更顺","按下起跳的那一刻要临时合成一批声音，画面会顿一下。现在提前在后台做好。"],["掉帧时不再雪上加霜","电脑忙不过来时，游戏会自动降低画面负担。以前降到一定程度会重新准备全部材质，反而卡住几秒，现在不会了。"],["全服共探更轻快","共探图里存着上千个气瓶和荧光棒，以前不管离你多远，每一帧都要算一遍。现在只算你身边看得见的。帕劳的洞里也省掉了一批重复计算。"],["图鉴照片","发现新生物时拍的照片改在后台处理，拍照不再影响画面。"]]},{"id":"70","at":"2026-12-26T01:24:13+08:00","title":"课上按数字键就能换气瓶","items":[["课上换瓶","潜水学校里，课程发的气瓶会自动放进屏幕下方的快捷格，按格子上的数字就能换。以前没在装备台配过快捷格的话，按 3、4、5 出来的是备用灯、线轴和荧光棒。只在课上生效，你自己配好的快捷格不会变。"],["滚轮调浮力","在水下向上滚动鼠标滚轮，给 BCD 充气；向下滚，放气。滚一格只动一点点，适合微调。不想用可以在设置里关掉。"],["自配气算给你看","装备台的自配气瓶下面多了「目标深度」。填上打算去的深度，每瓶都会写出那里的氧分压，还有氮醉相当于空气的多少米，不能吸时会变红。氦气现在能填到 100%，纯氦只能接到 CCR 的稀释口；联机时最多 95%。"],["分段远征怎么算","挂好侧挂瓶以后，会告诉你离入水点多少米、够不够 80 米。算的是直线距离，瓶里要有余气。"],["看得更明白","地图上的极限窄洞写成「宽 62 cm」，不会再被当成深度。帕劳海图左上角的潜点名字不再被裁掉。有些课用不到背包，按背包键会说一声。"]]},{"id":"69","at":"2026-12-24T16:17:45+08:00","title":"海图点哪里，小艇就送到哪里","items":[["自选入水点","帕劳的海图改成了一整张大图。在主菜单选潜点时，或者在岸上电脑里点「海图选点」，点一下任意一处海面，再到跳水口登艇，小艇就会送你到那里下水。太浅的地方小艇过不去。浮出水面后，小艇照样来接你回去。"],["给海床测绘","在帕劳的开放水域游过，身边一带的海床就会画进海图，没去过的地方蒙着一层纸色。蓝角、大断层、德国水道等片区各有自己的完成度，测完一片会提示你。以前游过的地方已经自动补上，共探时大家测到的算在一起。"],["平板不再闪退","手机和平板进入帕劳时，图片占用的内存降到原来的四分之一左右，载入到最后闪退的问题应该不会再出现。如果设备内存还是不够，下次进入会自动换成更小的贴图。"],["鱼游得自然了","波纹唇鱼不再像抽搐一样抖动，转弯会慢慢兜过去，胸鳍划水也不再变形。其他礁鱼和鱼群一起修好了。"],["课程更紧凑","潜水学校每节课都缩短了一点：少了重复的收尾和等待，安全停留走得更快，洞穴课出洞时走完大半段路就算完成。考试内容和标准没有变。"]]},{"id":"68","at":"2026-12-24T03:09:12+08:00","title":"鲸更大了，也开口唱歌了，海图上有了地名","items":[["真正的大鲸","抹香鲸照成年公鲸重新做了模型，领头的约十六米，母鲸约十一米。座头鲸约十四到十六米，鲸鲨九到十二米。"],["鲨鱼长成了大个体","鼬鲨有四到五米，长鳍真鲨、双髻鲨、白边鳍真鲨和灰礁鲨也都换成了成年的大个子。遇见时别忘了面向它们，慢慢退开。"],["听见鲸歌","座头鲸的歌和抹香鲸的嗒声换成了真实的水下录音。歌声传得很远，没看见鲸时也可能先听到。"],["深海更干净","在深处抬头，不再看到远处那条明显的线，水面的亮光会随深度慢慢化开。岛底下的灰影和远处礁石方正的断口也没有了。"],["地名回来了","帕劳的岸上电脑和潜水草图之前看不到地名，现在都标上了，方位和水深刻度也一起恢复。潜水时，屏幕上会写着你正在哪片海域。路线规划和导航里通往洞厅的路也修好了。"]]},{"id":"67","at":"2026-12-24T00:56:11+08:00","title":"帕劳照着真实的海重做了","items":[["真实的礁","整片礁换成了恩格梅利斯礁的真实轮廓。蓝洞到蓝角按原尺寸，其余平面压缩到约四分之一，深度都照真实的来。大断层从水面下一两米直落二百七十米。"],["真正的蓝洞","礁盘顶上四个洞口，通进同一座四十米深的大洞室，从崖壁大门游出去就是外海。北端有一道窄口通往末日神殿，出口在头顶上方，进去前先系好引导绳。"],["新的潜点","蓝角、德国水道的蝠鲼清洁站、新断层、西亚斯隧道和吊灯洞都能潜了。其中西亚斯隧道、吊灯洞和佩莱利乌角离得远，方位照实，距离压缩过。"],["原来的洞都还在","以前的五十多处洞厅全部保留，搬到了新的位置。旧的蓝洞改叫潟湖竖井。"],["海流会换向","蓝角和佩莱利乌角有潮流，每二十分钟换一次方向，流急时贴着崖壁走更省力。"],["旧进度","地形全变了，帕劳里以前的引绳、气瓶和探索进度不再适用，会从头开始。图鉴和勋章都保留。"]]},{"id":"66","at":"2026-12-24T00:38:41+08:00","title":"帕劳的海热闹起来了，深水也暗下来了","items":[["深处会变暗","以前潜到一百米还亮得像浅水。现在照真实海水来：一百米左右是昏暗的深蓝，两百米平看几乎全黑，只有抬头还能见到一片蓝光。往深处去记得带灯。"],["鲨鱼有了脾气","新来了灰礁鲨、白边鳍真鲨、长鳍真鲨和鼬鲨。灰礁鲨弓背压鳍是在警告你，面向它慢慢退开就没事。另外三种会绕着落单的人试探，背对着它猛逃最容易挨咬。被咬会流血，再挨一口就可能丧命；休闲难度只会被撞一下。其余鲨鱼见人就躲。"],["鲸和别的大家伙","大断层外的深水里能遇到抹香鲸，有时几头竖着悬在水里睡觉。外礁有成群的隆头鹦嘴鱼，一百米以下的陡坡上住着帕劳鹦鹉螺。海豚、蝠鲼、鹰鳐、海龟也更常见了。"],["鱼多了很多","礁盘、沙地、断崖和外海各有各的鱼群，游到哪里身边都有鱼。还修好了一个老毛病：成队的鱼每次出现都要从很远的地方赶过来，好几秒才到。"],["图鉴添了七页","海洋图鉴多了七种动物，共五十七枚章。联机时，大家在同一处看到的大型动物和鱼群是一样的。"]]},{"id":"65","at":"2026-12-23T23:19:32+08:00","title":"手机上画面更清爽，按键重新设计","items":[["按键一眼能分清","上浮和下潜是一对拨杆，冲刺是方键，充气、放气、稳呼吸连成一条贴在潜水电脑下面，交互键只在够得着东西时亮起并写出动作。右手按键之间留了更大的间隔。"],["按键换了材质","所有触屏按键改用磨砂质感，去掉了硬边框，按下去会微微下沉。罗盘也去掉了底板，刻度直接浮在水里。"],["提示不再挡画面","文字提醒去掉了厚边框，一次只留一行，读完就收。图鉴和成就改成压力表下方的一枚小章加名字，减压提示压成一条。"],["底部工具栏更轻","草图、背包和快捷装备去掉了整块托盘，几秒不碰就变淡，碰一下恢复。"],["按键名称","刚入水、教学时和按键亮起时会显示名称。想一直看到，可以在设置里打开「一直显示按键名称」。"]]},{"id":"64","at":"2026-12-23T23:16:00+08:00","title":"潜水课程跳水后直接跟教练游过去，不再瞬移卡住","items":[["加回赶路","每节课都从平台跳水开始，跟着教练游到上课的地方。以前是一下子被送到洞里，画面会定住好几秒，看起来像卡死。"],["教练游得更快","教练比你冲刺还快三成，用推进器时也跟得上。你落后了他会等，你抢到前面他会追上来，不用停下来等他。天坑里的课十几秒就到，洞里的课冲刺大约二十到五十秒。"],["载入有提示","进出训练水域时马上出现载入画面和进度条。水下的画面都在这时准备好，开始上课后不再突然顿住。"]]},{"id":"63","at":"2026-12-23T23:15:00+08:00","title":"荧光棒和引导绳能选颜色，切换画质不再干等","items":[["荧光棒和引导绳选颜色","装备台和水下背包里都能选颜色，荧光棒和引导绳各有六种。联机时队友看到的颜色一样，全服共探里也能分清是谁布的。以前布的绳仍是黄色。"],["切换画质有提示，也快多了","在设置里换画质，会马上弹出「正在切换」的转圈和进度条，切好自动消失。准备画面的工作改到后台进行，测试电脑上水下第一次切到「低」从十几秒缩短到两秒左右。"],["自配气可以不含氧","自配气瓶的氧含量现在能一直调到 0，用来给 CCR 配稀释气。这种气不能直接吸，装备台会写明，吸错了会很快缺氧昏迷。"],["上岸后不再卡死","选休息时间或看救援提示时连按 Esc，或在手机上连按返回键，弹窗会消失，人却一直动不了，也转不了视角。现在没选完会重新弹出，确认后照常行动。感谢信箱 23 号和 45 号留言。"],["学校里打得开背包","减压潜水员和深洞三混的课程、考试里可以打开背包换气瓶了，电脑和手机都一样。感谢信箱 57 号和 59 号留言。"],["气瓶图例","岸站规划图下方“存气瓶”的图例改回黄色菱形，和地图上的标记一致。感谢信箱 54 号留言。"]]},{"id":"62","at":"2026-12-23T23:08:12+08:00","title":"修好帕劳跳水、出水时卡住的问题","items":[["跳水和出水不再卡住","在帕劳入水、出水的瞬间，画面会停住不动，要点一下鼠标或退出全屏才恢复。现在跳水、浮出和爬梯都连贯了。"],["引导绳完整显示","在帕劳水下抬头看，引导绳背对海面的那一段会消失，上浮以后才出现。现在整条绳从头到尾都看得见。"]]},{"id":"61","at":"2026-12-23T21:49:20+08:00","title":"全服共探限时开放帕劳","items":[["限时体验","联机大厅多了一张「全服共探 · 帕劳」，开放到 1 月 13 日 24:00。不用集齐成就，点进入就能和所有在线玩家一起下水。首次进入约下载 70 MB，之后再进会快很多。"],["大家共用一片海","一起探明的海域、布下的引导绳、荧光棒、告示牌和存放的气瓶，都会留给后来的人。洞里也有失联的潜水员等着被带回岸上。"],["上岸有小艇","在外海浮出水面，小艇会来接你。游到其他潜点出过水后，所有人都能从那里下水。"],["到点之后","结束前会在聊天里提醒。到点时还在水下的人可以独自返程。原来的全服共探照常开放，进度不受影响；单人模式的帕劳仍将在 Steam 正式版推出。"]]},{"id":"60","at":"2026-12-23T21:23:39+08:00","title":"出水结算改成横版","items":[["横着看的记录板","出水后的结算页铺满宽屏：横版记录板在左，下一潜的选择和按钮在右，不再挤成中间窄窄一列。单人下潜时，按钮排在记录板下方一行。"],["名单不再顶走按钮","全服共探人再多，也只滚动队员名单，返回岸上的按钮一直在原位。手机横屏也一样。"]]},{"id":"59","at":"2026-12-23T18:04:30+08:00","title":"潜水学校重排，补上配气和 CCR","items":[["CCR 从装机教起","新增 CCR 证书，四节课：背上主机、设好目标氧分压、配齐应急瓶，用面罩在循环和开放式之间切换，再学冲洗回路和外接供气。吸收剂耗尽、供氧阀卡开、回路进水都会遇到。"],["自己动手配气","新增混合气证书。在装备台亲手配一瓶高氧、一瓶三混，算出限深，再下水验证。深处吸错气瓶时，几秒内要换回来。"],["一百米的最后一张","新增 CCR 深洞证书。带着三混稀释气去一百米，回路在井底进水，灯也灭了，靠应急瓶一路换气回到水面。"],["前期更紧凑","开放水域从五节课合成四节，直接教面镜排水、换气瓶、浮力和断气。后面的课大多直接从水下开始，不再反复跳水、赶路。"],["越往后越难","完全洞穴以后的险情会叠在一起来，提示要等十秒才出现，考试限时也收紧了。完全洞穴新增推进器课，动力会在洞里耗尽。"],["装备台上有指引","上课时，装备台和背包里会圈出要点的按钮，教练的说明显示在顶上。"]]},{"id":"58","at":"2026-12-23T02:46:34+08:00","title":"下水之前，先选一张地图","items":[["选择地图","点“开始探索”后先选地图，再选难度。一共六个位置：第一张是现在的洞穴“无光之域”，后四张还在绘制。选图页会显示当前存档的进度，也可以在这里更换存档。"],["第二张图「帕劳」预告","洞穴之外是西太平洋的帕劳：鲤鱼岛、恩格梅利斯礁、大断层、蓝洞、吊灯洞，还有海床裂开的帕劳海沟。地名都来自真实海图。在选图页可以先看六处实景画面，海岸那张换成了重做海面、云层和岩岛之后的样子。这张图将在 Steam 正式版推出，现在选图页上还是锁定的。"],["八枚成就的新用处","Steam 正式版推出帕劳后，集齐“无光之域”的八枚成就即可进入，现在就可以开始攒。"],["天坑水面以上全部重做","天上是有厚度的积云，飘过时整座井会暗一暗。水面映得出井壁、树和栈桥，也看得清水下的石头。树冠、垂藤、蕨和气根重新画过，阳光从叶缝漏下来，在栈桥和水底落成光斑。入夜后，栈桥灯在水里拉出一道道暖光。"],["从水下抬头看","水面上的圆窗里现在是真实的井口：树冠、云和天都在原来的方位，随水波晃动。跳水、浮出和划水都会荡开涟漪。"],["岸上不戴面镜","站在栈桥上视野完整，跳水时才扣上面镜。入水那一刻的明暗变化也更柔和。"],["难度不再被跳过","修正了新存档没选难度就关掉页面，再打开时直接按“正常”难度开始的问题。"],["入水更顺","起跳时的片头字幕、刚入水时的仪表，还有第一次点亮图鉴或勋章的横幅，出现时会顿一下。现在加载时就准备好。滚转提示也等字幕淡完再出现，不再叠在一起。"],["小屏手机的主菜单","屏幕特别矮的手机上，主菜单底部的反馈信箱和更新手记会被切掉一截，现在能完整显示。"]]},{"id":"57","at":"2026-12-22T22:09:38+08:00","title":"教练游快了，贴着洞底走也不再心慌","items":[["教练跟得上了","课上教练赶路时和你冲刺一样快，你落后时他会放慢等你，近处也不会再挡在前面。上升时他仍按安全升速走。"],["看得见的备用二级头","教练胸前多了一只黄色的备用二级头。断气时接过来，就能看见黄色长管一头连着他背上的气瓶，一头咬在你嘴里：靠近时软管会垂下来，离得太远就绷直，再远就会脱口。"],["贴底不再发慌","蹭到洞底、贴着底游、自己扬起泥沙，都不再让人惊慌，也不会突然响起紧张的音乐。握着引导绳时，狭窄的洞道也不会让你越来越慌。真正卡人的窄缝、灯灭、丢绳和断气照旧。"],["地图上的告示牌单独开关","地图上原来的“标签”按钮改名“告示牌”，只收起或显示牌子上的字。玩家的名字和位置由旁边的“玩家”按钮单独控制，好友房间里也能用。"]]},{"id":"56","at":"2026-12-22T19:44:17+08:00","title":"潜水学校开课：六张证书，从第一口气到一百米","items":[["潜水学校","主菜单新增“潜水学校”。完全没玩过也不要紧，教练会在专用的训练洞穴里手把手带你学。训练不影响探索存档，也不计入成就和图鉴。"],["六张证书","开放水域、洞口、初级洞穴、完全洞穴、减压、深洞三混，训练深度从 18 米一直到 100 米，共 21 节课。课程随时能上，考试要先取得上一张证书。"],["课上就会出事","走散、漏气、充气阀卡死、面镜被踢歪、灯一支接一支熄灭、丢了主绳、被绳缠住、断气、减压气失效……突发状况不会提前通知。慌了就停下来，按住稳呼吸。"],["实操考试","考官随行，全程不提示操作。没通过的项目可以单独补考，已通过的保留。"],["笔试","实操通过后还有一份笔试，抽 5 道情景题，答对 4 题过关。答对答错都会讲解原因，重考会换题。"],["证书和联机头衔","两场考试都通过就颁发证书。联机时它显示在你的名字后面和头顶，也可以在证书页关掉。"],["头顶名牌","联机时走近队友，能看到对方头顶的名字和证书。隔着岩壁、泥沙太浓或太暗看不见人时不显示，完全拟真难度的水下也不显示。"]]},{"id":"55","at":"2026-12-22T17:56:43+08:00","title":"岸上的鼓声，水下的险情","items":[["主菜单的低鼓","《岸灯》的第一声鼓和后续重拍换成了管弦大鼓和定音鼓，减轻了刺耳的沙响，保留低沉的余音。默认音乐音量从 35% 调到 45%，已保存的音量不变。"],["险情发生时","正在用的气瓶低于 80 bar，即使备用瓶是满的，也能听到《零能见度》。遇到回路报警、岩缝受阻或泥沙遮挡视线，鼓点也会更快响起。脱险后多留几秒，再慢慢回到《沿绳而下》。"]]},{"id":"54","at":"2026-12-22T17:43:07+08:00","title":"低氧气体在浅水会真正缺氧，CCR 余量不足也能快进减压","items":[["浅水吸深混","深潜三混在 13 米以浅含氧不足。以前在 5 到 12 米一带吸它只有轻微反应，也不会昏迷。现在视野会逐渐变暗，正常和完全拟真难度下，大约 8 米以浅不换气最终会昏迷，越浅越快。标准三混在 2 米以浅同样如此。及时换回合适的气体，几秒就能缓过来。休闲难度只有症状，不会昏迷。"],["换气提示","13 到 100 米之间，深潜三混的含氧足够呼吸，但会拖长减压。没有更合适的气瓶时，换气提示会直接说明这一点。"],["CCR 快进减压","氧气或吸收剂撑不完全部减压时，以前整段都不让快进，也不说原因。现在能照常快进眼前这一站，并提醒缺的是哪一样，仪表上也会写出来。真的快用完时才停下。感谢信箱 34 号留言。"],["稀释气写明配比","在背包里给 CCR 外接稀释气时，按钮上直接写出瓶里的配比，例如“自配瓶1 · TX 18/45”，不用再猜是哪一瓶。"],["可以不用手划水","设置的“操作”里新增“游泳时用手划水”。关掉后只踢蹼，双手不再划水，队友看到的你也一样。游泳速度不变。"],["旧网址开不了麦","浏览器不允许在旧网址使用麦克风。现在旧网址的语音栏会直接说明，换到 cavediving3d.com 进入同一房间就能开麦。"]]},{"id":"53","at":"2026-12-22T12:45:52+08:00","title":"洞壁长满彩色海绵，浮出水面看风景，岸上挂满侧挂瓶","items":[["铺满岩壁的海绵","洞厅里的海绵不再是孤零零的一团。蓝紫、天蓝和青绿色的肉瓣沿着岩壁连成几米宽的一整片，中间夹着红褐藻壳、橙色海绵、黄色丝藻和成堆的贝壳。"],["成丛的水螅","羽状水螅改成一丛一丛生长，每丛二十来枝，有冰蓝、珊瑚粉、琥珀和丁香紫四种颜色，三五丛聚在一起随水流摇动。"],["探出水面","靠近天坑水面后继续上浮，头会露出水面，能看到水上的风景，按下潜键重新入水。露出水面时直接呼吸空气，不消耗气瓶。联机时能看到岸上的队友，岸上的人也能看到你浮在水面。"],["遗体模型重做","遗体换成和玩家一样的高精度潜水员模型，俯卧在洞底，身上落着一层淤泥。余留的侧挂瓶、推进器、线轴、电池和荧光棒逐件显示，取走一件少一件。"],["洞里的石头","清掉了浮在水里、和洞壁不相连的石块。石笋、钟乳石、石柱和落石会按坡度埋进岩面，立不稳的位置不再生长。水洼和化石只出现在平整的地方。"],["石笋和石柱重做","以前像棋子、像叠盘子的石笋和石柱换成了自然的滴水石形状，石柱上下都接到岩面，落石也有了棱面。石头上的岩纹不再被拉成竖条。"],["岸上挂满侧挂瓶","侧挂瓶挂在身上，不再占背包格。背包塞满时，也能在装备台把五个侧挂位全部挂满，不用再到水下布线存瓶。气瓶可以拖到指定的侧挂位，也能拖到别的位置调整左右配平。"],["岸上随时看地图","站在平台上按 M 或点上方的“地图”就能打开，不用走到电脑前。完全拟真在岸上也能看。"],["地图标签开关","地图上方新增“标签”按钮，快捷键 L。关掉后隐藏玩家名字和告示牌文字，位置标记还在。岸站电脑的地图也有这个按钮，选择会记住。"],["地图按钮重新排列","上方只放 2D、3D 和标签、玩家开关。关闭、缩放、回到我和视角按钮集中在地图右侧，切换 2D 和 3D 时位置不变。"],["发现洞厅的提示","发现新洞厅、新地点时的提示去掉了外框，恢复成原来的无框大字。"],["正式域名","游戏已有正式域名 cavediving3d.com。旧地址和下载版的主菜单会提示新玩家前往新域名。存档不互通，可以手动导入旧存档，联机互通。"]]},{"id":"52","at":"2026-12-22T09:53:09+08:00","title":"背包和界面换成潜水装备质感，图鉴和成就不再丢失","items":[["背包与侧挂位","背包换成黑色防水装备箱，人物改用真实模型。左肋、右肋、左髋、右髋和尾挂五个侧挂位单独显示，挂上几瓶，人物身上就能看到几瓶。侧挂瓶仍占两格，容量规则不变。"],["提示框和按键","提示框、说明框、状态条、确认框、地图、暂停、联机大厅和岸站电脑统一成细边深色面板，当前选中的装备用橙色标出。"],["图鉴与成就点亮","24 项图鉴和 16 枚成就换成浮雕章，点亮时渐显渐隐。一次点亮多项，音效只播放一次。"],["装备音效","挂瓶、取瓶、放置、丢弃、换气、开关灯和开合背包都有了各自的低沉音效，图鉴和成就的点亮声也一起重做。"],["图鉴与成就统一保存","单人、联机和所有存档位共用同一份图鉴与成就，并多存一份备份。浏览器存储写满，或同时开着旧版页面时，已点亮的条目也会在下次进入时补齐。"],["带着进度去联机","下载版主菜单新增“去网页版联机”，会把图鉴和成就一起带到网页版，确认后合并，原有进度不变。"]]},{"id":"51","at":"2026-12-22T08:41:27+08:00","title":"CCR 回路真实循环，气瓶可以自配混合气","items":[["CCR 动态回路","回路里的氧、氮、氦和二氧化碳分别变化，补气、排气、冲洗和漏气都会影响读数。换接稀释瓶后，要等新气进入回路才会改变配比。感谢 DslsDZC 贡献。"],["自配混合气","装备里新增自配气瓶，每瓶可选 EAN32、TX 21/35、Heliox 21/79 等常用配比，也能自己填氧和氦的比例。适用深度、减压和氧暴露都按这瓶气计算。导出和导入存档时，配比会一起保留。"],["规划不再卡顿","岸站规划改在后台计算，水下返程估算分多帧完成。遇到回路异常时，仪表会直接显示预测不可用。"]]},{"id":"50","at":"2026-12-22T08:27:32+08:00","title":"把失联的人带回岸上 · 告示牌 · 存档可以带走了","items":[["全服共探：遗体回收","在全服共探里遇难，遗体会留在水下，等人来找。岸站也会定期发布新的搜寻委托，被带回后会补上新的。打开岸站电脑的「遗体回收」看名单，地图上的橙色圆圈是搜寻范围，人在圈里的某处。找到后按 F 系上拖带绳，带到任意一座天坑的水面。拖着人游得慢，也更费气。谁把谁带了回来，会记在名录里。"],["新装备：告示牌","占背包 1×1 格，从补给里拿。按 P 写几句话，面前是岩壁就钉在壁上，否则立在洞底。牌子会一直留在存档里，也会标在地图上。联机时所有人都能看到，全服共探里会留给后来的人。不想要了，松开绳子按住 Z 就能收回。手机可以把告示牌拖进快捷格使用。"],["存档导入与导出","主菜单的「存档管理」可以把一个存档位存成文件，里面有地图、布线、装备、日志和个人生涯。换电脑、换浏览器，或者想留个备份时，再选一个存档位导入。导入前会显示这份存档的内容，确认后才会替换。生涯只合并，已有的勋章和图鉴不会丢。"]]},{"id":"49","at":"2026-12-22T00:50:55+08:00","title":"抬手时，光也跟着走 · 表镜上的细痕","items":[["光束跟着手走","主灯握在左手。抬腕看表时，光束会从灯头射出并转向右前方，照亮侧面的洞壁，正前方会暗下来。放下手，光又回到前方。拿着推进器时也一样。"],["队友的灯也会转","联机时，队友抬手看表，你能看到光束扫向一侧，和对方自己看到的方向一致。"],["表镜有了使用痕迹","潜水电脑的玻璃上多了细微划痕。转动手腕时，划痕会顺着反光一闪而过。读数仍然清晰，关灯后划痕几乎看不见。"]]},{"id":"48","at":"2026-12-21T20:57:58+08:00","title":"岸上直接换跳水点 · 一起收拾洞里的绳和荧光棒","items":[["跳水点随时换","岸站笔记本左上角新增「跳水点」，单人和联机都能选任意一座已发现的天坑，合上电脑就站到那边的平台。潜水规划会跟着换起点，联机时每人各选各的。"],["谁布的都能收","联机时，握住任何人布的引导绳，按住 Z 就能收回线轴，包括房主存档里的旧绳和全服共探里的旧绳。收走后不会再出现。队友刚布的绳要等约 8 秒。"],["荧光棒也能收回","松开绳子靠近荧光棒，按住 Z 逐根收回背包，单人和联机都可以。手机靠近时会出现「收荧光棒」按钮。背包放不下时，荧光棒也会从洞里清掉。"],["岸上有音乐了","修复上岸整备时没有背景音乐的问题。出水、遇难重来和联机出发后，《岸灯》都会在平台上响起，跳水后换成水下的曲子。"]]},{"id":"47","at":"2026-12-21T16:59:32+08:00","title":"潜水员生涯 · 带着勋章与图鉴去下一座洞穴","items":[["一份永久个人档案","五个存档、单人潜水和联机远征共用成就、图鉴与生涯统计。旧图鉴会自动合并，换图或删档也能保留首见记录。"],["八枚主章，八个秘密","从首次归航到探索三座大厅，集齐主章即可开启自由观察。老玩家已经解锁的观察权限继续有效。翻到第二页寻找隐藏勋章，悬停或点按查看线索。"],["听见回响","新勋章伴随鼓声和金光，图鉴收录时响起短促的铃音。集齐全部勋章与 24 项图鉴，可获得「无光带的见证者」称号。"]]},{"id":"46","at":"2026-12-21T14:16:11+08:00","title":"支持英文界面，桌面版接入 Steam 联机、云存档与成就","items":[["中英文切换","新增完整英文本地化（I'll Handle the Panicking），默认自动跟随系统或 Steam 客户端语言，也可在主菜单右下角或设置页随时实时切换中英文。"],["Steam 桌面版准备","桌面版重新接入 Steamworks：支持 Steam 好友与公开大厅联机、Steam 好友邀请、Steam 成就自动同步和独立 JSON 云存档目录；主菜单与暂停腕表新增退出游戏按钮，设置页补充重启入口并配备全新游戏图标。"]]},{"id":"45","at":"2026-12-21T14:15:40+08:00","title":"收得回的绳，听你手的按键","items":[["CNS 不再一到 100% 就遇难","正常和完全拟真模式里，CNS 超过 100% 后，肌肉会先抽动，视野变窄。吸的氧分压越高，抽搐来得越快。换吸空气歇一段，风险和 CNS 都会往回落。CNS 高时，警告会直接告诉你换什么气、调到多少。"],["CCR 自动调氧","目标 SP 新增「自动」档，浅水 0.7，下潜后 1.28，CNS 偏高时自己往下降。正常模式在水下也能调 SP。"],["减压气体和快进","只要当前气体在这里含氧合适，就能减压和快进，不再要求刚好在推荐深度。有氧中毒风险时会先提醒，再按一次 T 才开始。"],["规划更会照顾你","长潜的 CNS 太高时，潜水规划会告诉你从多少米开始改吸空气，CNS 能降到多少，要多带几瓶。"],["布错的绳能收回了","握住自己布的绳，按住 Z，绳子就回到线轴里。绳上系着气瓶时要先取瓶。联机时只能收自己这次布的绳，队友那边会一起消失。手机上握绳时会出现「按住收绳」。"],["地图找得到自己","「居中」改名「回到我」，按钮移到地图边上，也可以按 R。自己在画面外时，边缘的红色「我」会指方向，点它就回来。岸上规划好的路线，在 2D 和 3D 草图里都用虚线画出来。"],["关灯没那么可怕","握着引导绳，或者身边有荧光棒，关灯后紧张会慢很多。两样都有，就能安心待在黑暗里。"],["手机按键随你摆","设置里可以调按键大小和不透明度，左右手互换，还能把每个按键拖到顺手的位置。"],["联机难度单独选","建房时可以给这次远征选别的难度，存档原来的难度不变。比存档简单时，测绘和布线不写回存档。"],["全服下水人数","主菜单会显示今天有多少次下水，多少人没回来。全服共探单独统计。只记次数，不记名字、位置和原因。"],["反馈信箱","可以给别人的留言点支持，按支持数排序。留言会标出「已采纳」「已上线」，作者公告固定在最上面。写信时要先选是游戏问题还是意见建议。"]]},{"id":"44","at":"2026-12-20T19:51:32+08:00","title":"信封回来了，抬腕操作更清楚","items":[["主菜单","点开带火漆印的信封，就能直接向作者留言。原来的「好友远征」入口改名为「联机模式」，全服共探和组队房间都从这里进入。"],["暂停菜单","腕表上的按键加上了边框和图标。金色按钮用来继续，放弃潜水的按钮单独放在下方，点开后仍需确认。"]]},{"id":"43","at":"2026-12-20T19:39:02+08:00","title":"全图会合，出水复盘","items":[["全服共探","常驻地图默认标出全图玩家，远处的位置也会更新。在水下地图或岸上电脑点「玩家」即可关闭，本机会记住选择。"],["个人轨迹","出水报告和岸站电脑的潜水日志可以回看最近一次带回的路线。拖动滑块，对照俯视图和深度剖面查看沿途位置。"],["完全拟真","安全出水或到达另一座天坑时，才会保存此前的测绘。遇难、放弃或中断时，尚未确认的部分作废。已布的绳和存放的装备仍留在洞里。"],["换气和减压","手机换气键固定在右手操作区。开放式气瓶余量不够整站也能快进，吸空时快进自动停止，需要手动换气。"],["深井窄口","修整了深处极限窄洞中央的尖锐凸起，顺着窄缝前进或倒退时更容易摆脱岩棱，仍要调整姿态通过。"],["好友远征","网络切换后大厅会主动检查连接。加入码支持全角字符和带分隔符的粘贴，发送邀请后可以看到回执或重试提示。"]]},{"id":"42","at":"2026-12-20T18:29:31+08:00","title":"岸站整备，开箱出发","items":[["出发前","三块金属挂牌并排对照难度。打开防水箱可查看配装，线轴、侧挂瓶和推进器换了新模型。选择天坑时，测绘夹板旁保留真实的入水点预览。"],["潜水档案","五个存档位收进岸站档案箱，点抽屉查看对应记录。图鉴换上调查手册，勋章陈列在收藏盒里。"],["设备与通讯","远征大厅和设置台换上新外壳，更新手记和反馈信箱的光线更柔和。删除或重置存档、首次丢弃装备时，会在游戏里再次确认。"]]},{"id":"41","at":"2026-12-20T16:32:59+08:00","title":"循着绳，望向天光","items":[["从洞口出发","主菜单换成水下动态镜头。存档、成就、图鉴和自由观察收进「潜水档案」，右侧全息地图可直接旋转、缩放，点展开按钮或底部测绘进度可以查看大图。更新手记有新内容时会亮起圆点。"],["整装与集合","载入时，绳标显示地图准备进度。读档时能看到测绘手记，好友远征时能看到队伍气瓶和每位队员的准备状态。手机仅支持横屏游玩。"],["抬腕看表","水下按 Esc 或点暂停，在潜水电脑上查看深度、余压和已潜时长。单人放弃潜水前会再确认一次。联机打开个人菜单时，队友仍可行动。"]]},{"id":"40","at":"2026-12-20T16:03:53+08:00","title":"《无光带》五首原创配乐","items":[["从岸边到深处","在《岸灯》中整装，入水后跟着《沿绳而下》探路。扬泥、卡洞或余气告急时，《零能见度》渐渐响起。低鼓停顿的间隙，还能听见自己的呼吸。"],["水下的回声","遇难后，《留在水下的名字》只响一次。自由观察时，可以伴着《天坑来光》慢慢游过洞厅。五首曲目都能在主菜单的「音乐与署名」里找到。"]]},{"id":"39","at":"2026-12-20T14:29:32+08:00","title":"全服共探，一张一直在的地图","items":[["一个人也能出发","网页版联机大厅置顶了「全服共探」。点一下就能从岸站出发，难度为正常，不用等房主或队友准备。这里没有四人组队限制。"],["把路留给后来的人","大家一起点亮同一张草图。服务器会保存探索进度、引导绳、荧光棒和挂在绳上的气瓶。即使所有人都离开，回来也能接着探索。其他潜水员可以取走气瓶，荧光棒在这里会一直亮着。"],["在洞里相遇","文字聊天面向整张地图，语音和潜水员动作只在附近同步。常驻图里大家可以互相穿过，岸站和窄洞不会被人群堵住。个人存档和自建房间规则不变。"]]},{"id":"38","at":"2026-12-20T13:53:41+08:00","title":"聊天时仪表不再误关","items":[["水下聊天","点开麦或静音后可以接着打字。聊天框开着时，即使光标移到了按钮上，按键也不会再误关仪表、打开地图或让潜水员游动。"],["返回潜水","按 Esc 收起聊天，不会同时暂停游戏。聊天收起后，仍可用 H 键隐藏或恢复界面。"]]},{"id":"37","at":"2026-12-20T13:36:09+08:00","title":"远征中也能平稳更新","items":[["原队伍继续游玩","更新时已在房间里的队员可以继续远征。新旧版本的大厅暂时分开，想和好友新组队，请在本次远征结束后一起刷新页面。"],["保留测绘进度","旧房间结束后，建房人仍可在原设备、原浏览器里打开原网址，领取队友补充的测绘进度。请在房间结束后 24 小时内领取。"]]},{"id":"36","at":"2026-12-20T13:29:53+08:00","title":"两人先出发，好友随时跟上","items":[["建房时选择人数上限","在「自建房间」里选 2、3 或 4 人，默认 4 人。两人准备好就能出发，不用等到满员。"],["途中也能加入","队伍到达岸站后，只要还有空位，好友就能从岸站加入同一场远征。公开房间在大厅点「补位加入」，私密房间使用加入码。"]]},{"id":"35","at":"2026-12-20T13:15:58+08:00","title":"少画被岩壁挡住的洞厅，再进洞更快","items":[["洞穴与钟乳石","隔着岩壁看不到的区块和石群会跳过绘制，远处洞壁用简化网格。靠近后会恢复细节，布绳和打岩钉仍按精细岩面定位。深水大鱼游出视野后也会暂停绘制，鱼的活动和叫声不受影响。"],["再次进入","浏览器会在本机缓存最近生成的洞穴网格。再次进入同一存档时，如果洞穴和网格精度没变，就能直接复用。加载时也会提前编译画面效果。"],["内存和下载","洞壁数据更紧凑，上传显卡后会释放暂时用不到的数组。网页版按需下载配乐，离线版照旧只需一个文件。"],["自适应画质","持续掉帧时，游戏会先降低渲染分辨率，再逐步关闭手电阴影、降低水中光束精度、缩短精细模型的显示距离。流畅后逐步恢复。可在设置里关闭，不会改变已选的画质档位。"]]},{"id":"34","at":"2026-12-20T03:25:33+08:00","title":"大洞厅、搅泥和天坑更省显卡，新增抗锯齿选项","items":[["钟乳石按远近换模","钟乳石帘和石笋群按每根石头的远近切换精细程度：近处细节不变，远处用简化模型，远处的石头也不再投下手电阴影。大洞厅里每帧要画的模型面数又少了一半多。"],["手电阴影","手电阴影只由灯周围 25 米内的岩石投射，更远的岩壁照样接收阴影。灯和岩石都没动时，直接沿用上一帧的阴影。"],["搅泥不再卡","扬起的泥团改为以一半分辨率单独绘制，再叠到画面上，搅起泥沙时显卡的负担减少一半以上。泥团贴近岩壁时会柔和地淡出，不再在岩面上切出一道硬边。"],["水中光束","手电光束、队友光柱、荧光棒光晕和天坑光柱在水中的散射，改为以一半分辨率单独计算。天坑里显卡的负担约减少一半；岩石等材质的着色器变短，载入时「编译着色器」这一步快了一倍左右。"],["灯光","手电外圈的散光、灯头近光和光斑的反弹光改用更省的算法，画面基本不变。"],["抗锯齿","设置里新增「抗锯齿」：跟随画质、关闭、边缘平滑、4× 多重采样。跟随画质时，超高和极致档用 4× 多重采样，中、高档用几乎不耗性能的边缘平滑，低档不做。"]]},{"id":"33","at":"2026-12-20T02:23:47+08:00","title":"五档画质，按电脑配置推荐","items":[["五档画质","设置里的画质分为低、中、高、超高、极致五档。第一次打开时按显卡推荐一档，下拉菜单里标着「推荐」，之后以你的选择为准。游戏中不再自动调低分辨率，清晰度只由档位决定。原来存着「高」的设置会改为本机推荐档，选过「低」「中」的保持不变。极致档按屏幕原生分辨率渲染，洞壁更细，需要高端显卡。"],["中低配更流畅","中档的钟乳石帘和石笋群改用中等细分，大洞厅里要画的模型面数少了约一半。天坑光柱按档位取样，低档和中档更省。同样画质下，洞里每一帧的处理时间普遍缩短两到四成。"],["荧光棒与联机","荧光棒只让离你最近的八根照亮四周，撒得再多也不会越玩越卡。联机时只有离你最近的队友手电会照亮岩壁，其他队友的光柱照常可见。"],["省电","电脑上的主菜单和出水画面限制在每秒 30 帧；帧率上限选「60 帧」时不限。"],["修正","点完「开始下潜」后马上按空格，不会再被送回栈桥起点。"]]},{"id":"32","at":"2026-12-20T00:52:13+08:00","title":"潜水站来信","items":[["全服反馈信箱","点主菜单上带火漆印的信封，或从 Esc 菜单打开反馈信箱。遇到游戏问题或有新点子，都可以匿名投信。留言和作者回复全服可见，请勿填写个人隐私。"],["四人远征通信台","联机大厅换上独立建模的四路通信台，能看到更多公开房间。准备和载入时，队员名字旁的彩色圆点对应潜水服颜色。"],["更清爽的提示","去掉了操作说明、组队邀请、装备面板和信箱回复等文字框左侧的竖线。"]]},{"id":"31","at":"2026-12-20T00:42:01+08:00","title":"钻出裂隙就能转身，成就随你去每张地图","items":[["深井出口","修正无声裂隙和针眼的窄洞判定。游进开阔洞厅后，可以立即转身、踢蹼，不会再被已经离开的岩缝卡住。"],["成就全存档通用","本机各存档的成就会自动合并。单机和联机解锁的主成就、隐藏成就及自由观察权限都能保留，换图或删除存档也不会丢失。"],["主菜单潜水时长","累计潜水按潜水电脑计时，包含旧存档仍保留的日志。实际水下时间从本版开始记录，不计暂停、岸上和自由观察，也不会因减压快进而增加额外时间。"]]},{"id":"30","at":"2026-12-20T00:22:04+08:00","title":"两三人先出发，路上也能凑齐四人","items":[["公开远征可补到四人","队伍抵达岸站后，只要还有空位，其他玩家就能从网页大厅补位加入同一张地图。私密远征仍只允许原队员重连。"],["大厅能看到更多房间","宽屏下，公开房间列表占据左侧，建房和输入加入码放在右侧。找队伍时能一眼看到更多房间和空位。"]]},{"id":"29","at":"2026-12-19T21:08:13+08:00","title":"出发后，看看还在等谁","items":[["先载入的队员留在加载页","房主点击出发后，你可以看到全队已有几人载入、还有谁正在加载。全员到齐后会自动进入岸站，不用再点准备。"],["等人时也能聊天","等待期间可以继续打字或开麦，商量下水后的路线。中途补位和断线重连也有单独的提示。"]]},{"id":"28","at":"2026-12-19T20:33:48+08:00","title":"带上自己的存档，和队友一起探洞","items":[["建房前选存档","默认使用当前单机存档，也可以换一个旧档或在空位建图。建房后洞穴就固定了，房主离开、队友接任或有新人补位都不会换图。"],["共同测绘","水下探到的新洞道和地点会自动同步，打开的岸站地图也会更新。每一潜结束后再汇总路线。探索进度只写回建房人选的存档。"],["队友位置","建房时可勾选地图上的队友标记。开启后，潜水板和岸站地图会显示队友的名字与位置。"],["提前离队","网页版建房人可以先走。等房间解散，在原设备的同一浏览器打开游戏，就能补收队友后续的测绘。请尽量在一天内回来。"],["休闲模式的 CCR 读数","吸收罐现在显示剩余的标称分钟数。打开或关闭背包时，读数不会再突然跳高或回落。剧烈运动仍会加快消耗。"]]},{"id":"27","at":"2026-12-19T20:04:27+08:00","title":"联机动作同步优化","items":[["统一由服务器转发","移除队友直连开关，网页联机的语音和动作统一通过香港房间服务器传输，不用再手动选择线路。"],["更快跟上队友","网页联机更频繁地同步动作，缩小数据包，减少网络繁忙时的排队。队友持续游动时，画面会根据最近的移动方向做短暂预测。靠近交接、拖带和遇到洞壁时优先使用实际位置。"],["延迟显示","队伍面板继续显示到队友的实际往返延迟。跨地区线路拥堵时，仍可能出现高延迟。"]]},{"id":"26","at":"2026-12-19T19:52:00+08:00","title":"房主选图、队伍语音与独立减压","items":[["房主选图","建房后点「选择地图与设置」，可以选自己的本地存档，也可以在空位新建地图、选择难度。正常难度可选简化浮力和水下自动回正。改图后全队重新准备，测绘写回所选存档。"],["各自减压","到自己的停留层，按一次 T 或轻点减压卡就能快进本站，再按一次取消。每个人单独计算潜水时间、耗气和身体状态，队友可以继续探索。"],["荧光棒","每根从投放起逐渐变暗，现实时间 10 分钟后熄灭。放下第六根也不会挤掉前面的光，减压快进不影响亮灯时长。"],["队伍语音","房间内点「开麦」即可说话，也可以只听队友。远征中按回车或点「聊天」打开语音控制，电脑上还可以按住 Y 说话。出发刷新、切到后台或断线后会自动关麦。"],["可选直连","你和队友都开启直连后，动作和语音会尝试直接传输，连不上会自动改走服务器。直连会让队友获知你的网络 IP，请和信任的队友使用。"],["网络优化","缩小高频动作数据，减少排队。聊天面板显示你到服务器的延迟，队伍面板显示你和队友之间的往返延迟。"]]},{"id":"25","at":"2026-12-19T18:18:02+08:00","title":"掉线自动归队，公开房间可以补位","items":[["自动归队","网页版断线后会在一分钟内自动尝试回到原房间，请保留当前页面。Windows 局域网版短暂断线时也会先尝试连回原房主。房主切到后台时，队友不会因为一时收不到消息就被迫独自返程。"],["空位补员","服务器确认掉线后，空位就会开放。网页公开远征出发后也能补位，新队员从岸站开始。有人先补上空位时，掉线的队员可以独自返程。"],["房间卡片","在大厅里看房名、房主、难度和人数，点整张卡片就能加入。满员和已出发且没有空位的房间会标明状态。"],["触屏滑动","手机上可以上下滑动大厅和房间列表，找到下方的建房、填码和返回按钮。"]]},{"id":"24","at":"2026-12-19T17:20:42+08:00","title":"联机大厅显示在线人数，可一键邀请全服","items":[["在线人数","联机大厅顶部会显示服务器上现在有多少人在线。正在菜单、岸上或水下单人游玩的玩家也算在内。"],["一键邀请","进了公开房间后，点「邀请在线玩家」，所有在线玩家都会收到组队邀请；也可以在大厅里直接点「建房并邀请在线玩家」。同一房间每分钟只能发一次，私密房间不向全服发邀请。"],["收到邀请","邀请会弹在画面上，显示 45 秒，可以点「加入」或「忽略」。忽略后，5 分钟内不再收到这个房间的邀请。已经在房间或远征里时不会弹出。"],["水下加入","单人下潜途中点「加入」，会先提示确认。确认后这一潜中断，结果和直接关掉页面相同，探索和布线都会保存，随后游戏刷新并进入房间。电脑上潜水时先按 Esc 暂停，鼠标出现后再点弹窗。"]]},{"id":"23","at":"2026-12-19T17:20:17+08:00","title":"CCR 仪表与装备栏改版","items":[["读懂回路","腕表和圆表把当前氧分压 PO₂ 与目标 SP 放在一起。腕表分开显示三枚氧探头，偏差读数会标黄并带上叹号。"],["查看供气","打开背包就能分别查看供氧和稀释气的来源与瓶压。报警时仍能看到回路读数，切到开放式后，停用的回路显示横线。"],["岸上整备","稀释气和目标值的选择框更醒目了。出发前可以查看应急瓶数量，别忘了按路线核对返程气量。"]]},{"id":"22","at":"2026-12-19T12:12:09+08:00","title":"联机远征沿用房主的存档地图","items":[["沿用房主的地图","好友远征现在使用房主当前存档里的那张洞穴，不再另开一张同种子的新图。出发时会带上房主已探索的地图、发现过的地点和窄洞、走过的路线和铺好的绳，所有队员的草图上都能看到。"],["测绘写回房主存档","水下各自测绘。队友回到岸上（出水或遇难）后，他这一潜探到的地方才会并入全队草图，聊天里会提示。房主会把全队的测绘写回出发时的存档，下次单人继续探索时也在。队友在水下时，你的草图不会实时显示他去了哪儿。"],["个人存档","队员自己的个人存档不受远征影响。房主洞里存放的气瓶和遗体不会带进远征，也不会被改动。房主离开远征后，之后队友的测绘不再写入房主存档。"],["注意","远征要求全队用同一版本的游戏。如果有人看到「洞穴地图不一致」，请全员刷新页面后重新组队。"]]},{"id":"21","at":"2026-12-19T00:47:17+08:00","title":"联机远征加了队伍面板","items":[["队伍面板","远征中屏幕左上角多了队伍面板，列出全队几个人、谁是房主，以及每个人现在在水下、在岸上还是已经遇难。深度、余气、位置这些不会共享，水下的情况还得靠打字、灯光和眼睛去确认。"],["网络状态","每名队友后面有信号格和延迟毫秒数，绿色是顺畅，黄色是一般，红色是卡顿。超过几秒收不到他的消息就显示「信号中断」，那一行变暗，恢复后自动变回来。"],["遇难和离队","队友遇难时，他那一行变红，屏幕上方弹出提示，聊天里也会记一笔，但不会说是怎么出的事。离队的人留在名单里，标明是主动离开、断线还是遇难后离队。信号中断和恢复也会在聊天里提示。"],["手机","手机上队伍状态是罗盘下方的一排小标签，显示队友的编号、在水下还是岸上和信号。暂停菜单和出水报告里的队伍名单也换成了同样的状态。"],["修正","窄屏电脑上队伍聊天不再压住装备状态条，手机上聊天文字不再盖住底部物品栏，最后一行也不会被屏幕底边切掉。"]]},{"id":"20","at":"2026-12-18T21:53:33+08:00","title":"好友远征有了联机大厅和队伍聊天","items":[["联机大厅","「好友远征」首页改成了联机大厅，会持续搜索公开房间，列出房间名、房主、难度和人数，点「加入」就能进队。可以按房间名或房主搜索。满员的房间标着「满员」，已经出发的队伍只显示数量。"],["自建房间","先在「我的名字」里填好名字，再给房间起个名，选择公开或私密。公开房间会出现在大厅里，私密房间只能凭加入码进入。你的名字会显示在座位、队伍名单和聊天里。"],["队伍聊天","进房后，左栏就是队伍聊天。出发后聊天贴在屏幕左侧：按回车打字，再按回车发送，Esc 收起，打字时潜水员不会乱动。手机点左侧「聊天」。名字颜色和队友潜水服的色带一致，房间里聊过的话会带进远征。"],["Windows 局域网","Windows 版的大厅会自动发现同一局域网里的公开房间，也能在房间和远征中打字聊天。"]]},{"id":"19","at":"2026-12-18T20:41:38+08:00","title":"划水时的双手更自然","items":[["手掌和指节","手背有了起伏，掌心微微内收，拇指与其余四指自然分开。前伸时手指舒展，向外划水时手腕跟着转动，指尖逐渐收拢。"]]},{"id":"18","at":"2026-12-18T20:38:09+08:00","title":"双手换上炭黑潜水手套","items":[["哑光布面和防滑指腹","双手手套改成炭黑色，手背带有细密的针织纹，指腹加上深灰防滑胶。去掉了指尖的亮色环带，调暗了缝线，握灯、划水和操作推进器时不再泛出大片银光。"]]},{"id":"17","at":"2026-12-18T20:32:59+08:00","title":"左手握灯姿势调整","items":[["握紧灯架","左手四指弯回掌心，扣住灯架下方的横杆，拇指压在食指外侧。游泳和使用推进器时，都能看清握灯的拳形。"],["前臂和袖口","加厚了持灯的左前臂和袖口，让手掌与手腕衔接更自然。表带贴合袖筒，灯线沿手腕外侧收进腕带。"]]},{"id":"16","at":"2026-12-18T19:45:00+08:00","title":"左手古德曼主灯、鼠标换挡与全屏修复","items":[["左手古德曼手架主灯","主灯握把改为更贴近现实洞潜（DIR）规范的硬质 CNC 铝合金古德曼手架：手背桥板、双侧立柱螺栓、掌底防滑横杆、双头钩挂环与罐灯尾线，四指自然半张放松而非握持竖杆。无论徒手游泳还是手持推进器，主灯统一固定在左手，收放推进器不再左右换手；右手游泳划水与布线轴，左手负责照明与抬腕看表。"],["默认鼠标键位调整","推进器换挡默认改为鼠标右键（原 I），主灯开关默认改为鼠标中键（原 Y）。按住 Shift 推进时可直接右键换挡、中键开关灯，不影响加速，也不会弹出右键菜单或触发中键自动滚屏。"],["支持绑定鼠标中/右键","设置与帮助页的自定义键位现已支持绑定鼠标中键和右键，习惯原键位或使用触摸板的玩家可随时改回键盘按键；已自定义过键位的存档保留原有设置。"],["修复全屏与退出全屏按钮","修复主菜单与暂停菜单全屏按钮在浏览器 F11 全屏或桌面端下状态不同步、点击看似无效的问题；桌面端窗口全屏与 F11 现已双向同步，浏览器 F11 全屏与权限受限时也会准确显示状态与明确提示，同时补充了进入/退出图标与选项回退。"]]},{"id":"15","at":"2026-12-18T18:55:37+08:00","title":"引绳重制，贴壁锚固","items":[["三股编织绳与光照","永久主线、玩家自布线、线轴放线和栈桥补给绳全部改为立体编织绳，近看可见绞股纹理与手电柔光，远看保持平滑连续，近距直射也不再泛起刺眼白晕。补给绳两端补上了浮漂与配重。"],["贴底锚固与竖井走线","去除沿途随机抖动，主线改为顺着洞底与竖井单侧岩壁紧绷布设并贴低到实际岩面，各处系点配有不锈钢岩桩与实体绳结；自布线的起终点和新增系点也会自动就近固定到主线或岩面上。"],["交汇处无缝相连","所有岔口与大厅交汇点先统一锚点再连接各条分支，消除以往交汇处的断连与悬空落差，并在共享绳结旁悬挂交汇名牌，握绳经过岔口时不再意外脱手。"]]},{"id":"14","at":"2026-12-18T17:49:04+08:00","title":"失去动力，如何撤离","items":[["在岸站试算故障","打开用气与装备，比较回路故障改用开路、动力故障改用踢蹼后的时间、气量、停留和主灯余量。正常档同时勾选 CCR 和推进器后可加选双故障，完全拟真自动推演。"],["重撞和缠线","休闲没有机械故障，返程提醒会考虑踢蹼余气。其余两档重复重撞会损坏推进器。完全拟真高速贴绳或放线时留意闪灯，缠线后停稳并在背包解缠。"],["联机拖带","面对面打开交接，推进器持有者可邀请同伴。接受后牵引会降速并多耗四成电，任一方按交互键就能松开。"]]},{"id":"13","at":"2026-12-18T17:42:20+08:00","title":"右手控速，左手照明","items":[["换成拖带式推进器","右手握扳机，拖绳连到腰下。左手可以持灯、抬腕。主灯单独供电，松开推进就不耗动力。"],["低速、巡航、高速","高速更难转弯，也更容易扬沙。剩下四分之一电量开始限速。腕表和背包按当前挡位估算还可推进多少游戏分钟。"],["三档难度","休闲按洞道宽窄自动换挡，仍能水下换电。正常和完全拟真按 I、点触屏挡位或从背包换挡，独立动力电池上岸补满。没电后带着推进器会增加阻力。"]]},{"id":"12","at":"2026-12-18T17:37:54+08:00","title":"看清回路和应急气","items":[["两套气源分开看","背包与仪表分开标出回路和应急 OC。应急升数只计当前深度可用的侧挂气，接到回路也会消耗这份余量。"],["留意呼吸负荷","潜水电脑、腕表和岸站可查看气体密度。越深、游得越用力，越容易积聚二氧化碳。休闲档减轻了这项影响。"],["冲洗与吸收罐","正常和完全拟真可在背包里冲洗回路，会消耗稀释气并短暂改变氧分压。休闲换稀释瓶时余气足够会自动冲洗。完全拟真看累计使用时间，其余两档看预计余时。"]]},{"id":"11","at":"2026-12-18T17:20:04+08:00","title":"CCR 可以接侧挂瓶了","items":[["背包里接外瓶","在背包顶部点「供氧」旁的纯氧瓶，或点「稀释」旁的空气、三混瓶，就能继续循环呼吸。直接点下方瓶身仍会转开放式。两种用法共用余气，记得给撤离留气。"],["上浮会自动泄压","同样用力游，深浅耗氧相同，吸收剂也跟着体力消耗。下降时呼吸袋补稀释气，上浮时肩旁会排出一小串气泡。手动给浮力背心充气也使用稀释气。"],["减压跟着回路变化","同一目标氧分压下，越深，回路里氧气占比通常越低。潜水电脑和岸站按每段深度重新计算氮和氦的负荷。切换开放式后，之前的负荷会保留。"],["三档各有侧重","休闲自动维持默认目标，无需减压。正常可在岸上选目标氧分压。完全拟真还可在水下调整，抬腕查看三枚探头的读数。三档都要自己接瓶或切换呼吸系统。"]]},{"id":"10","at":"2026-12-18T15:47:55+08:00","title":"手机横屏界面大整理","items":[["只能横屏玩","手机竖着拿时会提示把手机横过来，潜水中会自动暂停，转回横屏再继续。支持的浏览器上点一下「全屏并横屏」即可锁定方向。"],["按钮少了一大半","原来顶上一整排小按钮收进了两处：右下角四个大圆键负责交互、上浮、冲刺和下潜，底部托盘放草图、背包和快捷栏。系瓶、换气、看表、返航这类按钮只在用得上的时候才出现。"],["摇杆固定在左下","移动摇杆固定在左下角，只有按在圆盘上或紧挨着它才会移动，左屏其他地方用来转视角，不会再误触出一个摇杆。"],["提示不再挡画面","新手引导缩成左上角的小卡片，不再压住画面中央；成就提示挪到压力表下方；底部状态只留气体和浮力两项。快捷栏会直接显示剩余荧光棒、备用电池和绳轴长度。"],["地图、日志和菜单","手机上的地图更大更清楚，切换和缩放按钮分到两侧。出水后的潜水日志不再一字一行。主菜单、帮助、休息转盘也重新排版，帮助页改为触屏按键说明。"]]},{"id":"09","at":"2026-12-18T14:58:54+08:00","title":"岸站整备与潜水新装","items":[["岸站多留些视野","缩小笔记本电脑和装备箱的默认尺寸，减轻电脑背后的暗化和模糊。想看大图时，仍可点电脑右上角的最大化按钮。"],["水下背包","打开背包时，四周能看到更多水下环境。小屏幕上的按钮仍保留足够的操作空间。"],["队友与推进器","重做队友的面镜、干衣、气瓶、呼吸管和脚蹼。队友双手握持的推进器与第一人称使用同款机身，启动时能看到螺旋桨转动。"]]},{"id":"08","at":"2026-12-18T13:26:11+08:00","title":"循光返航","items":[["队友灯光","关掉自己的手电，观察队友扫过洞壁的光束。主灯、备用灯和推进器灯的颜色和范围各有区别。"],["休闲探索","无需减压停留，主灯续航 45 分钟。生理异常保留体感，不直接致死。仍需手动换气，断气或耗尽 CCR 耗材仍会遇难。"],["沿路返回","休闲模式按 J 或点返航按钮，沿已知路线返回出口。余气紧张时会提示方向。"],["装备与岸站","放大装备台、背包和电脑。支持最大化电脑，三维地图可收起参数栏。"],["灯具与泥沙","所有难度取消主灯随机损坏。泥沙消散减慢约 30%，扬沙强度、基础耗气和推进器续航保持不变。"]]},{"id":"07","at":"2026-12-17T22:41:57+08:00","title":"各自减压，一起返程","items":[["不同深度也能一起快进","有人到达自己的减压站后，水下队员都按住 T 或触屏减压卡。先完成的人继续按住陪等，大家按各自深度消耗资源。有人松开，全队暂停，其他人可以保持按住。"],["CCR 换成整套主机","装备台添加 CCR 会替换双背瓶。选好稀释气，另带开放式应急瓶。定深时运动越激烈，氧气和吸收剂消耗越快，反复下潜还会消耗稀释气。"],["留意回路警报","回路异常时按 X 切换到当前深度可用的应急瓶。回路完好时可在背包切回。主机只能在岸上卸下，队友仍能互送应急瓶。"],["出发前查一遍撤离用气","在笔记本勾选 CCR，查看多处故障点的开放式撤离估算。装备台的配齐应急气只补齐基础气种，长途仍需核对数量和存瓶位置。"]]},{"id":"06","at":"2026-12-17T18:00:00+08:00","title":"远征不散场","items":[["各自出水，随时再潜","提前出水后，选「返回岸上 · 继续远征」即可补给、配装，再去接应队友。遇难后也可以重新下潜。减压快进只需水下队员同层按住，剩一人也能快进。"],["Esc 打开个人菜单","房主和队友在岸上、水下都能调设置、看队伍状态。按 Esc 逐层返回，点「离开远征」后还需要确认。"],["深水里的新动静","皱腮鲨有了新外形，靠得太近还可能被咬伤。洞道里也出现了巨型鲶鱼，试试用灯光照向它。"],["成就册可以翻页了","新加入的隐藏成就单独记录。集齐原有的 8 项主成就，照样可以解锁自由观察模式。"],["手机横屏也能读手记","触屏设备有新内容时会在主菜单标记「新」。点更新日志即可阅读，点合上手记或外侧空白即可关闭。"]]},{"id":"05","at":"2026-12-16T21:12:29+08:00","title":"到站就能快进","items":[["减压不用先停稳","进入减压站后，按 T 或点减压卡就能快进本站。游动、滚转和调整浮力都可以，离开停留层会停止。联机时全员在同一站按住快进，松开即停。"],["滚转和浮力分开控制","默认用 ↑ 给 BCD 充气、↓ 放气。Q / E 仍然左右滚转，按住 Shift 加速时也能滚转。自定义键位会保留。"]]},{"id":"04","at":"2026-12-16T18:44:26+08:00","title":"整备时看准按键和数量","items":[["推进键跟着设置走","改过冲刺键后，背包里的水下推进器会显示你当前使用的按键。"],["荧光棒每包 10 支","修正了整备页面把每包荧光棒写成 2 支的提示。实际携带数量没有变化。"]]},{"id":"03","at":"2026-12-16T18:22:00+08:00","title":"更新手记有了完整目录","items":[["往期都在","每次更新都会留下独立的一期。打开手记先看最新内容，再按期号和北京时间查找往期。"],["按内容查找","想回看某项改动，可以在目录里搜标题、正文或日期。试试搜「扬沙」，就能找到第一期。"],["手机也能翻目录","点左上角的「目录」选择往期。读完后点「回到最新」，不用一页页往回翻。"]]},{"id":"02","at":"2026-12-16T17:43:00+08:00","title":"窄洞排队，面对面交接","items":[["窄洞要排队了","队友有了实体，不能再从彼此身上穿过。前面的人停下时，记得给他留出后退的空间。"],["面对面交接","靠近并互相看着，按交互键就能赠送背包里的装备，也能抢走队友的侧挂瓶。固定主背瓶不能拆。"],["岸站手记","每期都标明了更新时间。点击页脚、按左右方向键或在纸上滑动，就能翻看往期。"]]},{"id":"01","at":"2026-12-16T17:01:28+08:00","title":"跟着队友的水流进洞","items":[["洞口对齐","不同画质下的队友共用同一套洞壁。出发前会核对地图，避免你游进洞口，队友却看见你钻进岩壁。"],["水下尾流","踢蹼会留下两道交替散开的水波。启动推进器后，身后的喷流更长。"],["共享扬沙","贴底游动扬起的泥沙也会挡住后方队友的视线。在窄洞里，给前面的潜水员多留一点距离。"]]}];
 // 每期的源文件保存在 updates/，由 build.js 全量打包，按期号从新到旧排列。
 function mountUpdates(issues=UPDATE_ARCHIVE) {
   const pageSize=5;
@@ -37688,18 +38216,26 @@ const game = {
 };
 window.__G = game;
 
+// 切图、导入和自动保存都可能在不同标签页发生。只允许本页接着自己载入的那一版写。
+const slotRevision = s => s ? [s.seed, s.updatedAt || 0].join('/') : '';
+let openRevision = '', slotReadError = null;
 function loadAllSlots() {
   let arr = null;
+  slotReadError = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY) || 'null');
-    if (Array.isArray(raw)) arr = raw.slice(0, MAX_SLOTS);
-  } catch (e) {}
+    const text = localStorage.getItem(SAVE_SLOTS_KEY);
+    if (text != null) arr = StoredSlots.decode(text);
+  } catch (e) {
+    // 解析失败不能当成「第一次玩」写回空数组，保留原件供恢复。
+    slotReadError = e;
+    return new Array(MAX_SLOTS).fill(null);
+  }
   if (!arr) {
     arr = new Array(MAX_SLOTS).fill(null);
     // 兼容迁移旧版单存档到 1 号存档位
     try {
       const legacy = JSON.parse(localStorage.getItem(LEGACY_SAVE_KEY) || 'null');
-      if (legacy && legacy.seed) {
+      if (legacy && StoredSlots.usable(legacy)) {
         legacy.updatedAt = legacy.updatedAt || Date.now();
         arr[0] = legacy;
         localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(arr));
@@ -37710,7 +38246,32 @@ function loadAllSlots() {
   return arr;
 }
 function saveAllSlots(slots) {
-  localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots.slice(0, MAX_SLOTS)));
+  if (slotReadError) throw slotReadError;
+  localStorage.setItem(SAVE_SLOTS_KEY, StoredSlots.encode(slots));
+}
+// 替换存档位时同时处理两张图。先写会腾出空间的那项，后续写入失败则按相反顺序还原。
+function replaceSlot(slots, index, region = null, activate = null) {
+  if (slotReadError) throw slotReadError;
+  const regions = loadRegionSlots();
+  if (StoredSlots.broken(slots,index) || StoredSlots.broken(regions,index)) throw Error('不能覆盖无法读取的存档');
+  const writes = [[SAVE_SLOTS_KEY, StoredSlots.encode(slots)]];
+  if (region || regions[index]) {
+    regions[index] = region;
+    writes.push([REGION_SAVE_KEY, StoredSlots.encode(regions,true)]);
+  }
+  if (activate != null) writes.push([ACTIVE_SLOT_KEY, String(activate)]);
+  const set = (key, value) => value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
+  const changes = writes.map(([key, value]) => {
+    const old = localStorage.getItem(key);
+    return { key, value, old, growth: (value?.length || 0) - (old?.length || 0) };
+  }).filter(c => c.old !== c.value).sort((a, b) => a.growth - b.growth);
+  const done = [];
+  try {
+    for (const c of changes) { set(c.key, c.value); done.push(c); }
+  } catch (e) {
+    for (const c of done.reverse()) set(c.key, c.old);
+    throw e;
+  }
 }
 function genUniqueSeed(slots) {
   const used = new Set((slots || []).filter(Boolean).map(s => s.seed));
@@ -37726,7 +38287,8 @@ function getActiveSlotIndex(slots) {
     const n = parseInt(qsSlot, 10) - 1;
     if (n >= 0 && n < MAX_SLOTS) return n;
   }
-  const savedIdx = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY), 10);
+  let savedIdx;
+  try { savedIdx = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY), 10); } catch {}
   if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < MAX_SLOTS) return savedIdx;
   const firstUsed = slots.findIndex(Boolean);
   return firstUsed >= 0 ? firstUsed : 0;
@@ -37734,7 +38296,8 @@ function getActiveSlotIndex(slots) {
 function loadSave() {
   const slots = loadAllSlots();
   game.slot = getActiveSlotIndex(slots);
-  localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
+  openRevision = slotRevision(slots[game.slot]);
+  try { if (!slotReadError) localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot)); } catch (e) { saveFailed(e); }
   return slots[game.slot] || null;
 }
 function serializeCorpse(cp) {
@@ -37765,22 +38328,43 @@ function writeSave() {
   if (game.school) return;   // 训练水域不碰探索存档
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
-  if (SEA) { SEA.save(); return; }   // 第二水域有自己的存档，洞穴存档原样不动
+  if (SEA) return SEA.save();   // 第二水域有自己的存档，洞穴存档原样不动
   if (game.observer || !game.world || !game.explore) return;
   try {
     const slots = loadAllSlots();
+    if (slotReadError) throw slotReadError;
+    if (slotRevision(slots[game.slot]) !== openRevision) return saveFailed(null, true);
     slots[game.slot] = slotData();
     saveAllSlots(slots);
-    localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
-  } catch (e) { saveFailed(e); }
+    openRevision = slotRevision(slots[game.slot]);
+    return saveSucceeded();
+  } catch (e) { return saveFailed(e); }
 }
-function saveFailed(e) {
-  // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
-  console.warn('存档写入失败：', e);
-  if (saveFailWarned) return;
-  saveFailWarned = true;
-  UI.showToast('存档没能写入浏览器（存储已满，或浏览器禁止网页保存数据），关掉页面后进度会丢失', 'bad', 8000);
+function saveSucceeded() {
+  $('saveProblem').classList.add('hidden');
+  return true;
 }
+function confirmUnsavedReload() {
+  return stationConfirm(bi('进度还没保存','Unsaved progress'),
+    bi('继续会重新载入游戏，丢失本页尚未保存的进度。可以先取消，回主菜单导出本页进度。','Reloading will discard unsaved progress. Cancel to export this session from the main menu first.'),
+    bi('仍然继续','Continue anyway'));
+}
+function saveFailed(e, stale = false) {
+  const note = $('saveProblem'), text = stale
+    ? bi('其他页面已更改此存档，本页已停止写入', 'Save changed in another tab. Saving here has stopped.')
+    : bi('进度未保存，关闭前请导出', 'Progress not saved. Export before closing.');
+  if (note.classList.contains('hidden') || note.firstElementChild.textContent !== text) {
+    if (e) console.warn('存档写入失败：', e);
+    note.firstElementChild.textContent = text;
+    note.classList.remove('hidden');
+    if (game.state === 'diving') UI.showToast(text, 'bad', 8000);
+  }
+  return false;
+}
+$('saveRescue').onclick = async () => {
+  try { await SaveFile.save(game.slot); }
+  catch (e) { $('saveProblem').firstElementChild.textContent = e.message; }
+};
 function slotData() {
   const d = game.diver, w = game.world;
   const namedTotal = w.nodes.filter(n => n.name).length;
@@ -37819,7 +38403,7 @@ setInterval(() => {
 let reloadingForSlots = false;
 function reloadForSlots() { reloadingForSlots = true; CareerVault.reload(); }
 function flushSave() {
-  if (game.state !== 'loading' && !reloadingForSlots) writeSave();
+  if (game.state !== 'loading' && !reloadingForSlots) return writeSave();
 }
 addEventListener('pagehide', flushSave);
 addEventListener('storage', DiveProfile.sync);
@@ -37988,14 +38572,23 @@ async function warmPanels() {
   // 用替身画，真正的潜水员不动。先按现在的配装画两次（离引导绳远、近，版面不同），再背上推进器和两种侧挂瓶画一次：
   // 各种图样都画到，后来换了装备也不用再编译
   const line = game.lines.find(l => l.pts.length > 6), full = { ...DEFAULT_LOADOUT, dpv: 1, stageTx: 1, bat: 1, reel: 1, glow: 1 };
+  const supply = game.staged.find(t => t.supply)?.np || game.staged[0]?.np || line?.pts[3];
   // 手机上循环呼吸器单独一页，按现在的配装或替身的 CCR 再画一次那一页。
-  const kits = [[game.loadout, game.loadoutGrid], [game.loadout, game.loadoutGrid, line?.pts[3]], [full, null, line?.pts[3]]];
+  const kits = [[game.loadout, game.loadoutGrid], [game.loadout, game.loadoutGrid, line?.pts[3]], [full, null, supply, 'supply']];
   if (IS_TOUCH) kits.push([{ ...full, ccr: 1 }, null, null, 'loop']);
   for (const [kit, grid, at, tab] of kits) await show('packOverlay', () => {
     game.diver = new real.constructor(kit, grid); game.packOpen = true;
     if (at) game.diver.pos.copy(at);
-    packTab = tab || 'gear';
-    try { renderDivePack(); }
+    packTab = tab === 'loop' ? 'loop' : 'gear';
+    try {
+      renderDivePack();
+      // 空挂点只画加号，存了瓶的挂点还要画图标。共探开局尚未同步、旧档取光时也预画一份。
+      if (tab === 'supply' && !$('packOverlay').querySelector('.hook.stored')) {
+        const rack = ropeHTML([{free:true},{st:{gas:'air',bar:STAGE_BAR,supply:true}},{free:true}]);
+        $('packOverlay').querySelector('.ropeRack')?.remove();
+        $('packOverlay').querySelector('.packLayout').insertAdjacentHTML('afterbegin', rack);
+      }
+    }
     finally { packTab = 'gear'; game.diver = real; game.packOpen = false; lastPackSig = ''; lastRope = null; }
   }, el => { el.innerHTML = ''; }, 220);
   await show('pause', () => { $('pauseReadings').innerHTML = '<div><small>当前深度</small><b>12.4</b> m</div>'.repeat(3); $('pauseReadings').classList.remove('hidden'); $('btnResume').style.filter = 'brightness(1.05)'; }, () => { $('btnResume').style.filter = ''; }, 200);      // 真打开时焦点落在这个按钮上，会提亮
@@ -38015,6 +38608,12 @@ async function warmPanels() {
   extra.innerHTML = '<div id="achievementNotices">' + [.1, .5, 2, 4.7].map((t, i) => `<div class="achievementNotice struck ${i % 2 ? 'medalFlash' : 'fieldFlash'}" style="animation-delay:-${t}s">${i % 2 ? medalArt(ACHIEVEMENT_IDS[i]) : atlasSeal(ATLAS_ENTRIES[i].id)}<div class="struckText"><small>图鉴点亮</small><b>始源天坑</b></div></div>`).join('') + '</div>'
     + (game.coop ? '<div id="namePlates"><div style="--c:#7fd6ff;transform:translate(420.4px,260.7px)"><b>队友</b><small>洞穴潜水员</small></div></div>' + [[16, 120, 320, 120], [17.3, 260.3, 301.7, 97.4]].map(([x, y, w, h]) => `<div id="coopChat" class="game recent" style="left:${x}px;top:${y}px;bottom:auto;width:${w}px;max-height:none"><ol id="chatLog" style="height:${h}px;flex:none">${'<li class="sys">队友加入了远征</li><li><b>队友</b>跟着引导绳走</li>'.repeat(3)}</ol></div>`).join('') : '');
   // 背包和海图里跟着鼠标走的自制光标，带一圈投影
+  if (!game.coop && !game.school) {
+    const dock = $('dockHud').cloneNode(false);
+    dock.classList.remove('hidden');
+    dock.innerHTML = '<div id="dockGuide">' + Dock.guideText() + '</div>';
+    extra.append(dock);
+  }
   const pointer = $('panelCursor').cloneNode(true);
   pointer.hidden = false; pointer.style.transform = 'translate3d(500.4px,300.6px,0)'; extra.append(pointer);
   document.body.append(extra);
@@ -38250,10 +38849,16 @@ async function mountCarry(carried) {
     if (location.protocol!=='file:') {
       go.firstChild.data='换到新地址';
       $('optionsNav').querySelector('[data-home]').before(go);
+    } else {
+      // 下载版没有旧站的联机入口。只保留官网和单人进度的迁移方式，给横屏底栏留出空间。
+      const site=$('newSite'), note=document.createElement('small');
+      note.textContent='单人进度用存档文件转移';
+      site.classList.add('fileSite');
+      site.replaceChildren(site.querySelector('a'),note);
     }
     go.hidden=false;
     go.onclick=async()=>{
-      writeSave();
+      if (writeSave()===false && !await confirmUnsavedReload()) return;
       try { location.assign(await CareerVault.link(DiveProfile.dump())); }
       catch (e) { console.warn('生涯未能带走',e); UI.showToast('没能带上图鉴与成就，请在存档管理里导出存档','warn',6000); }
     };
@@ -38551,12 +39156,43 @@ function fmtSaveTime(ts) {
 }
 // back：从选图页过来时，关闭后回到选图页，换好存档刷新页面后也回到那里
 function openSlotsPanel(back = null) {
-  let selected = game.slot;
+  let selected = game.slot, preview = null;
   const reload = () => { if (back) RegionBoard.back(); reloadForSlots(); };
+  const problem = text => {
+    render();
+    const note = $('panelCard').querySelector('.leafNote');
+    note.classList.add('bad'); note.textContent = text;
+  };
+  const failed = () => problem(bi('未能写入，请检查浏览器存储空间', 'Could not save. Check browser storage.'));
   const render = () => {
     const slots = loadAllSlots();
-    openPanel(logbookHTML(slots, selected), back, 'archive');
+    const regions = matchingRegions(slots), region = regions[selected];
+    // 只翻看这一页的统计，不能切换正在玩的地图或改变导出范围。
+    const sea = !!region && (preview ? preview === 'sea' : !!game.sea || (!slots[selected].dives && region.dives>0));
+    openPanel(logbookHTML(slots, selected, regions, sea), back, 'archive');
     const root = $('panelCard');
+    for (const b of root.querySelectorAll('[data-record-map]')) b.onclick = () => {
+      if (b.getAttribute('aria-pressed') === 'true') return;
+      const keyboard = b.matches(':focus-visible');
+      preview = b.dataset.recordMap;
+      render();
+      if (keyboard) root.querySelector('[data-record-map][aria-pressed=true]').focus();
+      audio.gear('page');
+    };
+    function commit(idx, next, active = null) {
+      const latest = loadAllSlots();
+      if (slotRevision(latest[idx]) !== slotRevision(slots[idx]) || slotRevision(regionProgress(idx)) !== slotRevision(region)) {
+        problem(bi('存档已变化，请重新确认', 'Save changed. Please confirm again.'));
+        return false;
+      }
+      latest[idx] = next;
+      if (active === -1) { // 删除当前档后，优先打开剩余的存档。
+        active = latest.findIndex(Boolean);
+        if (active < 0) { active = 0; latest[0] = {seed: genUniqueSeed(latest), updatedAt: Date.now()}; }
+      }
+      try { replaceSlot(latest, idx, null, active); return true; }
+      catch { failed(); return false; }
+    }
     for (const b of root.querySelectorAll('[data-leaf]')) {
       b.onclick = () => {
         if (+b.dataset.leaf === selected) return;
@@ -38570,22 +39206,20 @@ function openSlotsPanel(back = null) {
     for (const b of root.querySelectorAll('[data-slot-new]')) {
       b.onclick = () => {
         const idx = parseInt(b.dataset.slotNew, 10);
-        openDifficultyPanel((diff) => {
-          writeSave();
-          const curSlots = loadAllSlots();
-          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
-          saveAllSlots(curSlots);
-          localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+        openDifficultyPanel(async (diff) => {
+          if (writeSave() === false && !await confirmUnsavedReload()) return render();
+          if (!commit(idx, { seed: genUniqueSeed(loadAllSlots()), updatedAt: Date.now(), difficulty: diff }, idx)) return;
           SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
           reload();
         }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
     for (const b of root.querySelectorAll('[data-slot-load]')) {
-      b.onclick = () => {
+      b.onclick = async () => {
         const idx = parseInt(b.dataset.slotLoad, 10);
-        writeSave();
-        localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+        if (writeSave() === false && !await confirmUnsavedReload()) return;
+        if (slotRevision(loadAllSlots()[idx]) !== slotRevision(slots[idx])) return problem(bi('存档已变化，请重新确认','Save changed. Please confirm again.'));
+        try { localStorage.setItem(ACTIVE_SLOT_KEY, String(idx)); } catch { return failed(); }
         reload();
       };
     }
@@ -38596,12 +39230,9 @@ function openSlotsPanel(back = null) {
         // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
         const old = loadAllSlots()[idx];
         openDifficultyPanel((diff) => {
-          const curSlots = loadAllSlots();
-          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
-          saveAllSlots(curSlots);
+          if (!commit(idx, { seed: genUniqueSeed(loadAllSlots()), updatedAt: Date.now(), difficulty: diff }, idx === game.slot ? idx : null)) return;
           if (idx === game.slot) {
             SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
-            localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
             reload();
           } else {
             render();
@@ -38616,31 +39247,21 @@ function openSlotsPanel(back = null) {
       catch (e) { note.textContent = e.message; note.classList.add('bad'); }
     };
     const tell = text => { root.querySelector('.leafNote').textContent = text; };
+    const backup = root.querySelector('[data-slot-backup]');
+    if (backup) backup.onclick = () => file(SaveFile.backup(selected), () => tell(bi('已导出原文件','Original exported')));
     for (const b of root.querySelectorAll('[data-slot-out]'))
-      b.onclick = () => file(SaveFile.save(+b.dataset.slotOut), () => tell('已导出，含地图、装备、日志和生涯'));
+      b.onclick = () => file(SaveFile.save(+b.dataset.slotOut), () => {
+        render();
+        tell(region ? bi('已导出，含洞穴和帕劳', 'Exported both maps') : '已导出，含地图、装备、日志和生涯');
+      });
     for (const b of root.querySelectorAll('[data-slot-in]'))
       b.onclick = () => file(SaveFile.load(+b.dataset.slotIn), () => { render(); tell('已导入，点“切换载入”进入'); });
     for (const b of root.querySelectorAll('[data-slot-del]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
         if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在帕劳的进度。', 'This includes progress in Palau.') : ''),'确认删除')) return;
-        const curSlots = loadAllSlots();
-        curSlots[idx] = null;
-        if (idx === game.slot) {
-          const nextIdx = curSlots.findIndex(Boolean);
-          if (nextIdx >= 0) {
-            saveAllSlots(curSlots);
-            localStorage.setItem(ACTIVE_SLOT_KEY, String(nextIdx));
-          } else {
-            curSlots[0] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now() };
-            saveAllSlots(curSlots);
-            localStorage.setItem(ACTIVE_SLOT_KEY, '0');
-          }
-          reload();
-        } else {
-          saveAllSlots(curSlots);
-          render();
-        }
+        if (!commit(idx, null, idx === game.slot ? -1 : null)) return;
+        if (idx === game.slot) reload(); else render();
       };
     }
   };
@@ -38925,6 +39546,7 @@ function beginDiving() {
   resetDesktopLook();
   d.vel.set(0, -0.25, 0); d.vy = d.yaw; d.vp = d.pitch; d.lastDepth = d.depth;
   game.curTrail = [[d.pos.x, d.pos.y, d.pos.z]];
+  game.routePeak = {index:1, x:d.pos.x, y:d.pos.y, z:d.pos.z};
   game.pendingSurvey=game.difficulty==='real'?newSurvey():null;
   if (!game.pendingSurvey) game.trails.push(game.curTrail);
   game.state = 'diving';
@@ -39105,20 +39727,24 @@ document.addEventListener('pointerlockchange', () => {
   updateClickHint();
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
-canvas.addEventListener('contextmenu', e => { if (game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
-canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('contextmenu', e => { if (canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && canDesktopLook()) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
   if ((e.button === 3 || e.button === 4) && Attitude.active(game.diver) && canDesktopLook()) {
     e.preventDefault(); game.keys['Side' + e.button] = true;
   }
   if (game.state === 'diving' && e.button === 0 && hasWrist() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
-  if (game.state === 'diving' && canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
+  if (canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
     const code = 'Mouse' + e.button;
     if (e.button === 1) e.preventDefault();
     const act = Keys.action({ code, shiftKey: e.shiftKey });
     if (act) {
       e.preventDefault();
       if (DEBUG || document.pointerLockElement === canvas) {
+        if (Dock.walking()) {
+          Dock.key({ code, shiftKey: e.shiftKey, preventDefault() {} });
+          return;
+        }
         Keys.press({ code });
         doAction(act);
       }
@@ -39192,9 +39818,7 @@ function surfaceCard(cen, dcsNote) {
   if (game.school) { game.school.surfaced(); return; }
   if (!dcsNote) fileSurvey(true);
   // 复盘单独保留本人最近一次出水路线，避免与队友轨迹、老存档或下一潜混淆。
-  const path=game.curTrail, stride=Math.ceil(path.length/1200);
-  if (!dcsNote || game.difficulty!=='real') game.lastRoute={num:game.dives,pts:path.filter((_,i)=>i%stride===0 || i===path.length-1)
-    .flat().map(v=>Math.round(v*10))};
+  if (!dcsNote || game.difficulty!=='real') game.lastRoute={num:game.dives,pts:reviewPoints(game.curTrail,game.routePeak)};
   DiveRecords.end(dcsNote ? 'dcs' : 'surface', cen.name);
   game.state = 'surface';
   $('returnGuide').classList.add('hidden');
@@ -39554,7 +40178,11 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     doAction(e.code, e.altKey);
   } else if (e.code === 'Escape') doAction('Escape');
-  else if (act) doAction(act);
+  else if (act) {
+    // 立牌会在本次 keydown 内把焦点转给输入框，不能让快捷键本身也打进去。
+    if (act === 'sign') e.preventDefault();
+    doAction(act);
+  }
 });
 // 键盘与触屏按钮共用的动作
 function doAction(code, directTank = false) {
@@ -40079,7 +40707,7 @@ function interact() {
     if (fumbled('抓住绳子')) return;
     d.onLine = true; d.lineInfo = { seg: near.seg, point: np };
     audio.click(0.1);
-    if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
+    if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : K('fwd') + '/' + K('back')) + ' 沿绳移动');
     return;
   }
   if (Rescue.drop()) UI.toast('已把遗体放在这里，回头还能找到');
@@ -41094,6 +41722,11 @@ function updateDiving(dt, elapsed) {
   if (d.tow) CoopTrade.pull(dt);
   const wasOut = d.headOut;
   const ev = d.update(dt, inp, env);
+  const peak=game.routePeak;
+  if (peak && d.maxDepth > -peak.y) {
+    peak.index=game.curTrail.length;
+    peak.x=p.x; peak.y=-d.maxDepth; peak.z=p.z;
+  }
   if (d.headOut !== wasOut) {
     if (d.headOut) { audio.surfaceBreak(); wetLens(); }
     else audio.paddle();
@@ -42412,7 +43045,7 @@ function renderDivePack(soft = false) {
       ${d.loop && !tabs?'<span data-live="bailout" data-tip="当前深度能直接呼吸的侧挂余气，外接会共用。撤离全程需求请在岸站核算"></span>':''}
       ${d.inv.some(it => it.type === 'reel') ? tintPickerHTML('ropeColor') : ''}${d.glows ? tintPickerHTML('glowColor') : ''}
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
-      <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
+      <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="${IS_TOUCH ? '返回潜水' : bi('返回潜水','Resume dive') + ' · ' + K('pack') + ' / Esc'}">×</button>
     </div>
     <div class="packBody">
       ${d.tow?'<button class="sm" id="releaseTow">解除队友拖带</button>':''}
@@ -43472,6 +44105,7 @@ addEventListener('click', e => {
 
 if (DEBUG) {
   window.__dbg = {
+    get shadowCleared(){ return shadowLast.bare; },
     adaptive, Pond, OpenSky, SunShadow, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },

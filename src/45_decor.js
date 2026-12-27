@@ -769,7 +769,14 @@ function splitAndSmoothLine(pts, breakSet, radius, sStart = 0, sagLaid = false) 
 function segMeshClear(a, b, meshes) {
   const d = b.clone().sub(a), L = d.length();
   if (L <= 0.24) return true;
+  // 粗网格可能把内凹的岩棚抹平。探测可见三角形之外，也按潜水员碰撞使用的场核对整跨。
+  if (!guidelineSpanClear(a,b,.10,.10,true)) return false;
   d.multiplyScalar(1 / L);
+  // 绳结附近的岩棱有时窄到只有几厘米。着重检查两端，不把长跨段也逐厘米扫描一遍。
+  for (let t=.02; t<.18 && 2*t<L; t+=.02) {
+    if (WF.field(a.x+t*d.x,a.y+t*d.y,a.z+t*d.z)<.06 ||
+        WF.field(b.x-t*d.x,b.y-t*d.y,b.z-t*d.z)<.06) return false;
+  }
   return !rayChunkMeshes(a, d, L - 0.12, meshes);
 }
 // 将永久主线的系点尽量贴低到实际渲染的岩面上（约 0.18 m），消除“高脚晾衣绳”感；
@@ -800,8 +807,9 @@ function seatGuidelinesOnMesh(world, perm, meshes) {
     const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
     const goal = hit.pos.clone().addScaledVector(upDir, 0.20);
     const nbrs = incFirst.get(hub.nodeId) || [];
-    for (const frac of [1.0, 0.72, 0.45]) {
-      const cand = hub.pos.clone().lerp(goal, frac);
+    // 先尽量靠近真实岩面，受阻时逐小步退回。只尝试几个大步会让本来可以贴底的绳悬在半空。
+    for (let step = 8; step > 0; step--) {
+      const cand = hub.pos.clone().lerp(goal, step/8);
       if (WF.field(cand.x, cand.y, cand.z) < 0.09) continue;
       if (!segMeshClear(hub.pos, cand, meshes)) continue;
       if (nbrs.some(nb => !segMeshClear(cand, nb, meshes))) continue;
@@ -839,12 +847,10 @@ function seatGuidelinesOnMesh(world, perm, meshes) {
       dir.multiplyScalar(1 / curD);
       const upDir = hit.norm.clone().addScaledVector(dir, 0.5).normalize();
       const goal = hit.pos.clone().addScaledVector(upDir, 0.18);
-      for (const frac of [1.0, 0.72, 0.45]) {
-        const cand = p.clone().lerp(goal, frac);
+      for (let step = 8; step > 0; step--) {
+        const cand = p.clone().lerp(goal, step/8);
         if (WF.field(cand.x, cand.y, cand.z) < 0.10) continue;
         if (!segMeshClear(prevP, cand, meshes) || !segMeshClear(cand, nextP, meshes)) continue;
-        const m1 = prevP.clone().lerp(cand, 0.5), m2 = cand.clone().lerp(nextP, 0.5);
-        if (WF.field(m1.x, m1.y, m1.z) < 0.08 || WF.field(m2.x, m2.y, m2.z) < 0.08) continue;
         p.copy(cand);
         break;
       }

@@ -226,6 +226,40 @@ async function main(){
     await new Promise(r=>setTimeout(r,900))
     for (const p of [a,b]) assert(await p.evaluate(()=>!__G.lines.some(l=>!l.permanent) && !__G.glowsticks.length))
     console.log('PASS anyone clears lines and lights, offline author cannot restore them')
+    // 按原来的收回键走完一遍。收到服务器回执前不能加库存，回执后两边都要移除。
+    await a.evaluate(()=>{
+      const d=__G.diver
+      if (!__G.coop.room.pickupAck || __G.state!=='diving') throw Error('共探未启用收回确认')
+      d.onLine=false; d.lineInfo=null; d.glows=1; __dbg.dropGlow()
+      window.holdRetrieve=secs=>{
+        __G.keys.retrieve=true; __dbg.LineRetrieve.update(secs)
+        __G.keys.retrieve=false; __dbg.LineRetrieve.update(0)
+      }
+    })
+    await b.waitForFunction(()=>__G.glowsticks.length===1)
+    assert.deepEqual(await a.evaluate(()=>{
+      const d=__G.diver
+      d.pos.copy(__G.glowsticks[0].pos)
+      holdRetrieve(.6)
+      return [d.glows,__G.glowsticks.length]
+    }),[0,1])
+    await a.waitForFunction(()=>!__G.glowsticks.length && __G.diver.glows===1)
+    await b.waitForFunction(()=>!__G.glowsticks.length)
+    await a.evaluate(()=>{
+      const d=__G.diver, p=d.pos.clone(), q=p.clone(); q.x+=2
+      const l=window.shortLine={pts:[p,q],permanent:false,exitAtStart:true}
+      __G.lines.push(l); __dbg.LineIndex.addSeg(l,0); __G.coop.lineUpdate(l)
+    })
+    await b.waitForFunction(()=>__G.lines.some(l=>!l.permanent && l.pts.length===2))
+    const meters=await a.evaluate(()=>{
+      const d=__G.diver; d.onLine=true; d.lineInfo={seg:{line:shortLine,a:shortLine.pts[0],b:shortLine.pts[1]},point:shortLine.pts[0]}
+      d.reel.left-=2; const start=d.reel.left; holdRetrieve(2)
+      if (!__G.lines.includes(shortLine) || d.reel.left!==start) throw Error('收绳未等服务器确认')
+      return start
+    })
+    await a.waitForFunction(start=>!__G.lines.includes(shortLine) && Math.abs(__G.diver.reel.left-start-2)<.01,{},meters)
+    await b.waitForFunction(()=>!__G.lines.some(l=>!l.permanent))
+    console.log('PASS retrieve key waits for confirmed glow and rope pickup')
     await a.close()
     await b.waitForFunction(()=>__G.coop.room.members.length===1)
     assert(await b.evaluate(()=>!__G.coop.chart.size))
@@ -235,6 +269,51 @@ async function main(){
     const c=await enter(0)
     await c.waitForFunction(()=>__G.explore.cells.has(-19222) && __G.discovered.has(52) && __G.staged.length===3 &&
       !__G.lines.some(l=>!l.permanent) && !__G.glowsticks.length,{timeout:12000})
+    // 四个独立的本地连接在岸站附近同时游动。经过真实中转后，浏览器要把合包逐人还原。
+    await c.evaluate(async terrain=>{
+      const main=window.roomSocket
+      window.batchSizes=[]
+      main.addEventListener('message',e=>{
+        const m=JSON.parse(e.data)
+        if (m.type==='poses') window.batchSizes.push(m.list.length)
+      })
+      const enter=async i=>{
+        const open=()=>new WebSocket(main.url)
+        const {config,ticket}=await new Promise((resolve,reject)=>{
+          const ws=open()
+          ws.onopen=()=>ws.send(JSON.stringify({type:'join',code:'CAVEDEEP',shared:1,recover:true,fastPose:1,name:'队员'+i}))
+          ws.onmessage=e=>{const m=JSON.parse(e.data); if(m.type==='launch')resolve(m); if(m.type==='error')reject(Error(m.message))}
+        })
+        return new Promise((resolve,reject)=>{
+          const ws=open()
+          let id
+          ws.onopen=()=>ws.send(JSON.stringify({type:'resume',code:'CAVEDEEP',ticket,fastPose:1}))
+          ws.onmessage=e=>{
+            const m=JSON.parse(e.data)
+            if (m.type==='error') reject(Error(m.message))
+            if (m.type==='room' && !id) { id=m.room.me; ws.send(JSON.stringify({type:'catchup',terrain})) }
+            if (m.type==='world' && m.done) resolve({ws,id,run:config.run,i})
+          }
+        })
+      }
+      window.mockDivers=await Promise.all([1,2,3,4].map(enter))
+      window.roomSocket=main
+      const send=n=>{
+        const d=__G.diver.pos
+        for (const {ws,run,i} of mockDivers) ws.send(JSON.stringify({type:'packet',to:'*',data:{type:'pose',v:1,run,
+          p:{state:'diving',n,at:performance.now(),p:[d.x+i,-3,d.z],f:[0,0,-1],kit:[],speed:0,light:0,roll:0,stages:0}}}))
+      }
+      send(1)
+      await new Promise(r=>setTimeout(r,550))
+      for (let n=2;n<=7;n++) send(n)
+    },require('../server/common-world.cjs').terrain)
+    await c.waitForFunction(()=>window.batchSizes.length && mockDivers.every(({id})=>__G.coop.peers.get(id)?.n===7),{timeout:10000})
+    assert(await c.evaluate(()=>{
+      for (const {ws} of mockDivers) { ws.send(JSON.stringify({type:'leave'})); ws.close() }
+      return batchSizes.every(n=>n>=2 && n<=8)
+    }))
+    await c.waitForFunction(()=>__G.coop.room.members.length===1 && __G.coop.peers.size===1)
+    console.log('PASS shared pose batches delivered, decoded, ordered and cleaned up')
     assert.deepEqual(errors,[])
     console.log('PASS empty world, restart, persistent objects and survey')
   } finally {

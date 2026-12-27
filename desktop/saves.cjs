@@ -11,20 +11,16 @@ const KEY_FILES = {
   wuguang_cave_profile_v1: 'profile.json',
   wuguang_cave_settings_v1: 'settings.json',
   wuguang_cave_ocean_v1: 'ocean.json',
+  wuguang_cave_ocean_v2: 'ocean-v2.json',
   wuguang_cave_region_v1: 'prefs.json',
   wuguang_coop_name_v1: 'prefs.json',
   wuguang_coop_public_v1: 'prefs.json',
   'cave.chart.players': 'prefs.json',
+  'cave.chart.labels': 'prefs.json',
   wuguang_cave_lang_v1: 'prefs.json',
 }
 
-const PREF_KEYS = new Set([
-  'wuguang_cave_region_v1',
-  'wuguang_coop_name_v1',
-  'wuguang_coop_public_v1',
-  'cave.chart.players',
-  'wuguang_cave_lang_v1',
-])
+const PREF_KEYS = new Set(Object.keys(KEY_FILES).filter(key => KEY_FILES[key] === 'prefs.json'))
 
 const TRACKED_KEYS = new Set(Object.keys(KEY_FILES))
 
@@ -74,14 +70,8 @@ class CloudSaveStore {
   loadAll() {
     const out = {}
     if (!fs.existsSync(this.dir)) return out
-    const singleFiles = [
-      ['wuguang_cave_slots_v3', 'slots.json'],
-      ['wuguang_cave_active_slot_v3', 'active_slot.json'],
-      ['wuguang_cave_profile_v1', 'profile.json'],
-      ['wuguang_cave_settings_v1', 'settings.json'],
-      ['wuguang_cave_ocean_v1', 'ocean.json'],
-    ]
-    for (const [key, filename] of singleFiles) {
+    for (const [key, filename] of Object.entries(KEY_FILES)) {
+      if (PREF_KEYS.has(key)) continue
       const file = this.fileFor(filename)
       if (!fs.existsSync(file)) continue
       try {

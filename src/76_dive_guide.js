@@ -66,9 +66,10 @@ function placeMark(marker, target, panel, label) {
 }
 
 const DiveGuide = {
-  seen: localStorage.getItem(DIVE_GUIDE_KEY) === '1',
+  seen: (() => { try { return localStorage.getItem(DIVE_GUIDE_KEY) === '1'; } catch { return false; } })(),
   step: -1,
   active: false,
+  notices: new Map(),
   target: new THREE.Vector3(),
 
   prepare(enabled) {
@@ -83,7 +84,7 @@ const DiveGuide = {
   begin(cen) {
     if (this.step < 0) return;
     const node = game.world.nodes[cen.id];
-    const line = game.lines.find(l => l.permanent && (l.edge.a === node.id || l.edge.b === node.id));
+    const line = game.lines.find(l => l.permanent && l.edge && (l.edge.a === node.id || l.edge.b === node.id));
     if (line) this.target.copy(line.pts[line.edge.a === node.id ? 0 : line.pts.length - 1]);
     this.hasTarget = !!line;
     this.swimDist = 0;
@@ -116,6 +117,8 @@ const DiveGuide = {
     this.step = -1;
     this.readout = null;
     this.sync();
+    if (game.state !== 'dying') for (const args of this.notices.values()) achievementNotice(...args);
+    this.notices.clear();
   },
   get practice() { return !this.readoutsOnly && this.step >= 0; },
   get needsGrip() { return this.practice && this.step === 1 && this.inReach; },
@@ -138,10 +141,12 @@ const DiveGuide = {
       $('guideInstrument').scrollTop += e.code === 'ArrowUp' ? -36 : 36;
       return true;
     }
-    if (!['Enter', 'Backspace', 'ArrowLeft'].includes(e.code)) return false;
+    // 实操页要把回车、退格等自定义操作交还给玩家，只有真的显示翻页按钮时才拦截。
+    if (e.code !== this.skipCode && !(e.code === 'Enter' && !this.action) &&
+        !(e.code === 'ArrowLeft' && this.readoutsOnly)) return false;
     e.preventDefault();
     if (!e.repeat) {
-      if (e.code === 'Backspace') this.finish();
+      if (e.code === this.skipCode) this.finish();
       else if (e.code === 'ArrowLeft') this.previous();
       else if (!this.action) this.next();
     }
@@ -152,11 +157,13 @@ const DiveGuide = {
     const key = (pc, touch) => '<kbd>' + (IS_TOUCH ? touch : pc) + '</kbd>';
     const interact = key(K('interact'), '抓绳');
     switch (this.step) {
-      case 0: return ['向前游 1 米', key('W', '左摇杆 ↑') + (IS_TOUCH ? ' 向前推，右侧滑动看方向' : ' 按住前进，移动鼠标转向'), true];
+      case 0: return ['向前游 1 米', IS_TOUCH
+        ? key('', bi('摇杆 ↑', 'Stick ↑')) + bi(' 向前推，滑动空白处转向', ' Push forward. Swipe empty space to look around')
+        : key(K('fwd')) + ' 按住前进，移动鼠标转向', true];
       case 1:
-        if (this.inReach) return ['抓住引导绳', IS_TOUCH ? '点右下角发亮的 ' + interact : '现在按 ' + interact + ' 抓绳', true];
-        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', IS_TOUCH ? '按住右下角 <kbd>上浮</kbd> / <kbd>下潜</kbd> 调整深度'
-          : key('C', '下潜') + ' 下潜　' + key('空格', '上浮') + ' 上浮', true];
+        if (this.inReach) return ['抓住引导绳', IS_TOUCH ? bi('点发亮的 ', 'Tap the highlighted button ') + interact : '现在按 ' + interact + ' 抓绳', true];
+        return [this.hasTarget ? '游向金色标记' : '找到白色引导绳', IS_TOUCH ? bi('按住 <kbd>上浮</kbd> / <kbd>下潜</kbd> 调整深度', 'Hold <kbd>Up</kbd> / <kbd>Down</kbd> to adjust depth')
+          : key(K('down')) + ' 下潜　' + key(K('up')) + ' 上浮', true];
       case 2: return ['已抓牢，试着松开', '再按一次 ' + key(K('interact'), '松绳') + ' 恢复自由游动', true];
       case 3:
         if (wristMode()) return this.looked
@@ -190,7 +197,8 @@ const DiveGuide = {
     $('guideNext').classList.toggle('hidden', this.action);
     $('guideNext').innerHTML = (last ? (readout ? '返回潜水' : '开始探索') : '下一步') + (IS_TOUCH ? '' : ' <kbd>回车</kbd>');
     $('guideSkip').classList.toggle('hidden', last);
-    $('guideSkip').innerHTML = (readout ? '关闭' : '跳过教程') + (IS_TOUCH ? '' : ' <kbd>退格</kbd>');
+    this.skipCode = Keys.actions.some(a => Keys.get(a.id).endsWith('Backspace')) ? 'Delete' : 'Backspace';
+    $('guideSkip').innerHTML = (readout ? '关闭' : '跳过教程') + (IS_TOUCH ? '' : ' <kbd>' + (this.skipCode === 'Delete' ? 'Del' : '退格') + '</kbd>');
     $('guideInstrument').classList.toggle('hidden', !readout);
     if (readout) this.renderReadout(readout);
     this.sync();

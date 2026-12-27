@@ -1121,7 +1121,9 @@ class Post {
   }
   setSize(w, h) {
     const aa = aaMode();
-    const samples = aa === 'msaa' ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
+    // 到最后一档才临时省去自动的多重采样。手选的抗锯齿不动，恢复时沿用原来那套着色器。
+    const skipSamples = adaptive.level === 6 && SETTINGS.aa === 'auto';
+    const samples = aa === 'msaa' && !skipSamples ? Math.min(4, renderer.capabilities.maxSamples || 0) : 0;
     const low = SETTINGS.quality === 'low';
     if (w === this.w && h === this.h && samples === this.samples && low === this.low && aa === this.aa) return;
     for (const target of Object.values(this.rt)) { target.depthTexture?.dispose(); target.dispose(); }
@@ -1254,11 +1256,16 @@ class Post {
 const post = new Post();
 // 按实际提交游戏帧的时间判断，排除切后台、暂停和单次长卡顿。恢复比降级慢，避免临界帧率抖动。
 const adaptive = {
-  level:0, seconds:0, frames:0, good:0, cooldown:0,
+  level:0, seconds:0, frames:0, good:0, cooldown:0, slow:0,
   get detail(){ return this.level>=6 ? .62 : 1; },
   sample(dt,fps) {
-    if(!SETTINGS.adaptive || !dt || dt>.5) return;
-    if(this.cooldown>0) { this.cooldown-=dt; return; }
+    if(!SETTINGS.adaptive || !dt) { this.slow=0; return; }
+    if(this.cooldown>0) { this.cooldown-=Math.min(dt,.25); return; }
+    // 单次卡住仍然忽略。连续四帧都慢于 10 帧/秒时直接降分辨率，
+    // 否则每一帧都超过半秒的机器会一直被当成偶发卡顿，连统计窗口都攒不满。
+    this.slow=dt>.1 ? this.slow+1 : 0;
+    if(this.slow>=4 && this.level<6) return this.apply(this.level<3 ? 3 : 6);
+    if(dt>.5) return;
     this.seconds+=dt;
     this.frames++;
     if(this.seconds<2) return;
@@ -1273,7 +1280,7 @@ const adaptive = {
   },
   apply(level) {
     this.level=level;
-    this.seconds=this.frames=this.good=0;
+    this.seconds=this.frames=this.good=this.slow=0;
     this.cooldown=1;
     const size=Q().shadow;
     flashlight.castShadow=renderer.shadowMap.enabled=!!size;      // 第 4 档起停画阴影，见 flashShadowDue

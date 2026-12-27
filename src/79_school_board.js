@@ -23,7 +23,7 @@ const SchoolBoard = (() => {
   // 九张证书排成一条潜水剖面，越往右越难。引导绳从水面一直连到百米。
   const LEVEL = [20, 36, 52, 68, 34, 50, 64, 78, 81];
   function route() {
-    const x = i => 3.6 + i * 10.3, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
+    const x = i => (i + .5) * 100 / SCHOOL_CERTS.length, last = SCHOOL_CERTS.findLastIndex(c => SchoolRecord.cert(c.id));
     const line = n => `M0 2 ${SCHOOL_CERTS.slice(0, n).map((_, i) => `L${x(i).toFixed(1)} ${LEVEL[i]}`).join(' ')}`;
     return `<div class="schoolRoute"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="rope" d="${line(SCHOOL_CERTS.length)}"/>${last >= 0 ? `<path class="done" d="${line(last + 1)}"/>` : ''}</svg>
       ${SCHOOL_CERTS.map((c, i) => { const got = SchoolRecord.cert(c.id);

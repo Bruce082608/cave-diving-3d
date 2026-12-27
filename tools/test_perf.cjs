@@ -106,7 +106,8 @@ async function run() {
       return record
     })
     assert.deepEqual(steps.map(r=>r[0]),[1,2,3,4,5,6,5,4,3,2,1,0])
-    assert(steps[2][2] && !steps[3][2] && steps[4][3]<steps[3][3] && steps[5][4]<1)
+    // 第四档起清空阴影图，不能再切换 castShadow 触发所有受光材质重新编译。
+    assert(steps.every(r=>r[2]) && steps[4][3]<steps[3][3] && steps[5][4]<1)
     assert(steps[0][1]>steps[1][1] && steps[1][1]>steps[2][1])
     // 从码头入水，让潜水逻辑驱动音乐。直接调 MusicSystem.update 会漏掉气源判断错误。
     await p.evaluate(()=>{
@@ -123,6 +124,16 @@ async function run() {
       __dbg.tp(s.drop.x,-6,s.drop.z)
       __G.paused=false
     })
+    assert.deepEqual(await p.evaluate(()=>{
+      const {adaptive,flashlight,renderer,step}=__dbg
+      step(3)
+      const initial=renderer.info.programs.length
+      const status=level=>{
+        adaptive.apply(level); step(2)
+        return [flashlight.castShadow,__dbg.shadowCleared,renderer.info.programs.length-initial]
+      }
+      return [status(4),status(0)]
+    }),[[true,true,0],[true,false,0]],'停画和恢复投影都不应新增着色器')
     await p.waitForFunction(()=>__dbg.audio.musicSys.files.calm && __dbg.audio.musicSys.files.tense && __dbg.audio.musicSys.files.death)
     assert.deepEqual(tracks.sort(),['calm','death','menu','tense'])
     const playing=key=>p.waitForFunction(k=>{

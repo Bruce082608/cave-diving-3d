@@ -6,12 +6,25 @@
 const fs = require('fs');
 const path = require('path');
 const dir = path.join(__dirname, 'src'), sea = path.join(__dirname, 'ocean');
+// 首页也能核对导入文件里的帕劳进度。只带编号范围和区域键，不把地形、模型或地图脚本带进来。
+function regionLayout() {
+  if (!fs.existsSync(path.join(sea, 'src'))) return null;
+  const {seed, places, squeezes} = require('./ocean/server/palau.json');
+  const map = fs.readFileSync(path.join(sea, 'src/27_sea_map.js'), 'utf8');
+  const {sites, nodes, named, zones} = require('node:vm').runInNewContext(map + `
+    ({sites: SEA_SITES.length, nodes: SEA_NODES.length, zones: SEA_ZONES.map(z => z.id),
+      named: SEA_SITES.filter(s => s.name).length + SEA_NODES.filter(n => n[8]).length})`);
+  if (sites + nodes !== places) throw Error('帕劳地点编号有变化，请重跑 node ocean/tools/event_map.cjs');
+  return {seed, places, named, sites, squeezes, zones};
+}
+const regionSave = regionLayout();
 const list = d => fs.readdirSync(d).filter(f => /^\d\d_.*\.(html|js)$/.test(f)).map(f => [f, path.join(d, f)]);
 function bundle(local) {
 const files = [...list(dir), ...(local ? list(path.join(sea, 'src')) : [])].sort((a, b) => a[0] < b[0] ? -1 : 1);
 let out = '';
 for (const [f, file] of files) {
   if (f === '07_region.js') out += `const SEA_EDITION = ${local};\n`;
+  if (f === '74_region_record.js') out += `const REGION_LAYOUT = ${JSON.stringify(regionSave)};\n`;
   if (f === '50_audio.js') {
     const sounds = Object.fromEntries(['medal','fieldnote'].map(k =>
       [k, fs.readFileSync(path.join(__dirname,'assets/sfx',k+'.mp3')).toString('base64')]));

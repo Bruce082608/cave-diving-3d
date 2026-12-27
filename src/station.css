@@ -81,6 +81,17 @@ body.touch :is(#stationConfirm,#stagePicker,#signEditor,#corpseModal,#surfaceCar
 .bookIndex nav strong{margin-left:auto;font:600 clamp(15px,1.62cqw,24px) var(--f-num)}
 .bookIndex nav small,.leafDate{font:500 clamp(12px,1.05cqw,15px)/1.38 var(--f-num);letter-spacing:.04em;color:#475c58}
 .bookIndex nav small{display:block}
+.leafDate.withMaps{display:flex;gap:.5em;align-items:center;flex:none;white-space:nowrap}
+.leafDate.withMaps time{margin-left:auto}
+#panelCard .leafDate.withMaps button{border:1px solid #25635c78;border-radius:5px;background:transparent;color:#204b48;
+  padding:.25em .8em;margin:0;font:600 1em/1.45 var(--f-sans);letter-spacing:.02em;min-height:28px}
+#panelCard .leafDate.withMaps button[aria-pressed=true]{background:#225953;color:#fff9e5;border-color:#225953}
+#panelCard .leafDate.withMaps button:focus-visible{outline:2px solid #a85222;outline-offset:1px}
+@media(max-width:860px),(max-height:490px){
+  .leafDate.withMaps{gap:.4em;letter-spacing:0}
+  #panelCard .leafDate.withMaps button{padding:2px 8px;min-height:25px}
+  .leafDate.withMaps span+time{display:none}
+}
 .bookIndex em,.logLeaf em{color:var(--red);border:1.5px solid currentColor;border-radius:2px;display:inline-block;transform:rotate(-5deg);
   font:600 12px/1.25 var(--f-serif);letter-spacing:.06em;padding:1px 4px;vertical-align:middle}
 .logLeaf{position:absolute;inset:11.7% 10.7% 10% 54.3%;display:flex;flex-direction:column;color:var(--ink);

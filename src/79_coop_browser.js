@@ -17,7 +17,9 @@ function browserRooms() {
     const pose=message.data?.type==='pose' && !message.data.p?.bye;
     if (socket?.bufferedAmount>8192 && (pose || message.data?.type==='voice')) return;
     if (pose && room?.fastPose) message.data.p=CoopMotion.pack(message.data.p);
-    if (connected && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+    if (!connected || socket?.readyState !== WebSocket.OPEN) return false;
+    socket.send(JSON.stringify(message));
+    return true;
   }
   function ping() { pingAt=performance.now(); write({type:'ping',at:pingAt}); }
   function connect(request,key,run) {
@@ -47,12 +49,18 @@ function browserRooms() {
           if (room) { room=null; callback?.({type:'closed',reason:message}); }
           else reject(Error(message));
         }
-        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify({...request,fastPose:1})); };
+        ws.onopen=()=>{ if (socket===ws) ws.send(JSON.stringify({...request,fastPose:1,poseBatch:1})); };
         ws.onclose=()=>fail('房间服务连接中断，请检查网络后重试');
         ws.onmessage=({data})=>{
           if (socket!==ws) return;
           last=Date.now(); missed=0;
           const e=JSON.parse(data);
+          // 新版共探可能把附近几名玩家的动作一起送到。逐人交给原来的校验、插值和碰撞逻辑。
+          if (e.type==='poses' && room?.shared && Array.isArray(e.list)) {
+            for (const pair of e.list) if (Array.isArray(pair) && pair[1]?.type==='pose')
+              callback?.({type:'packet',from:pair[0],data:pair[1]});
+            return;
+          }
           if (e.type==='pong') {
             if (e.at===pingAt) latency=Math.round(performance.now()-pingAt);
             return;

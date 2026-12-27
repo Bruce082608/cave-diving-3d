@@ -344,6 +344,16 @@ function medalArt(id,locked=false){
 function achievementNotice(text,id,entries=[]){
   if(typeof document==='undefined') return;
   const atlas=id==='atlas';
+  // 首潜提示卡和图鉴横幅原本共用左上角。先照常记入档案，完成或跳过引导后再展示。
+  if (game.state==='diving' && DiveGuide.step>=0) {
+    const pending=DiveGuide.notices;
+    if (atlas && pending.has(id)) {
+      entries=[...new Set([...pending.get(id)[2],...entries])];
+      text=entries.slice(0,2).map(k=>ATLAS_BY_ID.get(k).name).join('、')+(entries.length>2?' +'+(entries.length-2):'');
+    }
+    pending.set(id || text,[text,id,entries]);
+    return;
+  }
   // 同一次出水可能获得多枚勋章，仅敲响一次。
   const now=performance.now();
   if(atlas) audio.collection('fieldnote');

@@ -665,6 +665,28 @@ function createHoloMap(fig, plan = null) {
     requestDraw();
   });
   for (const b of fig.querySelectorAll('[data-holo]')) b.addEventListener('click', () => preset(b.dataset.holo));
+  // 刚拖动完地图就点工具栏时，部分触屏浏览器只派发 touchend，不会合成 click。
+  // 仅接管从同一按钮开始、没有拖出按钮的单指轻点，阻止浏览器再点击一次。
+  let tapButton=null;
+  fig.addEventListener('touchstart',e=>{
+    const button=e.target.closest('.holoBtns button'), t=e.touches[0];
+    tapButton=e.touches.length===1 && button && !button.disabled ?
+      {button,id:t.identifier,x:t.clientX,y:t.clientY} : null;
+  },{passive:true});
+  fig.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if (tapButton && (e.touches.length!==1 || Math.hypot(t.clientX-tapButton.x,t.clientY-tapButton.y)>10)) tapButton=null;
+  },{passive:true});
+  fig.addEventListener('touchcancel',()=>{ tapButton=null; },{passive:true});
+  fig.addEventListener('touchend',e=>{
+    const tap=tapButton, t=e.changedTouches[0];
+    tapButton=null;
+    if (!tap || !e.cancelable || e.touches.length || t?.identifier!==tap.id ||
+        Math.hypot(t.clientX-tap.x,t.clientY-tap.y)>10 ||
+        !tap.button.contains(document.elementFromPoint(t.clientX,t.clientY))) return;
+    e.preventDefault();
+    tap.button.click();
+  },{passive:false});
 
   // ---------- 对外 ----------
   return {

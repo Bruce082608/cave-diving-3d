@@ -10,7 +10,7 @@ const TankKits = (() => {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   function store(kits) {
     SETTINGS.tankKits = kits;
-    try { saveSettings(); } catch { UI.toast('气瓶方案仅在本次游戏中保留', 'warn'); }
+    if (!saveSettings()) UI.toast('气瓶方案仅在本次游戏中保留', 'warn');
   }
   function name(kit) {
     const count = new Map();

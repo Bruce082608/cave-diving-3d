@@ -61,6 +61,10 @@ async function check(browser, touch) {
   await visible('#menuMapCanvas');
   await visible('#surveyExpand');
   if (touch) {
+    await page.evaluate(()=>{
+      window.topClicks=0;
+      document.querySelector('[data-holo=top]').addEventListener('click',()=>topClicks++);
+    });
     await page.touchscreen.touchStart(map.x,map.y);
     await page.touchscreen.touchMove(map.x+48,map.y+12);
     await page.touchscreen.touchEnd();
@@ -75,6 +79,7 @@ async function check(browser, touch) {
   await page.waitForFunction(yaw=>Math.abs(__dbg.HoloMap.view.yaw-yaw)>.1,{},map.yaw);
   await press('[data-holo=top]');
   await page.waitForFunction(()=>__dbg.HoloMap.view.pitch>1.4);
+  if (touch) assert.equal(await page.evaluate(()=>topClicks),1,'拖动后轻点一次应只切换一次');
   await press('#surveyExpand');
   await visible('#surveyBack');
   assert(await page.$eval('#menuMapCanvas',e=>e.clientWidth===innerWidth && __dbg.HoloMap.view.pitch>1.4));
@@ -91,6 +96,27 @@ async function check(browser, touch) {
     await visible('#surveyExpand');
     await visible('[data-holo=iso]');
     await shot('small');
+    await size(568,320);
+    for (const language of ['zh','en']) {
+      if (language==='en') await press('#btnLangQuick');
+      for (const s of ['#btnCarry','#btnSurvey','#btnUpdates','#btnFeedback','#btnLangQuick','[data-holo=iso]','#surveyExpand']) await visible(s);
+      assert(await page.$eval('#btnFeedback',b=>parseFloat(getComputedStyle(b,'::before').width)>=50),'信箱图标太小');
+      const issues=await page.evaluate(()=>{
+        const buttons=[...document.querySelectorAll('#titleFoot button,#menu .holoBtns button')].filter(b=>b.offsetWidth);
+        return buttons.flatMap((el,i)=>{
+          const r=el.getBoundingClientRect();
+          const name=b=>b.id||b.dataset.holo;
+          if (r.bottom>innerHeight+1 || r.top<0) return [name(el)+' clipped'];
+          return buttons.slice(i+1).filter(b=>{
+            const q=b.getBoundingClientRect();
+            return Math.min(r.right,q.right)>Math.max(r.left,q.left)+1 && Math.min(r.bottom,q.bottom)>Math.max(r.top,q.top)+1;
+          }).map(b=>name(el)+' overlaps '+name(b));
+        });
+      });
+      await shot('smallest-'+language);
+      assert.deepEqual(issues,[],'568x320 '+language+' '+issues.join(', '));
+    }
+    await press('#btnLangQuick');
     await size(844,390);
   }
   await press('#btnUpdates');

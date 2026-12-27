@@ -39,11 +39,15 @@ const PalauDoor = {
 const PalauPack = {
   name: 'palau-pack', key: 'cave.palau.pack',
   // 本地打开的网页和不加密的网址没有这个仓库，返回 null，照旧每次去取
-  open() { return typeof caches === 'undefined' ? Promise.resolve(null) : caches.open(this.name).catch(() => null); },
+  async open() { try { return await caches.open(this.name); } catch { return null; } },
   note(v) { try { if (v) localStorage.setItem(this.key, JSON.stringify(v)); else localStorage.removeItem(this.key); } catch (e) {} },
   get last() { try { return JSON.parse(localStorage.getItem(this.key)) || null; } catch (e) { return null; } },
-  async saved() { return !!this.last?.full && typeof caches !== 'undefined' && await caches.has(this.name).catch(() => false); },
-  async tidy() { if (this.last && Date.now() - this.last.at > 30 * 86400000) { this.note(null); await caches.delete(this.name).catch(() => {}); } },
+  async saved() { try { return !!this.last?.full && await caches.has(this.name); } catch { return false; } },
+  async tidy() {
+    if (!this.last || Date.now() - this.last.at <= 30 * 86400000) return;
+    this.note(null);
+    try { await caches.delete(this.name); } catch { /* 未提供缓存接口时也能正常进入首页。 */ }
+  },
 };
 let SEA = null;     // 本次进入的是第二水域时，指向它的全部接口
 const regionGLSL = (part, glsl) => SEA ? SEA.glsl(part, glsl) : glsl;

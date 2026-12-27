@@ -46,8 +46,8 @@ const School = (() => {
       }
     } finally { for (const o of parts) o.frustumCulled = true; SchoolHose.update(null); }
   }
-  function enter(cert, go) {
-    writeSave();
+  async function enter(cert, go) {
+    if (writeSave() === false && !await confirmUnsavedReload()) return;
     try { sessionStorage.setItem(KEY, JSON.stringify({ cert, go })); }
     catch { UI.showToast(bi('浏览器禁止保存数据，无法进入训练水域', 'The browser blocks storage, so training cannot start'), 'bad', 6000); return; }
     depart(bi('正在前往训练水域…', 'Heading to the training site…'));

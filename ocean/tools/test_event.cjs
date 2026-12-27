@@ -69,12 +69,22 @@ async function browser(job) {
     p.ready = () => p.waitForFunction(() => window.__G && !['loading'].includes(__G.state) && document.querySelector('#loading').classList.contains('hidden'), {timeout: 90000});
     p.shot = async n => { if (process.env.CAVE_SHOTS) await p.screenshot({path: path.join(process.env.CAVE_SHOTS, n + '.png')}); };
     await p.goto(s.base + '/' + (debug ? '?debug' : '')); await p.ready();
-    if (debug) { const gpu = await p.evaluate(() => { const g = __dbg.renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); }); if (!mobile) console.log('WebGL:', gpu); assert(!/swiftshader|llvmpipe|warp|basic render/i.test(gpu)); }
+    p.checkGPU = async () => {
+      const gpu = await p.evaluate(() => {
+        const g = window.__dbg?.renderer.getContext() || document.querySelector('#gl').getContext('webgl2');
+        const e = g.getExtension('WEBGL_debug_renderer_info');
+        return e && g.getParameter(e.UNMASKED_RENDERER_WEBGL);
+      });
+      console.log(name, mobile ? '横屏' : '桌面', 'WebGL:', gpu);
+      assert(gpu && !/swiftshader|llvmpipe|warp|basic render/i.test(gpu));
+    };
+    await p.checkGPU();
     await p.evaluate(() => document.querySelector('#btnCoop').click()); return p;
   }
   async function dive(s, p) {
     await p.waitForSelector('.palauWorld', {timeout: 10000}); const t = Date.now(), n = s.packs.length;
     await p.evaluate(() => document.querySelector('.palauWorld').click()); await p.waitForFunction(() => location.pathname === '/palau/', {timeout: 30000}); await p.ready(); await p.waitForFunction(() => __G.coop?.started, {timeout: 30000});
+    await p.checkGPU();
     console.log('进入帕劳', Date.now() - t, 'ms，素材', s.packs.length - n);
   }
   try { await job({open, dive, errors}); assert.deepEqual(errors, []); } finally { await b.close(); }
@@ -230,6 +240,7 @@ const solo = alone(async ({s, p, at, click, go, mark, board}) => {
     const n = s.packs.length, t = Date.now(); await mark(); await go('#regionGo', '/palau/'); console.log('独自进入', Date.now() - t, 'ms，素材', s.packs.length - n);
     assert(await p.evaluate(() => !!__G.world.sea && !__G.coop && __G.world.cenotes.length === 9)); assert(await p.$('#panel:not(.hidden)'), '进来后应接着选难度');
     await click('[data-diff=casual]'); await click('#diffGo'); await click('#btnKitGo'); await p.waitForSelector('#btnLaunchDive'); await wait(700); await p.shot('solo_entry'); await click('#btnLaunchDive'); await p.waitForFunction(() => __G.state === 'shore', {timeout: 15000}); await wait(1200); await p.shot('solo_shore');
+    assert.match(await p.$eval('#dockGuide',el=>el.hidden?'':el.innerText),/黄框.*跳水/);
     await jump(p); await p.waitForFunction(() => __G.state === 'diving', {timeout: 9000}); await wait(600); await p.shot('solo_dive'); await p.evaluate(() => { const c = __G.world.cenotes[0]; __dbg.surfaceCard(c, ''); }); await wait(600);
     assert.match(await p.evaluate(() => localStorage.getItem('wuguang_cave_ocean_v2') || ''), /"dives":1\b/, '帕劳的存档没有写');
     // 刷新仍在帕劳，素材不再下载，选图页的下载提示也没有了
@@ -252,5 +263,69 @@ const both = alone(async ({s, p, at, click, go, mark, board}) => {
     s.until(-1); await p.goto(s.base + '/?debug'); await p.ready(); r = await board(); assert.equal(r.go, false); await p.shot('solo_closed');
     console.log('PASS 两张图来回');
 });
-const jobs = {solo, both, again, gate, play, sail, end, report, cine, rope, wild, live};
+// 下载名额的回复有时会晚于玩家改选地图。用真正的房间服务核实中途退出和满员拒绝都不留下人。
+const cancel = alone(async ({s,p,at,click,board})=>{
+  const count=async()=> (await (await fetch(s.base+'/palau/event')).json()).count;
+  await p.evaluate(()=>{
+    const fetchPage=window.fetch;
+    window.fetch=(url,opts)=>String(url).endsWith('/palau/enter') ? new Promise(resolve=>{
+      window.reply=status=>{ delete window.reply; resolve(new Response(null,{status})); };
+    }) : fetchPage(url,opts);
+  });
+  const pending=()=>p.waitForFunction(()=>typeof window.reply==='function',{timeout:7000});
+  const reply=status=>p.evaluate(status=>window.reply(status),status);
+  await board(); await click('#regionGo'); await pending();
+  await click('[data-map=cave]'); await reply(204);
+  await wait(900);
+  assert.equal(await at(),'/','已改选洞穴，旧回复仍把玩家送进帕劳');
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem('cave.region.next')||localStorage.getItem('wuguang_cave_region_v1')),null);
+  await click('[data-map=sea]'); await click('#regionGo'); await pending();
+  await click('#setClose'); await click('#btnArchive'); await click('#btnSlots'); await reply(204);
+  await wait(900);
+  assert(await p.$('#panel:not(.hidden) .logLeaf'), '切到存档后仍然被送往帕劳');
+  await click('#setClose'); await click('#archiveNav [data-home]'); await click('#btnCoop');
+  await p.waitForSelector('.palauWorld');
+  const filter=async text=>p.$eval('#lobbyFilter',(e,text)=>{ e.value=text; e.dispatchEvent(new Event('input')); },text);
+  await filter('不存在的房间');
+  assert.equal(await p.$$eval('#lobbyList button',a=>a.length),0);
+  assert.match(await p.$eval('#lobbyList',e=>e.innerText),/没有匹配/);
+  await filter('Palau');
+  assert.equal(await p.$$eval('#lobbyList button',a=>a.length),1);
+  await filter('');
+  await click('.palauWorld'); await pending();
+  assert.equal(await count(),1);
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem('coop.departure.v1')),null);
+  await click('#coopBack'); await p.waitForFunction(()=>!__dbg.Coop.room); await reply(204); await wait(600);
+  assert.equal(await at(),'/'); assert.equal(await count(),0);
+  await click('.palauWorld'); await pending(); await reply(503);
+  await p.waitForFunction(()=>/下载帕劳/.test(document.querySelector('#coopError').textContent));
+  assert.equal(await count(),0); assert.equal(await at(),'/');
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem('coop.departure.v1')),null);
+  await p.shot('coop-full');
+  // 先模拟单人进度没有存下，取消跳转必须留在当前页并归还共探座位。
+  await p.evaluate(()=>{ const set=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){
+    if(k==='wuguang_cave_slots_v3') {
+      Storage.prototype.setItem=set;
+      throw new DOMException('Full','QuotaExceededError');
+    }
+    return set.call(this,k,v);
+  }; });
+  await click('.palauWorld'); await pending(); await reply(204);
+  await p.waitForSelector('#stationConfirm[open]',{timeout:5000});
+  await click('#confirmNo');
+  await p.waitForFunction(()=>/已取消出发/.test(document.querySelector('#coopError').textContent));
+  assert.equal(await at(),'/'); assert.equal(await count(),0);
+  assert.equal(await p.evaluate(()=>sessionStorage.getItem('coop.departure.v1')),null);
+  assert.equal(await p.evaluate(()=>__dbg.writeSave()),true);
+  await p.evaluate(()=>{ const set=Storage.prototype.setItem; Storage.prototype.setItem=function(k,v){
+    if(k==='coop.departure.v1') throw new DOMException('Full','QuotaExceededError');
+    return set.call(this,k,v);
+  }; });
+  await click('.palauWorld'); await pending(); await reply(204);
+  await p.waitForFunction(()=>/存储权限/.test(document.querySelector('#coopError').textContent));
+  assert.equal(await count(),0);
+  assert.equal(await p.evaluate(()=>__dbg.writeSave()),true,'出发信息未能写入后应恢复自动存档');
+  console.log('PASS 改选地图、退出、搜索、下载满员、存储写满');
+},true);
+const jobs = {solo, both, again, gate, play, sail, end, report, cine, rope, wild, live, cancel};
 (async () => { for (const k of process.env.PART ? process.env.PART.split(',') : Object.keys(jobs)) await jobs[k](); process.exit(0); })().catch(e => { console.error(e); process.exit(1); });

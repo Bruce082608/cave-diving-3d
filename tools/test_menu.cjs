@@ -236,6 +236,10 @@ async function run(browser) {
   assert.equal(dark.intensity, 0);
   assert.deepEqual((await lamp()).bat, dark.bat);
   await page.keyboard.press('Escape');
+  // 抬腕的前 180 毫秒里按钮还在移动，先等表盘到位，再按真实屏幕坐标点击。
+  await page.waitForSelector('#pause:not(.hidden) .wristShell',{visible:true});
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(a=>a.animationName==='raiseArm')
+    .map(a=>a.finished.catch(()=>{}))));
   await click('#btnAbort');
   await page.waitForSelector('#abortCheck',{visible:true});
   await page.keyboard.press('Escape');

@@ -25,7 +25,7 @@ async function setup(t, grace, recovery, heartbeat) {
         const {value,done} = await events.next()
         assert(!done,'连接意外关闭')
         const message = JSON.parse(value[0])
-        if (message.type === type) return message
+        if (Array.isArray(type) ? type.includes(message.type) : message.type === type) return message
         assert.notEqual(message.type,'error',message.message)
       }
     }
@@ -34,6 +34,62 @@ async function setup(t, grace, recovery, heartbeat) {
   }
 }
 const config = {seed:2617, difficulty:'normal'}
+
+test('共探只向支持合包且身边有多人的接收端合并姿态，顺序和语音保持独立', {timeout:7000}, async t=>{
+  const enter=await setup(t), {terrain}=require('./common-world.cjs')
+  const join=async (i,poseBatch)=>{
+    const code='CAVEDEEP'
+    const a=await enter('join',{code,recover:true,shared:1,name:'伴潜'+i})
+    const {ticket,config:{run}}=await a.read('launch')
+    const b=await enter('resume',{code,ticket,poseBatch})
+    const {room}=await b.read('room')
+    b.send('catchup',{terrain})
+    while (!(await b.read('world')).done) {}
+    const send=data=>b.send('packet',{to:'*',data:{v:1,run,...data}})
+    const pose=n=>send({type:'pose',p:{p:[i,-6,0],f:[0,0,1],state:'diving',kit:[],n}})
+    return {id:room.me,send,pose,read:b.read}
+  }
+  const [sender,modern,legacy,a,b]=await Promise.all([0,1,2,3,4].map(i=>join(i,i===1?1:undefined)))
+  for (const p of [sender,modern,legacy,a,b]) p.pose(1)
+  await new Promise(resolve=>setTimeout(resolve,400))
+  for (let n=2;n<=9;n++) sender.pose(n)
+  sender.send({type:'voice',n:1,audio:'A'.repeat(324)})
+  const receive=async peer=>{
+    const poses=[]
+    let grouped=false
+    for (;;) {
+      const e=await peer.read(['poses','packet'])
+      if (e.type==='packet' && e.data.type==='voice') break
+      if (e.type==='poses') {
+        grouped=true
+        assert.equal(peer,modern)
+        assert(e.list.length>=2 && e.list.length<=8)
+        for (const [id,m] of e.list) {
+          assert.equal(id,sender.id); assert.equal(m.type,'pose')
+          poses.push(m.p.n)
+        }
+      } else poses.push(e.data.p.n)
+    }
+    assert.equal(grouped,peer===modern)
+    assert.deepEqual(poses,[2,3,4,5,6,7,8,9])
+  }
+  await Promise.all([receive(modern),receive(legacy)])
+})
+
+test('已拿到出发票据但还没刷新时取消，立即释放共探席位', {timeout:5000}, async t=>{
+  const enter=await setup(t,60000), lobby=await enter('browse')
+  const {shared}=await lobby.read('lobby')
+  const first=await enter('join',{code:shared.id,recover:true,shared:1})
+  const {ticket}=await first.read('launch')
+  assert.equal((await lobby.read('lobby')).shared.count,1)
+  first.send('leave')
+  first.close()
+  await new Promise(resolve=>setTimeout(resolve,100))
+  const next=await enter('browse')
+  assert.equal((await next.read('lobby')).shared.count,0,'取消后不应继续显示正在下载的玩家')
+  const expired=await enter('resume',{code:shared.id,ticket})
+  assert.match((await expired.read('error')).message,/过期/)
+})
 
 test('creation fixes world across leadership changes and only creator can collect the final map', {timeout:5000}, async t=>{
   const enter=await setup(t)
@@ -683,6 +739,33 @@ test('全服共探的告示牌：清洗文字、限量、任何人可就近收�
   assert.deepEqual(all,[2,3,4,6,7,8,9].map(i=>a.id+':'+i))
 })
 
+test('共探同时收取一件物品只给一个人，重发只补回执，旧网页仍能收到移除消息', t=>{
+  const {commonWorld}=require('./common-world.cjs')
+  const room=commonWorld(':memory:','trip',(socket,m)=>socket.push(m))
+  t.after(()=>room.close())
+  const [a,b,c]=['a','b','c'].map(k=>({id:k.repeat(12),name:k,synced:true,socket:[],
+    pose:{state:'diving',at:Date.now(),p:[0,-10,0]}}))
+  room.players.push(a,b,c)
+  const send=(p,m)=>room.packet(p,{...m,v:1},140)
+  const id=a.id+':1', p=[1,-10,1]
+  send(a,{type:'sign',id,p,f:[0,0,1],text:'往左'})
+  send(a,{type:'glow',id,p})
+  send(a,{type:'rope',id:1,index:0,pts:[p,[2,-10,2]]})
+  let seq=0
+  for (const type of ['unsign','unglow','unrope']) {
+    const msg=type==='unrope'?{type,key:id}:{type,id}
+    const take=(who,result)=>{
+      send(who,{...msg,pickup:seq})
+      assert.deepEqual(who.socket.at(-1),{type:'pickupAck',run:'trip',seq,result})
+    }
+    b.pose.p=[0,-80,0]; seq++; take(b,'far')
+    assert(!a.socket.some(x=>x.map?.[type]))
+    b.pose.p=[0,-10,0]; seq++; take(b,'ok'); take(c,'gone')
+    take(b,'ok')
+    assert.deepEqual(a.socket.filter(x=>x.map?.[type]).map(x=>x.map[type]),[[id]])
+  }
+})
+
 test('遗体回收：委托自动补足，先到者拖带，放下、断线、送回岸上各有记录', {timeout:8000},async t=>{
   const {commonWorld,terrain}=require('./common-world.cjs')
   const file=path.join(fs.mkdtempSync(path.join(os.tmpdir(),'cave-rescue-')),'w.sqlite')
@@ -798,4 +881,9 @@ test('帕劳的下载按人数平分带宽，满员时请后来的稍后再进',
   assert.deepEqual(await pass('p3','/palau/',{'if-none-match':'"x"'}),[204,'1200000'])
   clock+=16000
   assert.deepEqual(await pass('p1'),[204,'100000'],'网页没更新、不用下载的人不该占位')
+  clock+=16000
+  const rush=await Promise.all(['a','b','c','d'].map(enter))
+  assert.deepEqual(rush.sort(),[204,204,503,503],'同时点进帕劳，下载名额只分给前两人')
+  clock+=16000
+  assert.equal(await enter('late'),204,'没开始下载的人只短暂占位')
 })

@@ -74,10 +74,13 @@ const LineRetrieve = (() => {
     return true;
   }
   function finish(l) {
-    const d=game.diver, meters=length(l);
+    const meters=length(l);
+    if (game.coop?.collect?.('unrope',l,()=>keepLine(meters))) return;
     game.coop?.cutLine(l);
-    drop(l);
-    const back=stow(d,meters);
+    if (drop(l)) keepLine(meters);
+  }
+  function keepLine(meters) {
+    const back=stow(game.diver,meters);
     audio.click(.16);
     UI.toast('已收回 '+Math.round(meters)+' m 引导绳'+(meters-back>1?'，线轴只装得下 '+Math.round(back)+' m':''),'',4500);
     if (game.packOpen) renderDivePack();
@@ -85,9 +88,13 @@ const LineRetrieve = (() => {
   }
   function pick(g) {
     if (g.text) return Signs.take(g);
-    const d=game.diver;
+    if (game.coop?.collect?.('unglow',g,keepGlow)) return;
     game.coop?.takeGlow(g);
     removeGlow(g);
+    keepGlow();
+  }
+  function keepGlow() {
+    const d=game.diver;
     const kept=pocket(d);
     audio.click(.08);
     UI.toast(kept?'已收回荧光棒，共 '+d.glows+' 支':'荧光棒已收走，背包放不下');

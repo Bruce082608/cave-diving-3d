@@ -82,6 +82,9 @@ async function run(){
         const t=j*Math.PI/40
         __G.curTrail.push([80*Math.sin(t),-28+26*Math.cos(t),38*Math.sin(t*2)+3*Math.sin(t*7)])
       }
+      // 最深点在奇数下标。等间距删点会让复盘少报深度。
+      __G.diver.maxDepth=54
+      for(let i=0;i<1300;i++) __G.curTrail.push([i/20,-2,0])
       __dbg.surfaceCard(__G.world.cenotes[0],'')
     })
     assert(await p.evaluate(()=>__dbg.loadAllSlots()[__G.slot].discSq.includes(1)))
@@ -90,6 +93,7 @@ async function run(){
     await p.waitForSelector('#routeReview[open]',{timeout:4000})
     await p.$eval('#reviewStep',n=>{n.value=22;n.dispatchEvent(new Event('input'))})
     assert(await p.$eval('#reviewReadout',n=>n.textContent.includes('54.0')))
+    assert(await p.evaluate(()=>__G.lastRoute.pts.length===3600 && __G.lastRoute.pts.at(-3)===650))
     for (const width of [844,568,1440]){
       await size(width,width===568?320:width===844?390:810)
       await new Promise(r=>setTimeout(r,220))

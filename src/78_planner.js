@@ -601,13 +601,13 @@ const DivePlanner = (() => {
   }
   function save() { return { S, active }; }
   // 从存档文件读入的规划参数：类型与默认值一致才采用，目的地要有坐标。
-  function restore(o, w) {
+  function restore(o, siteCount) {
     const s = {}, from = o && o.S;
     const place = t => t && typeof t.key === 'string' && /^[\w:.,-]{1,60}$/.test(t.key) && [t.x, t.y, t.z].every(Number.isFinite) ? { key: t.key, x: t.x, y: t.y, z: t.z } : null;
     if (from && typeof from === 'object') for (const k of Object.keys(DEF))
       if (k === 'target') s.target = place(from.target);
       else if (typeof from[k] === typeof DEF[k] && (typeof DEF[k] !== 'number' || (from[k] >= 0 && from[k] < 1000)) && (typeof DEF[k] !== 'string' || from[k] === 'half')) s[k] = from[k];
-    if (!(Number.isInteger(s.cen) && s.cen < w.cenotes.length)) { s.cen = 0; s.target = null; }
+    if (!(Number.isInteger(s.cen) && s.cen < siteCount)) { s.cen = 0; s.target = null; }
     return { S: s, active: null };
   }
   function load(o) { jobs?.close(true); S = Object.assign({}, DEF, o && o.S); active = o && o.active || null; G = last = entryPin = null; }

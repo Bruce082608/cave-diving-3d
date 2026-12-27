@@ -54,6 +54,8 @@ const KEY_BINDABLE = /^(Key[A-Z]|Digit[7890]|Numpad\d|Mouse[12]|Space|Tab|Enter|
 
 const Keys = (() => {
   const byId = Object.fromEntries(KEY_ACTIONS.map(a => [a.id, a]));
+  SETTINGS.keymap = Object.fromEntries(Object.entries(SETTINGS.keymap).filter(([id, bind]) =>
+    Object.hasOwn(byId, id) && typeof bind === 'string' && KEY_BINDABLE.test(bind.replace(/^Shift\+/, ''))));
   const held = new Set(), touchHeld = {};
   const norm = c => c === 'ShiftRight' ? 'ShiftLeft' : c;
   const get = id => (SETTINGS.keymap && SETTINGS.keymap[id]) || byId[id].def;

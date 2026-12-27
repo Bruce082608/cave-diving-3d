@@ -105,10 +105,18 @@ const CoopInvite = (() => {
     if (!shown || blocked()) return;
     const id=shown.id;
     if (game.state==='diving' && !game.observer && !confirming) { confirming=true; render(); return; }
+    const direct=game.state==='menu' && !game.observer;
+    if (!direct && writeSave()===false) {
+      const warn=card.querySelector('.warn');
+      warn.hidden=false;
+      warn.textContent=bi('未能保存本页进度，已取消跳转。请先回主菜单导出。','Could not save. Staying here so you can export progress from the menu.');
+      return;
+    }
     shown=null; queue=[]; confirming=false; card.hidden=true;
-    if (game.state==='menu' && !game.observer) return CoopUI.join(id);
-    // 刷新前 pagehide 照常存档；水下的存档会记为下潜中断
-    try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); } catch { return; }
+    if (direct) return CoopUI.join(id);
+    // 水下的存档会记为下潜中断。
+    try { sessionStorage.setItem(KEY,JSON.stringify({id,at:Date.now()})); }
+    catch { UI.showToast(bi('无法保存邀请，请检查浏览器存储权限','Could not save the invitation. Check browser storage.'),'bad',5000); return; }
     if (document.pointerLockElement) document.exitPointerLock();
     CareerVault.reload();
   }

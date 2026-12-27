@@ -4,7 +4,7 @@
 // 每个网页另开一条常驻连接：用于统计在线人数和接收全服组队邀请，不占房间座位。
 const { randomBytes, randomInt } = require('node:crypto')
 const { createServer } = require('node:http')
-const { createReadStream } = require('node:fs')
+const { createReadStream, mkdtempSync, rmSync } = require('node:fs')
 const path = require('node:path')
 const { WebSocketServer, WebSocket } = require('ws')
 
@@ -149,8 +149,13 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     // 本机开发服共用端口。线上由 Nginx 直连独立信箱，不跟随房间滚动重启。
     if (!origin && /^\/(?:feedback|stats)(?:[/?]|$)/.test(req.url)) {
       if (!mailbox) {
-        mailbox=require('./feedback.cjs').feedback({dir:feedbackDir})
-        server.once('close',mailbox.close)
+        // 端口 0 的临时试玩服务不读写开发者自己的信箱和在线统计，多项测试也不争同一个数据库。
+        const temp=port===0 && !feedbackDir ? mkdtempSync(path.join(require('node:os').tmpdir(),'cave-mail-')) : null
+        mailbox=require('./feedback.cjs').feedback({dir:temp||feedbackDir})
+        server.once('close',()=>{
+          mailbox.close()
+          if (temp) rmSync(temp,{recursive:true,force:true,maxRetries:3})
+        })
       }
       return mailbox.handle(req,res)
     }
@@ -174,13 +179,34 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     verifyClient: ({origin: from, req}) => ws.clients.size < 1024 &&
       from === (origin || 'http://' + req.headers.host)
   })
-  function send(socket, data) {
+  // 共探中一人最多同时收到八名潜水员的动作。只给支持合包的接收端短暂攒一批，
+  // 仍按收到的顺序投递。其他消息先冲掉暂存的动作，不让交接、离队或语音越过先前的姿态。
+  function flushPoses(socket) {
+    const poses=socket.poses
+    if (!poses) return
+    socket.poses=null
+    clearTimeout(socket.poseTimer)
+    if (socket.readyState!==WebSocket.OPEN) return
+    const msg=poses.length===1 ? poses[0] : {type:'poses',list:poses.map(p=>[p.from,p.data])}
+    // 定时发送已离开接收消息的 try 块。单批发送异常不能中断别的房间。
+    try { socket.send(JSON.stringify(msg),{compress:true}) }
+    catch { socket.terminate() }
+  }
+  function send(socket, data, crowded=false) {
     if (socket?.readyState !== WebSocket.OPEN) return
     // 慢连接优先保留名单、装备与布线。下一帧会带来最新姿态。
     if (socket.bufferedAmount > 1024 * 1024) return socket.terminate()
     const kind = data.type === 'packet' && data.data.type
     if (socket.bufferedAmount > 12 * 1024 &&
         (kind === 'voice' || kind === 'permit' || (kind === 'pose' && !data.data.p?.bye))) return
+    if (crowded && socket.poseBatch && kind==='pose' && !data.data.p?.bye) {
+      if (!socket.poses) {
+        socket.poses=[data]
+        socket.poseTimer=setTimeout(flushPoses,4,socket).unref()
+      } else if (socket.poses.push(data)>=8) flushPoses(socket)
+      return
+    }
+    if (socket.poses) flushPoses(socket)
     socket.send(JSON.stringify(data),{compress:kind === 'pose' || kind === 'survey'})
   }
   // 等原队进入岸站再开放补位，加载期间不改变出发名单。
@@ -211,7 +237,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     const fastPose = room.players.every(p=>p.fastPose)
     for (const p of room.players) {
       send(p.socket, {type:'room', reconnect:p.key, room:{id:room.id, me:p.id, shared:room.shared, host:room.shared?null:members[0].id, members, ready, slots:room.config?.ids,
-        name:room.name, public:room.public, capacity:room.shared?undefined:room.capacity, diff:room.diff, plan:room.plan, realtime:true, fastPose}})
+        name:room.name, public:room.public, capacity:room.shared?undefined:room.capacity, diff:room.diff, plan:room.plan, realtime:true, fastPose, pickupAck:room.pickupAck}})
     }
     lobbyChanged(room)
   }
@@ -334,6 +360,7 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
       clearTimeout(deadline)
       player.synced=false
       player.socket = socket
+      socket.poseBatch = !!room.shared && m.poseBatch===1
       player.fastPose = m.fastPose===1
       publish(room)
       if (room.chat.length) send(socket, {type:'chatlog', list:room.chat})
@@ -430,8 +457,10 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
         watchers.delete(socket)
         return enter(m)
       }
-      if (player.socket !== socket || player.ticket) return
+      if (player.socket !== socket) return
+      // 拿到票据后，普通的页面刷新仍保留座位；只有明确取消才立即撤销票据。
       if (m.type === 'leave') { remove(room,player); return socket.close() }
+      if (player.ticket) return
       if (m.type === 'witness' && !player.witness) {
         player.witness=true
         publish(room)
@@ -513,6 +542,8 @@ function start({ port = 18741, origin, grace = 90000, recovery = 60000, heartbea
     })
     socket.on('close', () => {
       clearTimeout(deadline)
+      clearTimeout(socket.poseTimer)
+      socket.poses=null
       watchers.delete(socket)
       if (presence.delete(socket)) lobbyChanged()
       if (!player || player.socket !== socket) return

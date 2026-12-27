@@ -27,6 +27,8 @@
   background:var(--prop-kit-diver-oc) center/100% 100% no-repeat;filter:brightness(1.32) drop-shadow(0 6px 10px #000a);
   -webkit-mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%);mask-image:linear-gradient(#000 60%,#0008 72%,transparent 84%)}
 .rigFigure.ccr{background-image:var(--prop-kit-diver-ccr)}
+/* 人物提亮与蒙版合成走固定的图层，避免第一次在水下显示时临时编译滤镜。 */
+#packOverlay .rigFigure{will-change:filter}
 .figTank{position:absolute;background:center/100% 100% no-repeat;filter:drop-shadow(0 4px 5px #000b)}
 .figTank b{position:absolute;inset:0;mix-blend-mode:multiply;opacity:.92;-webkit-mask:center/100% 100% no-repeat;mask:center/100% 100% no-repeat}
 .figTank.l1{left:12.36%;top:30.77%;width:22.64%;height:59.07%;background-image:var(--prop-kit-side-l1)}
@@ -146,6 +148,8 @@
 .ropeRack{border-right:0}
 .hook span{border:0;border-radius:0;background:var(--prop-kit-step) center/100% 100% no-repeat;color:#e8eef0}
 .hook,button.hook{border-radius:0}
+/* 旋转的小挂钩已有描边，额外的模糊阴影会在不同挂点高度现场生成遮罩。 */
+#packOverlay .hook:before{box-shadow:none}
 
 /* ---------- 文本框 ---------- */
 #packTip,.medalTip,#rollTip,#wristHint,#diveGuide:not(.instrument),#decoCard,#inviteCard,#steamInviteBar{

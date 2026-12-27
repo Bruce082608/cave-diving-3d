@@ -129,8 +129,8 @@ const Coop = (() => {
     ready.clear();
     let r;
     if (code===undefined) {
-      const plan=choice(), world=hostMap(plan);
-      selected=plan;
+      const plan=choice(), {world,revision}=hostMap(plan);
+      selected={...plan,revision};
       const meta=CoopUI.roomMeta();
       r=await roomCall('create',{...meta,world});
       if (r && r.capacity!==meta.capacity) {
@@ -169,10 +169,15 @@ const Coop = (() => {
     const {slot,seed,difficulty,setup}=plan, current=slot===game.slot;
     const s=loadAllSlots()[slot];
     if (s?.seed!==seed || (current && game.world.seed!==seed)) throw Error('该存档已更换，请重新选择地图');
+    if (current && slotRevision(s)!==openRevision) {
+      saveFailed(null,true);
+      throw Error(bi('其他页面已更改此存档，请先导出本页进度，再重新载入。','Save changed in another tab. Export this session and reload before hosting.'));
+    }
     const gen=current?game.world.gen:s.gen||generateWorld(seed,WORLD_CODE()).gen;
     const map=CoopMap.pack(current?null:s);
     if (!gen || !map) throw Error('存档地图过大或不完整，未创建房间，原存档已保留');
-    return {seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked};
+    // 版本号只留在建房设备，接任的房主不负责写回这个存档。
+    return {revision:slotRevision(s),world:{seed,difficulty,setup,gen,map,markers:$('coopMarkers').checked}};
   }
   // 凭证与本地存档位留在建房设备，接任房主和补位队员都不持有。
   // 分开存放，避免仍开着的旧版标签页把新房的凭证交给旧进程并误删。
@@ -229,20 +234,45 @@ const Coop = (() => {
       const {seed,gen,map,markers,setup}=room.plan;
       config={...config,seed,gen,map,markers,setup,difficulty:room.diff};
     }
-    flushSave(); reloadingForSlots=true;
+    const me=room.me;
+    // 等下载名额期间仍可退队。不要提前留下票据，否则失败或取消后刷新又会被送进原房间。
+    const current=()=>room?.me===me && !leaving && !trip && !reloadingForSlots;
+    const cancel=async text=>{
+      if (!current()) return;
+      await leave();
+      CoopUI.error(text);
+    };
     // 房主记下出发时的存档位，远征中把全队地图写回这里
     const plan=choice();
     const owner=room.plan?.creator===room.me && selected && selected.keep!==false && config.gen && config.map && config.seed===plan.seed ? {slot:plan.slot,seed:plan.seed} : null;
-    sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me:room.me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner}));
-    CoopVoice.close();
-    if (!config.region) return CareerVault.reload();
-    PalauDoor.enter().then(CareerVault.reload,e=>{ sessionStorage.removeItem(key); notice(e.message); CareerVault.reload(); });
+    const travel=async to=>{
+      if (!current()) return;
+      const saved=flushSave();
+      const ownerRevision=owner ? (owner.slot===game.slot ? openRevision : plan.revision) : undefined;
+      if (owner && slotRevision(loadAllSlots()[owner.slot])!==ownerRevision)
+        return cancel(bi('建房时选用的存档已变化，请重新载入后再建房。','The selected save changed. Reload before hosting again.'));
+      if (saved===false && !await confirmUnsavedReload())
+        return cancel(bi('已取消出发，可以回主菜单导出本页进度。','Departure cancelled. You can export progress from the main menu.'));
+      if (!current()) return;
+      try {
+        sessionStorage.setItem(key,JSON.stringify({...config,ticket,reconnect,relayVersion:net.relayVersion,room:room.id,me,loadout:game.loadout,loadoutGrid:game.loadoutGrid,chat:CoopChat.dump(),owner,ownerRevision}));
+      } catch {
+        return cancel(bi('浏览器无法保存出发信息，请检查存储权限和剩余空间', 'Could not save the departure. Check browser storage permissions and free space.'));
+      }
+      reloadingForSlots=true;
+      CoopVoice.close();
+      CareerVault.reload(to);
+    };
+    if (!config.region) return travel();
+    PalauDoor.enter().then(travel,e=>cancel(e.message));
   }
   // 好友房用的是洞穴的存档。在帕劳里想建房，回洞穴那边打开大厅
   const lobbyKey='cave.coop.lobby';
-  function toCave() {
-    writeSave(); reloadingForSlots=true;
-    try { sessionStorage.setItem(lobbyKey,'1'); localStorage.removeItem(REGION_KEY); } catch {}
+  async function toCave() {
+    if (writeSave()===false && !await confirmUnsavedReload()) return;
+    try { localStorage.removeItem(REGION_KEY); sessionStorage.setItem(lobbyKey,'1'); }
+    catch { return CoopUI.error(bi('无法切换到洞穴，请检查浏览器存储权限','Could not switch to the cave. Check browser storage permissions.')); }
+    reloadingForSlots=true;
     CareerVault.reload();
   }
   const notice=text=>{ try { sessionStorage.setItem(noticeKey,text); } catch {} };
@@ -493,7 +523,35 @@ const Coop = (() => {
   function cutBlock(line) {
     if (!trip || detached) return '';
     if (reconnecting) return '网络中断，重新连接后再收';
+    if (picking) return bi('正在确认收回','Confirming pickup');
     return line && now()-line.grew<8000 ? '队友正在布这条绳，稍后再收' : '';
+  }
+  // 全服共探在服务器确认后才增加背包数量。好友房和旧服务器沿用逐条通知。
+  // 一个请求只带一件物品，未收到回执时沿用序号重发，避免收两次。
+  let picking=null, pickupSeq=0;
+  function collect(type,target,putAway) {
+    if (!started || !trip?.shared || room?.pickupAck!==1 || detached) return false;
+    const key=type==='unrope' ? lineKey(target) : target.id;
+    if (!key || key.startsWith('own:')) return false;
+    if (picking || reconnecting || leaving) return true;
+    const msg={type,pickup:++pickupSeq,...(type==='unrope'?{key}:{id:key})};
+    picking={key,msg,putAway,dive:game.dives,sent:now(),tries:1};
+    // 刚入水或刚刚恢复帧率时，服务器可能还只知道上一处坐标。
+    broadcast({type:'pose',p:sample()});
+    broadcast(msg);
+    return true;
+  }
+  function finishPickup(e) {
+    if (!picking || picking.msg.pickup!==e.seq) return;
+    const {key,msg,putAway,dive}=picking;
+    picking=null;
+    if (e.result==='far') return toast(bi('还没收回，请靠近后再试','Move closer and try again'));
+    if (e.result!=='ok' && e.result!=='gone') return;
+    if (msg.type==='unrope') heardCut(key,true);
+    else if (msg.type==='unglow') heardTake(key);
+    else heardUnsign(key);
+    if (e.result==='gone') return toast(bi('已经被收走了','Already picked up'));
+    if (game.state==='diving' && game.dives===dive && !game.diver.dead) putAway();
   }
   function cutLine(line) {
     const key=trip && started && !detached && lineKey(line);
@@ -502,7 +560,7 @@ const Coop = (() => {
     broadcast({type:'unrope',id:line.netId,key});
     scheduleMapUpdate();
   }
-  function heardCut(key) {
+  function heardCut(key,picked=false) {
     if (typeof key!=='string' || !/^(?:base|[a-f0-9]{12}):\d{1,12}$/.test(key)) return;
     cutKeys.add(key);
     const line=lines.get(key)||game.lines.find(l=>lineKey(l)===key), d=game.diver;
@@ -513,7 +571,7 @@ const Coop = (() => {
     LineRetrieve.drop(line,false);
     rebuildSoon(); scheduleMapUpdate();
     if (laying) UI.toast('正在布的绳被队友收走了，请重新系线','warn',5000);
-    else if (held) UI.toast('手中的引导绳被队友收走了','warn',5000);
+    else if (held && !picked) UI.toast('手中的引导绳被队友收走了','warn',5000);
   }
   function takeGlow(g) {
     if (!trip || !started || detached || !g.id) return;
@@ -552,6 +610,7 @@ const Coop = (() => {
   function sign(s) {
     if (!trip || !started || detached) return null;
     const id=room.me+':'+(++signSeq), by=nameOf(room,room.me);
+    if (trip.shared) broadcast({type:'pose',p:sample()});
     broadcast(signPacket({...s,id,by}));
     s.sent=!reconnecting;
     return {id,by};
@@ -724,6 +783,7 @@ const Coop = (() => {
       return;
     }
     if (e.type==='world' && trip?.shared && trip.run===e.run) return worldUpdate(e);
+    if (e.type==='pickupAck' && trip?.shared && trip.run===e.run) return finishPickup(e);
     if (e.type==='surveyAck' && trip?.run===e.run) {
       if (outbox[0]?.seq===e.seq) outbox.shift();
       return;
@@ -843,6 +903,15 @@ const Coop = (() => {
     if (mud.length && p.state==='diving') p.mud=mud;
     peers.set(room.me,p); broadcast({type:'pose',p});
     if (trip.shared && !detached) {
+      if (picking && time-picking.sent>2000) {
+        if (picking.tries>=4) {
+          picking=null;
+          toast(bi('未收到收回确认，请稍后重试','Pickup unconfirmed. Try again later.'));
+        } else {
+          picking.sent=time; picking.tries++;
+          broadcast(picking.msg);
+        }
+      }
       const on=UI.showPlayers && (game.mapOpen || Dock.computer);
       if (on!==chartOn) {
         chartOn=on;
@@ -950,7 +1019,7 @@ const Coop = (() => {
   let chatSerial=Date.now();
   function chat(text) {
     if (!roomsReady() || !room || leaving || detached || reconnecting) return false;
-    if (net.web) { net.chat(text); return true; }
+    if (net.web) return net.chat(text);
     const id=++chatSerial;
     CoopChat.add({id:room.me+':'+id,from:room.me,name:nameOf(room,room.me),text,at:Date.now()});
     for (const m of room.members) send(m.id,{type:'chat',id,text});
@@ -969,7 +1038,7 @@ const Coop = (() => {
     get browsing(){return browsing;},
     get reconnecting(){return reconnecting;},
     get latency(){return net.latency||0;},
-    glow,
+    glow,collect,
     nameOf:id=>names.get(id)||nameOf(room,id),get links(){return links;},get gone(){return gone;},
     get room(){return room;},get trip(){return trip;},get ready(){return ready;},get loaded(){return loaded;},
     get started(){return started;},get waiting(){return !!trip && !started;},get detached(){return detached;},

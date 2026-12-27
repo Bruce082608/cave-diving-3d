@@ -13,6 +13,9 @@ const I18N = (() => {
   // 第 50 期：存档文件、告示牌、遗体回收
   Object.assign(EXACT, {
     "导出存档": "Export", "导入存档": "Import", "导入": "Import", "替换并导入": "Replace & import",
+    "导出本页进度": "Export this session",
+    "清空选择": "Clear selection",
+    "单人进度用存档文件转移": "Transfer solo saves by file",
     "同时合并生涯档案（勋章、图鉴、累计记录）": "Also merge career (medals, atlas, totals)",
     "去网页版联机": "Play co-op online",
     "图鉴与成就一起带过去": "Your atlas and medals come along",

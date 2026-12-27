@@ -159,7 +159,8 @@ body.touch #updateLog :is(input,select){touch-action:manipulation;-webkit-user-s
 #feedbackDialog #mailLogin .primary{background:#ffd98f;color:#142b27;font-weight:600}
 #feedbackDialog #mailLogin button{padding:.45em 1.3em;font-size:.95em}
 #mailBatch{margin-top:.5em;padding:.35em .5em;border-radius:5px;background:#ffd98f1f}
-#mailPicked{flex:1;text-align:center;font-size:.85em;color:#ffd598}
+#feedbackDialog #mailPicked{flex:1;text-align:center;font-size:.85em;color:#ffd598;padding:3px;border:0;background:none;box-shadow:none}
+#mailPicked::after{content:' ×'}
 #mailBatch button:disabled{opacity:.45}
 #mailScroll i{font-style:normal;font-size:.76em;line-height:1.6;padding:0 .6em;border-radius:99px;margin-right:auto;color:#0d2c2a;background:#9fd3c4}
 #mailScroll i[data-status=done]{background:#ffd98f}
@@ -228,12 +229,21 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
 #menu .mbtns button{letter-spacing:.15em;min-height:clamp(42px,6.35dvh,92px);font-size:clamp(18px,min(1.55vw,2.84dvh),38px)}
 #menu #btnContinue{font-size:clamp(21px,min(1.98vw,3.67dvh),46px);font-weight:bold;min-height:clamp(48px,7.8dvh,112px)}
 #menu #btnCoop svg{display:none}
+#menu #saveProblem{position:absolute;z-index:4;top:max(1.5dvh,env(safe-area-inset-top));right:max(3vw,env(safe-area-inset-right));
+  width:max-content;box-sizing:border-box;max-width:48vw;display:flex;align-items:center;gap:12px;background:#111b1ef5;border:1px solid #f3c47a99;
+  color:#ffe0a6;border-radius:12px;padding:2px 12px;font-size:clamp(12px,1.6dvh,16px);line-height:1.25}
+#menu #saveRescue{color:#fff3d7;text-decoration:underline;text-underline-offset:3px;min-height:32px;font-size:inherit;white-space:nowrap}
+#menu.survey #saveProblem{display:none}
+@media(max-height:650px) and (orientation:landscape){
+  #menu #saveProblem:not(.hidden) ~ #menuMap .holoHead{display:none}
+}
 .mbtns small,#diveTotals,#censusTotal,#menu .warnline{font:400 clamp(12px,1vw,21px)/1.6 var(--f-sans);letter-spacing:.055em;color:#aec9c6}
 .mbtns small{margin-left:1.4em}
 #newSite{max-width:min(40em,46vw);margin:1.1em 0 0;font:400 clamp(12px,1vw,21px)/1.65 var(--f-sans);letter-spacing:.04em;color:#dcebe6;text-shadow:0 1px 4px #000,0 0 10px #001316}
 #newSite a{color:#f4cf7a;font-weight:600;text-underline-offset:.2em}
 #newSite a:hover{color:#ffe4a6}
 #newSite small{display:block;margin:0;font-size:.92em;color:#aec9c6}
+#newSite.fileSite small{display:inline-block;margin-left:1em;letter-spacing:0}
 #censusTotal{margin-top:.5em}
 #censusTotal b{color:#f0cf95;font-weight:600}
 #diveTotals,#menu .warnline{max-width:37vw;margin-top:1.2em}
@@ -316,6 +326,32 @@ body.touch #loading,body.touch #loading *{touch-action:pan-y}
   #btnSurvey{word-spacing:normal}
   #menu #titleFoot button{letter-spacing:0}
   #menu #titleFoot #btnFeedback{margin-left:0;--mail-size:56px}
+}
+@media(max-height:410px) and (orientation:landscape){
+  #menu #titleFoot #btnFeedback{--mail-size:clamp(50px,7vw,62px);margin-top:0;gap:1px}
+  #menu .mbtns small{letter-spacing:0;margin-left:.75em}
+  #menu #newSite.fileSite{white-space:nowrap}
+  #menu #newSite.fileSite small{font-size:11px;margin-left:.8em}
+}
+/* 最窄的横屏让存档百分比和英文按钮分行，给地图按钮留出完整的触控区域。 */
+@media(max-width:780px) and (orientation:landscape){
+  #menu:not(.survey) .holoBar{left:auto;min-width:100%;right:0}
+  #menu:not(.survey) #titleFoot{flex-wrap:nowrap;column-gap:clamp(7px,1.5vw,10px)}
+  html[lang="en"] #menu:not(.survey) #titleFoot button{letter-spacing:0}
+  #menu #titleFoot #btnSurvey{white-space:normal;text-wrap:balance;max-width:6.25em;line-height:1.25}
+  html[lang="en"] #menu #titleFoot #btnUpdates{width:4.1em;line-height:1.1;text-align:center}
+  html[lang="en"] #menu #titleFoot #btnFeedback{width:5.2em;text-align:center;line-height:1.1;--mail-size:50px}
+}
+@media(max-width:620px) and (orientation:landscape){
+  #menu:not(.survey) #titleFoot{column-gap:7px}
+  html[lang="en"] #menu #titleFoot button{font-size:11px}
+  #menu #titleFoot #btnSurvey{max-width:6em}
+  html[lang="en"] #menu #titleFoot #btnUpdates.unread::after{top:.25em;right:0}
+  #menu #titleFoot #btnFeedback{margin-left:0}
+  html[lang="en"] #menu #btnCarry small{font-size:11px}
+}
+@media(max-height:370px) and (orientation:landscape){
+  html[lang="en"] #menu .mcol h1{font-size:clamp(20px,3.8vw,24px);max-width:54vw;line-height:1;margin-bottom:5px}
 }
 
 

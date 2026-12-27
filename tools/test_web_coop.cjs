@@ -151,6 +151,18 @@ async function run(browser, url) {
     for (const p of pages) assert.deepEqual(await p.evaluate(()=>__dbg.Signs.list.map(s=>[s.id,s.text,s.wall])),[['base:0','出发前立的牌',false],['base:1','留着',true]])
     assert.deepEqual(await host.evaluate(()=>__G.coop.owner),{slot:hostMap.slot,seed:2617})
     assert.equal(await guest.evaluate(()=>__G.coop.owner),null)
+    // 同一种子的新存档不能被出发时的旧地图替换。只在这个同步调用内模拟另一个页面。
+    assert(await host.evaluate(()=>{
+      const api=__G.coop, key='wuguang_cave_slots_v3', i=api.owner.slot;
+      const before=localStorage.getItem(key), slots=JSON.parse(before);
+      if (!api.trip.ownerRevision) return false;
+      slots[i].updatedAt+=3000;
+      slots[i].laid=[];
+      const changed=JSON.stringify(slots);
+      localStorage.setItem(key,changed);
+      try { return !__dbg.CoopMap.save(api.owner) && localStorage.getItem(key)===changed; }
+      finally { localStorage.setItem(key,before); }
+    }),'房主的存档更新后，旧远征不应再覆盖布线')
     console.log('Host save map shared with the team')
     // 出发刷新后保留房间里的聊天；回车打字时移动键不生效，发送后收起
     await said(guest,'先在平台集合')
@@ -488,7 +500,9 @@ async function run(browser, url) {
       __dbg.tp(0,-5,lead?0:4)
       if (lead) Object.assign(__G.diver,{hasDpv:true,dpvOn:true,dpvBat:100})
     },i===1)))
-    await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet && p.speed<.09))
+    // 收到动作包和下一帧把手臂贴到握把上是两件事，不能在切换前一帧量待机的手腕。
+    await host.waitForFunction(()=>[...__G.coop.peers.values()].some(p=>p.id && p.dpv && !p.jet && p.speed<.09) &&
+      __dbg.scene.getObjectByName('RemoteDiver')?.getObjectByName('Scooter')?.scale.x===1)
     // 两只手套固定在握把上，前臂末端必须与握把坐标系中的腕骨重合。
     async function checkGrip() {
       const errors=await host.evaluate(()=>{
@@ -558,7 +572,11 @@ async function run(browser, url) {
     await host.close()
     await guest.waitForFunction(() => __G.coop.room.host===__G.coop.room.me && __G.coop.room.members.length===1)
     await guest.click('#dockExit')
+    // 同测试两人菜单时一样，等抬腕动画结束，避免点到移动中的按钮。
+    await guest.waitForSelector('#pause:not(.hidden) #btnAbort',{visible:true,timeout:4000})
+    await guest.waitForFunction(()=>document.querySelector('.wristShell').getAnimations().every(a=>a.playState==='finished'))
     await guest.click('#btnAbort')
+    await guest.waitForSelector('#coopLeave[open] #leaveConfirm',{visible:true,timeout:4000})
     await Promise.all([guest.waitForNavigation({waitUntil:'domcontentloaded',timeout:90000}), guest.click('#leaveConfirm')])
     await loaded(guest)
     assert(await guest.$eval('#updateLog',d=>!d.open))

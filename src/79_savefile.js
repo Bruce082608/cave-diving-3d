@@ -36,24 +36,25 @@ const SaveFile = (() => {
     if (!Object.hasOwn(DIFFICULTIES,out.mode)) out.mode='normal';
     return out;
   }
-  // world 给出时按那张固定地图核对，否则先按种子生成一遍洞穴
-  function clean(s, world=null) {
+  // 固定地图只需要核对编号范围。随机洞穴要先按种子生成，窄洞编号可能不连续。
+  function clean(s, region=null) {
     if (!s || typeof s!=='object' || !Number.isSafeInteger(s.seed) || !s.seed) throw Error('文件里没有可用的存档');
     const gen=Array.isArray(s.gen) && s.gen.length<=8 && s.gen.every(g=>g===null || (g && Array.isArray(g.p) && g.p.length<=512 &&
       g.p.every(Number.isSafeInteger) && Number.isSafeInteger(g.n))) ? s.gen.map(g=>g && {p:[...g.p],n:g.n}) : undefined;
     // 先生成一遍这座洞穴。编号对不上的地点和窄洞不带进来，免得进游戏后才出错。
-    let w=world;
-    if (!w) try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
+    let w;
+    if (!region) try { w=generateWorld(s.seed,WORLD_CODE(),gen||false); } catch { throw Error('存档里的洞穴无法生成，文件可能已损坏'); }
     const int=max=>v=>Number.isSafeInteger(v) && v>=0 && v<max;
+    const sites=region ? region.sites : w.cenotes.length;
     const difficulty=Object.hasOwn(DIFFICULTIES,s.difficulty)?s.difficulty:undefined;
     const out={
-      seed:s.seed, gen:gen||w.gen, updatedAt:num(s.updatedAt,Date.now(),1,864e13), difficulty,
-      discovered:[...new Set(list(s.discovered,4096,int(w.nodes.length)))],
+      seed:s.seed, gen:gen||w?.gen, updatedAt:num(s.updatedAt,Date.now(),1,864e13), difficulty,
+      discovered:[...new Set(list(s.discovered,4096,int(region ? region.places : w.nodes.length)))],
       cells:list(s.cells,400000,k=>Number.isSafeInteger(k) && k>=-16777216 && k<33554432),
-      discSq:list(s.discSq,4096,i=>w.squeezes.some(q=>q.id===i)),
-      exploreFrac:num(s.exploreFrac,0,0,1), discoveredNamed:count(s.discoveredNamed,0,4096), namedTotal:w.nodes.filter(n=>n.name).length,
+      discSq:list(s.discSq,4096,region ? int(region.squeezes) : i=>w.squeezes.some(q=>q.id===i)),
+      exploreFrac:num(s.exploreFrac,0,0,1), discoveredNamed:count(s.discoveredNamed,0,4096), namedTotal:region ? region.named : w.nodes.filter(n=>n.name).length,
       trails:list(s.trails,60,a=>xyz(a,60000)).map(a=>[...a]), laid:list(s.laid,2000,a=>xyz(a,60000)).map(a=>[...a]), laidColors:cleanLaidColors(s.laidColors),
-      lastCenote:int(w.cenotes.length)(s.lastCenote)?s.lastCenote:0,
+      lastCenote:int(sites)(s.lastCenote)?s.lastCenote:0,
       dives:count(s.dives), maxDepthEver:num(s.maxDepthEver,0,0,400), totalDist:num(s.totalDist,0,0,1e9),
       cns:num(s.cns,0,0,1000), restMinutes:count(s.restMinutes,720,1440), inWater:s.inWater===true, supplyInstalled:s.supplyInstalled===true,
       pendingRest:['rescue','rest','interrupted'].includes(s.pendingRest)?s.pendingRest:'',
@@ -80,14 +81,15 @@ const SaveFile = (() => {
       out.loadout.mixes=list(s.loadout.mixes,STAGE_MAX,isGas);
       if (Object.hasOwn(CCR.presets,s.loadout.diluent)) out.loadout.diluent=s.loadout.diluent;
       if (CCR.setpoints.includes(s.loadout.setpoint)) out.loadout.setpoint=s.loadout.setpoint;
-      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y,gas})=>({type,x,y,...(type==='stageMix' && isGas(gas)?{gas}:{})}));
+      // 五个侧挂位不占背包格，装满时布局里最多有 21 件。
+      out.loadoutGrid=list(s.loadoutGrid,PACK_CAP+STAGE_MAX,i=>i && Object.hasOwn(PACK_ITEMS,i.type) && Number.isInteger(i.x) && Number.isInteger(i.y)).map(({type,x,y,gas})=>({type,x,y,...(type==='stageMix' && isGas(gas)?{gas}:{})}));
     }
     if (s.divelog && typeof s.divelog==='object') {
       out.divelog={v:1,list:list(s.divelog.list,80,r=>r).map(dive).filter(Boolean)};
       const open=dive(s.divelog.open);
       if (open) out.divelog.open=open;
     }
-    out.plan=DivePlanner.restore(s.plan,w);
+    out.plan=DivePlanner.restore(s.plan,sites);
     return out;
   }
   function read(raw) {
@@ -95,9 +97,15 @@ const SaveFile = (() => {
     try { data=JSON.parse(raw); } catch { throw Error('这不是本游戏导出的存档文件'); }
     if (data?.kind!==KIND) throw Error('这不是本游戏导出的存档文件');
     if (!(data.version<=VERSION)) throw Error('存档来自更新的游戏版本，请先更新游戏');
-    // 第二水域的进度只有带着那张地图的版本才能核对
-    const sea=data.sea && typeof SeaSave!=='undefined' ? SeaSave.clean(data.sea,data.slot?.seed) : null;
-    return {slot:clean(data.slot),sea,career:data.career && typeof data.career==='object'?data.career:null};
+    const slot=clean(data.slot), rawSea=data.sea;
+    let sea=null;
+    if (rawSea != null) {
+      if (!REGION_LAYOUT || rawSea.v!==2 || (rawSea.home != null && rawSea.home!==slot.seed))
+        throw Error(bi('帕劳进度与这个存档不匹配，未导入', 'Palau progress does not match this save. Nothing was imported.'));
+      const zones=[...new Set(list(rawSea.zones,200,id=>REGION_LAYOUT.zones.includes(id)))];
+      sea={v:2,home:slot.seed,zones,...clean({...rawSea,seed:REGION_LAYOUT.seed,gen:undefined},REGION_LAYOUT)};
+    }
+    return {slot,sea,career:data.career && typeof data.career==='object'?data.career:null};
   }
   function pack(slot,career,sea=null) {
     return JSON.stringify({kind:KIND,version:VERSION,exportedAt:new Date().toISOString(),slot,career,...(sea?{sea}:{})});
@@ -120,11 +128,27 @@ const SaveFile = (() => {
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     return true;
   }
+  async function backup(index) {
+    const caves=loadAllSlots(), regions=loadRegionSlots();
+    if (!StoredSlots.broken(caves,index) && !StoredSlots.broken(regions,index))
+      throw Error(bi('存档已变化，请重新打开','Save changed. Reopen the archive.'));
+    const slot=StoredSlots.original(caves,index), sea=StoredSlots.original(regions,index);
+    return deliver('洞潜存档'+(index+1)+'-待恢复.json',pack(slot,DiveProfile.dump(),sea));
+  }
   async function save(index) {
-    if (index===game.slot) writeSave(); else DiveProfile.save();
-    const slot=loadAllSlots()[index];
+    const failed=index===game.slot && writeSave()===false;
+    if (index!==game.slot) DiveProfile.save();
+    // 浏览器额度用完或标签页有冲突时，仍然能从内存中带走这次潜水。
+    let slot=loadAllSlots()[index], sea=regionProgress(index);
+    if (failed) {
+      if (SEA) ({slot,sea}=SEA.exportSave());
+      else {
+        if (slot?.seed!==game.world.seed) sea=null;
+        slot=slotData();
+      }
+    }
     if (!slot) throw Error('这个存档位是空的');
-    return deliver(filename(slot,index),pack(slot,DiveProfile.dump(),regionProgress(index)));
+    return deliver(filename(slot,index),pack(slot,DiveProfile.dump(),sea));
   }
   function choose() {
     return new Promise(resolve=>{
@@ -137,24 +161,28 @@ const SaveFile = (() => {
       document.body.append(input); input.click();
     });
   }
-  // 返回 true 表示已写入。写入一次完成，存储不足时原存档保持不变。
+  // 导入总是替换整个存档位。即使洞穴种子相同，也不拼上旧档里的帕劳地图。
   async function load(index) {
     const file=await choose();
     if (!file) return false;
     if (file.size>MAX_BYTES) throw Error('文件过大，不是本游戏的存档');
     const {slot,career,sea}=read(await file.text()), old=loadAllSlots()[index];
-    const about=`洞穴 #${slot.seed} · ${(DIFFICULTIES[slot.difficulty]||DIFFICULTIES.normal).name} · 探索 ${(slot.exploreFrac*100).toFixed(1)}% · 下潜 ${slot.dives} 次 · 保存于 ${fmtSaveTime(slot.updatedAt)}`;
-    const answer=await stationConfirm(`导入到存档位 ${index+1}`,about+'\n'+(old?`存档位 ${index+1} 里的洞穴 #${Number(old.seed)} 会被替换，无法撤销。`:'这个存档位目前是空的。'),
+    const about=`洞穴 #${slot.seed} · ${logDifficulty(slot)} · 探索 ${(slot.exploreFrac*100).toFixed(1)}% · 下潜 ${slot.dives} 次 · 保存于 ${fmtSaveTime(slot.updatedAt)}`;
+    const oldSea=regionProgress(index);
+    const regionNote=sea ? bi(`\n同时导入帕劳 · 下潜 ${sea.dives} 次`, `\nIncludes Palau · ${sea.dives} dives`)
+      : oldSea ? bi('\n文件不含帕劳，原有帕劳进度会被清除。','\nThis file has no Palau save. Existing Palau progress will be cleared.') : '';
+    const answer=await stationConfirm(`导入到存档位 ${index+1}`,about+regionNote+'\n'+(old?`存档位 ${index+1} 里的洞穴 #${Number(old.seed)} 会被替换，无法撤销。`:'这个存档位目前是空的。'),
       old?'替换并导入':'导入',career?'同时合并生涯档案（勋章、图鉴、累计记录）':'');
     if (!answer) return false;
     const slots=loadAllSlots();
-    slots[index]=slot;
-    try { saveAllSlots(slots); }
-    catch { throw Error('浏览器存储空间不足，原存档没有改动'); }
-    if (sea) SeaSave.put(index,sea);
+    if (slotRevision(slots[index])!==slotRevision(old) || slotRevision(regionProgress(index))!==slotRevision(oldSea))
+      throw Error(bi('确认期间存档已变化，请重新选择', 'This save changed. Please select it again.'));
+    slots[index]={...slot, updatedAt:Date.now()};
+    try { replaceSlot(slots,index,sea && {...sea,updatedAt:Date.now()}); }
+    catch { throw Error(bi('写入失败，原存档未更改。请检查浏览器存储空间。','Import failed. Original save kept. Check browser storage.')); }
     if (career && answer.checked) DiveProfile.absorb(career);
     if (index===game.slot) reloadForSlots();
     return true;
   }
-  return {save,load,read,pack,clean,filename};
+  return {save,backup,load,read,pack,clean,filename};
 })();

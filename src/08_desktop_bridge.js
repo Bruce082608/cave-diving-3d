@@ -15,6 +15,7 @@ const DesktopBridge = (() => {
     'wuguang_coop_name_v1',
     'wuguang_coop_public_v1',
     'cave.chart.players',
+    'cave.chart.labels',
     'wuguang_cave_lang_v1',
   ]);
   const syncedAchievements = new Set();

@@ -1014,6 +1014,28 @@ function shaftLimits(pts) {
 }
 
 // ---------- 永久引导绳网络：连接所有天坑、大厅与重要深层垂直干道 ----------
+// 抽稀绳路和把绳结移到岩钉上时，都要检查相邻系点之间的净空。
+function guidelineSpanClear(a, b, minF, minStep = 0.28, uniform = false) {
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  const L = Math.hypot(dx, dy, dz);
+  if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
+  if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
+  if (L > minStep * 2.5) {
+    if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
+    if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
+  }
+  const inv = 1 / L;
+  // 洞厅和窄缝交界处，岩面起伏会突然改变。最终定线时不要依赖单点的净空来扩大步长。
+  if (uniform) minStep = L / Math.ceil(L / minStep);
+  for (let d = minStep; d < L; ) {
+    const t = d * inv;
+    const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
+    if (f < minF) return false;
+    d += uniform ? minStep : Math.max(minStep, (f - minF) * 0.52);
+  }
+  return true;
+}
+
 // 所有交汇节点先确定唯一锚点并锁定端点，保证分支严格相连（零断连）；
 // 每条边沿洞底或竖井单侧岩壁平滑布设，按通视与净空拆分为紧绷的系点跨段，并附带真实岩面锚点。
 function buildGuidelines(world) {
@@ -1082,24 +1104,6 @@ function buildGuidelines(world) {
     }
     return WF.field(p.x, p.y, p.z) >= minF;
   };
-  const segClear = (a, b, minF, minStep = 0.28) => {
-    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-    const L = Math.hypot(dx, dy, dz);
-    if (L < 1e-4) return WF.field(a.x, a.y, a.z) >= minF;
-    if (WF.field(a.x + dx * 0.5, a.y + dy * 0.5, a.z + dz * 0.5) < minF) return false;
-    if (L > minStep * 2.5) {
-      if (WF.field(a.x + dx * 0.25, a.y + dy * 0.25, a.z + dz * 0.25) < minF) return false;
-      if (WF.field(a.x + dx * 0.75, a.y + dy * 0.75, a.z + dz * 0.75) < minF) return false;
-    }
-    const inv = 1 / L;
-    for (let d = minStep; d < L; ) {
-      const t = d * inv;
-      const f = WF.field(a.x + dx * t, a.y + dy * t, a.z + dz * t);
-      if (f < minF) return false;
-      d += Math.max(minStep, (f - minF) * 0.52);
-    }
-    return true;
-  };
   const RING8 = Array.from({ length: 8 }, (_, k) => [Math.cos(k * Math.PI / 4), Math.sin(k * Math.PI / 4)]);
   const RING6D = Array.from({ length: 6 }, (_, k) => [Math.cos(k * Math.PI / 3) * 0.71, -0.704, Math.sin(k * Math.PI / 3) * 0.71]);
   const RING4U = Array.from({ length: 4 }, (_, k) => [Math.cos(k * Math.PI / 2) * 0.76, 0.65, Math.sin(k * Math.PI / 2) * 0.76]);
@@ -1140,13 +1144,39 @@ function buildGuidelines(world) {
     }
     return best ? { hit: finishHit(best), dir: new V3(bestDx, 0, bestDz) } : null;
   };
+  // 洞厅与竖井叠在一起时，固定绳结可能比隧道中线低十几米。沿中线反复二分会把
+  // 绳子带回上层，最后一跨仍可能穿过岩棚。就地找一个能同时看见两端的系点。
+  const bypassRock = (a, b, clearance) => {
+    const axis = b.clone().sub(a), count = Math.ceil(axis.length() / .10);
+    if (count < 2) return null;
+    const q = new V3(), p = new V3();
+    let worst = clearance;
+    for (let i = 1; i < count; i++) {
+      q.lerpVectors(a, b, i/count);
+      const f = WF.field(q.x, q.y, q.z);
+      if (f < worst) { worst = f; p.copy(q); }
+    }
+    if (worst >= clearance) return null;
+    WF.grad(p.x, p.y, p.z, g3, .2);
+    const out = new V3(...g3).projectOnPlane(axis.normalize());
+    if (out.lengthSq() < 1e-6) return null;
+    const side = new V3().crossVectors(axis, out.normalize());
+    for (let r = clearance - worst + .15; r <= 2.6; r += .2) {
+      for (const [x,y] of RING8) {
+        q.copy(p).addScaledVector(out, r*x).addScaledVector(side, r*y);
+        if (WF.field(q.x,q.y,q.z) >= clearance + .08 &&
+            guidelineSpanClear(a,q,clearance,.10,true) && guidelineSpanClear(q,b,clearance,.10,true)) return q;
+      }
+    }
+    return null;
+  };
   const ensureClearPath = (raw, cPts, minClear = 0.30) => {
     const n = raw.length;
     // 先将未锁定的端点逐级收回到安全的隧道中心线，绕开岩棚与石柱
     const shifted = new Uint8Array(n);
     shifted[0] = 5; shifted[n - 1] = 5;
     for (let i = 1; i < n; i++) {
-      if (segClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
+      if (guidelineSpanClear(raw[i - 1], raw[i], minClear + 0.04, 0.28)) continue;
       if (shifted[i - 1] >= 5 && shifted[i] >= 5) continue;
       for (const j of [i - 1, i]) {
         if (shifted[j] < 5) {
@@ -1163,7 +1193,7 @@ function buildGuidelines(world) {
     for (let i = n - 2; i >= 0; i--) stack.push([raw[i], raw[i + 1], cPts[i], cPts[i + 1], 0]);
     while (stack.length) {
       const [a, b, ca, cb, depth] = stack.pop();
-      if (segClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
+      if (guidelineSpanClear(a, b, minClear, 0.18) || depth >= 6 || a.distanceTo(b) < 0.32) {
         out.push(b);
         continue;
       }
@@ -1247,6 +1277,17 @@ function buildGuidelines(world) {
       } else {
         p = base.clone();
       }
+    }
+    // 竖井壁上可能有很薄的岩棚。粗略探底若落到岩棚背面，所有入射绳都会穿岩。
+    // 在各分支共用这个系点之前，沿洞厅中心到岩钉的方向退到第一片岩棚前。
+    const steps = Math.ceil(p.distanceTo(base) / .08);
+    const along = new V3();
+    let lastClear = 0;
+    for (let i = 1; i < steps; i++) {
+      along.lerpVectors(base,p,i/steps);
+      const water = WF.field(along.x,along.y,along.z);
+      if (water >= .42) lastClear = i;
+      if (water < .14) { p = base.clone().lerp(p,lastClear/steps); break; }
     }
     const rock = findNearestRock(p, 3.2, bias);
     lineNodes.set(nid, { nodeId: nid, pos: p, base: base.clone(), rock, deg: inc.length });
@@ -1355,7 +1396,17 @@ function buildGuidelines(world) {
           const isSteep = tun.style === 'shaft' || Math.abs(b.y - a.y) / (Math.hypot(b.x - a.x, b.z - a.z) + 0.01) > 0.55;
           if (WF.field((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5) > (isSteep ? 1.8 : 1.55)) continue;
         }
-        if (segClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+        if (guidelineSpanClear(a, b, 0.30, 0.34)) { chosen = j; break; }
+      }
+      // 抽稀时较长的候选跨都已验过通视，但保底选中的相邻两点还未经检查。
+      if (chosen === i + 1 && !guidelineSpanClear(raw[i],raw[chosen],.20,.18)) {
+        const back = raw[i+2];
+        if (back && raw[i].distanceTo(back) < .35 && guidelineSpanClear(raw[i],back,.30,.14)) {
+          chosen++;   // 两段原地折返，直接连到出口侧的那个点。
+        } else {
+          const knot = bypassRock(raw[i],raw[chosen],.30);
+          if (knot) W.push(knot);
+        }
       }
       W.push(raw[chosen].clone());
       i = chosen;
@@ -1375,7 +1426,7 @@ function buildGuidelines(world) {
         for (const frac of [0.9, 0.5]) {
           const cand = p.clone().lerp(goal, frac);
           if (WF.field(cand.x, cand.y, cand.z) < 0.38) continue;
-          if (segClear(prevP, cand, 0.30, 0.28) && segClear(cand, nextP, 0.30, 0.28)) {
+          if (guidelineSpanClear(prevP, cand, 0.30, 0.28) && guidelineSpanClear(cand, nextP, 0.30, 0.28)) {
             p.copy(cand);
             rk = findNearestRock(p, 2.9, bias) || rk;
             break;
@@ -1383,6 +1434,17 @@ function buildGuidelines(world) {
         }
       }
       tieRocks[k] = (rk && rk.dist <= 2.8) ? rk : null;
+    }
+
+    // 只对最后留下的跨段加密采样。极薄的岩脊可能落在两个自适应采样点之间。
+    for (let k = 1; k < W.length; k++) {
+      const a = W[k-1], b = W[k];
+      if (guidelineSpanClear(a,b,.14,.10,true)) continue;
+      const knot = bypassRock(a,b,.22);
+      if (!knot) continue;
+      W.splice(k,0,knot);
+      tieRocks.splice(k,0,findNearestRock(knot,2.8,null));
+      k++;
     }
 
     // 细分跨段并加入极轻的自然悬链线下垂（保证紧绷感，同时避免生硬尖角）

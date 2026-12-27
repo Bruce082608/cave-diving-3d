@@ -1,7 +1,7 @@
 // 网页和 Windows 共用组队界面，离线 HTML 保持单机菜单。
 // 首页是联机大厅：持续刷新公开房间，也能自建房间或凭加入码进私密房间。
 const CoopUI = (() => {
-  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true, palau=null, palauTimer=0;
+  let api, status, modal, busy=false, lobbyRooms=[], lobbyError='', lobbySig='', isPublic=true, palau=null, palauTimer=0, askingPalau=false;
   // 网页版：服务器上的在线人数（含自己），以及本房间全服邀请的冷却
   let online=null, inviteUntil=0, inviteRoom='', inviteTimer=0, inviteState='';
   const NICK_KEY='wuguang_coop_name_v1', PUBLIC_KEY='wuguang_coop_public_v1';
@@ -431,6 +431,7 @@ const CoopUI = (() => {
     CoopChat.sync();
     if (!r) {
       $('coopTitle').textContent='联机模式'; $('coopCount').textContent=status.web?'':'2–4 人';
+      if (status.web && !palauTimer && !askingPalau) askPalau();
       renderLobby();
       return;
     }
@@ -518,11 +519,17 @@ const CoopUI = (() => {
   // 帕劳的常驻房由单独的服务开着，大厅打开时每隔几秒问一次。没有这项服务就没有这张卡片。
   async function askPalau() {
     clearTimeout(palauTimer); palauTimer=0;
-    if (!modal?.open || api.room || !roomsReady() || !status.web) return;
-    palau=await api.palau();
-    if (palau) palau.saved=await PalauPack.saved();
-    renderLobby();
-    if (modal.open && !palauTimer) palauTimer=setTimeout(askPalau,8000);
+    if (askingPalau || !modal?.open || api.room || !roomsReady() || !status.web) return;
+    askingPalau=true;
+    try {
+      const result=await api.palau();
+      if (result) result.saved=await PalauPack.saved();
+      palau=result;
+      renderLobby();
+    } finally {
+      askingPalau=false;
+      if (modal.open && !api.room) palauTimer=setTimeout(askPalau,8000);
+    }
   }
   function palauCard() {
     const li=document.createElement('li'), b=document.createElement('button');
@@ -537,10 +544,12 @@ const CoopUI = (() => {
   }
   function renderLobby() {
     if (!modal?.open || api.room || !roomsReady()) return;
-    const q=$('lobbyFilter').value.trim().toLowerCase();
-    const match=lobbyRooms.filter(r=>r.shared || !q || `${r.name} ${r.host} ${r.id}`.toLowerCase().includes(q));
+    const norm=text=>text.normalize('NFKC').trim().toLowerCase();
+    const q=norm($('lobbyFilter').value);
+    const match=lobbyRooms.filter(r=>!q || norm([r.name,r.host,r.id,r.shared?'全服共探 常驻 无光之域 洞穴 shared dive cave lightless realm':''].filter(Boolean).join(' ')).includes(q));
+    const showSea=palau && (!q || norm('全服共探 帕劳 shared dive Palau '+palau.id).includes(q));
     const canJoin=r=>r.state==='open' || r.state==='refill';
-    const joinable=match.filter(canJoin).length+(palau?1:0);
+    const joinable=match.filter(canJoin).length+(showSea?1:0);
     $('lobbyScan').classList.toggle('off',!!lobbyError);
     $('lobbyStatus').textContent=lobbyError || (api.browsing?`持续搜索中 · ${joinable} 间可加入`:'正在搜索…');
     const sig=JSON.stringify([busy,q,lobbyError,match.map(r=>[r.id,r.name,r.host,r.title,r.witness,r.count,r.diff,r.state,r.capacity,r.rescue]),Census.shared,palau && [palau.count,palau.rescue,palau.saved]]);
@@ -560,17 +569,23 @@ const CoopUI = (() => {
       if (r.shared) {
         b.className='sharedWorld';
         b.querySelector('.rName').textContent='全服共探 · 常驻';
-        b.querySelector('.rMeta').textContent='正常 · '+(Census.shared?Census.text(Census.shared):'服务器自动存档')+(r.rescue>0?' · '+r.rescue+' 人待搜寻':'');
-        b.querySelector('.rSeats').textContent=r.count+' 人在此 · 随时加入';
+        const rescue=r.rescue>0 ? bi(r.rescue+' 人待搜寻 · ',r.rescue+' missing · ') : '';
+        b.querySelector('.rMeta').textContent=bi('正常 · ','Normal · ')+rescue+bi('服务器自动存档','Auto-save');
+        const counts=Census.shared;
+        b.querySelector('.rSeats').textContent=bi(r.count+' 人在此 · ',r.count+' here · ')+
+          (counts?.dives ? bi('累计 '+counts.dives+' 潜 · '+counts.deaths+' 人没回来',counts.dives+' dives · '+counts.deaths+' lost') : bi('随时加入','Join anytime'));
+        if (counts?.dives) b.title=Census.text(counts);
         b.querySelector('.rAct').textContent='进入';
-        b.setAttribute('aria-label',`全服共探，常驻地图，正常难度，${r.count} 人在此，进入`);
+        b.setAttribute('aria-label',bi(`全服共探，常驻地图，正常难度，${rescue}${r.count} 人在此，进入`,`Shared dive, permanent map, normal, ${rescue}${r.count} here, enter`));
       }
       li.append(b); return li;
     });
-    if (palau) rows.splice(match[0]?.shared?1:0,0,palauCard());
+    if (showSea) rows.splice(match[0]?.shared?1:0,0,palauCard());
     const note=text=>{ const li=document.createElement('li'); li.className='note'; li.textContent=text; return li; };
-    if (!match.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
-    $('lobbyList').replaceChildren(...rows);
+    if (!rows.length) rows.push(note(q?'没有匹配的房间。':lobbyError?'暂时无法获取房间列表。':'暂时没有公开房间。建一间，等队友来找你。'));
+    const list=$('lobbyList'), focused=list.contains(document.activeElement) && document.activeElement.dataset.code;
+    list.replaceChildren(...rows);
+    if (focused) [...list.querySelectorAll('button')].find(b=>b.dataset.code===focused)?.focus({preventScroll:true});
   }
   function open() {
     if (api.waiting && roomsReady()) return refresh();

@@ -1,12 +1,13 @@
 // 实际轨迹的深度剖面，横轴按最近一次有记录的下潜的采样顺序排列。
 function logSketch(save) {
-  const trail = save?.trails?.findLast(t => t.length >= 6);
+  const own = save?.lastRoute?.num === save?.dives && save?.lastRoute?.pts;
+  const trail = own?.length >= 6 ? own : save?.trails?.findLast(t => t.length >= 6);
   if (trail) {
     const count = Math.floor(trail.length / 3);
-    const depth = i => Math.max(0, -trail[i * 3 + 1]);
+    const depth = i => Math.max(0, -trail[i * 3 + 1] / (trail === own ? 10 : 1));
     let max = 1;
     for (let i = 0; i < count; i++) max = Math.max(max, depth(i));
-    const n = Math.min(count, 500);
+    const n = Math.min(count, trail === own ? 1200 : 500);
     const profile = Array.from({ length:n }, (_,i) => {
       const f = i/(n-1);
       return `${(38+f*336).toFixed(1)},${(26+depth(Math.round(f*(count-1)))*84/max).toFixed(1)}`;
@@ -16,7 +17,7 @@ function logSketch(save) {
       <path stroke="currentColor" fill="none" opacity=".55" d="M38 18 V110 H380 M38 26H380 M38 68H380" stroke-dasharray="4 3"/>
       <polyline points="${profile}" fill="none" stroke="currentColor" stroke-width="2"/>
       <g fill="currentColor" font-size="12"><text x="38" y="15">最近下潜　/　深度剖面</text>
-      <text x="6" y="30">0 m</text><text x="5" y="112">${Math.round(max)} m</text></g></svg>`;
+      <text x="6" y="30">0 m</text><text x="0" y="112">${max.toFixed(1)} m</text></g></svg>`;
   }
   // 尚未记录轨迹时印在页上的洞潜插画。
   return `<svg class="sketch" viewBox="0 0 390 144" aria-hidden="true">
@@ -37,14 +38,30 @@ function logSketch(save) {
   </svg>`;
 }
 
-function logbookHTML(slots, selected) {
+function logDifficulty(s) {
+  if (!s) return '未建档';
+  if (!s.difficulty && !s.dives) return bi('待选','Not set');
+  return (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name;
+}
+function logbookHTML(slots, selected, regions, sea) {
   const number = i => String(i+1).padStart(2,'0');
+  const broken = i => StoredSlots.broken(slots,i) || StoredSlots.broken(regions,i);
+  const damaged = bi('读取异常','Unreadable');
   const percent = s => ((s.exploreFrac || 0)*100).toFixed(1)+'%';
-  const s = slots[selected];
-  const index = slots.map((record,i) => `<button data-leaf="${i}" aria-pressed="${selected === i}" aria-label="存档位 ${i+1}${record ? '，探索 '+percent(record) : '，空'}">
+  const region = regions[selected], s = sea ? region : slots[selected];
+  const index = slots.map((slot,i) => {
+    const record = sea && regions[i] || slot;
+    const title = broken(i) ? damaged : !record ? '未建档' : record === regions[i] ? bi('帕劳','Palau') : '洞穴 #'+Number(slot.seed);
+    return `<button data-leaf="${i}" aria-pressed="${selected === i}" aria-label="存档位 ${i+1}${broken(i) ? '，'+damaged : record ? '，探索 '+percent(record) : '，空'}">
     <i>${number(i)}</i><span>存档位 ${i+1} ${i === game.slot && record ? '<em>当前</em>' : ''}
-    <small>${record ? '洞穴 #'+Number(record.seed) : '未建档'}</small></span>
-    <strong>${record ? percent(record) : '＋'}</strong></button>`).join('');
+    <small>${title}</small></span>
+    <strong>${broken(i) ? '!' : record ? percent(record) : '＋'}</strong></button>`;
+  }).join('');
+  const date = region ? `<div class="leafDate withMaps" role="group" aria-label="${bi('查看地图记录','View map records')}">
+    <button type="button" data-record-map="cave" aria-pressed="${!sea}">${bi('洞穴','Cave')}</button>
+    <button type="button" data-record-map="sea" aria-pressed="${sea}">${bi('帕劳','Palau')}</button>
+    ${sea ? '' : `<span>#${Number(s.seed)}</span>`}<time>${fmtSaveTime(s.updatedAt)}</time></div>` :
+    `<div class="leafDate">${s ? `洞穴 #${Number(s.seed)}　 /　 ${fmtSaveTime(s.updatedAt)}` : '尚无潜水记录'}</div>`;
   const stats = s ? [
     ['探索进度',percent(s)], ['已到地点',s.namedTotal ? `${s.discoveredNamed || 1} / ${s.namedTotal}` : (s.discovered || [0]).length],
     ['下潜次数',s.dives || 0], ['最大深度',s.maxDepthEver ? s.maxDepthEver.toFixed(1)+' m' : '—'],
@@ -55,11 +72,14 @@ function logbookHTML(slots, selected) {
     <button id="setClose" class="sm">返回</button></div>
   <article class="logLeaf" aria-live="polite">
     <header><span class="stationCode">DIVE LOG　 /　 ${number(selected)}</span>
-    <em>${s ? (DIFFICULTIES[s.difficulty] || DIFFICULTIES.normal).name : '未建档'}</em></header>
+    <em>${broken(selected) ? damaged : logDifficulty(s)}</em></header>
     <h2>存档位 ${selected+1}</h2>
-    <div class="leafDate">${s ? `洞穴 #${Number(s.seed)}　 /　 ${fmtSaveTime(s.updatedAt)}` : '尚无潜水记录'}</div>
+    ${broken(selected) ? '' : date}
     ${logSketch(s)}
-    ${s ? `<dl>${stats.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${broken(selected) ? `<p>${bi('这个位置有部分数据无法读取，原件已保留。可以导出原文件，再尝试导入其他空位。',
+      'Some data could not be read. The original is intact. Export it and try importing into an empty slot.')}</p>
+    <footer><button data-slot-backup>${bi('导出原文件','Export original')}</button><span class="leafNote" role="status"></span></footer>`
+    : s ? `<dl>${stats.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <footer>${selected === game.slot ? '<strong>✓ 当前使用</strong>' : `<button class="primary" data-slot-load="${selected}">切换载入</button>`}
     <button data-slot-reset="${selected}">重随新图</button><button class="danger" data-slot-del="${selected}">删除</button></footer>
     <div class="leafFiles"><button data-slot-out="${selected}">导出存档</button><button data-slot-in="${selected}">导入存档</button><span class="leafNote" role="status"></span></div>` :

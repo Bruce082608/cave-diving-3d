@@ -18,6 +18,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect y='3' width='32' height='26' rx='4' fill='%23bf402e'/%3E%3Cpath d='M1 5L31 27' stroke='%23fff9e7' stroke-width='5'/%3E%3C/svg%3E">
 <meta name="apple-mobile-web-app-title" content="我来负责惊慌失措">
 <meta name="application-name" content="我来负责惊慌失措">
 <title>我来负责惊慌失措 · 洞穴潜水</title>
@@ -528,7 +529,7 @@ body.touch #menuMapCanvas{filter:drop-shadow(0 0 6px rgba(90,210,255,.45))}
 @media(max-width:1000px){
   body:not(.touch) .achievementNotice{font-size:12px}
 }
-body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
+body.guide-open #achievementNotices,body:has(:is(#packOverlay,#panel,#mapView,#pause):not(.hidden)) #achievementNotices{visibility:hidden}
 #stagePicker,#signEditor{z-index:29;background:rgba(2,8,10,.35)}
 #signEditor .card{width:min(470px,94vw);padding:18px 20px}
 #signEditor h2{margin:0 0 10px;font-size:19px}
@@ -1582,6 +1583,11 @@ body.touch :is(#packOverlay,#panelCard,#surfaceCard) [data-quick-key]{touch-acti
 #dockExit:hover{opacity:1}
 #dockUse{bottom:8%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:17px;font-weight:500;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;isolation:isolate}
 #dockUse:disabled{display:none}
+#dockGuide{top:calc(max(12px,env(safe-area-inset-top)) + 50px);left:50%;transform:translateX(-50%);padding:6px 13px;max-width:72vw;
+  width:max-content;text-align:center;text-wrap:balance;border-radius:16px;background:#07191ee0;color:#fff9e7;font-size:14px;line-height:1.55}
+#dockGuide kbd{color:#f6d683;border-color:#f6d68370;font:600 1em var(--f-sans)}
+#dockUse[data-target="jump"] + #dockGuide{display:none}
+body.touch #dockGuide{font-size:12px;padding:4px 10px;max-width:62vw}
 #dockMap{top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);height:46px;padding:0 14px;white-space:nowrap;font-size:15px;letter-spacing:.12em;text-shadow:0 1px 4px #000,0 0 12px #000;opacity:.85}
 #dockMap:hover{opacity:1}
 #dockMap kbd{background:#fff7dc;border:none;color:#15201d;font:600 14px/1.65 var(--f-num);text-shadow:none;margin-right:8px;box-shadow:0 2px 4px #0007}
@@ -1868,6 +1874,7 @@ body.touch #dockUse::before{display:none}
 </div>
 
 <div id="menu" class="ov hidden">
+  <div id="saveProblem" class="hidden" role="alert"><span></span><button id="saveRescue">导出本页进度</button></div>
   <div class="mcol">
     <h1>我来负责惊慌失措</h1>
     <div class="sub"><i aria-hidden="true"></i>洞穴潜水　/　<span id="titleSite"></span><span id="census" hidden></span></div>
@@ -1928,7 +1935,7 @@ body.touch #dockUse::before{display:none}
         <select id="mailSort" aria-label="排序"><option value="new">最新动态</option><option value="hot">最多支持</option></select>
         <span id="mailState" role="status"></span><button id="mailRefresh">刷新</button>
       </div>
-      <div id="mailBatch" class="mailTools" hidden><button id="mailAll">选中本页待处理</button><span id="mailPicked"></span><button id="mailUnify">统一回复</button></div>
+      <div id="mailBatch" class="mailTools" hidden><button id="mailAll">选中本页待处理</button><button id="mailPicked" hidden title="清空选择" aria-label="清空选择"></button><button id="mailUnify">统一回复</button></div>
       <div id="mailScroll"><div id="mailPosts"></div><button id="mailMore" hidden>更早的留言</button></div>
     </section>
     <aside>
@@ -1958,6 +1965,7 @@ body.touch #dockUse::before{display:none}
   <button id="dockMap"><kbd></kbd>地图</button>
   <button id="dockExit" aria-label="返回菜单"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   <button id="dockUse" disabled></button>
+  <div id="dockGuide" hidden></div>
 </div>
 <div id="laptop" class="ov hidden" role="dialog" aria-label="岸上笔记本电脑">
   <div id="lcd">

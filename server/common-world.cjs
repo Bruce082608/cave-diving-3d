@@ -113,15 +113,15 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
     const glow=m.type==='unglow', id=glow?m.id:m.key ?? p.id+':'+m.id
     if (!keyOK(id)) return
     const key=(glow?'g':'')+id, row=getObject.get(key)
-    if (!row) return
+    if (!row) return 'gone'
     const data=JSON.parse(row.data)
-    if (!id.startsWith(p.id+':') && !beside(p,glow?[data.p]:data)) return
+    if (!id.startsWith(p.id+':') && !beside(p,glow?[data.p]:data)) return 'far'
     takeObject.run(key)
     if ([...room.players,...room.returning.values()].some(q=>id.startsWith(q.id+':'))) gone.add(key)
     share(p,glow?{unglow:[id]}:{unrope:[id]})
+    return 'ok'
   }
   function place(p,m) {
-    if (m.type==='unrope' || m.type==='unglow') return clear(p,m)
     if (m.type==='glow') {
       if (!keyOK(m.id) || !m.id.startsWith(p.id+':') || !point(m.p)) return
       const key='g'+m.id
@@ -151,10 +151,12 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
     if (typeof m.id!=='string' || !keyOK(m.id)) return
     if (m.type==='unsign') {
       const s=signs.get(m.id)
-      if (!s || (!m.id.startsWith(p.id+':') && !beside(p,[s.p]))) return
+      if (!s) return 'gone'
+      if (!m.id.startsWith(p.id+':') && !beside(p,[s.p])) return 'far'
       signs.delete(m.id); takeSign.run(m.id)
       if ([...room.players,...room.returning.values()].some(q=>m.id.startsWith(q.id+':'))) gone.add('s'+m.id)
-      return share(p,{unsign:[m.id]})
+      share(p,{unsign:[m.id]})
+      return 'ok'
     }
     const text=clean(m.text,40), {pose}=p
     if (!text || !m.id.startsWith(p.id+':') || signs.has(m.id) || gone.has('s'+m.id) || !point(m.p) || !R.vector(m.f) ||
@@ -168,6 +170,19 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
     const s={id:m.id,p:m.p.map(v=>Math.round(v*100)/100),f:m.f.map(v=>Math.round(v*1000)/1000),wall:m.wall===true,text,by:clean(p.name,16)}
     signs.set(s.id,s); saveSign.run(s.id,JSON.stringify(s))
     share(p,{signs:[s]})
+  }
+  // 同时收同一样东西时只有先到者能装进背包。每个玩家一次只等一笔确认，
+  // 断线重发同一序号只补发回执，不再删第二次。旧版页面不请求回执。
+  function pickup(p,m) {
+    const seq=m.pickup
+    if (seq==null) return m.type==='unsign'?sign(p,m):clear(p,m)
+    if (!Number.isSafeInteger(seq) || seq<1 || p.pickup?.seq>seq) return
+    if (p.pickup?.seq!==seq) {
+      const result=m.type==='unsign'?sign(p,m):clear(p,m)
+      if (!result) return
+      p.pickup={type:'pickupAck',run,seq,result}
+    }
+    send(p.socket,p.pickup)
   }
   // 分页读取，加载期间仍接收增量。引导绳按行读取后立刻发送，后续增量按下标续接。
   const page=db.prepare('SELECT rowid,* FROM objects WHERE rowid>? ORDER BY rowid LIMIT 8')
@@ -304,6 +319,7 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
         const a=p.pose.p,b=q.pose.p,d=(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2
         if (d<80**2) near.push({q,d})
       }
+      p.crowded=near.length>=4
       for (const {q} of near.sort((a,b)=>a.d-b.d).slice(0,8)) q.listeners.push(p)
     }
   },250).unref()
@@ -316,7 +332,7 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
       if (a.state==='shore') clearCarried(p)
       squad.pose(p)
     }
-    for (const q of p.listeners||[]) if (q.synced) send(q.socket,{type:'packet',from:p.id,data:m})
+    for (const q of p.listeners||[]) if (q.synced) send(q.socket,{type:'packet',from:p.id,data:m},q.crowded)
   }
   function packet(p,m,size) {
     if (!p.synced || m.v!==1) return
@@ -327,12 +343,13 @@ function commonWorld(file,run,send,{map=cave,...options}={}) {
     }
     if (m.type==='pose' && size<8192) return relay(p,m)
     if (m.type==='survey') return survey(p,m)
-    if (['rope','unrope','glow','unglow'].includes(m.type)) return place(p,m)
-    if (m.type==='sign' || m.type==='unsign') return sign(p,m)
+    if (['unrope','unglow','unsign'].includes(m.type)) return pickup(p,m)
+    if (m.type==='rope' || m.type==='glow') return place(p,m)
+    if (m.type==='sign') return sign(p,m)
     if (m.type==='body' && size<4096) return squad.packet(p,m)
     if (m.type==='request' && size<8192) request(p,m)
   }
   const squad=rescue({db,room,run,send,point,clean,sites:map.sites,...options})
-  return Object.assign(room,{catchup,forget,packet,relay,squad,close(){clearInterval(timer);squad.close();db.close()}})
+  return Object.assign(room,{pickupAck:1,catchup,forget,packet,relay,squad,close(){clearInterval(timer);squad.close();db.close()}})
 }
 module.exports={commonWorld,terrain}

@@ -4,6 +4,20 @@ const Dock = (() => {
   const local = new THREE.Vector3(), next = new THREE.Vector3();
   const actions = { computer: '操作笔记本电脑', gear: '选择装备', jump: '跳水' };
   const walking = () => game.state === 'shore' && !panel && !game.paused && !game.mapOpen;
+  function guideText() {
+    const boat = !!game.sea?.pin;
+    if (IS_TOUCH) return boat ? bi('向前推摇杆走到黄框，点「登艇出海」', 'Push the stick forward to the yellow box, then tap Board the boat')
+      : bi('向前推摇杆走到黄框，点「跳水」', 'Push the stick forward to the yellow box, then tap Dive');
+    const forward = '<kbd>' + K('fwd') + '</kbd>', jump = '<kbd>' + K('interact') + '</kbd>';
+    return bi('按住 ' + forward + ' 走到黄框，再按 ' + jump + (boat ? ' 登艇出海' : ' 跳水'),
+      'Hold ' + forward + ' to walk to the yellow box, then press ' + jump + (boat ? ' to board the boat' : ' to dive'));
+  }
+  function updateGuide() {
+    // 初次从帕劳开始的玩家也需要找到起跳点。海里没有洞穴的抓绳课程。
+    const show = guide && !game.school && !game.coop && !wristMode() && (!game.sea || game.dives===0);
+    $('dockGuide').hidden = !show;
+    if (show) $('dockGuide').innerHTML = guideText();
+  }
 
   // 队员在走道两侧面对彼此，避开左侧装备桌和前端的梯口。
   function teamStart(d) {
@@ -27,6 +41,7 @@ const Dock = (() => {
     if (game.coop?.started) teamStart(d);
     const place = $('dockPlace');
     place.textContent = sh.cen.name;
+    updateGuide();
     $('fade').style.opacity = 0;
     resetDesktopLook(45);
     update(0);
@@ -150,6 +165,7 @@ const Dock = (() => {
     $('pcRoute').replaceChildren(); $('pcRecords').replaceChildren();
     // 电脑里换过跳水点，合上后从对应平台出发。
     if (game.lastCenote !== sh.cen.id) { enter(game.lastCenote,guide); return; }
+    updateGuide();
     updateClickHint(); resetDesktopLook(45); lockPointer();
   }
   function use() {
@@ -314,5 +330,5 @@ const Dock = (() => {
     game.sea.openChart(id => { moveTo(id); DivePlanner.start(id); }, () => { $('laptop').classList.remove('hidden'); sites(); $('pcChart').focus({preventScroll:true}); });
   };
   $('pcClose').onclick = close; $('dockExit').onclick = menu; $('dockUse').onclick = use;
-  return {enter, update, walking, target, key, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
+  return {enter, update, walking, target, key, guideText, record, moveTo, sites: () => { if (panel === 'computer') sites(); }, get computer() { return panel==='computer'; }, get busy() { return !!panel; }};
 })();

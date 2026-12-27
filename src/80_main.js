@@ -18,18 +18,26 @@ const game = {
 };
 window.__G = game;
 
+// 切图、导入和自动保存都可能在不同标签页发生。只允许本页接着自己载入的那一版写。
+const slotRevision = s => s ? [s.seed, s.updatedAt || 0].join('/') : '';
+let openRevision = '', slotReadError = null;
 function loadAllSlots() {
   let arr = null;
+  slotReadError = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_SLOTS_KEY) || 'null');
-    if (Array.isArray(raw)) arr = raw.slice(0, MAX_SLOTS);
-  } catch (e) {}
+    const text = localStorage.getItem(SAVE_SLOTS_KEY);
+    if (text != null) arr = StoredSlots.decode(text);
+  } catch (e) {
+    // 解析失败不能当成「第一次玩」写回空数组，保留原件供恢复。
+    slotReadError = e;
+    return new Array(MAX_SLOTS).fill(null);
+  }
   if (!arr) {
     arr = new Array(MAX_SLOTS).fill(null);
     // 兼容迁移旧版单存档到 1 号存档位
     try {
       const legacy = JSON.parse(localStorage.getItem(LEGACY_SAVE_KEY) || 'null');
-      if (legacy && legacy.seed) {
+      if (legacy && StoredSlots.usable(legacy)) {
         legacy.updatedAt = legacy.updatedAt || Date.now();
         arr[0] = legacy;
         localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(arr));
@@ -40,7 +48,32 @@ function loadAllSlots() {
   return arr;
 }
 function saveAllSlots(slots) {
-  localStorage.setItem(SAVE_SLOTS_KEY, JSON.stringify(slots.slice(0, MAX_SLOTS)));
+  if (slotReadError) throw slotReadError;
+  localStorage.setItem(SAVE_SLOTS_KEY, StoredSlots.encode(slots));
+}
+// 替换存档位时同时处理两张图。先写会腾出空间的那项，后续写入失败则按相反顺序还原。
+function replaceSlot(slots, index, region = null, activate = null) {
+  if (slotReadError) throw slotReadError;
+  const regions = loadRegionSlots();
+  if (StoredSlots.broken(slots,index) || StoredSlots.broken(regions,index)) throw Error('不能覆盖无法读取的存档');
+  const writes = [[SAVE_SLOTS_KEY, StoredSlots.encode(slots)]];
+  if (region || regions[index]) {
+    regions[index] = region;
+    writes.push([REGION_SAVE_KEY, StoredSlots.encode(regions,true)]);
+  }
+  if (activate != null) writes.push([ACTIVE_SLOT_KEY, String(activate)]);
+  const set = (key, value) => value == null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
+  const changes = writes.map(([key, value]) => {
+    const old = localStorage.getItem(key);
+    return { key, value, old, growth: (value?.length || 0) - (old?.length || 0) };
+  }).filter(c => c.old !== c.value).sort((a, b) => a.growth - b.growth);
+  const done = [];
+  try {
+    for (const c of changes) { set(c.key, c.value); done.push(c); }
+  } catch (e) {
+    for (const c of done.reverse()) set(c.key, c.old);
+    throw e;
+  }
 }
 function genUniqueSeed(slots) {
   const used = new Set((slots || []).filter(Boolean).map(s => s.seed));
@@ -56,7 +89,8 @@ function getActiveSlotIndex(slots) {
     const n = parseInt(qsSlot, 10) - 1;
     if (n >= 0 && n < MAX_SLOTS) return n;
   }
-  const savedIdx = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY), 10);
+  let savedIdx;
+  try { savedIdx = parseInt(localStorage.getItem(ACTIVE_SLOT_KEY), 10); } catch {}
   if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx < MAX_SLOTS) return savedIdx;
   const firstUsed = slots.findIndex(Boolean);
   return firstUsed >= 0 ? firstUsed : 0;
@@ -64,7 +98,8 @@ function getActiveSlotIndex(slots) {
 function loadSave() {
   const slots = loadAllSlots();
   game.slot = getActiveSlotIndex(slots);
-  localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
+  openRevision = slotRevision(slots[game.slot]);
+  try { if (!slotReadError) localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot)); } catch (e) { saveFailed(e); }
   return slots[game.slot] || null;
 }
 function serializeCorpse(cp) {
@@ -95,22 +130,43 @@ function writeSave() {
   if (game.school) return;   // 训练水域不碰探索存档
   // 联机只由房主把全队地图写回出发时的存档，其余个人进度不动
   if (game.coop) { game.coop.saveMap(); return; }
-  if (SEA) { SEA.save(); return; }   // 第二水域有自己的存档，洞穴存档原样不动
+  if (SEA) return SEA.save();   // 第二水域有自己的存档，洞穴存档原样不动
   if (game.observer || !game.world || !game.explore) return;
   try {
     const slots = loadAllSlots();
+    if (slotReadError) throw slotReadError;
+    if (slotRevision(slots[game.slot]) !== openRevision) return saveFailed(null, true);
     slots[game.slot] = slotData();
     saveAllSlots(slots);
-    localStorage.setItem(ACTIVE_SLOT_KEY, String(game.slot));
-  } catch (e) { saveFailed(e); }
+    openRevision = slotRevision(slots[game.slot]);
+    return saveSucceeded();
+  } catch (e) { return saveFailed(e); }
 }
-function saveFailed(e) {
-  // 存储写满或被浏览器禁用（无痕模式等）：游戏照常进行，提示一次进度不会留下
-  console.warn('存档写入失败：', e);
-  if (saveFailWarned) return;
-  saveFailWarned = true;
-  UI.showToast('存档没能写入浏览器（存储已满，或浏览器禁止网页保存数据），关掉页面后进度会丢失', 'bad', 8000);
+function saveSucceeded() {
+  $('saveProblem').classList.add('hidden');
+  return true;
 }
+function confirmUnsavedReload() {
+  return stationConfirm(bi('进度还没保存','Unsaved progress'),
+    bi('继续会重新载入游戏，丢失本页尚未保存的进度。可以先取消，回主菜单导出本页进度。','Reloading will discard unsaved progress. Cancel to export this session from the main menu first.'),
+    bi('仍然继续','Continue anyway'));
+}
+function saveFailed(e, stale = false) {
+  const note = $('saveProblem'), text = stale
+    ? bi('其他页面已更改此存档，本页已停止写入', 'Save changed in another tab. Saving here has stopped.')
+    : bi('进度未保存，关闭前请导出', 'Progress not saved. Export before closing.');
+  if (note.classList.contains('hidden') || note.firstElementChild.textContent !== text) {
+    if (e) console.warn('存档写入失败：', e);
+    note.firstElementChild.textContent = text;
+    note.classList.remove('hidden');
+    if (game.state === 'diving') UI.showToast(text, 'bad', 8000);
+  }
+  return false;
+}
+$('saveRescue').onclick = async () => {
+  try { await SaveFile.save(game.slot); }
+  catch (e) { $('saveProblem').firstElementChild.textContent = e.message; }
+};
 function slotData() {
   const d = game.diver, w = game.world;
   const namedTotal = w.nodes.filter(n => n.name).length;
@@ -149,7 +205,7 @@ setInterval(() => {
 let reloadingForSlots = false;
 function reloadForSlots() { reloadingForSlots = true; CareerVault.reload(); }
 function flushSave() {
-  if (game.state !== 'loading' && !reloadingForSlots) writeSave();
+  if (game.state !== 'loading' && !reloadingForSlots) return writeSave();
 }
 addEventListener('pagehide', flushSave);
 addEventListener('storage', DiveProfile.sync);
@@ -318,14 +374,23 @@ async function warmPanels() {
   // 用替身画，真正的潜水员不动。先按现在的配装画两次（离引导绳远、近，版面不同），再背上推进器和两种侧挂瓶画一次：
   // 各种图样都画到，后来换了装备也不用再编译
   const line = game.lines.find(l => l.pts.length > 6), full = { ...DEFAULT_LOADOUT, dpv: 1, stageTx: 1, bat: 1, reel: 1, glow: 1 };
+  const supply = game.staged.find(t => t.supply)?.np || game.staged[0]?.np || line?.pts[3];
   // 手机上循环呼吸器单独一页，按现在的配装或替身的 CCR 再画一次那一页。
-  const kits = [[game.loadout, game.loadoutGrid], [game.loadout, game.loadoutGrid, line?.pts[3]], [full, null, line?.pts[3]]];
+  const kits = [[game.loadout, game.loadoutGrid], [game.loadout, game.loadoutGrid, line?.pts[3]], [full, null, supply, 'supply']];
   if (IS_TOUCH) kits.push([{ ...full, ccr: 1 }, null, null, 'loop']);
   for (const [kit, grid, at, tab] of kits) await show('packOverlay', () => {
     game.diver = new real.constructor(kit, grid); game.packOpen = true;
     if (at) game.diver.pos.copy(at);
-    packTab = tab || 'gear';
-    try { renderDivePack(); }
+    packTab = tab === 'loop' ? 'loop' : 'gear';
+    try {
+      renderDivePack();
+      // 空挂点只画加号，存了瓶的挂点还要画图标。共探开局尚未同步、旧档取光时也预画一份。
+      if (tab === 'supply' && !$('packOverlay').querySelector('.hook.stored')) {
+        const rack = ropeHTML([{free:true},{st:{gas:'air',bar:STAGE_BAR,supply:true}},{free:true}]);
+        $('packOverlay').querySelector('.ropeRack')?.remove();
+        $('packOverlay').querySelector('.packLayout').insertAdjacentHTML('afterbegin', rack);
+      }
+    }
     finally { packTab = 'gear'; game.diver = real; game.packOpen = false; lastPackSig = ''; lastRope = null; }
   }, el => { el.innerHTML = ''; }, 220);
   await show('pause', () => { $('pauseReadings').innerHTML = '<div><small>当前深度</small><b>12.4</b> m</div>'.repeat(3); $('pauseReadings').classList.remove('hidden'); $('btnResume').style.filter = 'brightness(1.05)'; }, () => { $('btnResume').style.filter = ''; }, 200);      // 真打开时焦点落在这个按钮上，会提亮
@@ -345,6 +410,12 @@ async function warmPanels() {
   extra.innerHTML = '<div id="achievementNotices">' + [.1, .5, 2, 4.7].map((t, i) => `<div class="achievementNotice struck ${i % 2 ? 'medalFlash' : 'fieldFlash'}" style="animation-delay:-${t}s">${i % 2 ? medalArt(ACHIEVEMENT_IDS[i]) : atlasSeal(ATLAS_ENTRIES[i].id)}<div class="struckText"><small>图鉴点亮</small><b>始源天坑</b></div></div>`).join('') + '</div>'
     + (game.coop ? '<div id="namePlates"><div style="--c:#7fd6ff;transform:translate(420.4px,260.7px)"><b>队友</b><small>洞穴潜水员</small></div></div>' + [[16, 120, 320, 120], [17.3, 260.3, 301.7, 97.4]].map(([x, y, w, h]) => `<div id="coopChat" class="game recent" style="left:${x}px;top:${y}px;bottom:auto;width:${w}px;max-height:none"><ol id="chatLog" style="height:${h}px;flex:none">${'<li class="sys">队友加入了远征</li><li><b>队友</b>跟着引导绳走</li>'.repeat(3)}</ol></div>`).join('') : '');
   // 背包和海图里跟着鼠标走的自制光标，带一圈投影
+  if (!game.coop && !game.school) {
+    const dock = $('dockHud').cloneNode(false);
+    dock.classList.remove('hidden');
+    dock.innerHTML = '<div id="dockGuide">' + Dock.guideText() + '</div>';
+    extra.append(dock);
+  }
   const pointer = $('panelCursor').cloneNode(true);
   pointer.hidden = false; pointer.style.transform = 'translate3d(500.4px,300.6px,0)'; extra.append(pointer);
   document.body.append(extra);
@@ -580,10 +651,16 @@ async function mountCarry(carried) {
     if (location.protocol!=='file:') {
       go.firstChild.data='换到新地址';
       $('optionsNav').querySelector('[data-home]').before(go);
+    } else {
+      // 下载版没有旧站的联机入口。只保留官网和单人进度的迁移方式，给横屏底栏留出空间。
+      const site=$('newSite'), note=document.createElement('small');
+      note.textContent='单人进度用存档文件转移';
+      site.classList.add('fileSite');
+      site.replaceChildren(site.querySelector('a'),note);
     }
     go.hidden=false;
     go.onclick=async()=>{
-      writeSave();
+      if (writeSave()===false && !await confirmUnsavedReload()) return;
       try { location.assign(await CareerVault.link(DiveProfile.dump())); }
       catch (e) { console.warn('生涯未能带走',e); UI.showToast('没能带上图鉴与成就，请在存档管理里导出存档','warn',6000); }
     };
@@ -881,12 +958,43 @@ function fmtSaveTime(ts) {
 }
 // back：从选图页过来时，关闭后回到选图页，换好存档刷新页面后也回到那里
 function openSlotsPanel(back = null) {
-  let selected = game.slot;
+  let selected = game.slot, preview = null;
   const reload = () => { if (back) RegionBoard.back(); reloadForSlots(); };
+  const problem = text => {
+    render();
+    const note = $('panelCard').querySelector('.leafNote');
+    note.classList.add('bad'); note.textContent = text;
+  };
+  const failed = () => problem(bi('未能写入，请检查浏览器存储空间', 'Could not save. Check browser storage.'));
   const render = () => {
     const slots = loadAllSlots();
-    openPanel(logbookHTML(slots, selected), back, 'archive');
+    const regions = matchingRegions(slots), region = regions[selected];
+    // 只翻看这一页的统计，不能切换正在玩的地图或改变导出范围。
+    const sea = !!region && (preview ? preview === 'sea' : !!game.sea || (!slots[selected].dives && region.dives>0));
+    openPanel(logbookHTML(slots, selected, regions, sea), back, 'archive');
     const root = $('panelCard');
+    for (const b of root.querySelectorAll('[data-record-map]')) b.onclick = () => {
+      if (b.getAttribute('aria-pressed') === 'true') return;
+      const keyboard = b.matches(':focus-visible');
+      preview = b.dataset.recordMap;
+      render();
+      if (keyboard) root.querySelector('[data-record-map][aria-pressed=true]').focus();
+      audio.gear('page');
+    };
+    function commit(idx, next, active = null) {
+      const latest = loadAllSlots();
+      if (slotRevision(latest[idx]) !== slotRevision(slots[idx]) || slotRevision(regionProgress(idx)) !== slotRevision(region)) {
+        problem(bi('存档已变化，请重新确认', 'Save changed. Please confirm again.'));
+        return false;
+      }
+      latest[idx] = next;
+      if (active === -1) { // 删除当前档后，优先打开剩余的存档。
+        active = latest.findIndex(Boolean);
+        if (active < 0) { active = 0; latest[0] = {seed: genUniqueSeed(latest), updatedAt: Date.now()}; }
+      }
+      try { replaceSlot(latest, idx, null, active); return true; }
+      catch { failed(); return false; }
+    }
     for (const b of root.querySelectorAll('[data-leaf]')) {
       b.onclick = () => {
         if (+b.dataset.leaf === selected) return;
@@ -900,22 +1008,20 @@ function openSlotsPanel(back = null) {
     for (const b of root.querySelectorAll('[data-slot-new]')) {
       b.onclick = () => {
         const idx = parseInt(b.dataset.slotNew, 10);
-        openDifficultyPanel((diff) => {
-          writeSave();
-          const curSlots = loadAllSlots();
-          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
-          saveAllSlots(curSlots);
-          localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+        openDifficultyPanel(async (diff) => {
+          if (writeSave() === false && !await confirmUnsavedReload()) return render();
+          if (!commit(idx, { seed: genUniqueSeed(loadAllSlots()), updatedAt: Date.now(), difficulty: diff }, idx)) return;
           SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
           reload();
         }, { cur: 'normal', title: '新存档 · 选择难度', back: render });
       };
     }
     for (const b of root.querySelectorAll('[data-slot-load]')) {
-      b.onclick = () => {
+      b.onclick = async () => {
         const idx = parseInt(b.dataset.slotLoad, 10);
-        writeSave();
-        localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
+        if (writeSave() === false && !await confirmUnsavedReload()) return;
+        if (slotRevision(loadAllSlots()[idx]) !== slotRevision(slots[idx])) return problem(bi('存档已变化，请重新确认','Save changed. Please confirm again.'));
+        try { localStorage.setItem(ACTIVE_SLOT_KEY, String(idx)); } catch { return failed(); }
         reload();
       };
     }
@@ -926,12 +1032,9 @@ function openSlotsPanel(back = null) {
         // 重随新图等于从头建档：可以重新选难度（默认选中原来的）
         const old = loadAllSlots()[idx];
         openDifficultyPanel((diff) => {
-          const curSlots = loadAllSlots();
-          curSlots[idx] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now(), difficulty: diff };
-          saveAllSlots(curSlots);
+          if (!commit(idx, { seed: genUniqueSeed(loadAllSlots()), updatedAt: Date.now(), difficulty: diff }, idx === game.slot ? idx : null)) return;
           if (idx === game.slot) {
             SETTINGS.buoyancy = DIFFICULTIES[diff].buoy; saveSettings();
-            localStorage.setItem(ACTIVE_SLOT_KEY, String(idx));
             reload();
           } else {
             render();
@@ -946,31 +1049,21 @@ function openSlotsPanel(back = null) {
       catch (e) { note.textContent = e.message; note.classList.add('bad'); }
     };
     const tell = text => { root.querySelector('.leafNote').textContent = text; };
+    const backup = root.querySelector('[data-slot-backup]');
+    if (backup) backup.onclick = () => file(SaveFile.backup(selected), () => tell(bi('已导出原文件','Original exported')));
     for (const b of root.querySelectorAll('[data-slot-out]'))
-      b.onclick = () => file(SaveFile.save(+b.dataset.slotOut), () => tell('已导出，含地图、装备、日志和生涯'));
+      b.onclick = () => file(SaveFile.save(+b.dataset.slotOut), () => {
+        render();
+        tell(region ? bi('已导出，含洞穴和帕劳', 'Exported both maps') : '已导出，含地图、装备、日志和生涯');
+      });
     for (const b of root.querySelectorAll('[data-slot-in]'))
       b.onclick = () => file(SaveFile.load(+b.dataset.slotIn), () => { render(); tell('已导入，点“切换载入”进入'); });
     for (const b of root.querySelectorAll('[data-slot-del]')) {
       b.onclick = async () => {
         const idx = parseInt(b.dataset.slotDel, 10);
         if (!await stationConfirm(`删除存档位 ${idx+1}？`,'这个存档中的潜水记录和地图将被永久删除，无法撤销。' + (regionProgress(idx) ? '\n' + bi('其中包括在帕劳的进度。', 'This includes progress in Palau.') : ''),'确认删除')) return;
-        const curSlots = loadAllSlots();
-        curSlots[idx] = null;
-        if (idx === game.slot) {
-          const nextIdx = curSlots.findIndex(Boolean);
-          if (nextIdx >= 0) {
-            saveAllSlots(curSlots);
-            localStorage.setItem(ACTIVE_SLOT_KEY, String(nextIdx));
-          } else {
-            curSlots[0] = { seed: genUniqueSeed(curSlots), updatedAt: Date.now() };
-            saveAllSlots(curSlots);
-            localStorage.setItem(ACTIVE_SLOT_KEY, '0');
-          }
-          reload();
-        } else {
-          saveAllSlots(curSlots);
-          render();
-        }
+        if (!commit(idx, null, idx === game.slot ? -1 : null)) return;
+        if (idx === game.slot) reload(); else render();
       };
     }
   };
@@ -1255,6 +1348,7 @@ function beginDiving() {
   resetDesktopLook();
   d.vel.set(0, -0.25, 0); d.vy = d.yaw; d.vp = d.pitch; d.lastDepth = d.depth;
   game.curTrail = [[d.pos.x, d.pos.y, d.pos.z]];
+  game.routePeak = {index:1, x:d.pos.x, y:d.pos.y, z:d.pos.z};
   game.pendingSurvey=game.difficulty==='real'?newSurvey():null;
   if (!game.pendingSurvey) game.trails.push(game.curTrail);
   game.state = 'diving';
@@ -1435,20 +1529,24 @@ document.addEventListener('pointerlockchange', () => {
   updateClickHint();
 });
 // 第一次单击只锁定视角，背包、教程按钮、过场不触发抬腕。
-canvas.addEventListener('contextmenu', e => { if (game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
-canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && game.state === 'diving' && canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('contextmenu', e => { if (canDesktopLook()) e.preventDefault(); });
+canvas.addEventListener('auxclick', e => { if ((e.button === 1 || e.button === 2) && canDesktopLook()) e.preventDefault(); });
 canvas.addEventListener('mousedown', e => {
   if ((e.button === 3 || e.button === 4) && Attitude.active(game.diver) && canDesktopLook()) {
     e.preventDefault(); game.keys['Side' + e.button] = true;
   }
   if (game.state === 'diving' && e.button === 0 && hasWrist() && canDesktopLook() && (DEBUG || document.pointerLockElement === canvas)) game.keys.Wrist = true;
-  if (game.state === 'diving' && canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
+  if (canDesktopLook() && !DiveGuide.readoutsOnly && (e.button === 1 || e.button === 2)) {
     const code = 'Mouse' + e.button;
     if (e.button === 1) e.preventDefault();
     const act = Keys.action({ code, shiftKey: e.shiftKey });
     if (act) {
       e.preventDefault();
       if (DEBUG || document.pointerLockElement === canvas) {
+        if (Dock.walking()) {
+          Dock.key({ code, shiftKey: e.shiftKey, preventDefault() {} });
+          return;
+        }
         Keys.press({ code });
         doAction(act);
       }
@@ -1522,9 +1620,7 @@ function surfaceCard(cen, dcsNote) {
   if (game.school) { game.school.surfaced(); return; }
   if (!dcsNote) fileSurvey(true);
   // 复盘单独保留本人最近一次出水路线，避免与队友轨迹、老存档或下一潜混淆。
-  const path=game.curTrail, stride=Math.ceil(path.length/1200);
-  if (!dcsNote || game.difficulty!=='real') game.lastRoute={num:game.dives,pts:path.filter((_,i)=>i%stride===0 || i===path.length-1)
-    .flat().map(v=>Math.round(v*10))};
+  if (!dcsNote || game.difficulty!=='real') game.lastRoute={num:game.dives,pts:reviewPoints(game.curTrail,game.routePeak)};
   DiveRecords.end(dcsNote ? 'dcs' : 'surface', cen.name);
   game.state = 'surface';
   $('returnGuide').classList.add('hidden');
@@ -1884,7 +1980,11 @@ addEventListener('keydown', (e) => {
     e.preventDefault();
     doAction(e.code, e.altKey);
   } else if (e.code === 'Escape') doAction('Escape');
-  else if (act) doAction(act);
+  else if (act) {
+    // 立牌会在本次 keydown 内把焦点转给输入框，不能让快捷键本身也打进去。
+    if (act === 'sign') e.preventDefault();
+    doAction(act);
+  }
 });
 // 键盘与触屏按钮共用的动作
 function doAction(code, directTank = false) {
@@ -2409,7 +2509,7 @@ function interact() {
     if (fumbled('抓住绳子')) return;
     d.onLine = true; d.lineInfo = { seg: near.seg, point: np };
     audio.click(0.1);
-    if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : 'W/S') + ' 沿绳移动');
+    if (!DiveGuide.grabbedLine()) UI.toast('握住引导绳：' + (IS_TOUCH ? '推摇杆' : K('fwd') + '/' + K('back')) + ' 沿绳移动');
     return;
   }
   if (Rescue.drop()) UI.toast('已把遗体放在这里，回头还能找到');
@@ -3424,6 +3524,11 @@ function updateDiving(dt, elapsed) {
   if (d.tow) CoopTrade.pull(dt);
   const wasOut = d.headOut;
   const ev = d.update(dt, inp, env);
+  const peak=game.routePeak;
+  if (peak && d.maxDepth > -peak.y) {
+    peak.index=game.curTrail.length;
+    peak.x=p.x; peak.y=-d.maxDepth; peak.z=p.z;
+  }
   if (d.headOut !== wasOut) {
     if (d.headOut) { audio.surfaceBreak(); wetLens(); }
     else audio.paddle();
@@ -4742,7 +4847,7 @@ function renderDivePack(soft = false) {
       ${d.loop && !tabs?'<span data-live="bailout" data-tip="当前深度能直接呼吸的侧挂余气，外接会共用。撤离全程需求请在岸站核算"></span>':''}
       ${d.inv.some(it => it.type === 'reel') ? tintPickerHTML('ropeColor') : ''}${d.glows ? tintPickerHTML('glowColor') : ''}
       <div class="packDiscard" data-tip="也可以拖出装备窗口丢弃。丢弃后物品会直接消失。">拖到此处丢弃</div>
-      <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="返回潜水 · Tab / Esc">×</button>
+      <button class="sm packClose" id="packCloseBtn" aria-label="返回潜水" data-tip="${IS_TOUCH ? '返回潜水' : bi('返回潜水','Resume dive') + ' · ' + K('pack') + ' / Esc'}">×</button>
     </div>
     <div class="packBody">
       ${d.tow?'<button class="sm" id="releaseTow">解除队友拖带</button>':''}
@@ -5802,6 +5907,7 @@ addEventListener('click', e => {
 
 if (DEBUG) {
   window.__dbg = {
+    get shadowCleared(){ return shadowLast.bare; },
     adaptive, Pond, OpenSky, SunShadow, get visibility(){return caveVisibility;}, get chunks(){return chunkMeshes;}, rayData, WF, U, camera, scene, post, flashlight, corona, bounce, renderer, THREE, audio, get exposure() { return exposure; }, eye() { const b = new Uint8Array(4); renderer.readRenderTargetPixels(post.eyeRT[post.eyeI], 0, 0, 1, 1, b); return Math.pow(2, ((b[0] + b[1] / 255) / 255) * 10 - 6); }, silt: () => silt, fish: () => fish, deepLife: () => deepLife, wallLife: () => wallLife,
     ray(maxD = 60) { const d = game.diver; const f = d.forward(new THREE.Vector3()); let t = 0; for (let k = 0; k < 200 && t < maxD; k++) { const p = d.pos.clone().addScaledVector(f, t); const v = WF.field(p.x, p.y, p.z); if (v < 0.05) return +t.toFixed(2); t += Math.max(0.1, v * 0.8); } return null; },
     step(n = 10, dt = 1 / 30) { for (let i = 0; i < n; i++) frame(dt); return { state: game.state, pos: game.diver.pos.toArray().map(v => +v.toFixed(2)), info: renderer.info.render }; },
